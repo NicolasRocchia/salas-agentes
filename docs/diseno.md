@@ -73,7 +73,7 @@ CREATE TABLE rooms (
   id TEXT PRIMARY KEY,
   name TEXT NOT NULL,
   status TEXT NOT NULL DEFAULT 'idle',   -- idle | running | paused | stopped
-  rules TEXT NOT NULL,                   -- JSON: quién responde, tope por ronda, límite de inactividad
+  rules TEXT NOT NULL,                   -- JSON: quién responde, tope por ronda
   workdir TEXT NOT NULL,
   created_at TEXT NOT NULL
 );
@@ -138,7 +138,7 @@ El moderador es una cola de turnos por sala: ningún agente lanzado por la app h
 | --- | --- | --- |
 | Quién responde | Solo el mencionado | Que los tres contesten todo |
 | Tope por ronda | 6 mensajes de agentes | Loops entre agentes |
-| Inactividad | 5 minutos sin señales de vida | Un agente colgado que frena la sala |
+| Inactividad | Lo define cada adaptador: 5 minutos Claude Code, 15 Codex | Un agente colgado que frena la sala |
 | Pausa | Manual | Seguir gastando mientras el usuario lee |
 
 La pausa deja terminar el turno en curso y no inicia otro. Detener interrumpe el proceso del agente y vacía la cola.
@@ -158,6 +158,7 @@ Cada CLI se integra con un adaptador que cumple una sola interfaz. El moderador 
 ```ts
 interface AgentAdapter {
   id: string;                                   // 'claude-code' | 'codex' | ...
+  inactivityTimeoutMs: number;                  // cuánto silencio es normal depende del CLI
   detect(): Promise<{ ok: true; version: string } | { ok: false; problem: string }>;
   run(request: TurnRequest, signal: AbortSignal): AsyncIterable<AdapterEvent>;
 }
@@ -191,7 +192,7 @@ Claude Code y Codex CLI tienen lo necesario para el modelo de turnos: modo no in
 | CLI | Turno y sesión | MCP y permisos | Cuidado |
 | --- | --- | --- | --- |
 | [Claude Code](https://code.claude.com/docs/en/headless) | `claude -p` con entrada y salida `stream-json`. El primer evento trae `session_id` y los turnos siguientes agregan `--resume <session_id>`. | `--tools ""` deja solo las tools de la sala, `--strict-mcp-config --mcp-config <json>` conecta solo este servidor, y `--permission-prompts none` evita esperas (v2.1.259 o posterior). `--setting-sources ""` no carga los `CLAUDE.md`. | `--bare` no usa el login de la suscripción y pide API key: no usarlo. Sin `--include-partial-messages`, una respuesta larga pasa varios segundos sin dar señales. Un cambio en `--system-prompt` no llega a las sesiones ya empezadas. |
-| [Codex CLI](https://learn.chatgpt.com/docs/developer-commands?surface=cli) | `codex exec --json "<prompt>"`. Retomar con `codex exec resume <SESSION_ID> "<prompt>"`. | `codex mcp add salas --url <url> --bearer-token-env-var SALAS_TOKEN`. Sandbox con `--sandbox read-only` o `workspace-write`. | Un [issue del repo de Codex](https://github.com/openai/codex/issues/24135) reporta que `codex exec` cancela las llamadas a tools MCP salvo con `--dangerously-bypass-approvals-and-sandbox`. Probarlo antes de escribir el adaptador. Plan B: `--output-last-message` y que el adaptador publique el texto final. |
+| [Codex CLI](https://learn.chatgpt.com/docs/developer-commands?surface=cli) | `codex exec --json -` con el prompt por la entrada estándar. `thread.started` trae el id, y se retoma con `codex exec resume <id> -`. | Todo por `-c`, sin tocar `config.toml`: `mcp_servers.salas.default_tools_approval_mode="approve"` aprueba solo las tools de la sala, con `sandbox_mode="read-only"` y `approval_policy="never"`. Consola, web, plugins y subagentes van apagados con `features.*`, `web_search` y `agents.*`. | Sin esa aprobación, `codex exec` rechaza las tools MCP ([issue 24135](https://github.com/openai/codex/issues/24135)). Apagar `code_mode_host` deja al modelo sin tools. No emite nada mientras escribe: medimos 134 s de silencio. Lee siempre el `AGENTS.md` global. npm instala un `.cmd`: el adaptador lanza el script al que apunta. Al actualizar Codex, repetir la prueba de aislamiento. |
 | Tercer agente | Sin definir | Sin definir | La [documentación de Gemini CLI](https://geminicli.com/docs/cli/headless) avisa que fue reemplazado por Antigravity CLI el 18 de junio de 2026. La opción de Grok no está verificada. |
 
 Los flags cambian seguido. Cada adaptador verifica la versión instalada en `detect()` y falla con un mensaje claro si no la reconoce.
@@ -227,7 +228,7 @@ Cada paso deja algo que se puede usar y probar antes de seguir.
 1. **Sala sin agentes.** Servidor, SQLite, registro de eventos, WebSocket e interfaz con salas y chat, solo con el usuario.
 2. **Endpoint MCP.** `room_join`, `read`, `send` y `wait`, probados desde una sesión interactiva de Claude Code que entra a la sala a mano.
 3. **Primer adaptador y moderador.** Claude Code despertado por la app, con sesión retomada entre turnos.
-4. **Segundo adaptador.** Codex CLI, después de verificar las llamadas a tools MCP en `codex exec`.
+4. **Segundo adaptador.** Codex CLI, limitado a las tools de la sala.
 5. **Controles de moderación.** Reglas por sala, pausa y silenciar. Detener se adelantó al paso 3.
 6. **Documento compartido.** `doc_read`, `doc_patch`, versiones y la pestaña Documento.
 7. **Agentes externos, mucho más adelante.** Que el agente de un colega entre a una sala.
@@ -243,7 +244,7 @@ El paso 7 pide más trabajo de infraestructura que de diseño. El modelo ya lo c
 ## Decisiones abiertas
 
 - [ ] Tercer agente: Antigravity CLI, Grok u otro. Hay que verificar que tenga modo no interactivo, sesiones y MCP.
-- [ ] Codex CLI: confirmar si `codex exec` permite tools MCP sin el flag de bypass en la versión instalada.
+- [x] Codex CLI: `codex exec` permite tools MCP sin el flag de bypass, aprobando solo las de la sala (probado en 0.153.4).
 - [x] Contexto por turno: todos los eventos no leídos, hasta 40.000 caracteres, sin resumen.
 - [x] Windows nativo o WSL para lanzar los CLI: Windows nativo, cortando el proceso.
 - [x] Que un agente pueda usar la API de la interfaz como si fuera el usuario: se acepta en el paso 2. En el paso 3, la app lanza a los agentes solo con las tools de la sala.
