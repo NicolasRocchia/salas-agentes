@@ -99,6 +99,7 @@ CREATE TABLE room_agents (
   session_id TEXT,                       -- sesión del CLI para retomar contexto
   state TEXT NOT NULL DEFAULT 'waiting', -- waiting | thinking
   muted INTEGER NOT NULL DEFAULT 0,
+  role TEXT,                             -- indicación de la persona para este agente en esta sala, o NULL
   last_read_seq INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY (room_id, agent_id)
 );
@@ -106,7 +107,7 @@ CREATE TABLE room_agents (
 CREATE TABLE events (
   seq INTEGER PRIMARY KEY AUTOINCREMENT,
   room_id TEXT NOT NULL REFERENCES rooms(id),
-  type TEXT NOT NULL,                    -- message | join | leave | turn_start | turn_end | pause | resume | stop | retry | mute | unmute | rules | repo | notice | doc_patch | error
+  type TEXT NOT NULL,                    -- message | join | leave | turn_start | turn_end | pause | resume | stop | retry | mute | unmute | rules | repo | role | notice | doc_patch | error
   author TEXT NOT NULL REFERENCES agents(id),
   body TEXT,
   meta TEXT,                             -- JSON: menciones, turno, comando, código de salida, duración, costo
@@ -167,6 +168,7 @@ El moderador es una cola de turnos por sala: ningún agente lanzado por la app h
 - **Tope por ronda:** se cuenta desde el último mensaje del usuario. Al llegar, la sala queda en `limit` hasta el próximo mensaje del usuario. Un turno en curso tiene reservado su lugar, así que un externo no puede usar el último.
 - **Cola:** un agente que ya espera no se repite. Si lo mencionan durante su propio turno, queda en cola para otro.
 - **Lo leído:** el cursor del agente avanza al publicar su respuesta o al terminar bien. Si el turno falla antes, el siguiente vuelve a incluir esos mensajes.
+- **Roles:** la persona puede darle a cada agente un rol por sala, de hasta 500 caracteres. Va en cada turno como indicación suya, junto con los roles de los demás. No cambia el orden, quién responde ni los permisos.
 - **Instrucciones por turno:** la ronda, los controles que tiene la persona y la opción de pasar van en el mensaje de cada turno, porque una sesión de Claude ya empezada no recibe los cambios del prompt de sistema.
 - **Tamaño de cada respuesta:** 36.000 bytes, contados sobre el texto serializado dos veces. Codex recorta el medio de lo que pasa de 10.000 tokens, y `tool_output_token_limit` no lo cambia (probado en 0.153.4). La excepción es un solo mensaje más largo, que `read` entrega entero: Claude lo ve completo y Codex, recortado y con aviso.
 - **Contexto:** recibe todo lo no leído hasta 40.000 caracteres. Si hay más, recibe lo último y el aviso de desde dónde leer el resto.
@@ -252,6 +254,15 @@ Se usan tools propias y no las de cada CLI, para que la regla sea una sola. Un a
 - **Cambiar o quitar el repo:** corta el turno en curso y empieza sesiones nuevas. El permiso se revisa antes y después de cada lectura.
 - **Registro:** el final de cada turno guarda qué archivos consultó el agente, sin su contenido.
 - **Límites conocidos:** las exclusiones miran nombres, no contenido. Otro programa de la PC podría cambiar un archivo entre el control y la lectura.
+
+## Markdown en el chat
+
+Los mensajes se muestran con `react-markdown` y `remark-gfm`, que crean elementos de React en lugar de insertar HTML. El registro guarda el texto original.
+
+- **Imágenes:** no se cargan, se muestran como texto. Un agente puede leer un texto malicioso, y pedir una imagen remota alcanza para sacar datos de la sala.
+- **Enlaces:** solo `http` y `https`. Se abren en el navegador, fuera de la ventana de la app.
+- **HTML:** se muestra como texto.
+- **Saltos de línea:** los simples se conservan.
 
 ## Seguridad y permisos
 

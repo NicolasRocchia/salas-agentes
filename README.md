@@ -44,6 +44,8 @@ Hace falta al menos uno de los dos, con la sesión iniciada:
 
 - **Varios agentes:** si uno menciona a otro, le pasa la palabra. Después de 6 mensajes seguidos de agentes, la sala espera a que escribas. El tope se cambia en las reglas de la sala, de 1 a 30.
 - **Quién responde:** solo el mencionado. Con la regla "Todos", si escribís sin mencionar a nadie responden todos por turnos, y cada uno gasta uso.
+- **Roles:** con **Rol**, en la tarjeta de un agente, le decís qué tiene que hacer en esa sala, por ejemplo proponer o revisar. Se aplica desde su próximo turno.
+- **Formato:** el chat muestra Markdown: código con botón para copiar, listas, tablas y enlaces. Las imágenes no se cargan, para que nadie pueda usarlas para sacar datos.
 - **Pasar:** si un agente no tiene nada que agregar, puede pasar. La sala lo avisa y no cuenta para el tope.
 - **Quién sigue:** mientras hay agentes esperando su turno, los ves en orden sobre el cuadro de texto.
 - **Reintentar:** si un agente falla, el botón del error repite solo su turno.
