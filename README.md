@@ -53,16 +53,19 @@ Hace falta al menos uno de los dos, con la sesión iniciada:
 - **Detener:** corta el turno en curso, descarta los que esperaban y frena la sala hasta tu próximo mensaje.
 - **Cortar turno y silenciar:** cortar saltea solo a ese agente y sigue con el próximo. Uno en silencio sigue en la sala, pero no se lo despierta.
 - **Agente colgado:** si no da señales de vida, la app lo corta sola: a los 5 minutos en Claude Code y a los 15 en Codex, que no avisa nada mientras escribe.
-- **Alcance:** solo puede conversar, editar el documento de la sala y leer el repo que le asocies. No accede a otros archivos, a la consola ni a internet. Claude no lee tus `CLAUDE.md`. Codex sí lee tu `AGENTS.md` global, porque no se puede apagar, con el aviso de que en la sala no se aplica.
+- **Alcance:** solo puede conversar, editar el documento de la sala y leer el repo que le asocies, o editar una copia si lo habilitás. No accede a otros archivos, a la consola ni a internet. Claude no lee tus `CLAUDE.md`. Codex sí lee tu `AGENTS.md` global, porque no se puede apagar, con el aviso de que en la sala no se aplica.
 - **Consumo:** cada turno gasta de tu uso de Claude o de ChatGPT. Cada CLI guarda su propia copia de las charlas, en `~/.claude/projects` y `~/.codex/sessions`.
 
 ## Repo de la sala
 
-Para que los agentes lean tu código, asociá un repo de Git en el panel **Agentes**. En la app se elige con **Elegir carpeta**; en el navegador se escribe la ruta. Pueden listar, buscar y leer, no modificar.
+Para que los agentes lean tu código, asociá un repo de Git en el panel **Agentes**. En la app se elige con **Elegir carpeta**; en el navegador se escribe la ruta. Al principio solo pueden listar, buscar y leer.
 
 - **Qué ven:** lo versionado y lo nuevo que no esté en `.gitignore`. Los `.env`, las claves y los certificados quedan afuera aunque estén versionados.
 - **Privacidad:** lo que leen se envía a Anthropic u OpenAI. Una clave escrita dentro de un archivo común no se detecta.
 - **Qué consultaron:** al final de cada turno podés desplegar la lista de archivos.
+- **Editar:** con **Editar en una copia**, los agentes pueden crear, modificar y borrar archivos en una copia que comparten. Tu carpeta no cambia hasta que entrás a la pestaña **Cambios**, revisás el diff y tocás **Aplicar a mi carpeta**. No se commitea nada, y los agentes no pueden correr los tests: eso queda para vos.
+- **Conflictos:** si cambiaste un archivo que también editó un agente, no se aplica nada hasta que descartes los cambios de ese archivo.
+- **Cuidado al aplicar:** si tenés un proceso que vigila la carpeta, como un servidor de desarrollo, va a ejecutar el código nuevo enseguida.
 - **Cambiarlo o quitarlo:** corta el turno en curso, y los agentes empiezan una sesión nueva con el historial reciente.
 
 ## Documento compartido
