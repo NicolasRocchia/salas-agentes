@@ -45,7 +45,7 @@ El moderador lanza el CLI de un agente cuando le toca. El agente lee y escribe e
 
 ## Tools MCP
 
-Hay catorce tools: cinco para la sala en la etapa 1, dos para el documento en la etapa 2, tres para leer el repo, si la sala tiene uno, y cuatro para editar una copia, si la persona lo habilita.
+Hay dieciséis tools: cinco para la sala en la etapa 1, dos para el documento en la etapa 2, cinco para leer y revisar el repo, si la sala tiene uno, y cuatro para el agente que la persona elige como editor.
 
 | Tool | Etapa | Parámetros | Devuelve |
 | --- | --- | --- | --- |
@@ -59,13 +59,15 @@ Hay catorce tools: cinco para la sala en la etapa 1, dos para el documento en la
 | `repo_list` | Repo | `path` y `cursor` opcionales | Archivos que se pueden leer, con `next_cursor` y `has_more` |
 | `repo_search` | Repo | `query`, `path` y `cursor` opcionales | Archivo, línea y fragmento de cada coincidencia |
 | `repo_read` | Repo | `path`, `from_line` opcional | Contenido, con `next_line` y `has_more`. Si se puede editar, también la `revision` |
+| `repo_changes` | Repo | `path` opcional | Los archivos con cambios pendientes, o el diff de uno |
+| `repo_run_result` | Repo | `id` opcional | Cómo terminó una de las últimas tres corridas y el final de su salida |
 | `repo_edit` | Edición | `path`, `revision`, `old_text`, `new_text`, `reason` | `revision` nueva, o rechazo si el archivo cambió o el texto no es único |
 | `repo_create` | Edición | `path`, `content`, `reason` | `revision`, o rechazo si ya existe |
 | `repo_delete` | Edición | `path`, `revision`, `reason` | Confirmación, o rechazo si el archivo cambió |
-| `repo_changes` | Edición | `path` opcional | Los archivos con cambios pendientes, o el diff de uno |
+| `repo_run` | Edición | `command`, `reason` | Confirmación del pedido. El resultado llega en otro turno |
 
 - **Identidad:** el token viaja en el encabezado HTTP y el servidor saca de ahí el autor, nunca de un parámetro. Un agente externo tiene un token permanente, del que se guarda solo el hash. Los que lanza la app reciben uno distinto por turno, que vive solo en memoria.
-- **Tools de un turno:** el token de turno solo da `send`, `pass`, `read`, `doc_read`, `doc_patch` y, si hay repo, las `repo_*` que permita el modo, ya atadas a su sala. Se publica un solo mensaje por turno, o ninguno si el agente pasa. `read` no muestra lo que llegó después de empezar el turno: eso queda para el siguiente.
+- **Tools de un turno:** el token de turno solo da `send`, `pass`, `read`, `doc_read`, `doc_patch` y, si hay repo, las `repo_*` que le correspondan al agente, ya atadas a su sala. Se publica un solo mensaje por turno, o ninguno si el agente pasa. `read` no muestra lo que llegó después de empezar el turno: eso queda para el siguiente.
 - **`wait`:** los agentes que la app despierta no lo tienen. Queda para sesiones interactivas abiertas en una terminal y para agentes externos que la app no puede lanzar.
 - **Cursor:** `read` sin `since` y `wait` lo avanzan. Si una respuesta se pierde, `read` con `since` relee desde el último `next_cursor` recibido, sin moverlo. Dos sesiones con el mismo token comparten cursor: conviene un agente por sesión.
 - **Menciones:** `send` acepta `mentions` explícito, y el servidor también detecta `@nombre` en el texto, escriba quien escriba. Solo cuentan quienes ya están en la sala, y se guardan por id en `meta`.
@@ -85,7 +87,8 @@ CREATE TABLE rooms (
   rules TEXT NOT NULL,                   -- JSON: quién responde, tope por ronda
   workdir TEXT NOT NULL,
   repo TEXT,                             -- carpeta que los agentes pueden leer, o NULL
-  repo_mode TEXT NOT NULL DEFAULT 'read', -- read | edit
+  editor TEXT REFERENCES agents(id),     -- el único agente que puede editar el repo, o NULL
+  commands TEXT NOT NULL DEFAULT '[]',   -- JSON: comandos que el editor puede pedir
   repo_version INTEGER NOT NULL DEFAULT 0, -- sube con cada cambio pendiente, para refrescar la interfaz
   created_at TEXT NOT NULL
 );
@@ -113,7 +116,7 @@ CREATE TABLE room_agents (
 CREATE TABLE events (
   seq INTEGER PRIMARY KEY AUTOINCREMENT,
   room_id TEXT NOT NULL REFERENCES rooms(id),
-  type TEXT NOT NULL,                    -- message | join | leave | turn_start | turn_end | pause | resume | stop | retry | mute | unmute | rules | repo | repo_edit | repo_apply | repo_discard | role | notice | doc_patch | error
+  type TEXT NOT NULL,                    -- message | join | leave | turn_start | turn_end | pause | resume | stop | retry | mute | unmute | rules | repo | repo_edit | repo_apply | repo_discard | run_request | run_reject | run_start | run_end | role | notice | doc_patch | error
   author TEXT NOT NULL REFERENCES agents(id),
   body TEXT,
   meta TEXT,                             -- JSON: menciones, turno, comando, código de salida, duración, costo
@@ -156,6 +159,21 @@ CREATE TABLE repo_publications (         -- aplicaciones sin terminar, para recu
   room_id TEXT NOT NULL REFERENCES rooms(id),
   state TEXT NOT NULL,                   -- applying | applied
   plan TEXT NOT NULL                     -- JSON: archivos con su huella anterior y posterior
+);
+
+CREATE TABLE repo_runs (
+  id TEXT PRIMARY KEY,
+  room_id TEXT NOT NULL REFERENCES rooms(id),
+  command TEXT NOT NULL,
+  state TEXT NOT NULL,                   -- pending | running | passed | failed | timeout | broken | cut | lost | rejected | withdrawn
+  requested_by TEXT NOT NULL REFERENCES agents(id),
+  reason TEXT,
+  repo_version INTEGER NOT NULL,         -- la versión de los cambios para la que vale el OK
+  exit_code INTEGER,
+  output TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL,
+  started_at TEXT,
+  finished_at TEXT
 );
 ```
 
@@ -281,7 +299,9 @@ Se usan tools propias y no las de cada CLI, para que la regla sea una sola. Un a
 
 ### Editar en una copia
 
-La persona puede pasar una sala a **Editar en una copia**. La app guarda en la base una copia de cada archivo que los agentes tocan, y el resto se sigue leyendo de la carpeta. Nada llega ahí hasta que la persona revisa los cambios y los aplica.
+La persona elige en **Quién puede editar** a un solo agente por sala, de los que lanza la app. Los demás leen el repo, revisan los cambios y opinan en el chat. El permiso se controla en cada llamada. Cambiar de editor corta el turno en curso y conserva los cambios pendientes.
+
+La app guarda en la base una copia de cada archivo que los agentes tocan, y el resto se sigue leyendo de la carpeta. Nada llega ahí hasta que la persona revisa los cambios y los aplica.
 
 Se descartó clonar el repo y usar `git apply`. El clon se desincroniza cuando la persona revierte, guarda en un `stash` o cambia de rama. Y `git apply` dejó archivos a medias con uno bloqueado por otro programa, y escribió fuera del repo a través de una *junction* (probado en Git 2.53).
 
@@ -292,8 +312,23 @@ Se descartó clonar el repo y usar `git apply`. El clon se desincroniza cuando l
 - **Aplicar:** solo sin un turno en curso, y solo si los cambios son los que la persona estaba viendo. Si algún archivo cambió en la carpeta desde que se editó, no se aplica nada. No se commitea.
 - **Cómo se escribe:** cada archivo se aparta con un cambio de nombre, se compara con lo esperado y recién entonces se pone el nuevo, sin pisar nada que haya aparecido. Es síncrono, así que no se cruza con otra sala ni con una edición.
 - **Si algo falla:** se deshace solo lo que hizo la app. Si otro programa guardó una versión en el medio, quedan las dos y se avisa. Si la app se cae en el medio, se deshace al reabrirla y los cambios siguen pendientes.
-- **Cambios pendientes:** impiden cambiar el modo o el repo. Primero se aplican o se descartan.
+- **Cambios pendientes:** impiden cambiar el repo. Primero se aplican o se descartan.
 - **Límite conocido:** aplicar puede ejecutar código enseguida si un proceso vigila la carpeta, como `npm run dev`. La pestaña lo avisa y destaca los archivos que otras herramientas ejecutan u obedecen, pero cualquier archivo de código puede hacerlo.
+
+### Corridas
+
+El editor puede pedir que se corran los tests o el build, y la persona decide cada vez.
+
+Se eligió correr sin aislamiento, con el usuario de Windows de la persona. Se probaron otras opciones: en un AppContainer, Node se cuelga al lanzar procesos hijos con la salida redirigida ([el código de libuv reintenta sin límite](https://github.com/libuv/libuv/blob/v1.x/src/win/pipe.c)); y el sandbox de Codex, con su perfil por defecto, deja leer credenciales. Windows Sandbox aísla, pero hay que habilitarlo y no se probó.
+
+- **Comandos:** los escribe la persona, hasta 10 por sala. El editor elige uno de la lista.
+- **Pedido:** `repo_run` no espera. El editor termina su turno y la persona ve el comando, el motivo y los archivos cambiados. Si acepta, el resultado le da otro turno al editor. Si rechaza, no.
+- **Alcance del OK:** una sola corrida y los cambios que la persona tenía en pantalla. Cualquier edición posterior lo invalida. El resto sale de la carpeta tal como esté en ese momento.
+- **Copia:** una carpeta temporal con lo que los agentes pueden leer, los cambios pendientes y `node_modules`. Los enlaces internos de un monorepo se rehacen hacia la copia, y si `node_modules` tiene enlaces a carpetas de afuera del repo, no corre. No lleva `.git`, `.env` ni archivos ignorados. Se borra al terminar, o al reabrir la app.
+- **Entorno:** el proceso recibe una lista corta de variables, con `CI=true`. No ve los tokens que haya en el entorno.
+- **Límites:** 10 minutos contando la copia, una corrida a la vez entre todas las salas y unos 100.000 caracteres de salida. Cortar o **Detener** termina también los procesos hijos.
+- **La persona** puede correr los mismos comandos con **Probar**, en la pestaña Cambios. Eso no le da un turno a nadie.
+- **Límites conocidos:** el código puede leer y escribir fuera de la copia, usar internet y hasta llamar a la API local de la app. Un proceso que se desprende y sobrevive al comando no se termina, ni los que queden si la app se cae. No hay tope de espacio para la copia. Los mensajes del propio `cmd` pueden perder los acentos.
 
 ## Markdown en el chat
 
@@ -311,7 +346,7 @@ Los agentes tienen acceso al disco y leen mensajes escritos por otros agentes, a
 - **Red:** el servidor escucha solo en `127.0.0.1` y exige el token del agente en cada llamada.
 - **Otras webs abiertas en el navegador:** el servidor valida `Host` siempre y exige un `Origin` propio para escribir y para abrir el WebSocket.
 - **Límite conocido:** la API de la interfaz no pide credencial, así que un agente con acceso HTTP local podría escribir como si fuera el usuario. Una credencial guardada en la misma PC no lo evita, porque el agente corre con el mismo usuario de Windows.
-- **Disco:** solo lectura por defecto, con una carpeta de trabajo por sala. La edición se habilita por sala, sobre una copia.
+- **Disco:** solo lectura por defecto, con una carpeta de trabajo por sala. La edición se habilita por sala, para un solo agente y sobre una copia.
 - **Mensajes de otros agentes:** el prompt de cada turno los presenta como datos de la conversación, no como instrucciones del usuario.
 - **Flags de bypass:** ningún adaptador usa por defecto los flags que desactivan aprobaciones y sandbox.
 - **Registro:** cada turno guarda el comando lanzado, el código de salida y la duración.
@@ -346,7 +381,7 @@ El paso 7 pide más trabajo de infraestructura que de diseño. El modelo ya lo c
 - [x] Respuestas tardías y token de cada adaptador: un token por turno, que deja de valer al cerrarlo.
 - [x] Lectura de archivos para los agentes que lanza la app: un repo de Git por sala, con tools propias.
 - [x] Escritura de archivos para los agentes que lanza la app: en una copia, con aprobación de la persona al final.
-- [ ] Build, tests y consola para los agentes que lanza la app: con qué aislamiento. Un test escrito por un agente es código que corre con el usuario de Windows.
+- [x] Build y tests para los agentes que lanza la app: solo los comandos que define la persona, sin aislamiento y con su OK en cada corrida.
 - [ ] Comandos largos: cuando los agentes tengan consola, un comando en marcha no debería contar como inactividad.
 - [ ] Trabajos largos: si la sala espera a que el agente termine o si el trabajo sigue aparte.
 - [ ] Nombre definitivo del proyecto.
