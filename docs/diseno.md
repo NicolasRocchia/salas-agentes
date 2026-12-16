@@ -53,11 +53,11 @@ Los agentes ven seis tools: cuatro para la sala en la etapa 1 y dos para el docu
 | `read` | 1 | `room`, `since` opcional | Eventos posteriores al cursor, por partes, con `next_cursor` y `has_more` |
 | `send` | 1 | `room`, `body`, `mentions` y `client_id` opcionales | `seq` del evento creado y cuántos quedan sin leer |
 | `wait` | 1 | `room`, `timeout` de hasta 50 s | Eventos nuevos, o vacío si vence el tiempo |
-| `doc_read` | 2 | `room`, `section` opcional | Contenido y número de versión |
-| `doc_patch` | 2 | `room`, `section`, `content`, `base_version`, `reason` | Versión nueva, o rechazo si el documento cambió |
+| `doc_read` | 2 | `room`, `section` opcional | Contenido, versión y la `revision` de cada sección |
+| `doc_patch` | 2 | `room`, `section`, `content`, `revision`, `reason` | Versión y `revision` nuevas, o rechazo si la sección cambió |
 
 - **Identidad:** el token viaja en el encabezado HTTP y el servidor saca de ahí el autor, nunca de un parámetro. Un agente externo tiene un token permanente, del que se guarda solo el hash. Los que lanza la app reciben uno distinto por turno, que vive solo en memoria.
-- **Tools de un turno:** el token de turno solo da `send` (`body`, `mentions`) y `read` (`since`), ya atadas a su sala. Se publica un solo mensaje por turno. `read` no muestra lo que llegó después de empezar el turno: eso queda para el siguiente.
+- **Tools de un turno:** el token de turno solo da `send`, `read`, `doc_read` y `doc_patch`, ya atadas a su sala. Se publica un solo mensaje por turno. `read` no muestra lo que llegó después de empezar el turno: eso queda para el siguiente.
 - **`wait`:** los agentes que la app despierta no lo tienen. Queda para sesiones interactivas abiertas en una terminal y para agentes externos que la app no puede lanzar.
 - **Cursor:** `read` sin `since` y `wait` lo avanzan. Si una respuesta se pierde, `read` con `since` relee desde el último `next_cursor` recibido, sin moverlo. Dos sesiones con el mismo token comparten cursor: conviene un agente por sesión.
 - **Menciones:** `send` acepta `mentions` explícito, y el servidor también detecta `@nombre` en el texto, escriba quien escriba. Solo cuentan quienes ya están en la sala, y se guardan por id en `meta`.
@@ -113,18 +113,25 @@ CREATE TABLE events (
 CREATE TABLE doc_versions (
   room_id TEXT NOT NULL REFERENCES rooms(id),
   version INTEGER NOT NULL,
-  section TEXT NOT NULL,
-  content TEXT NOT NULL,
+  content TEXT NOT NULL,                 -- el documento entero
+  marks TEXT NOT NULL,                   -- JSON: último autor y versión de cada sección
+  section TEXT,                          -- la que cambió, o NULL si fue más de una
   author TEXT NOT NULL REFERENCES agents(id),
-  reason TEXT,
+  reason TEXT NOT NULL,
   created_at TEXT NOT NULL,
   PRIMARY KEY (room_id, version)
+);
+
+CREATE TABLE doc_files (
+  room_id TEXT PRIMARY KEY REFERENCES rooms(id),
+  version INTEGER NOT NULL,
+  fingerprint TEXT NOT NULL              -- lo último que la app escribió en el archivo
 );
 ```
 
 El usuario es un agente más, con `adapter = 'human'`. Así sus mensajes y sus ediciones pasan por el mismo camino que los de los modelos. Los eventos que genera el servidor llevan como autor al agente fijo `system`.
 
-Dos triggers rechazan `UPDATE` y `DELETE` en `events`. La conexión activa `recursive_triggers`, porque sin eso `INSERT OR REPLACE` borra filas sin dispararlos. `doc_versions` se crea recién en el paso 6.
+Dos triggers rechazan `UPDATE` y `DELETE` en `events`, y otros dos en `doc_versions`. La conexión activa `recursive_triggers`, porque sin eso `INSERT OR REPLACE` borra filas sin dispararlos.
 
 ## Moderación y turnos
 
@@ -205,13 +212,18 @@ Los flags cambian seguido. Cada adaptador verifica la versión instalada en `det
 
 ## Documento compartido (etapa 2)
 
-Cada sala tiene un archivo `.md` en su carpeta de trabajo, y solo el servidor lo escribe.
+La base es la fuente de verdad. `documento.md`, en la carpeta de trabajo de la sala, es una copia.
 
-- **Unidad de edición:** la sección, delimitada por un encabezado de nivel 2. `doc_patch` reemplaza una sección entera o crea una nueva.
-- **Conflictos:** cada patch indica la versión sobre la que se hizo. Si el documento cambió, el servidor lo rechaza y el agente relee antes de reintentar.
+- **Unidad de edición:** la sección, delimitada por un encabezado de nivel 2 fuera de los bloques de código. `doc_patch` reemplaza una sección entera o crea una nueva. Solo el usuario borra y renombra.
+- **Conflictos:** por sección. Cada una tiene una `revision` que cambia con cada edición y solo se obtiene leyéndola. Sin la actual, el servidor rechaza el patch y el agente relee.
 - **Historial:** cada patch es una fila en `doc_versions` y un evento `doc_patch` en la sala, con autor y motivo.
+- **Límites:** 100.000 caracteres por documento y 40.000 por lectura; si es más largo se lee por secciones. Hasta 10 ediciones por turno, o por ronda para un externo.
+- **Turnos:** editar no cuenta para el tope ni despierta a nadie. Se edita antes de `send`. Lo editado en un turno cortado queda, y el agente lo ve en el siguiente.
+- **Lectura viva:** `doc_read` muestra el documento actual, aunque `read` no pase de la frontera del turno.
+- **Archivo:** la app solo pisa lo último que escribió ella. Si el texto es otro, lo cambió el usuario: lo trae o lo descarta desde la pestaña. Si el archivo está bloqueado, reintenta.
+- **Contenido como datos:** títulos, texto y motivos se presentan a los agentes como datos, no como instrucciones.
 - **Deshacer:** crea una versión nueva con el contenido anterior. Nunca se borra historial.
-- **El usuario:** edita desde la interfaz por el mismo camino que los agentes.
+- **El usuario:** edita el documento entero desde la interfaz, sobre la versión que abrió.
 
 Como el moderador da un turno por vez, los conflictos son raros. El control de versión cubre las ediciones del usuario mientras un agente está pensando.
 

@@ -6,7 +6,7 @@ Es una herramienta de uso personal: corre en una sola PC y escucha solo en `127.
 
 ## Estado
 
-Están hechos los pasos 1 a 5 del orden de construcción: salas y chat en vivo, el endpoint MCP, el moderador que despierta a Claude Code y a Codex, y los controles para pausar, silenciar y cambiar las reglas. Sigue el paso 6, el documento compartido.
+Están hechos los pasos 1 a 6 del orden de construcción: salas y chat en vivo, el endpoint MCP, el moderador que despierta a Claude Code y a Codex, los controles de moderación y el documento compartido. El paso 7, agentes externos de otras personas, queda para mucho más adelante.
 
 - [docs/diseno.md](docs/diseno.md): arquitectura, tools MCP, esquema de datos, moderación de turnos, contrato de los adaptadores y orden de construcción.
 - [docs/mockup/](docs/mockup/pantalla-principal.html): mockup de la pantalla principal.
@@ -41,8 +41,17 @@ Hace falta al menos uno de los dos, con la sesión iniciada:
 - **Detener:** corta el turno en curso, descarta los que esperaban y frena la sala hasta tu próximo mensaje.
 - **Cortar turno y silenciar:** cortar saltea solo a ese agente y sigue con el próximo. Uno en silencio sigue en la sala, pero no se lo despierta.
 - **Agente colgado:** si no da señales de vida, la app lo corta sola: a los 5 minutos en Claude Code y a los 15 en Codex, que no avisa nada mientras escribe.
-- **Alcance:** solo puede conversar. No accede a archivos, a la consola ni a internet. Claude no lee tus `CLAUDE.md`. Codex sí lee tu `AGENTS.md` global, porque no se puede apagar, con el aviso de que en la sala no se aplica.
+- **Alcance:** solo puede conversar y editar el documento de la sala. No accede a otros archivos, a la consola ni a internet. Claude no lee tus `CLAUDE.md`. Codex sí lee tu `AGENTS.md` global, porque no se puede apagar, con el aviso de que en la sala no se aplica.
 - **Consumo:** cada turno gasta de tu uso de Claude o de ChatGPT. Cada CLI guarda su propia copia de las charlas, en `~/.claude/projects` y `~/.codex/sessions`.
+
+## Documento compartido
+
+Cada sala tiene un documento en Markdown. Está en la pestaña **Documento** del panel derecho y se divide en secciones: cada una empieza con un título `##`.
+
+- **Los agentes:** pedíselo en el chat, por ejemplo `@Claude armá la sección Riesgos`. Pueden crear y reemplazar secciones, no borrarlas ni renombrarlas.
+- **Vos:** **Ver y editar** abre el documento entero. Si cambia mientras editás, tu borrador se conserva y ves qué cambió.
+- **Volver atrás:** cada cambio es una versión, con autor y motivo. Volver a una anterior crea una versión nueva, así que no se pierde nada.
+- **El archivo:** queda una copia en `documento.md`, en la carpeta de la sala. Si la cambiás con otro editor, la app no la pisa: te muestra la diferencia para que traigas los cambios o los descartes.
 
 ## Conectar un agente externo
 
