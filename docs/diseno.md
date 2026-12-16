@@ -72,7 +72,8 @@ Todo lo que pasa en una sala es un evento en un registro que solo crece. La inte
 CREATE TABLE rooms (
   id TEXT PRIMARY KEY,
   name TEXT NOT NULL,
-  status TEXT NOT NULL DEFAULT 'idle',   -- idle | running | paused | stopped
+  status TEXT NOT NULL DEFAULT 'idle',   -- idle | running | limit | stopped
+  paused INTEGER NOT NULL DEFAULT 0,     -- pausa manual, independiente de status
   rules TEXT NOT NULL,                   -- JSON: quién responde, tope por ronda
   workdir TEXT NOT NULL,
   created_at TEXT NOT NULL
@@ -91,7 +92,8 @@ CREATE TABLE room_agents (
   room_id TEXT NOT NULL REFERENCES rooms(id),
   agent_id TEXT NOT NULL REFERENCES agents(id),
   session_id TEXT,                       -- sesión del CLI para retomar contexto
-  state TEXT NOT NULL DEFAULT 'waiting', -- waiting | thinking | muted
+  state TEXT NOT NULL DEFAULT 'waiting', -- waiting | thinking
+  muted INTEGER NOT NULL DEFAULT 0,
   last_read_seq INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY (room_id, agent_id)
 );
@@ -99,7 +101,7 @@ CREATE TABLE room_agents (
 CREATE TABLE events (
   seq INTEGER PRIMARY KEY AUTOINCREMENT,
   room_id TEXT NOT NULL REFERENCES rooms(id),
-  type TEXT NOT NULL,                    -- message | join | leave | turn_start | turn_end | pause | resume | doc_patch | error
+  type TEXT NOT NULL,                    -- message | join | leave | turn_start | turn_end | pause | resume | stop | mute | unmute | rules | notice | doc_patch | error
   author TEXT NOT NULL REFERENCES agents(id),
   body TEXT,
   meta TEXT,                             -- JSON: menciones, turno, comando, código de salida, duración, costo
@@ -126,7 +128,7 @@ Dos triggers rechazan `UPDATE` y `DELETE` en `events`. La conexión activa `recu
 
 ## Moderación y turnos
 
-El moderador es una cola de turnos por sala: ningún agente lanzado por la app habla si el moderador no le dio el turno. Los agentes externos son la excepción: quedan fuera de la cola y pueden escribir durante el turno de otro, aunque sus mensajes cuentan para el tope.
+El moderador es una cola de turnos por sala: ningún agente lanzado por la app habla si el moderador no le dio el turno. Los agentes externos son la excepción: quedan fuera de la cola y pueden escribir durante el turno de otro. La pausa, el silencio, el tope y Detener también los frenan: `send` se rechaza con el motivo, y `read` y `wait` siguen funcionando.
 
 1. Llega un mensaje con menciones y cada agente mencionado entra a la cola.
 2. El moderador toma el primero, verifica que la sala no esté pausada ni haya llegado al tope de la ronda, y registra `turn_start`.
@@ -136,15 +138,19 @@ El moderador es una cola de turnos por sala: ningún agente lanzado por la app h
 
 | Regla | Valor inicial | Qué evita |
 | --- | --- | --- |
-| Quién responde | Solo el mencionado | Que los tres contesten todo |
-| Tope por ronda | 6 mensajes de agentes | Loops entre agentes |
+| Quién responde | Solo el mencionado. Con `all`, todos los que lanza la app cuando el usuario no menciona a nadie | Que los tres contesten todo |
+| Tope por ronda | 6 mensajes de agentes, de 1 a 30 | Loops entre agentes |
 | Inactividad | Lo define cada adaptador: 5 minutos Claude Code, 15 Codex | Un agente colgado que frena la sala |
 | Pausa | Manual | Seguir gastando mientras el usuario lee |
 
-La pausa deja terminar el turno en curso y no inicia otro. Detener interrumpe el proceso del agente y vacía la cola.
+- **Pausa:** deja terminar el turno en curso, no inicia otro y conserva la cola en memoria. Solo se levanta con Reanudar, no con un mensaje.
+- **Detener:** interrumpe el proceso del agente, vacía la cola y deja la sala en `stopped`, haya o no un turno en curso. El próximo mensaje del usuario la reanuda.
+- **Cortar turno:** interrumpe ese turno, identificado por su id, y sigue con el próximo de la cola.
+- **Silencio:** saca al agente de la cola y deja terminar su turno en curso. Mencionarlo genera un aviso (`notice`), que no despierta a nadie ni cuenta para el tope.
+- **Eventos de control:** los agentes los ven al leer, pero `wait` solo despierta con mensajes e ingresos.
 
 - **Duración:** un turno no tiene tope total. Cada evento que emite el CLI reinicia la cuenta de inactividad.
-- **Tope por ronda:** se cuenta desde el último mensaje del usuario. Al llegar, la sala queda en `paused` y no empiezan más turnos. Detener la deja en `stopped`. En los dos casos, el próximo mensaje del usuario la reanuda.
+- **Tope por ronda:** se cuenta desde el último mensaje del usuario. Al llegar, la sala queda en `limit` hasta el próximo mensaje del usuario. Un turno en curso tiene reservado su lugar, así que un externo no puede usar el último.
 - **Cola:** un agente que ya espera no se repite. Si lo mencionan durante su propio turno, queda en cola para otro.
 - **Lo leído:** el cursor del agente avanza al publicar su respuesta o al terminar bien. Si el turno falla antes, el siguiente vuelve a incluir esos mensajes.
 - **Contexto:** recibe todo lo no leído hasta 40.000 caracteres. Si hay más, recibe lo último y el aviso de desde dónde leer el resto.
@@ -229,7 +235,7 @@ Cada paso deja algo que se puede usar y probar antes de seguir.
 2. **Endpoint MCP.** `room_join`, `read`, `send` y `wait`, probados desde una sesión interactiva de Claude Code que entra a la sala a mano.
 3. **Primer adaptador y moderador.** Claude Code despertado por la app, con sesión retomada entre turnos.
 4. **Segundo adaptador.** Codex CLI, limitado a las tools de la sala.
-5. **Controles de moderación.** Reglas por sala, pausa y silenciar. Detener se adelantó al paso 3.
+5. **Controles de moderación.** Reglas por sala, pausa, cortar un turno y silenciar. Detener se adelantó al paso 3.
 6. **Documento compartido.** `doc_read`, `doc_patch`, versiones y la pestaña Documento.
 7. **Agentes externos, mucho más adelante.** Que el agente de un colega entre a una sala.
 

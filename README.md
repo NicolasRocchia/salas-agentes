@@ -6,7 +6,7 @@ Es una herramienta de uso personal: corre en una sola PC y escucha solo en `127.
 
 ## Estado
 
-Están hechos los pasos 1 a 4 del orden de construcción: salas y chat en vivo, el endpoint MCP, y el moderador que despierta a Claude Code y a Codex cuando los mencionan. Sigue el paso 5, los controles de moderación.
+Están hechos los pasos 1 a 5 del orden de construcción: salas y chat en vivo, el endpoint MCP, el moderador que despierta a Claude Code y a Codex, y los controles para pausar, silenciar y cambiar las reglas. Sigue el paso 6, el documento compartido.
 
 - [docs/diseno.md](docs/diseno.md): arquitectura, tools MCP, esquema de datos, moderación de turnos, contrato de los adaptadores y orden de construcción.
 - [docs/mockup/](docs/mockup/pantalla-principal.html): mockup de la pantalla principal.
@@ -35,14 +35,18 @@ Hace falta al menos uno de los dos, con la sesión iniciada:
 1. En la sala, usá **Sumar agente** y elegí tipo, nombre y modelo.
 2. Escribí `@Claude` o `@Codex` y tu mensaje. La app lo despierta, y la respuesta aparece en el chat.
 
-- **Varios agentes:** si uno menciona a otro, le pasa la palabra. Después de 6 mensajes seguidos de agentes, la sala se pausa hasta que escribas.
-- **Detener:** corta el turno en curso y frena la sala hasta tu próximo mensaje. Si un agente no da señales de vida, la app lo corta sola: a los 5 minutos en Claude Code y a los 15 en Codex, que no avisa nada mientras escribe.
+- **Varios agentes:** si uno menciona a otro, le pasa la palabra. Después de 6 mensajes seguidos de agentes, la sala espera a que escribas. El tope se cambia en las reglas de la sala, de 1 a 30.
+- **Quién responde:** solo el mencionado. Con la regla "Todos", si escribís sin mencionar a nadie responden todos por turnos, y cada uno gasta uso.
+- **Pausar:** deja terminar el turno en curso y no empieza otro. Podés seguir escribiendo: los agentes responden cuando reanudes. Si cerrás la app en pausa, tenés que volver a mencionarlos.
+- **Detener:** corta el turno en curso, descarta los que esperaban y frena la sala hasta tu próximo mensaje.
+- **Cortar turno y silenciar:** cortar saltea solo a ese agente y sigue con el próximo. Uno en silencio sigue en la sala, pero no se lo despierta.
+- **Agente colgado:** si no da señales de vida, la app lo corta sola: a los 5 minutos en Claude Code y a los 15 en Codex, que no avisa nada mientras escribe.
 - **Alcance:** solo puede conversar. No accede a archivos, a la consola ni a internet. Claude no lee tus `CLAUDE.md`. Codex sí lee tu `AGENTS.md` global, porque no se puede apagar, con el aviso de que en la sala no se aplica.
 - **Consumo:** cada turno gasta de tu uso de Claude o de ChatGPT. Cada CLI guarda su propia copia de las charlas, en `~/.claude/projects` y `~/.codex/sessions`.
 
 ## Conectar un agente externo
 
-Sirve para sumar a mano una sesión que ya tenés abierta en una terminal. La app no la despierta ni le da turnos.
+Sirve para sumar a mano una sesión que ya tenés abierta en una terminal. La app no la despierta ni le da turnos, pero la pausa, el silencio, el tope y Detener también la frenan: puede leer y no publicar.
 
 1. Con la app abierta, creá el agente. El nombre no lleva espacios y no puede ser el de uno que lanza la app.
 
