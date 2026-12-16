@@ -6,7 +6,7 @@ Es una herramienta de uso personal: corre en una sola PC y escucha solo en `127.
 
 ## Estado
 
-Están hechos los pasos 1 a 6 del orden de construcción: salas y chat en vivo, el endpoint MCP, el moderador que despierta a Claude Code y a Codex, los controles de moderación y el documento compartido. El paso 7, agentes externos de otras personas, queda para mucho más adelante.
+Están hechos los pasos 1 a 6 del orden de construcción: salas y chat en vivo, el endpoint MCP, el moderador que despierta a Claude Code y a Codex, los controles de moderación y el documento compartido. Además tiene ventana propia, como app de escritorio. El paso 7, agentes externos de otras personas, queda para mucho más adelante.
 
 - [docs/diseno.md](docs/diseno.md): arquitectura, tools MCP, esquema de datos, moderación de turnos, contrato de los adaptadores y orden de construcción.
 - [docs/mockup/](docs/mockup/pantalla-principal.html): mockup de la pantalla principal.
@@ -18,10 +18,17 @@ Hace falta [fnm](https://github.com/Schniz/fnm). Los scripts usan la versión de
 ```powershell
 fnm install
 fnm exec npm.cmd install
-npm start
+npm run acceso-directo
 ```
 
-La app queda en http://127.0.0.1:4310. Los datos se guardan en `salas-data/`, que no se versiona.
+El último comando crea el acceso directo **Salas** en el escritorio y en el menú Inicio. La primera vez descarga Electron, unos 360 MB en disco. Los datos se guardan en `salas-data/`, que no se versiona.
+
+- **Abrir:** doble clic en **Salas**. Prepara la interfaz y arranca el servidor: los cambios del código se ven al reabrir.
+- **Cerrar:** se apaga todo. Si un agente está respondiendo, pregunta antes.
+- **Avisos:** si no estás mirando la ventana, Windows avisa cuando los agentes terminan, fallan o llegan al tope.
+- **Si movés la carpeta del proyecto:** volvé a crear el acceso directo.
+
+También se puede usar en el navegador, en http://127.0.0.1:4310, con `npm start`. Las dos formas usan los mismos datos, pero no se pueden abrir a la vez.
 
 ## Conversar con los agentes
 
@@ -72,6 +79,7 @@ Si perdés el token, `npm run agente -- Terminal --nuevo-token` genera otro. Con
 
 | Comando | Qué hace |
 | --- | --- |
+| `npm run escritorio` | Abre la ventana desde una terminal, con los errores a la vista |
 | `npm run dev:server` | Servidor, se reinicia al cambiar el código |
 | `npm run dev:web` | Interfaz con recarga en vivo en http://127.0.0.1:5173 (en otra terminal) |
 | `npm test` | Tests |

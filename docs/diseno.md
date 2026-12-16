@@ -39,7 +39,7 @@ flowchart LR
 El moderador lanza el CLI de un agente cuando le toca. El agente lee y escribe en la sala con las tools MCP y su proceso termina. La interfaz recibe cada evento por WebSocket.
 
 - **Stack:** Node 24 con TypeScript ejecutado directo, Fastify, `node:sqlite`, React y Vite. SDK oficial de MCP para el endpoint.
-- **Ventana:** primero una pestaña del navegador contra `127.0.0.1`. Envolverlo en Tauri queda para después y no cambia el diseño.
+- **Ventana:** Electron, que trae Node y corre el mismo servidor adentro, sin compilar el TypeScript. Se eligió en lugar de Tauri porque no exige Rust ni empaquetar el servidor aparte; el peso no importa en una sola PC. La ventana solo muestra la interfaz por `127.0.0.1`, sin acceso al sistema, y `npm start` la sigue sirviendo en el navegador.
 - **Red:** el servidor escucha solo en `127.0.0.1`.
 - **Reconexión:** la interfaz manda por WebSocket la sala y el último `seq` que recibió de ella. El servidor lee lo pendiente y la suscribe en la misma operación síncrona, así no se pierde ningún evento en el medio.
 
