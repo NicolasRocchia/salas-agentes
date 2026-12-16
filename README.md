@@ -64,8 +64,8 @@ Para que los agentes lean tu código, asociá un repo de Git en el panel **Agent
 - **Privacidad:** lo que leen se envía a Anthropic u OpenAI. Una clave escrita dentro de un archivo común no se detecta.
 - **Qué consultaron:** al final de cada turno podés desplegar la lista de archivos.
 - **Editar:** elegí un agente en **Quién puede editar**. Crea, modifica y borra archivos en una copia, y los demás solo leen y revisan. Tu carpeta no cambia hasta que entrás a la pestaña **Cambios**, revisás el diff y tocás **Aplicar a mi carpeta**. No se commitea nada.
-- **Correr tests:** cargá los comandos permitidos, por ejemplo `npm test`. Cuando el editor quiera correr uno, te aparece una tarjeta para aceptar o rechazar. El resultado le vuelve para que corrija. También podés correrlos vos con **Probar**.
-- **Riesgo de correr código:** corre en una copia, pero con tu usuario de Windows. Puede acceder a tus archivos y a internet, así que revisá los cambios antes de aceptar.
+- **Correr tests:** cuando el editor quiera correr un comando, como `npm test`, te aparece una tarjeta para aceptar o rechazar. El resultado le vuelve para que corrija. Los últimos que aceptaste los podés repetir con **Probar**, en **Cambios**.
+- **Riesgo de correr código:** corre en una copia, pero con tu usuario de Windows. Puede acceder a tus archivos y a internet, así que leé el comando y revisá los cambios antes de aceptar.
 - **Qué no hay en esa copia:** `.git`, los `.env` ni los archivos ignorados, salvo `node_modules`. Las dependencias nuevas las instalás vos.
 - **Conflictos:** si cambiaste un archivo que también cambió el editor, no se aplica nada hasta que descartes los cambios de ese archivo.
 - **Cuidado al aplicar:** si tenés un proceso que vigila la carpeta, como un servidor de desarrollo, va a ejecutar el código nuevo enseguida.

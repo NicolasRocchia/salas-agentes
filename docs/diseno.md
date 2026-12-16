@@ -88,7 +88,6 @@ CREATE TABLE rooms (
   workdir TEXT NOT NULL,
   repo TEXT,                             -- carpeta que los agentes pueden leer, o NULL
   editor TEXT REFERENCES agents(id),     -- el único agente que puede editar el repo, o NULL
-  commands TEXT NOT NULL DEFAULT '[]',   -- JSON: comandos que el editor puede pedir
   repo_version INTEGER NOT NULL DEFAULT 0, -- sube con cada cambio pendiente, para refrescar la interfaz
   created_at TEXT NOT NULL
 );
@@ -164,6 +163,7 @@ CREATE TABLE repo_publications (         -- aplicaciones sin terminar, para recu
 CREATE TABLE repo_runs (
   id TEXT PRIMARY KEY,
   room_id TEXT NOT NULL REFERENCES rooms(id),
+  repo TEXT,                             -- carpeta del repo en el momento del pedido, o NULL en las corridas viejas
   command TEXT NOT NULL,
   state TEXT NOT NULL,                   -- pending | running | passed | failed | timeout | broken | cut | lost | rejected | withdrawn
   requested_by TEXT NOT NULL REFERENCES agents(id),
@@ -321,13 +321,13 @@ El editor puede pedir que se corran los tests o el build, y la persona decide ca
 
 Se eligió correr sin aislamiento, con el usuario de Windows de la persona. Se probaron otras opciones: en un AppContainer, Node se cuelga al lanzar procesos hijos con la salida redirigida ([el código de libuv reintenta sin límite](https://github.com/libuv/libuv/blob/v1.x/src/win/pipe.c)); y el sandbox de Codex, con su perfil por defecto, deja leer credenciales. Windows Sandbox aísla, pero hay que habilitarlo y no se probó.
 
-- **Comandos:** los escribe la persona, hasta 10 por sala. El editor elige uno de la lista.
+- **Comandos:** los propone el editor, en una sola línea, sin caracteres invisibles ni espacios especiales, y con hasta 300 caracteres. Antes la persona cargaba una lista, pero protegía poco, porque el editor ya podía cambiar lo que hacía cada comando, y obligaba a configurar la sala antes de empezar.
 - **Pedido:** `repo_run` no espera. El editor termina su turno y la persona ve el comando, el motivo y los archivos cambiados. Si acepta, el resultado le da otro turno al editor. Si rechaza, no.
 - **Alcance del OK:** una sola corrida y los cambios que la persona tenía en pantalla. Cualquier edición posterior lo invalida. El resto sale de la carpeta tal como esté en ese momento.
 - **Copia:** una carpeta temporal con lo que los agentes pueden leer, los cambios pendientes y `node_modules`. Los enlaces internos de un monorepo se rehacen hacia la copia, y si `node_modules` tiene enlaces a carpetas de afuera del repo, no corre. No lleva `.git`, `.env` ni archivos ignorados. Se borra al terminar, o al reabrir la app.
 - **Entorno:** el proceso recibe una lista corta de variables, con `CI=true`. No ve los tokens que haya en el entorno.
 - **Límites:** 10 minutos contando la copia, una corrida a la vez entre todas las salas y unos 100.000 caracteres de salida. Cortar o **Detener** termina también los procesos hijos.
-- **La persona** puede correr los mismos comandos con **Probar**, en la pestaña Cambios. Eso no le da un turno a nadie.
+- **La persona** puede repetir con **Probar**, en la pestaña Cambios, los últimos tres comandos que aceptó para ese repo. Eso no le da un turno a nadie.
 - **Límites conocidos:** el código puede leer y escribir fuera de la copia, usar internet y hasta llamar a la API local de la app. Un proceso que se desprende y sobrevive al comando no se termina, ni los que queden si la app se cae. No hay tope de espacio para la copia. Los mensajes del propio `cmd` pueden perder los acentos.
 
 ## Markdown en el chat
@@ -381,7 +381,7 @@ El paso 7 pide más trabajo de infraestructura que de diseño. El modelo ya lo c
 - [x] Respuestas tardías y token de cada adaptador: un token por turno, que deja de valer al cerrarlo.
 - [x] Lectura de archivos para los agentes que lanza la app: un repo de Git por sala, con tools propias.
 - [x] Escritura de archivos para los agentes que lanza la app: en una copia, con aprobación de la persona al final.
-- [x] Build y tests para los agentes que lanza la app: solo los comandos que define la persona, sin aislamiento y con su OK en cada corrida.
+- [x] Build y tests para los agentes que lanza la app: el editor propone el comando y la persona da su OK en cada corrida, sin aislamiento.
 - [ ] Comandos largos: cuando los agentes tengan consola, un comando en marcha no debería contar como inactividad.
 - [ ] Trabajos largos: si la sala espera a que el agente termine o si el trabajo sigue aparte.
 - [ ] Nombre definitivo del proyecto.
