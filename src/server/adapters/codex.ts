@@ -1,5 +1,6 @@
-import { existsSync } from 'node:fs';
-import { delimiter, join } from 'node:path';
+import { existsSync, globSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { delimiter, dirname, join } from 'node:path';
 import type { AdapterEvent, AgentAdapter, TurnRequest, TurnResult } from './adapter.ts';
 import {
   cleanResult,
@@ -42,15 +43,25 @@ const DISABLED_FEATURES = [
   'workspace_dependencies',
 ];
 
-// npm instala un .cmd, que no se puede lanzar sin una consola en el medio: se usa el script al que apunta.
+// El .cmd y el script de npm abren una consola visible cuando la app no tiene una: se usa el programa nativo.
+function findNativeCodex(script: string): string | null {
+  try {
+    const manifest = createRequire(script).resolve(`@openai/codex-win32-${process.arch}/package.json`);
+    const root = dirname(manifest);
+    const [executable] = globSync('vendor/**/codex.exe', { cwd: root });
+    return executable ? join(root, executable) : null;
+  } catch {
+    return null;
+  }
+}
+
 function findCodex(): Program | null {
   for (const dir of (process.env.PATH ?? '').split(delimiter).filter(Boolean)) {
     const executable = join(dir, 'codex.exe');
     if (existsSync(executable)) return { command: executable, prefix: [] };
     const script = join(dir, 'node_modules', '@openai', 'codex', 'bin', 'codex.js');
-    if (existsSync(join(dir, 'codex.cmd')) && existsSync(script)) {
-      return { command: process.execPath, prefix: [script] };
-    }
+    const native = existsSync(script) ? findNativeCodex(script) : null;
+    if (native) return { command: native, prefix: [] };
   }
   return null;
 }
