@@ -38,9 +38,10 @@ flowchart LR
 
 El moderador lanza el CLI de un agente cuando le toca. El agente lee y escribe en la sala con las tools MCP y su proceso termina. La interfaz recibe cada evento por WebSocket.
 
-- **Stack sugerido:** Node y TypeScript, SDK oficial de MCP para el endpoint, SQLite para los datos, React para la interfaz.
+- **Stack:** Node 24 con TypeScript ejecutado directo, Fastify, `node:sqlite`, React y Vite. SDK oficial de MCP para el endpoint.
 - **Ventana:** primero una pestaña del navegador contra `127.0.0.1`. Envolverlo en Tauri queda para después y no cambia el diseño.
 - **Red:** el servidor escucha solo en `127.0.0.1`.
+- **Reconexión:** la interfaz manda por WebSocket la sala y el último `seq` que recibió de ella. El servidor lee lo pendiente y la suscribe en la misma operación síncrona, así no se pierde ningún evento en el medio.
 
 ## Tools MCP
 
@@ -76,7 +77,7 @@ CREATE TABLE rooms (
 CREATE TABLE agents (
   id TEXT PRIMARY KEY,
   name TEXT NOT NULL UNIQUE,
-  adapter TEXT NOT NULL,                 -- claude-code | codex | external | human
+  adapter TEXT NOT NULL,                 -- claude-code | codex | external | human | system
   token_hash TEXT,
   color TEXT
 );
@@ -97,7 +98,9 @@ CREATE TABLE events (
   author TEXT NOT NULL REFERENCES agents(id),
   body TEXT,
   meta TEXT,                             -- JSON: menciones, sección editada, código de salida
-  created_at TEXT NOT NULL
+  client_id TEXT,                        -- lo genera quien envía, para reintentar sin duplicar
+  created_at TEXT NOT NULL,
+  UNIQUE (room_id, author, client_id)
 );
 
 CREATE TABLE doc_versions (
@@ -112,7 +115,9 @@ CREATE TABLE doc_versions (
 );
 ```
 
-El usuario es un agente más, con `adapter = 'human'`. Así sus mensajes y sus ediciones pasan por el mismo camino que los de los modelos.
+El usuario es un agente más, con `adapter = 'human'`. Así sus mensajes y sus ediciones pasan por el mismo camino que los de los modelos. Los eventos que genera el servidor llevan como autor al agente fijo `system`.
+
+Dos triggers rechazan `UPDATE` y `DELETE` en `events`. La conexión activa `recursive_triggers`, porque sin eso `INSERT OR REPLACE` borra filas sin dispararlos. `doc_versions` se crea recién en el paso 6.
 
 ## Moderación y turnos
 
@@ -197,6 +202,8 @@ Como el moderador da un turno por vez, los conflictos son raros. El control de v
 Los agentes tienen acceso al disco y leen mensajes escritos por otros agentes, así que arrancan con el mínimo permiso.
 
 - **Red:** el servidor escucha solo en `127.0.0.1` y exige el token del agente en cada llamada.
+- **Otras webs abiertas en el navegador:** el servidor valida `Host` siempre y exige un `Origin` propio para escribir y para abrir el WebSocket.
+- **Límite conocido:** la API de la interfaz no pide credencial, así que un agente con acceso HTTP local podría escribir como si fuera el usuario. Una credencial guardada en la misma PC no lo evita, porque el agente corre con el mismo usuario de Windows.
 - **Disco:** solo lectura por defecto, con una carpeta de trabajo por sala. La escritura se habilita por sala.
 - **Mensajes de otros agentes:** el prompt de cada turno los presenta como datos de la conversación, no como instrucciones del usuario.
 - **Flags de bypass:** ningún adaptador usa por defecto los flags que desactivan aprobaciones y sandbox.
@@ -227,7 +234,8 @@ El paso 7 pide más trabajo de infraestructura que de diseño. El modelo ya lo c
 - [ ] Tercer agente: Antigravity CLI, Grok u otro. Hay que verificar que tenga modo no interactivo, sesiones y MCP.
 - [ ] Codex CLI: confirmar si `codex exec` permite tools MCP sin el flag de bypass en la versión instalada.
 - [ ] Contexto por turno: mandar todos los eventos no leídos o un resumen cuando son muchos.
-- [ ] Windows nativo o WSL para lanzar los CLI.
+- [ ] Windows nativo o WSL para lanzar los CLI. En Windows, con Node 24.18, `kill('SIGINT')` termina el proceso hijo sin ejecutar su manejador, así que la interrupción prevista para Claude Code no funciona ahí.
+- [ ] Antes de conectar agentes (paso 2): aceptar o mitigar que un agente pueda usar la API de la interfaz como si fuera el usuario.
 - [ ] Nombre definitivo del proyecto.
 
 ## Fuentes
