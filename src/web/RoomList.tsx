@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import type { Room, RoomStatus } from '../shared/types.ts';
+import type { Participant, Room, RoomStatus } from '../shared/types.ts';
 import { createRoom } from './api.ts';
 
 const STATUS_LABELS: Record<RoomStatus, string> = {
@@ -8,6 +8,15 @@ const STATUS_LABELS: Record<RoomStatus, string> = {
   paused: 'pausada',
   stopped: 'detenida',
 };
+
+const listFormat = new Intl.ListFormat('es-AR', { type: 'conjunction' });
+
+function describeParticipants(participants: Participant[]): string {
+  const agents = participants.filter((participant) => participant.adapter !== 'human');
+  return agents.length > 0
+    ? listFormat.format([...agents.map((agent) => agent.name), 'vos'])
+    : 'Solo vos';
+}
 
 interface RoomListProps {
   rooms: Room[];
@@ -32,8 +41,11 @@ export function RoomList({ rooms, activeId, onSelect, onCreated }: RoomListProps
               aria-current={room.id === activeId ? 'page' : undefined}
               onClick={() => onSelect(room.id)}
             >
-              <span className="room-name">{room.name}</span>
-              <span className={`room-status ${room.status}`}>{STATUS_LABELS[room.status]}</span>
+              <span className="room-heading">
+                <span className="room-name">{room.name}</span>
+                <span className={`room-status ${room.status}`}>{STATUS_LABELS[room.status]}</span>
+              </span>
+              <span className="muted">{describeParticipants(room.participants)}</span>
             </button>
           </li>
         ))}

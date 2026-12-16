@@ -28,7 +28,7 @@ button:disabled { cursor: default; opacity: 0.5; }
 
 .primary, .secondary { min-height: 44px; padding: 0 20px; border-radius: 8px; font-weight: 600; }
 .primary { border: 0; background: var(--accent); color: var(--bg); }
-.secondary { border: 1px solid var(--line-strong); background: transparent; }
+.secondary { flex: none; border: 1px solid var(--line-strong); background: transparent; }
 
 input, textarea {
   width: 100%;
@@ -57,8 +57,8 @@ label { font-size: 12px; color: var(--muted); }
 .room-list { display: flex; flex-direction: column; gap: 6px; min-height: 0; margin: 0 -4px; padding: 4px; overflow-y: auto; list-style: none; }
 .room {
   display: flex;
-  justify-content: space-between;
-  gap: 8px;
+  flex-direction: column;
+  gap: 2px;
   width: 100%;
   padding: 10px 12px;
   border: 1px solid transparent;
@@ -68,6 +68,7 @@ label { font-size: 12px; color: var(--muted); }
 }
 .room:hover { background: var(--selected); }
 .room[aria-current] { border-color: var(--line-strong); background: var(--selected); }
+.room-heading { display: flex; justify-content: space-between; gap: 8px; }
 .room-name { min-width: 0; overflow-wrap: anywhere; font-weight: 500; }
 .room-status { flex: none; color: var(--muted); font-size: 12px; line-height: 20px; }
 .room-status.running { color: var(--accent); }
@@ -75,7 +76,7 @@ label { font-size: 12px; color: var(--muted); }
 .main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .offline { padding: 8px 24px; background: var(--selected); color: var(--accent); font-size: 12px; }
 .empty { margin: auto; padding: 24px; color: var(--muted); }
-.chat-header { padding: 16px 24px; border-bottom: 1px solid var(--line); }
+.chat-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 24px; border-bottom: 1px solid var(--line); }
 .chat-header h1 { margin: 0; font-size: 18px; font-weight: 600; overflow-wrap: anywhere; }
 
 /* column-reverse ancla el scroll al final: scrollTop 0 es el último mensaje. */
