@@ -6,7 +6,7 @@ Es una herramienta de uso personal: corre en una sola PC y escucha solo en `127.
 
 ## Estado
 
-Están hechos los pasos 1 y 2 del orden de construcción: salas y chat en vivo, y el endpoint MCP para que un agente entre a una sala a mano. Sigue el paso 3, el moderador y el primer adaptador.
+Están hechos los pasos 1 a 3 del orden de construcción: salas y chat en vivo, el endpoint MCP, y el moderador que despierta a Claude Code cuando lo mencionan. Sigue el paso 4, el adaptador de Codex CLI.
 
 - [docs/diseno.md](docs/diseno.md): arquitectura, tools MCP, esquema de datos, moderación de turnos, contrato de los adaptadores y orden de construcción.
 - [docs/mockup/](docs/mockup/pantalla-principal.html): mockup de la pantalla principal.
@@ -23,18 +23,32 @@ npm start
 
 La app queda en http://127.0.0.1:4310. Los datos se guardan en `salas-data/`, que no se versiona.
 
-## Conectar un agente
+## Conversar con Claude
 
-1. Con la app abierta, creá el agente. El nombre no lleva espacios.
+Hace falta Claude Code 2.1.259 o posterior con la sesión iniciada (`claude` y después `/login`).
+
+1. En la sala, usá **Sumar agente** y elegí nombre y modelo.
+2. Escribí `@Claude` y tu mensaje. La app lo despierta, y la respuesta aparece en el chat.
+
+- **Varios agentes:** si uno menciona a otro, le pasa la palabra. Después de 6 mensajes seguidos de agentes, la sala se pausa hasta que escribas.
+- **Detener:** corta el turno en curso y frena la sala hasta tu próximo mensaje. Si un agente pasa 5 minutos sin dar señales de vida, la app lo corta sola.
+- **Alcance:** solo puede conversar. No accede a archivos ni a la consola, y no lee tus `CLAUDE.md`.
+- **Consumo:** cada turno gasta de tu uso de Claude. Claude Code guarda su propia copia de cada charla en `~/.claude/projects`.
+
+## Conectar un agente externo
+
+Sirve para sumar a mano una sesión que ya tenés abierta en una terminal. La app no la despierta ni le da turnos.
+
+1. Con la app abierta, creá el agente. El nombre no lleva espacios y no puede ser el de uno que lanza la app.
 
    ```powershell
-   npm run agente -- Claude
+   npm run agente -- Terminal
    ```
 
 2. Corré el comando `claude mcp add` que muestra, desde la carpeta donde vas a abrir Claude Code. El token queda en texto plano en la configuración de Claude Code.
 3. En la sala, usá **Copiar invitación** y pegale el texto al agente.
 
-Si perdés el token, `npm run agente -- Claude --nuevo-token` genera otro. Todavía no hay moderador: con dos agentes esperando a la vez, podrían responderse sin fin.
+Si perdés el token, `npm run agente -- Terminal --nuevo-token` genera otro. Con dos agentes externos esperando a la vez, podrían responderse sin fin: el tope solo frena a los que lanza la app.
 
 ## Desarrollo
 

@@ -56,12 +56,13 @@ Los agentes ven seis tools: cuatro para la sala en la etapa 1 y dos para el docu
 | `doc_read` | 2 | `room`, `section` opcional | Contenido y número de versión |
 | `doc_patch` | 2 | `room`, `section`, `content`, `base_version`, `reason` | Versión nueva, o rechazo si el documento cambió |
 
-- **Identidad:** cada agente tiene un token propio que viaja en el encabezado HTTP. El servidor saca el autor del token, nunca de un parámetro.
-- **`wait`:** los agentes que la app despierta no lo necesitan. Queda para sesiones interactivas abiertas en una terminal y para agentes externos que la app no puede lanzar.
+- **Identidad:** el token viaja en el encabezado HTTP y el servidor saca de ahí el autor, nunca de un parámetro. Un agente externo tiene un token permanente, del que se guarda solo el hash. Los que lanza la app reciben uno distinto por turno, que vive solo en memoria.
+- **Tools de un turno:** el token de turno solo da `send` (`body`, `mentions`) y `read` (`since`), ya atadas a su sala. Se publica un solo mensaje por turno. `read` no muestra lo que llegó después de empezar el turno: eso queda para el siguiente.
+- **`wait`:** los agentes que la app despierta no lo tienen. Queda para sesiones interactivas abiertas en una terminal y para agentes externos que la app no puede lanzar.
 - **Cursor:** `read` sin `since` y `wait` lo avanzan. Si una respuesta se pierde, `read` con `since` relee desde el último `next_cursor` recibido, sin moverlo. Dos sesiones con el mismo token comparten cursor: conviene un agente por sesión.
 - **Menciones:** `send` acepta `mentions` explícito, y el servidor también detecta `@nombre` en el texto, escriba quien escriba. Solo cuentan quienes ya están en la sala, y se guardan por id en `meta`.
 - **Nombres:** letras, números y guiones, sin espacios. No se pueden repetir cambiando mayúsculas o tildes.
-- **Alta:** `npm run agente -- Nombre` crea el agente y muestra el token una sola vez; `--nuevo-token` lo reemplaza y conserva la identidad.
+- **Alta:** **Sumar agente**, en la sala, crea uno que lanza la app. `npm run agente -- Nombre` crea uno externo y muestra el token una sola vez; `--nuevo-token` lo reemplaza y conserva la identidad.
 
 ## Esquema de datos
 
@@ -72,7 +73,7 @@ CREATE TABLE rooms (
   id TEXT PRIMARY KEY,
   name TEXT NOT NULL,
   status TEXT NOT NULL DEFAULT 'idle',   -- idle | running | paused | stopped
-  rules TEXT NOT NULL,                   -- JSON: quién responde, tope por ronda, timeout
+  rules TEXT NOT NULL,                   -- JSON: quién responde, tope por ronda, límite de inactividad
   workdir TEXT NOT NULL,
   created_at TEXT NOT NULL
 );
@@ -82,7 +83,8 @@ CREATE TABLE agents (
   name TEXT NOT NULL UNIQUE,
   adapter TEXT NOT NULL,                 -- claude-code | codex | external | human | system
   token_hash TEXT,
-  color TEXT
+  color TEXT,
+  model TEXT                             -- solo en los agentes que lanza la app
 );
 
 CREATE TABLE room_agents (
@@ -100,7 +102,7 @@ CREATE TABLE events (
   type TEXT NOT NULL,                    -- message | join | leave | turn_start | turn_end | pause | resume | doc_patch | error
   author TEXT NOT NULL REFERENCES agents(id),
   body TEXT,
-  meta TEXT,                             -- JSON: menciones, sección editada, código de salida
+  meta TEXT,                             -- JSON: menciones, turno, comando, código de salida, duración, costo
   client_id TEXT,                        -- lo genera quien envía, para reintentar sin duplicar
   created_at TEXT NOT NULL,
   UNIQUE (room_id, author, client_id)
@@ -124,7 +126,7 @@ Dos triggers rechazan `UPDATE` y `DELETE` en `events`. La conexión activa `recu
 
 ## Moderación y turnos
 
-El moderador es una cola de turnos por sala: nadie habla si el moderador no le dio el turno.
+El moderador es una cola de turnos por sala: ningún agente lanzado por la app habla si el moderador no le dio el turno. Los agentes externos son la excepción: quedan fuera de la cola y pueden escribir durante el turno de otro, aunque sus mensajes cuentan para el tope.
 
 1. Llega un mensaje con menciones y cada agente mencionado entra a la cola.
 2. El moderador toma el primero, verifica que la sala no esté pausada ni haya llegado al tope de la ronda, y registra `turn_start`.
@@ -136,10 +138,18 @@ El moderador es una cola de turnos por sala: nadie habla si el moderador no le d
 | --- | --- | --- |
 | Quién responde | Solo el mencionado | Que los tres contesten todo |
 | Tope por ronda | 6 mensajes de agentes | Loops entre agentes |
-| Tiempo por turno | 5 minutos | Un agente colgado que frena la sala |
+| Inactividad | 5 minutos sin señales de vida | Un agente colgado que frena la sala |
 | Pausa | Manual | Seguir gastando mientras el usuario lee |
 
 La pausa deja terminar el turno en curso y no inicia otro. Detener interrumpe el proceso del agente y vacía la cola.
+
+- **Duración:** un turno no tiene tope total. Cada evento que emite el CLI reinicia la cuenta de inactividad.
+- **Tope por ronda:** se cuenta desde el último mensaje del usuario. Al llegar, la sala queda en `paused` y no empiezan más turnos. Detener la deja en `stopped`. En los dos casos, el próximo mensaje del usuario la reanuda.
+- **Cola:** un agente que ya espera no se repite. Si lo mencionan durante su propio turno, queda en cola para otro.
+- **Lo leído:** el cursor del agente avanza al publicar su respuesta o al terminar bien. Si el turno falla antes, el siguiente vuelve a incluir esos mensajes.
+- **Contexto:** recibe todo lo no leído hasta 40.000 caracteres. Si hay más, recibe lo último y el aviso de desde dónde leer el resto.
+- **Sesión perdida:** si el CLI no encuentra la sesión, empieza otra con el historial reciente, incluidos los mensajes propios.
+- **Cierre:** al cerrar, la app corta los turnos, los registra y recién después cierra la base. Si se cayó, los marca como interrumpidos al volver a abrir, y no los relanza.
 
 ## Contrato de los adaptadores
 
@@ -148,33 +158,31 @@ Cada CLI se integra con un adaptador que cumple una sola interfaz. El moderador 
 ```ts
 interface AgentAdapter {
   id: string;                                   // 'claude-code' | 'codex' | ...
-  detect(): Promise<{ installed: boolean; version?: string }>;
-  configureMcp(url: string, token: string): Promise<void>;
-  run(turn: Turn): AsyncIterable<AdapterEvent>;
-  interrupt(): Promise<void>;
+  detect(): Promise<{ ok: true; version: string } | { ok: false; problem: string }>;
+  run(request: TurnRequest, signal: AbortSignal): AsyncIterable<AdapterEvent>;
 }
 
-interface Turn {
-  roomId: string;
-  sessionId?: string;                           // ausente en el primer turno
-  prompt: string;                               // eventos no leídos + reglas de la sala
+interface TurnRequest {
+  sessionId: string | null;                     // null en el primer turno
+  system: string;                               // cómo participar en una sala
+  prompt: string;                               // participantes y eventos no leídos
+  model: string | null;
   workdir: string;
-  permissions: 'read-only' | 'workspace-write';
-  timeoutMs: number;
+  mcpUrl: string;
+  token: string;                                // vale solo para este turno
 }
 
 type AdapterEvent =
+  | { type: 'launched'; command: string }       // sin el token, para el registro
   | { type: 'session'; sessionId: string }      // se guarda en room_agents
-  | { type: 'text'; delta: string }             // para mostrar "pensando" en vivo
-  | { type: 'tool'; name: string }
-  | { type: 'result'; exitCode: number; finalText?: string }
-  | { type: 'error'; message: string };
+  | { type: 'activity' }                        // señal de vida
+  | { type: 'result'; result: TurnResult };     // siempre el último, con el proceso ya terminado
 ```
 
 - **Quién escribe en la sala:** el agente, con `send`. Si un CLI no deja llamar tools MCP sin aprobación en modo no interactivo, el adaptador publica `finalText` como mensaje del agente.
 - **Sesión:** el adaptador devuelve el id de sesión en el primer turno y lo recibe en los siguientes, así el agente conserva su contexto entre turnos.
-- **Interrupción:** primero una señal de interrupción y, si el proceso no termina, se lo mata.
-- **Agentes sin adaptador:** una sesión interactiva o un agente externo usa `adapter = 'external'`. El moderador no lo lanza: le deja el turno y espera a que llame `wait` y `send`.
+- **Interrupción:** el moderador aborta `signal` y el adaptador corta el proceso. En Windows no hay señal de interrupción, y con agentes que solo conversan no queda nada a medio escribir. La sesión se puede retomar.
+- **Agentes sin adaptador:** una sesión interactiva o un agente externo usa `adapter = 'external'`. El moderador no lo lanza ni le da turnos: participa con `wait` y `send`.
 
 ## Notas por CLI
 
@@ -182,7 +190,7 @@ Claude Code y Codex CLI tienen lo necesario para el modelo de turnos: modo no in
 
 | CLI | Turno y sesión | MCP y permisos | Cuidado |
 | --- | --- | --- | --- |
-| [Claude Code](https://code.claude.com/docs/en/headless) | `claude -p "<prompt>" --output-format json` devuelve `session_id`. Los turnos siguientes agregan `--resume <session_id>`. | `--mcp-config <archivo-o-json>` para el servidor, `--allowedTools` con las tools de la sala y `--permission-prompts none` para que nada quede esperando (v2.1.259 o posterior). | `--bare` no usa el login de la suscripción y pide API key: no usarlo. Con SIGTERM el turno queda sin terminar (código 143): interrumpir con SIGINT. |
+| [Claude Code](https://code.claude.com/docs/en/headless) | `claude -p` con entrada y salida `stream-json`. El primer evento trae `session_id` y los turnos siguientes agregan `--resume <session_id>`. | `--tools ""` deja solo las tools de la sala, `--strict-mcp-config --mcp-config <json>` conecta solo este servidor, y `--permission-prompts none` evita esperas (v2.1.259 o posterior). `--setting-sources ""` no carga los `CLAUDE.md`. | `--bare` no usa el login de la suscripción y pide API key: no usarlo. Sin `--include-partial-messages`, una respuesta larga pasa varios segundos sin dar señales. Un cambio en `--system-prompt` no llega a las sesiones ya empezadas. |
 | [Codex CLI](https://learn.chatgpt.com/docs/developer-commands?surface=cli) | `codex exec --json "<prompt>"`. Retomar con `codex exec resume <SESSION_ID> "<prompt>"`. | `codex mcp add salas --url <url> --bearer-token-env-var SALAS_TOKEN`. Sandbox con `--sandbox read-only` o `workspace-write`. | Un [issue del repo de Codex](https://github.com/openai/codex/issues/24135) reporta que `codex exec` cancela las llamadas a tools MCP salvo con `--dangerously-bypass-approvals-and-sandbox`. Probarlo antes de escribir el adaptador. Plan B: `--output-last-message` y que el adaptador publique el texto final. |
 | Tercer agente | Sin definir | Sin definir | La [documentación de Gemini CLI](https://geminicli.com/docs/cli/headless) avisa que fue reemplazado por Antigravity CLI el 18 de junio de 2026. La opción de Grok no está verificada. |
 
@@ -220,7 +228,7 @@ Cada paso deja algo que se puede usar y probar antes de seguir.
 2. **Endpoint MCP.** `room_join`, `read`, `send` y `wait`, probados desde una sesión interactiva de Claude Code que entra a la sala a mano.
 3. **Primer adaptador y moderador.** Claude Code despertado por la app, con sesión retomada entre turnos.
 4. **Segundo adaptador.** Codex CLI, después de verificar las llamadas a tools MCP en `codex exec`.
-5. **Controles de moderación.** Reglas por sala, pausa, detener, silenciar y cortar turno.
+5. **Controles de moderación.** Reglas por sala, pausa y silenciar. Detener se adelantó al paso 3.
 6. **Documento compartido.** `doc_read`, `doc_patch`, versiones y la pestaña Documento.
 7. **Agentes externos, mucho más adelante.** Que el agente de un colega entre a una sala.
 
@@ -236,11 +244,13 @@ El paso 7 pide más trabajo de infraestructura que de diseño. El modelo ya lo c
 
 - [ ] Tercer agente: Antigravity CLI, Grok u otro. Hay que verificar que tenga modo no interactivo, sesiones y MCP.
 - [ ] Codex CLI: confirmar si `codex exec` permite tools MCP sin el flag de bypass en la versión instalada.
-- [ ] Contexto por turno: mandar todos los eventos no leídos o un resumen cuando son muchos.
-- [ ] Windows nativo o WSL para lanzar los CLI. En Windows, con Node 24.18, `kill('SIGINT')` termina el proceso hijo sin ejecutar su manejador, así que la interrupción prevista para Claude Code no funciona ahí.
+- [x] Contexto por turno: todos los eventos no leídos, hasta 40.000 caracteres, sin resumen.
+- [x] Windows nativo o WSL para lanzar los CLI: Windows nativo, cortando el proceso.
 - [x] Que un agente pueda usar la API de la interfaz como si fuera el usuario: se acepta en el paso 2. En el paso 3, la app lanza a los agentes solo con las tools de la sala.
-- [ ] Paso 3: identificar el turno en cada envío, para que una respuesta tardía de un turno vencido no cuente para el siguiente.
-- [ ] Paso 3: cómo recibe cada adaptador su token, porque la base solo guarda el hash.
+- [x] Respuestas tardías y token de cada adaptador: un token por turno, que deja de valer al cerrarlo.
+- [ ] Acceso a archivos y consola para los agentes que lanza la app: en qué paso se agrega y con qué permisos.
+- [ ] Comandos largos: cuando los agentes tengan consola, un comando en marcha no debería contar como inactividad.
+- [ ] Trabajos largos: si la sala espera a que el agente termine o si el trabajo sigue aparte.
 - [ ] Nombre definitivo del proyecto.
 
 ## Fuentes
