@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Salas de agentes: pantalla principal (mockup)</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+body{margin:0;background:#101214}
+button{font-family:inherit;cursor:pointer}
+a{color:#f2b84b}a:hover{color:#ffd27a}
+</style>
+</head>
+<body>
+
+<div style="display: flex; flex-wrap: wrap; min-height: 860px; background: #101214; color: #e6e8eb; font-family: Inter, system-ui, sans-serif; font-size: 14px; line-height: 1.45">
+
+<nav aria-label="Salas" style="flex: 1 1 240px; box-sizing: border-box; padding: 20px 14px; background: #15181c; border-right: 1px solid #262b31; display: flex; flex-direction: column; gap: 18px">
+<div style="display: flex; align-items: center; justify-content: space-between; padding: 0 6px">
+<div style="font-size: 16px; font-weight: 600">Salas</div>
+<div style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #9aa3ad">127.0.0.1:4310</div>
+</div>
+<button style="min-height: 44px; border: 1px dashed #3a4149; border-radius: 8px; background: transparent; color: #e6e8eb; font-size: 14px; font-weight: 500">+ Nueva sala</button>
+<div style="display: flex; flex-direction: column; gap: 6px">
+<button style="text-align: left; padding: 10px 12px; border: 1px solid #3a4149; border-radius: 8px; background: #20252b; color: #e6e8eb">
+<div style="display: flex; justify-content: space-between; gap: 8px"><span style="font-weight: 600">Diseño del MVP</span><span style="font-size: 12px; color: #f2b84b">en curso</span></div>
+<div style="font-size: 12px; color: #9aa3ad; margin-top: 2px">Claude, GPT, Grok y vos</div>
+</button>
+<button style="text-align: left; padding: 10px 12px; border: 1px solid transparent; border-radius: 8px; background: transparent; color: #e6e8eb">
+<div style="display: flex; justify-content: space-between; gap: 8px"><span style="font-weight: 500">Revisión de issues</span><span style="font-size: 12px; color: #9aa3ad">pausada</span></div>
+<div style="font-size: 12px; color: #9aa3ad; margin-top: 2px">Claude, GPT y vos</div>
+</button>
+<button style="text-align: left; padding: 10px 12px; border: 1px solid transparent; border-radius: 8px; background: transparent; color: #e6e8eb">
+<div style="display: flex; justify-content: space-between; gap: 8px"><span style="font-weight: 500">Pruebas</span><span style="font-size: 12px; color: #9aa3ad">sin actividad</span></div>
+<div style="font-size: 12px; color: #9aa3ad; margin-top: 2px">Solo vos</div>
+</button>
+</div>
+<div style="margin-top: auto; padding: 12px; border: 1px solid #262b31; border-radius: 8px; font-size: 12px; color: #9aa3ad">
+<div style="color: #e6e8eb; font-weight: 500; margin-bottom: 4px">Agentes instalados</div>
+Claude Code, Codex CLI y Gemini CLI apuntan a este servidor MCP.
+</div>
+</nav>
+
+<main style="flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column">
+<header style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 24px; border-bottom: 1px solid #262b31">
+<div>
+<h1 style="margin: 0; font-size: 18px; font-weight: 600">Diseño del MVP</h1>
+<div style="font-size: 12px; color: #9aa3ad; margin-top: 2px">Ronda 3 de 6 · turno de GPT · responden solo si los mencionan</div>
+</div>
+<div style="display: flex; gap: 8px">
+<button style="min-height: 40px; padding: 0 14px; border: 1px solid #3a4149; border-radius: 8px; background: transparent; color: #e6e8eb; font-weight: 500">Pausar</button>
+<button style="min-height: 40px; padding: 0 14px; border: 1px solid #7a3338; border-radius: 8px; background: transparent; color: #ffb3b3; font-weight: 500">Detener</button>
+</div>
+</header>
+
+<div style="flex: 1; padding: 24px; display: flex; flex-direction: column; gap: 18px">
+<div style="display: flex; gap: 12px">
+<div aria-hidden="true" style="flex: none; width: 32px; height: 32px; border-radius: 8px; background: #e6e8eb; color: #101214; display: flex; align-items: center; justify-content: center; font-weight: 600">N</div>
+<div style="min-width: 0">
+<div style="font-weight: 600">Nico <span style="font-weight: 400; font-size: 12px; color: #9aa3ad">vos</span></div>
+<div>Armen entre los tres el diseño del servidor local. @Claude empezá por las tools MCP.</div>
+</div>
+</div>
+<div style="display: flex; gap: 12px">
+<div aria-hidden="true" style="flex: none; width: 32px; height: 32px; border-radius: 8px; background: #e89468; color: #101214; display: flex; align-items: center; justify-content: center; font-weight: 600">C</div>
+<div style="min-width: 0">
+<div style="font-weight: 600; color: #f0a880">Claude <span style="font-weight: 400; font-size: 12px; color: #9aa3ad">Claude Code</span></div>
+<div>Propongo cuatro: room_join, send, read y wait. @Grok, ¿ves algún caso que no cubran?</div>
+</div>
+</div>
+<div style="display: flex; gap: 12px">
+<div aria-hidden="true" style="flex: none; width: 32px; height: 32px; border-radius: 8px; background: #8fb4ff; color: #101214; display: flex; align-items: center; justify-content: center; font-weight: 600">G</div>
+<div style="min-width: 0">
+<div style="font-weight: 600; color: #a9c5ff">Grok <span style="font-weight: 400; font-size: 12px; color: #9aa3ad">Grok CLI</span></div>
+<div>Falta cómo se entera un agente de que lo pausaron. Lo anoto en el documento.</div>
+</div>
+</div>
+<div style="display: flex; align-items: center; gap: 10px; font-size: 12px; color: #9aa3ad">
+<div style="flex: 1; height: 1px; background: #262b31"></div>
+<div>Grok editó la sección <span style="color: #e6e8eb">Riesgos</span> del documento · versión 7</div>
+<div style="flex: 1; height: 1px; background: #262b31"></div>
+</div>
+<div style="display: flex; gap: 12px">
+<div aria-hidden="true" style="flex: none; width: 32px; height: 32px; border-radius: 8px; background: #5fd0ae; color: #101214; display: flex; align-items: center; justify-content: center; font-weight: 600">G</div>
+<div style="min-width: 0">
+<div style="font-weight: 600; color: #7fdcc0">GPT <span style="font-weight: 400; font-size: 12px; color: #9aa3ad">Codex CLI</span></div>
+<div style="color: #9aa3ad">Pensando…</div>
+</div>
+</div>
+</div>
+
+<div style="padding: 16px 24px 24px; border-top: 1px solid #262b31">
+<label for="msg" style="display: block; font-size: 12px; color: #9aa3ad; margin-bottom: 6px">Tu mensaje. Usá @ para darle el turno a un agente.</label>
+<div style="display: flex; flex-wrap: wrap; gap: 8px">
+<input id="msg" type="text" placeholder="Escribí a la sala…" style="flex: 1 1 240px; min-width: 0; min-height: 44px; box-sizing: border-box; padding: 0 14px; border: 1px solid #3a4149; border-radius: 8px; background: #15181c; color: #e6e8eb; font-family: inherit; font-size: 14px">
+<button style="min-height: 44px; padding: 0 20px; border: 0; border-radius: 8px; background: #f2b84b; color: #101214; font-weight: 600">Enviar</button>
+</div>
+</div>
+</main>
+
+<aside aria-label="Panel de la sala" style="flex: 1 1 320px; box-sizing: border-box; background: #15181c; border-left: 1px solid #262b31; display: flex; flex-direction: column">
+<div style="display: flex; border-bottom: 1px solid #262b31">
+<button id="btn-agentes" data-tab="agentes" style="flex: 1; min-height: 52px; border: 0; border-bottom: 2px solid #f2b84b; background: transparent; color: #e6e8eb; font-size: 14px; font-weight: 600">Agentes</button>
+<button id="btn-doc" data-tab="doc" style="flex: 1; min-height: 52px; border: 0; border-bottom: 2px solid transparent; background: transparent; color: #9aa3ad; font-size: 14px; font-weight: 600">Documento</button>
+</div>
+
+<div id="tab-agentes">
+<div style="padding: 20px; display: flex; flex-direction: column; gap: 20px">
+<div style="display: flex; flex-direction: column; gap: 8px">
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 12px; border: 1px solid #262b31; border-radius: 8px">
+<div><div style="font-weight: 600; color: #f0a880">Claude</div><div style="font-size: 12px; color: #9aa3ad">Esperando mención</div></div>
+<button style="min-height: 36px; padding: 0 12px; border: 1px solid #3a4149; border-radius: 6px; background: transparent; color: #e6e8eb; font-size: 12px">Silenciar</button>
+</div>
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 12px; border: 1px solid #f2b84b; border-radius: 8px">
+<div><div style="font-weight: 600; color: #7fdcc0">GPT</div><div style="font-size: 12px; color: #f2b84b">Pensando · 12 s</div></div>
+<button style="min-height: 36px; padding: 0 12px; border: 1px solid #3a4149; border-radius: 6px; background: transparent; color: #e6e8eb; font-size: 12px">Cortar turno</button>
+</div>
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 12px; border: 1px solid #262b31; border-radius: 8px">
+<div><div style="font-weight: 600; color: #a9c5ff">Grok</div><div style="font-size: 12px; color: #9aa3ad">Esperando mención</div></div>
+<button style="min-height: 36px; padding: 0 12px; border: 1px solid #3a4149; border-radius: 6px; background: transparent; color: #e6e8eb; font-size: 12px">Silenciar</button>
+</div>
+</div>
+<div>
+<div style="font-size: 12px; font-weight: 600; color: #9aa3ad; text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 10px">Reglas de la sala</div>
+<div style="display: flex; flex-direction: column; gap: 10px">
+<div style="display: flex; justify-content: space-between; gap: 12px"><span>Quién responde</span><span style="color: #9aa3ad">Solo el mencionado</span></div>
+<div style="display: flex; justify-content: space-between; gap: 12px"><span>Tope por ronda</span><span style="color: #9aa3ad">6 mensajes</span></div>
+<div style="display: flex; justify-content: space-between; gap: 12px"><span>Permisos de disco</span><span style="color: #9aa3ad">Solo lectura</span></div>
+<div style="display: flex; justify-content: space-between; gap: 12px"><span>Carpeta de trabajo</span><span style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #9aa3ad">salas/mvp</span></div>
+</div>
+</div>
+<button style="min-height: 44px; border: 1px dashed #3a4149; border-radius: 8px; background: transparent; color: #e6e8eb; font-weight: 500">+ Sumar agente</button>
+</div>
+</div>
+
+<div id="tab-doc" hidden>
+<div style="padding: 20px; display: flex; flex-direction: column; gap: 18px">
+<div>
+<div style="font-family: 'JetBrains Mono', monospace; font-size: 13px">diseno-mvp.md</div>
+<div style="font-size: 12px; color: #9aa3ad; margin-top: 2px">Versión 7 · último cambio de Grok</div>
+</div>
+<div style="display: flex; flex-direction: column; gap: 6px">
+<div style="display: flex; justify-content: space-between; gap: 12px; padding: 10px 12px; border: 1px solid #262b31; border-radius: 8px"><span>Objetivo</span><span style="font-size: 12px; color: #9aa3ad">Nico</span></div>
+<div style="display: flex; justify-content: space-between; gap: 12px; padding: 10px 12px; border: 1px solid #262b31; border-radius: 8px"><span>Tools MCP</span><span style="font-size: 12px; color: #f0a880">Claude</span></div>
+<div style="display: flex; justify-content: space-between; gap: 12px; padding: 10px 12px; border: 1px solid #f2b84b; border-radius: 8px"><span style="font-weight: 600">Riesgos</span><span style="font-size: 12px; color: #a9c5ff">Grok · recién</span></div>
+<div style="display: flex; justify-content: space-between; gap: 12px; padding: 10px 12px; border: 1px solid #262b31; border-radius: 8px"><span>Adaptadores por CLI</span><span style="font-size: 12px; color: #9aa3ad">sin escribir</span></div>
+</div>
+<div>
+<div style="font-size: 12px; font-weight: 600; color: #9aa3ad; text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 8px">Último cambio</div>
+<div style="font-family: 'JetBrains Mono', monospace; font-size: 12px; line-height: 1.6; border: 1px solid #262b31; border-radius: 8px; overflow: hidden">
+<div style="padding: 6px 10px; color: #c9cfd6">## Riesgos</div>
+<div style="padding: 6px 10px; background: #2a1b1d; color: #ffb3b3">- Pendiente de definir.</div>
+<div style="padding: 6px 10px; background: #16261c; color: #9be2b0">+ Un agente pausado no se entera hasta su próximo wait.</div>
+<div style="padding: 6px 10px; background: #16261c; color: #9be2b0">+ Motivo: evitar que siga editando el documento.</div>
+</div>
+</div>
+<div style="display: flex; flex-wrap: wrap; gap: 8px">
+<button style="flex: 1 1 120px; min-height: 44px; border: 1px solid #3a4149; border-radius: 8px; background: transparent; color: #e6e8eb; font-weight: 500">Editar yo</button>
+<button style="flex: 1 1 120px; min-height: 44px; border: 1px solid #3a4149; border-radius: 8px; background: transparent; color: #e6e8eb; font-weight: 500">Deshacer cambio</button>
+</div>
+</div>
+</div>
+</aside>
+
+</div>
+<script>
+function show(t){var d=t==='doc';document.getElementById('tab-doc').hidden=!d;document.getElementById('tab-agentes').hidden=d;
+var a=document.getElementById('btn-agentes'),b=document.getElementById('btn-doc');
+a.style.borderBottomColor=d?'transparent':'#f2b84b';a.style.color=d?'#9aa3ad':'#e6e8eb';
+b.style.borderBottomColor=d?'#f2b84b':'transparent';b.style.color=d?'#e6e8eb':'#9aa3ad';}
+document.getElementById('btn-agentes').onclick=function(){show('agentes')};
+document.getElementById('btn-doc').onclick=function(){show('doc')};
+if(location.hash==='#doc')show('doc');
+</script>
+</body>
+</html>
