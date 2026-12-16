@@ -1,0 +1,26 @@
+import { text } from 'node:stream/consumers';
+
+const args = process.argv.slice(2);
+const print = (message) => console.log(JSON.stringify(message));
+
+if (args.includes('--version')) {
+  console.log(process.env.FAKE_VERSION ?? 'codex-cli 0.153.4');
+  process.exit();
+}
+
+const prompt = await text(process.stdin);
+if (prompt === 'perdida') {
+  console.error('Error: thread/resume failed: no rollout found for thread id x');
+  process.exit(1);
+}
+print({ type: 'thread.started', thread_id: 'abc' });
+print({ type: 'turn.started' });
+if (prompt === 'cuelga') setInterval(() => {}, 1000);
+else if (prompt === 'falla') {
+  const message = JSON.stringify({ status: 400, error: { message: `modelo no disponible ${process.env.SALAS_TOKEN}` } });
+  print({ type: 'error', message });
+  print({ type: 'turn.failed', error: { message } });
+  process.exitCode = 1;
+} else {
+  print({ type: 'turn.completed', usage: { input_tokens: 10, cached_input_tokens: 4, output_tokens: 2 } });
+}

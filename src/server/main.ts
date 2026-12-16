@@ -2,6 +2,7 @@ import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { DEV_WEB_PORT, HOST, PORT } from '../shared/network.ts';
 import { ClaudeCodeAdapter } from './adapters/claude-code.ts';
+import { CodexAdapter } from './adapters/codex.ts';
 import { Agents } from './agents.ts';
 import { createApp } from './app.ts';
 import { openDatabase } from './db.ts';
@@ -17,7 +18,7 @@ const db = openDatabase(databasePath);
 const rooms = new Rooms(db, join(dataDir, 'salas'));
 const moderator = new Moderator({
   rooms,
-  adapters: [new ClaudeCodeAdapter()],
+  adapters: [new ClaudeCodeAdapter(), new CodexAdapter()],
   mcpUrl: `http://${HOST}:${PORT}/mcp`,
 });
 const app = await createApp({

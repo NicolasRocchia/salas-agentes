@@ -13,7 +13,6 @@ type Listener = (notice: Notice) => void;
 export interface RoomRules {
   responders: 'mentioned';
   maxAgentMessagesPerRound: number;
-  inactivityTimeoutMs: number;
 }
 
 export interface Turn {
@@ -71,7 +70,6 @@ const PAGE_MAX_CHARS = 40_000;
 const DEFAULT_RULES: RoomRules = {
   responders: 'mentioned',
   maxAgentMessagesPerRound: 6,
-  inactivityTimeoutMs: 5 * 60 * 1000,
 };
 
 const SELECT_ROOM = 'SELECT id, name, status, created_at AS createdAt FROM rooms';

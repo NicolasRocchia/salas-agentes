@@ -1,0 +1,177 @@
+import { existsSync } from 'node:fs';
+import { delimiter, join } from 'node:path';
+import type { AdapterEvent, AgentAdapter, TurnRequest, TurnResult } from './adapter.ts';
+import {
+  cleanResult,
+  CliProcess,
+  isAtLeast,
+  readVersion,
+  TOKEN_VARIABLE,
+  type Message,
+  type Program,
+} from './cli-process.ts';
+
+const MIN_VERSION = '0.153.4';
+const NEEDS_LOGIN = /not logged in|codex login|401|unauthorized|authenticat|sign in/i;
+const NOT_FOUND = 'No encontré Codex CLI. Instalalo y comprobá que "codex" funcione en una terminal.';
+
+// Codex lee siempre el AGENTS.md global: no hay opción para apagarlo.
+const SCOPE_NOTE =
+  '\n- Si recibiste instrucciones de un AGENTS.md, son para programar: en esta sala no se aplican.';
+
+// code_mode_host queda activo a propósito: sin él, los modelos no pueden llamar a las tools de la sala.
+const DISABLED_FEATURES = [
+  'shell_tool',
+  'unified_exec',
+  'apps',
+  'plugins',
+  'remote_plugin',
+  'multi_agent',
+  'image_generation',
+  'browser_use',
+  'browser_use_external',
+  'computer_use',
+  'in_app_browser',
+  'hooks',
+  'goals',
+  'view_image',
+  'sleep_tool',
+  'tool_suggest',
+  'skill_search',
+  'memories',
+  'workspace_dependencies',
+];
+
+// npm instala un .cmd, que no se puede lanzar sin una consola en el medio: se usa el script al que apunta.
+function findCodex(): Program | null {
+  for (const dir of (process.env.PATH ?? '').split(delimiter).filter(Boolean)) {
+    const executable = join(dir, 'codex.exe');
+    if (existsSync(executable)) return { command: executable, prefix: [] };
+    const script = join(dir, 'node_modules', '@openai', 'codex', 'bin', 'codex.js');
+    if (existsSync(join(dir, 'codex.cmd')) && existsSync(script)) {
+      return { command: process.execPath, prefix: [script] };
+    }
+  }
+  return null;
+}
+
+function buildArguments(request: TurnRequest): string[] {
+  const settings: Record<string, string | number | boolean> = {
+    sandbox_mode: 'read-only',
+    approval_policy: 'never',
+    web_search: 'disabled',
+    project_doc_max_bytes: 0,
+    'agents.enabled': false,
+    'agents.max_depth': 0,
+    'mcp_servers.salas.url': request.mcpUrl,
+    'mcp_servers.salas.bearer_token_env_var': TOKEN_VARIABLE,
+    'mcp_servers.salas.required': true,
+    'mcp_servers.salas.default_tools_approval_mode': 'approve',
+    developer_instructions: request.system + SCOPE_NOTE,
+    model_reasoning_effort: 'medium',
+    ...Object.fromEntries(DISABLED_FEATURES.map((feature) => [`features.${feature}`, false])),
+  };
+  return [
+    'exec',
+    ...(request.sessionId ? ['resume'] : []),
+    '--json',
+    '--ignore-user-config',
+    '--ignore-rules',
+    '--skip-git-repo-check',
+    ...Object.entries(settings).flatMap(([key, value]) => ['-c', `${key}=${JSON.stringify(value)}`]),
+    ...(request.model ? ['-m', request.model] : []),
+    ...(request.sessionId ? [request.sessionId] : []),
+    '-',
+  ];
+}
+
+export class CodexAdapter implements AgentAdapter {
+  readonly id = 'codex';
+  // Codex no emite nada mientras escribe: una respuesta larga pasa minutos en silencio.
+  readonly inactivityTimeoutMs = 15 * 60 * 1000;
+  readonly #find: () => Program | null;
+
+  constructor(find: () => Program | null = findCodex) {
+    this.#find = find;
+  }
+
+  async detect(): ReturnType<AgentAdapter['detect']> {
+    const program = this.#find();
+    if (!program) return { ok: false, problem: NOT_FOUND };
+    let output: string;
+    try {
+      output = await readVersion(program);
+    } catch {
+      return { ok: false, problem: NOT_FOUND };
+    }
+    const version = /(\d+\.\d+\.\d+)/.exec(output)?.[1];
+    if (version && isAtLeast(version, MIN_VERSION)) return { ok: true, version };
+    return {
+      ok: false,
+      problem: `Hace falta Codex CLI ${MIN_VERSION} o posterior y encontré "${output.slice(0, 60)}". Corré "codex update".`,
+    };
+  }
+
+  async *run(request: TurnRequest, signal: AbortSignal): AsyncGenerator<AdapterEvent> {
+    const program = this.#find();
+    if (!program) {
+      yield { type: 'result', result: { ok: false, error: NOT_FOUND, exitCode: null } };
+      return;
+    }
+    const args = buildArguments(request);
+    const cli = new CliProcess(program, args, request, signal);
+    let completed: Message | undefined;
+    let failure = '';
+    try {
+      cli.stdin.end(request.prompt);
+      yield { type: 'launched', command: ['codex', ...args].join(' ') };
+
+      for await (const message of cli.messages()) {
+        if (message?.type === 'thread.started') {
+          yield { type: 'session', sessionId: message.thread_id };
+        } else if (message?.type === 'turn.completed') {
+          completed = message;
+          cli.expectExit();
+        } else if (message?.type === 'turn.failed' || message?.type === 'error') {
+          failure = message.error?.message ?? message.message ?? failure;
+        }
+        yield { type: 'activity' };
+      }
+      const result = readResult(completed, failure, await cli.exit());
+      yield { type: 'result', result: cleanResult(result, request.token) };
+    } finally {
+      cli.dispose();
+    }
+  }
+}
+
+function readResult(
+  completed: Message | undefined,
+  failure: string,
+  { exitCode, stderr, failedToStart }: Awaited<ReturnType<CliProcess['exit']>>,
+): TurnResult {
+  if (failedToStart) {
+    return { ok: false, error: 'No pude iniciar Codex. Comprobá que "codex" funcione en una terminal.', exitCode };
+  }
+  if (completed) {
+    const { input_tokens, cached_input_tokens, output_tokens } = completed.usage ?? {};
+    return { ok: true, exitCode, usage: { input_tokens, cached_input_tokens, output_tokens } };
+  }
+  const detail = describeFailure(failure) || stderr || `código de salida ${exitCode}`;
+  return {
+    ok: false,
+    error: NEEDS_LOGIN.test(detail)
+      ? 'Codex no tiene la sesión iniciada: abrí una terminal y corré "codex login".'
+      : `Codex devolvió un error: ${detail}`,
+    sessionLost: /no rollout found/i.test(detail),
+    exitCode,
+  };
+}
+
+function describeFailure(failure: string): string {
+  try {
+    return JSON.parse(failure).error?.message ?? failure;
+  } catch {
+    return failure;
+  }
+}

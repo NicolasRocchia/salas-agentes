@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { CLAUDE_MODELS, type ClaudeModel } from '../shared/models.ts';
+import { ADAPTER_IDS, ADAPTERS, modelsOf, type AdapterId } from '../shared/adapters.ts';
 import type { Room } from '../shared/types.ts';
 import { addAgent } from './api.ts';
 
-const MODEL_LABELS: Record<ClaudeModel, string> = {
-  sonnet: 'Sonnet',
-  haiku: 'Haiku, más liviano',
-  opus: 'Opus, más capaz',
-};
+const firstModel = (adapter: AdapterId) => Object.keys(modelsOf(adapter))[0]!;
+
+function suggestName(room: Room, adapter: AdapterId): string {
+  const { agentName } = ADAPTERS[adapter];
+  return room.participants.some((participant) => participant.name === agentName) ? '' : agentName;
+}
 
 export function AddAgent({ room }: { room: Room }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -30,12 +31,17 @@ export function AddAgent({ room }: { room: Room }) {
 }
 
 function AddAgentForm({ room, onDone }: { room: Room; onDone: () => void }) {
-  const [name, setName] = useState(() =>
-    room.participants.some((participant) => participant.name === 'Claude') ? '' : 'Claude',
-  );
-  const [model, setModel] = useState<ClaudeModel>('sonnet');
+  const [adapter, setAdapter] = useState<AdapterId>('claude-code');
+  const [name, setName] = useState(() => suggestName(room, adapter));
+  const [model, setModel] = useState(() => firstModel(adapter));
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState('');
+
+  const changeAdapter = (next: AdapterId) => {
+    if (name === suggestName(room, adapter)) setName(suggestName(room, next));
+    setAdapter(next);
+    setModel(firstModel(next));
+  };
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -43,7 +49,7 @@ function AddAgentForm({ room, onDone }: { room: Room; onDone: () => void }) {
     setBusy(true);
     setProblem('');
     try {
-      await addAgent(room.id, { name, model });
+      await addAgent(room.id, { name, adapter, model });
       onDone();
     } catch (error) {
       setProblem((error as Error).message);
@@ -53,16 +59,24 @@ function AddAgentForm({ room, onDone }: { room: Room; onDone: () => void }) {
 
   return (
     <form className="dialog-form" onSubmit={submit}>
-      <h2 id="add-agent-title">Sumar un agente de Claude Code</h2>
+      <h2 id="add-agent-title">Sumar un agente</h2>
       <p className="muted">
         La app lo despierta cuando lo mencionás con @. Si ya existe uno con ese nombre, se suma a esta sala con el
         modelo que elijas.
       </p>
+      <label htmlFor="agent-adapter">Tipo</label>
+      <select
+        id="agent-adapter"
+        value={adapter}
+        onChange={(event) => changeAdapter(event.target.value as AdapterId)}
+      >
+        {ADAPTER_IDS.map((id) => <option key={id} value={id}>{ADAPTERS[id].label}</option>)}
+      </select>
       <label htmlFor="agent-name">Nombre, sin espacios</label>
-      <input id="agent-name" autoFocus maxLength={32} value={name} onChange={(event) => setName(event.target.value)} />
+      <input id="agent-name" maxLength={32} value={name} onChange={(event) => setName(event.target.value)} />
       <label htmlFor="agent-model">Modelo</label>
-      <select id="agent-model" value={model} onChange={(event) => setModel(event.target.value as ClaudeModel)}>
-        {CLAUDE_MODELS.map((id) => <option key={id} value={id}>{MODEL_LABELS[id]}</option>)}
+      <select id="agent-model" value={model} onChange={(event) => setModel(event.target.value)}>
+        {Object.entries(modelsOf(adapter)).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
       </select>
       {problem && <p className="error" role="alert">{problem}</p>}
       <div className="row">

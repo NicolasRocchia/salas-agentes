@@ -8,7 +8,7 @@ import type { TestContext } from 'node:test';
 import type { RoomEvent, ServerMessage } from '../src/shared/types.ts';
 import { Agents } from '../src/server/agents.ts';
 import { createApp } from '../src/server/app.ts';
-import type { AgentAdapter } from '../src/server/adapters/adapter.ts';
+import type { AdapterEvent, AgentAdapter, TurnRequest } from '../src/server/adapters/adapter.ts';
 import { openDatabase } from '../src/server/db.ts';
 import { Moderator } from '../src/server/moderator.ts';
 import { Rooms } from '../src/server/rooms.ts';
@@ -107,6 +107,34 @@ export async function connect(t: TestContext, app: Awaited<ReturnType<typeof cre
     sendRaw: (raw: string) => socket.send(raw),
     close: () => socket.terminate(),
   };
+}
+
+export async function runAdapter(
+  adapter: AgentAdapter,
+  request: Partial<TurnRequest> = {},
+  signal = new AbortController().signal,
+) {
+  const events: AdapterEvent[] = [];
+  const full: TurnRequest = {
+    sessionId: null,
+    system: 'sistema',
+    prompt: 'hola',
+    model: null,
+    workdir: import.meta.dirname,
+    mcpUrl: 'http://127.0.0.1:1/mcp',
+    token: 'salas_secreto',
+    ...request,
+  };
+  for await (const event of adapter.run(full, signal)) events.push(event);
+  const last = events.at(-1);
+  if (last?.type !== 'result') throw new Error('El adaptador terminó sin resultado.');
+  return { events, result: last.result };
+}
+
+export function commandOf(events: AdapterEvent[]): string {
+  const launched = events.find((event) => event.type === 'launched');
+  if (!launched) throw new Error('El adaptador no informó el comando.');
+  return launched.command;
 }
 
 export async function until(condition: () => boolean): Promise<void> {

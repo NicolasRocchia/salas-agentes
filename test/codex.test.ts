@@ -1,0 +1,67 @@
+import assert from 'node:assert/strict';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { CodexAdapter } from '../src/server/adapters/codex.ts';
+import { commandOf, onEnd, runAdapter } from './helpers.ts';
+
+const fake = new CodexAdapter(() => ({
+  command: process.execPath,
+  prefix: [join(import.meta.dirname, 'fake-codex.mjs')],
+}));
+
+test('informa la sesión y el uso, y el comando no lleva el token', async () => {
+  const { events, result } = await runAdapter(fake, { prompt: 'hola', model: 'gpt-6-astra' });
+  assert.deepEqual(result, {
+    ok: true,
+    exitCode: 0,
+    usage: { input_tokens: 10, cached_input_tokens: 4, output_tokens: 2 },
+  });
+  assert.ok(events.some((event) => event.type === 'session' && event.sessionId === 'abc'));
+  assert.doesNotMatch(commandOf(events), /secreto| resume /);
+});
+
+test('mantiene el aislamiento también al retomar una sesión', async () => {
+  for (const sessionId of [null, 'abc']) {
+    const { events } = await runAdapter(fake, { sessionId });
+    const command = commandOf(events);
+    for (const part of [
+      '--ignore-user-config',
+      '--ignore-rules',
+      'sandbox_mode="read-only"',
+      'approval_policy="never"',
+      'web_search="disabled"',
+      'agents.enabled=false',
+      'features.shell_tool=false',
+      'features.unified_exec=false',
+    ]) {
+      assert.ok(command.includes(part), part);
+    }
+    assert.doesNotMatch(command, /bypass/);
+    assert.equal(/ resume .* abc -$/s.test(command), sessionId !== null);
+  }
+});
+
+test('informa los fallos sin el token y reconoce la sesión perdida', async () => {
+  const failed = (await runAdapter(fake, { prompt: 'falla' })).result;
+  assert.equal(failed.error, 'Codex devolvió un error: modelo no disponible •••');
+  assert.ok(!failed.sessionLost);
+  assert.equal((await runAdapter(fake, { prompt: 'perdida' })).result.sessionLost, true);
+});
+
+test('abortar corta el proceso', async () => {
+  const start = Date.now();
+  const { result } = await runAdapter(fake, { prompt: 'cuelga' }, AbortSignal.timeout(500));
+  assert.equal(result.ok, false);
+  assert.ok(Date.now() - start < 3000);
+});
+
+test('detecta la versión instalada, una vieja y la falta del programa', async (t) => {
+  assert.deepEqual(await fake.detect(), { ok: true, version: '0.153.4' });
+  process.env.FAKE_VERSION = 'codex-cli 0.130.0';
+  onEnd(t, () => delete process.env.FAKE_VERSION);
+  const old = await fake.detect();
+  assert.ok(!old.ok && /codex update/.test(old.problem));
+  const missing = new CodexAdapter(() => null);
+  assert.equal((await missing.detect()).ok, false);
+  assert.match((await runAdapter(missing)).result.error!, /No encontré Codex/);
+});

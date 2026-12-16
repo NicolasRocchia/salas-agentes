@@ -48,7 +48,7 @@ export class Agents {
       const existing = this.#byName(name);
       if (!existing) return this.#insert({ name, adapter, tokenHash: null, model });
       if (existing.adapter !== adapter) {
-        throw new RequestError(409, `"${existing.name}" ya existe y no lo lanza la app. Elegí otro nombre.`);
+        throw new RequestError(409, `"${existing.name}" ya existe y es de otro tipo. Elegí otro nombre.`);
       }
       this.#db.prepare('UPDATE agents SET model = ? WHERE id = ?').run(model, existing.id);
       return existing.id;

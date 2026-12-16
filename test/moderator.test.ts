@@ -48,10 +48,15 @@ class FakeTurn {
 }
 
 class FakeAdapter implements AgentAdapter {
-  readonly id = 'claude-code';
+  readonly id: string;
+  inactivityTimeoutMs = 60_000;
   readonly turns: FakeTurn[] = [];
   readonly scripts: Script[] = [];
   beat: number | null = null;
+
+  constructor(id = 'claude-code') {
+    this.id = id;
+  }
 
   async detect() {
     return { ok: true as const, version: '1' };
@@ -76,11 +81,12 @@ class FakeAdapter implements AgentAdapter {
 
 async function setUp(t: TestContext) {
   const adapter = new FakeAdapter();
-  const started = await startApp(t, [], [adapter]);
+  const codex = new FakeAdapter('codex');
+  const started = await startApp(t, [], [adapter, codex]);
   const { rooms, agents, db } = started;
   const room = rooms.create('Pruebas');
-  const addAgent = (name: string, roomId = room.id) => {
-    const id = agents.ensureManaged(name, 'claude-code', 'haiku');
+  const addAgent = (name: string, roomId = room.id, adapterId = 'claude-code') => {
+    const id = agents.ensureManaged(name, adapterId, 'haiku');
     rooms.join(roomId, id);
     return id;
   };
@@ -92,7 +98,7 @@ async function setUp(t: TestContext) {
   const ended = (count: number) => until(() => events('turn_end').length === count);
   const setRule = (rule: string, value: number) =>
     db.prepare('UPDATE rooms SET rules = json_set(rules, ?, ?)').run(`$.${rule}`, value);
-  return { ...started, adapter, room, addAgent, say, events, replies, status, ended, setRule };
+  return { ...started, adapter, codex, room, addAgent, say, events, replies, status, ended, setRule };
 }
 
 test('una mención despierta al agente, que responde y retoma su sesión', async (t) => {
@@ -250,9 +256,9 @@ test('detener corta el turno, vacía la cola y frena la sala hasta que escribas'
 });
 
 test('un agente activo no se corta aunque tarde; uno mudo sí, y después vuelve a recibir lo pendiente', async (t) => {
-  const { adapter, addAgent, say, events, replies, ended, setRule } = await setUp(t);
+  const { adapter, addAgent, say, events, replies, ended } = await setUp(t);
   addAgent('Claude');
-  setRule('inactivityTimeoutMs', 120);
+  adapter.inactivityTimeoutMs = 120;
   adapter.beat = 20;
   adapter.scripts.push(async (turn) => {
     await new Promise((resolve) => setTimeout(resolve, 400));
@@ -334,6 +340,19 @@ test('con mucho pendiente recibe lo último y sabe desde dónde leer el resto', 
   assert.equal(page.has_more, true);
 });
 
+test('cada agente corre con su propio adaptador y se pasan la palabra', async (t) => {
+  const { room, adapter, codex, addAgent, say, replies, ended } = await setUp(t);
+  addAgent('Claude');
+  addAgent('GPT', room.id, 'codex');
+  adapter.scripts.push((turn) => turn.say('@GPT ¿qué opinás?').then(() => {}));
+  codex.scripts.push((turn) => turn.say('de acuerdo').then(() => {}));
+  say('@Claude empezá');
+  await ended(2);
+  assert.deepEqual(replies(), ['@GPT ¿qué opinás?', 'de acuerdo']);
+  assert.deepEqual([adapter.turns.length, codex.turns.length], [1, 1]);
+  assert.match(codex.turns[0]!.request.prompt, /"name":"Claude","kind":"agent"/);
+});
+
 test('dos salas tienen turnos a la vez', async (t) => {
   const { rooms, adapter, addAgent, say } = await setUp(t);
   addAgent('Claude');
@@ -398,27 +417,36 @@ test('la API suma un agente, lo reutiliza y rechaza datos no válidos', async (t
   agents.create('Externo');
   const add = (payload: Json) =>
     app.inject({ method: 'POST', url: `/api/rooms/${room.id}/agents`, headers: { host, origin }, payload });
-  assert.equal((await add({ name: 'Claude', model: 'sonnet' })).statusCode, 200);
-  const again = (await add({ name: 'claude', model: 'opus' })).json();
+  assert.equal((await add({ name: 'Claude', adapter: 'claude-code', model: 'sonnet' })).statusCode, 200);
+  const again = (await add({ name: 'claude', adapter: 'claude-code', model: 'opus' })).json();
   assert.deepEqual(
     again.participants.map(({ name, model }: Json) => [name, model]),
     [['Nico', null], ['Claude', 'opus']],
   );
-  assert.equal((await add({ name: 'Externo', model: 'opus' })).statusCode, 409);
-  assert.equal((await add({ name: 'Con espacio', model: 'opus' })).statusCode, 400);
-  assert.equal((await add({ name: 'Otro', model: '--version' })).statusCode, 400);
+  const statuses = [];
+  for (const payload of [
+    { name: 'GPT', adapter: 'codex', model: 'gpt-6-astra' },
+    { name: 'Claude', adapter: 'codex', model: 'gpt-6-astra' },
+    { name: 'Externo', adapter: 'claude-code', model: 'opus' },
+    { name: 'Con espacio', adapter: 'claude-code', model: 'opus' },
+    { name: 'Otro', adapter: 'codex', model: 'opus' },
+    { name: 'Otro', adapter: 'claude-code', model: 'toString' },
+    { name: 'Otro', adapter: 'external', model: 'opus' },
+  ]) {
+    statuses.push((await add(payload)).statusCode);
+  }
+  assert.deepEqual(statuses, [200, 409, 409, 400, 400, 400, 400]);
 });
 
-test('la base de una versión anterior conserva sus salas y reglas', (t) => {
+test('la base de una versión anterior conserva sus salas', (t) => {
   const dir = tempDir(t);
   const { db, rooms } = openRooms(dir);
   const room = rooms.create('Vieja');
   db.exec(`ALTER TABLE agents DROP COLUMN model;
-    UPDATE rooms SET rules = replace(rules, 'inactivityTimeoutMs', 'turnTimeoutMs');
     PRAGMA user_version = 1;`);
   db.close();
   const reopened = openRooms(dir);
   onEnd(t, () => reopened.db.close());
-  assert.equal(reopened.rooms.rules(room.id).inactivityTimeoutMs, 300_000);
+  assert.deepEqual(reopened.rooms.list(), [room]);
   assert.equal(join(dir, 'salas', room.id), reopened.rooms.workdir(room.id));
 });

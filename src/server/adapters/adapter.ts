@@ -13,7 +13,7 @@ export interface TurnResult {
   error?: string;
   sessionLost?: boolean;
   exitCode: number | null;
-  sessionCostUsd?: number;
+  usage?: Record<string, number | undefined>;
 }
 
 export type AdapterEvent =
@@ -24,6 +24,7 @@ export type AdapterEvent =
 
 export interface AgentAdapter {
   readonly id: string;
+  readonly inactivityTimeoutMs: number;
   detect(): Promise<{ ok: true; version: string } | { ok: false; problem: string }>;
   // Termina siempre con un 'result', después de que el proceso haya salido. Si signal se aborta, lo corta.
   run(request: TurnRequest, signal: AbortSignal): AsyncIterable<AdapterEvent>;

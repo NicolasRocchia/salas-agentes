@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs';
 import fastifyStatic from '@fastify/static';
 import fastifyWebsocket from '@fastify/websocket';
 import Fastify, { type FastifyInstance } from 'fastify';
-import { CLAUDE_MODELS, type ClaudeModel } from '../shared/models.ts';
+import { ADAPTER_IDS, modelsOf, type AdapterId } from '../shared/adapters.ts';
 import type { ClientMessage, ServerMessage } from '../shared/types.ts';
 import type { Agents } from './agents.ts';
 import { HUMAN_ID } from './db.ts';
@@ -25,7 +25,6 @@ interface AppOptions {
   webDir?: string;
 }
 
-const CLAUDE_ADAPTER = 'claude-code';
 const MCP_PATH = '/mcp';
 const READ_METHODS = new Set(['GET', 'HEAD']);
 
@@ -111,21 +110,27 @@ export async function createApp(options: AppOptions): Promise<FastifyInstance> {
     },
   );
 
-  app.post<{ Params: { id: string }; Body: { name: string; model: ClaudeModel } }>(
+  app.post<{ Params: { id: string }; Body: { name: string; adapter: AdapterId; model: string } }>(
     '/api/rooms/:id/agents',
     {
       schema: {
         body: {
           type: 'object',
-          required: ['name', 'model'],
-          properties: { name: { type: 'string' }, model: { enum: [...CLAUDE_MODELS] } },
+          required: ['name', 'adapter', 'model'],
+          properties: {
+            name: { type: 'string' },
+            adapter: { enum: ADAPTER_IDS },
+            model: { type: 'string' },
+          },
         },
       },
     },
     async (request) => {
       const { id } = rooms.find(request.params.id);
-      await moderator.requireAvailable(CLAUDE_ADAPTER);
-      rooms.join(id, agents.ensureManaged(request.body.name, CLAUDE_ADAPTER, request.body.model));
+      const { name, adapter, model } = request.body;
+      if (!Object.hasOwn(modelsOf(adapter), model)) throw new RequestError(400, 'Ese modelo no está disponible.');
+      await moderator.requireAvailable(adapter);
+      rooms.join(id, agents.ensureManaged(name, adapter, model));
       return rooms.find(id);
     },
   );

@@ -10,6 +10,7 @@ type CutReason = 'stopped' | 'inactive' | 'closing';
 interface ActiveTurn {
   turn: Turn;
   token: string;
+  adapter: AgentAdapter;
   abort: AbortController;
   cut: CutReason | null;
   done: Promise<void>;
@@ -112,7 +113,7 @@ export class Moderator {
     const queue = this.#queues.get(roomId);
     if (this.#closing || this.#active.has(roomId) || !queue?.size) return;
 
-    const { status } = this.#rooms.find(roomId);
+    const { status, participants } = this.#rooms.find(roomId);
     if (status === 'paused' || status === 'stopped') {
       queue.clear();
       return;
@@ -130,9 +131,11 @@ export class Moderator {
 
     const [agentId] = queue;
     queue.delete(agentId!);
+    const agent = participants.find(({ id }) => id === agentId)!;
     const active: ActiveTurn = {
       turn: this.#rooms.startTurn(roomId, agentId!),
       token: newToken(),
+      adapter: this.#adapters.get(agent.adapter)!,
       abort: new AbortController(),
       cut: null,
       done: Promise.resolve(),
@@ -181,7 +184,7 @@ export class Moderator {
   }
 
   async #launch(active: ActiveTurn, sessionId: string | null): Promise<Attempt> {
-    const { turn, token, abort } = active;
+    const { turn, token, adapter, abort } = active;
     const room = this.#rooms.find(turn.roomId);
     const agent = room.participants.find(({ id }) => id === turn.agentId)!;
     const continuing = sessionId !== null;
@@ -195,11 +198,10 @@ export class Moderator {
       token,
     };
 
-    const { inactivityTimeoutMs } = this.#rooms.rules(room.id);
-    const inactivity = setTimeout(() => this.#cut(active, 'inactive'), inactivityTimeoutMs);
+    const inactivity = setTimeout(() => this.#cut(active, 'inactive'), adapter.inactivityTimeoutMs);
     let command: string | null = null;
     try {
-      for await (const event of this.#adapters.get(agent.adapter)!.run(request, abort.signal)) {
+      for await (const event of adapter.run(request, abort.signal)) {
         inactivity.refresh();
         if (event.type === 'launched') command = event.command;
         else if (event.type === 'session') this.#rooms.saveSession(room.id, agent.id, event.sessionId);
@@ -208,22 +210,22 @@ export class Moderator {
     } finally {
       clearTimeout(inactivity);
     }
-    throw new Error(`El adaptador ${agent.adapter} terminó sin resultado.`);
+    throw new Error(`El adaptador ${adapter.id} terminó sin resultado.`);
   }
 
-  #describeEnd({ turn, cut }: ActiveTurn, attempt: Attempt, durationMs: number): TurnEnd {
-    const { ok, error, command, exitCode, sessionCostUsd } = attempt;
+  #describeEnd({ turn, adapter, cut }: ActiveTurn, attempt: Attempt, durationMs: number): TurnEnd {
+    const { ok, error, command, exitCode, usage } = attempt;
     const outcome = cut ?? (ok ? 'completed' : 'failed');
     const end: TurnEnd = {
       markRead: outcome === 'completed',
-      details: { outcome, command, exitCode, durationMs, sessionCostUsd, ...(outcome === 'failed' && { error }) },
+      details: { outcome, command, exitCode, durationMs, usage, ...(outcome === 'failed' && { error }) },
     };
     const name = turn.agentName;
     if (cut === 'stopped') return { ...end, note: `Detuviste el turno de ${name}.` };
     if (turn.answered) return end;
     if (cut === 'closing') return { ...end, note: `El turno de ${name} se interrumpió porque la app se cerró.` };
     if (cut === 'inactive') {
-      const limit = minutesFormat.format(this.#rooms.rules(turn.roomId).inactivityTimeoutMs / 60_000);
+      const limit = minutesFormat.format(adapter.inactivityTimeoutMs / 60_000);
       return {
         ...end,
         error: `Corté el turno de ${name}: pasó ${limit} sin dar señales de vida. Si lo volvés a mencionar, retoma la charla.`,

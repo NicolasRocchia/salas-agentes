@@ -1,4 +1,4 @@
-import type { ClaudeModel } from '../shared/models.ts';
+import type { AdapterId } from '../shared/adapters.ts';
 import type { Room, RoomEvent } from '../shared/types.ts';
 
 async function request<T>(url: string, body?: object): Promise<T> {
@@ -21,7 +21,7 @@ export const fetchRooms = () => request<Room[]>('/api/rooms');
 
 export const createRoom = (name: string) => request<Room>('/api/rooms', { name });
 
-export const addAgent = (roomId: string, agent: { name: string; model: ClaudeModel }) =>
+export const addAgent = (roomId: string, agent: { name: string; adapter: AdapterId; model: string }) =>
   request<Room>(`/api/rooms/${roomId}/agents`, agent);
 
 export const stopTurn = (roomId: string) => request<Room>(`/api/rooms/${roomId}/stop`, {});

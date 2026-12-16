@@ -1,32 +1,16 @@
-import { execFile, spawn } from 'node:child_process';
-import { createInterface } from 'node:readline';
-import { promisify } from 'node:util';
 import type { AdapterEvent, AgentAdapter, TurnRequest, TurnResult } from './adapter.ts';
+import {
+  cleanResult,
+  CliProcess,
+  isAtLeast,
+  readVersion,
+  TOKEN_VARIABLE,
+  type Message,
+  type Program,
+} from './cli-process.ts';
 
-const MIN_VERSION = [2, 1, 259] as const;
-const DETECT_TIMEOUT_MS = 10_000;
-const EXIT_GRACE_MS = 10_000;
-const MAX_ERROR_CHARS = 500;
+const MIN_VERSION = '2.1.259';
 const NEEDS_LOGIN = /not logged in|\/login|OAuth|authenticat/i;
-const TOKEN_VARIABLE = 'SALAS_TOKEN';
-
-type Message = Record<string, any>;
-
-function isSupported(version: string): boolean {
-  const parts = version.split('.').map(Number);
-  for (const [index, minimum] of MIN_VERSION.entries()) {
-    if (parts[index] !== minimum) return parts[index]! > minimum;
-  }
-  return true;
-}
-
-function parseLine(line: string): Message | null {
-  try {
-    return JSON.parse(line);
-  } catch {
-    return null;
-  }
-}
 
 function buildArguments(request: TurnRequest): string[] {
   const mcp = {
@@ -59,92 +43,65 @@ function buildArguments(request: TurnRequest): string[] {
 
 export class ClaudeCodeAdapter implements AgentAdapter {
   readonly id = 'claude-code';
-  readonly #command: string;
-  readonly #prefix: string[];
+  readonly inactivityTimeoutMs = 5 * 60 * 1000;
+  readonly #program: Program;
 
-  constructor(command = 'claude', prefix: string[] = []) {
-    this.#command = command;
-    this.#prefix = prefix;
+  constructor(program: Program = { command: 'claude', prefix: [] }) {
+    this.#program = program;
   }
 
   async detect(): ReturnType<AgentAdapter['detect']> {
     let output: string;
     try {
-      const args = [...this.#prefix, '--version'];
-      const options = { timeout: DETECT_TIMEOUT_MS, windowsHide: true };
-      output = (await promisify(execFile)(this.#command, args, options)).stdout;
+      output = await readVersion(this.#program);
     } catch {
       return { ok: false, problem: 'No encontré Claude Code. Instalalo y comprobá que "claude" funcione en una terminal.' };
     }
-    const version = /^(\d+\.\d+\.\d+)/.exec(output.trim())?.[1];
-    if (version && isSupported(version)) return { ok: true, version };
+    const version = /^(\d+\.\d+\.\d+)/.exec(output)?.[1];
+    if (version && isAtLeast(version, MIN_VERSION)) return { ok: true, version };
     return {
       ok: false,
-      problem: `Hace falta Claude Code ${MIN_VERSION.join('.')} o posterior y encontré "${output.trim().slice(0, 60)}". Corré "claude update".`,
+      problem: `Hace falta Claude Code ${MIN_VERSION} o posterior y encontré "${output.slice(0, 60)}". Corré "claude update".`,
     };
   }
 
   async *run(request: TurnRequest, signal: AbortSignal): AsyncGenerator<AdapterEvent> {
     const args = buildArguments(request);
-    const child = spawn(this.#command, [...this.#prefix, ...args], {
-      cwd: request.workdir,
-      env: { ...process.env, [TOKEN_VARIABLE]: request.token },
-      windowsHide: true,
-    });
-
-    let spawnError: Error | undefined;
-    let stderr = '';
-    const closed = new Promise<number | null>((resolve) => child.once('close', resolve));
-    child.on('error', (error) => (spawnError = error));
-    child.stdin.on('error', () => {});
-    child.stderr.on('data', (chunk) => (stderr = (stderr + chunk).slice(-MAX_ERROR_CHARS)));
-
-    const kill = () => child.kill();
-    signal.addEventListener('abort', kill);
-    if (signal.aborted) kill();
-    let graceTimer: NodeJS.Timeout | undefined;
+    const cli = new CliProcess(this.#program, args, request, signal);
     let final: Message | undefined;
-
     try {
-      const lines = createInterface({ input: child.stdout });
       const content = { type: 'user', message: { role: 'user', content: request.prompt } };
-      child.stdin.write(`${JSON.stringify(content)}\n`);
-      yield { type: 'launched', command: [this.#command, ...args].join(' ') };
+      cli.stdin.write(`${JSON.stringify(content)}\n`);
+      yield { type: 'launched', command: ['claude', ...args].join(' ') };
 
-      for await (const line of lines) {
-        const message = parseLine(line);
+      for await (const message of cli.messages()) {
         if (message?.type === 'system' && message.subtype === 'init') {
           yield { type: 'session', sessionId: message.session_id };
         } else if (message?.type === 'result') {
           final = message;
-          child.stdin.end();
-          graceTimer ??= setTimeout(kill, EXIT_GRACE_MS);
+          cli.expectExit();
         }
         yield { type: 'activity' };
       }
-
-      const exitCode = await closed;
-      const result = spawnError
-        ? { ok: false, error: 'No pude iniciar Claude Code. Comprobá que "claude" funcione en una terminal.', exitCode }
-        : readResult(final, stderr, exitCode);
-      if (result.error) result.error = result.error.replaceAll(request.token, '•••').slice(0, MAX_ERROR_CHARS);
-      yield { type: 'result', result };
+      yield { type: 'result', result: cleanResult(readResult(final, await cli.exit()), request.token) };
     } finally {
-      clearTimeout(graceTimer);
-      signal.removeEventListener('abort', kill);
-      kill();
+      cli.dispose();
     }
   }
 }
 
-function readResult(final: Message | undefined, stderr: string, exitCode: number | null): TurnResult {
+function readResult(final: Message | undefined, exit: Awaited<ReturnType<CliProcess['exit']>>): TurnResult {
+  const { exitCode, stderr, failedToStart } = exit;
+  if (failedToStart) {
+    return { ok: false, error: 'No pude iniciar Claude Code. Comprobá que "claude" funcione en una terminal.', exitCode };
+  }
   if (!final) {
-    const reason = stderr.trim() || `código de salida ${exitCode}`;
+    const reason = stderr || `código de salida ${exitCode}`;
     return { ok: false, error: `Claude Code terminó sin dar un resultado: ${reason}`, exitCode };
   }
   const base = {
     exitCode,
-    ...(typeof final.total_cost_usd === 'number' && { sessionCostUsd: final.total_cost_usd }),
+    ...(typeof final.total_cost_usd === 'number' && { usage: { sessionCostUsd: final.total_cost_usd } }),
   };
   if (!final.is_error && final.subtype === 'success') return { ok: true, ...base };
 
