@@ -66,5 +66,10 @@ export const setMuted = (roomId: string, agentId: string, muted: boolean) =>
 export const setRules = (roomId: string, rules: Partial<RoomRules>) =>
   request<Room>(`/api/rooms/${roomId}/rules`, rules, 'PATCH');
 
+export const setRepo = (roomId: string, path: string | null) =>
+  request<Room>(`/api/rooms/${roomId}/repo`, { path }, 'PUT');
+
+export const pickFolder = () => request<{ path: string | null }>('/api/pick-folder', {});
+
 export const postMessage = (roomId: string, message: { body: string; clientId: string }) =>
   request<RoomEvent>(`/api/rooms/${roomId}/messages`, message);

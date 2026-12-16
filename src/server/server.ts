@@ -4,7 +4,7 @@ import { HOST } from '../shared/network.ts';
 import { ClaudeCodeAdapter } from './adapters/claude-code.ts';
 import { CodexAdapter } from './adapters/codex.ts';
 import { Agents } from './agents.ts';
-import { createApp } from './app.ts';
+import { createApp, type PickFolder } from './app.ts';
 import { openDatabase } from './db.ts';
 import { Documents } from './documents.ts';
 import { Moderator } from './moderator.ts';
@@ -15,9 +15,10 @@ interface ServerOptions {
   dataDir: string;
   port: number;
   extraPorts?: number[];
+  pickFolder?: PickFolder;
 }
 
-export async function startServer({ dataDir, port, extraPorts = [] }: ServerOptions) {
+export async function startServer({ dataDir, port, extraPorts = [], pickFolder }: ServerOptions) {
   mkdirSync(dataDir, { recursive: true });
   const db = openDatabase(join(dataDir, 'salas.db'));
   const rooms = new Rooms(db, join(dataDir, 'salas'));
@@ -35,6 +36,7 @@ export async function startServer({ dataDir, port, extraPorts = [] }: ServerOpti
     moderator,
     allowedHosts: [port, ...extraPorts].flatMap((each) => [`${HOST}:${each}`, `localhost:${each}`]),
     webDir: join(projectRoot, 'dist/web'),
+    ...(pickFolder && { pickFolder }),
   });
 
   try {

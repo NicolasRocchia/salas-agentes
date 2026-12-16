@@ -6,6 +6,7 @@ import { cutTurn, setMuted, setRules } from './api.ts';
 import { CopyButton } from './CopyButton.tsx';
 import { Elapsed } from './Elapsed.tsx';
 import { DocumentTab } from './DocumentTab.tsx';
+import { Repo } from './Repo.tsx';
 import { useAction } from './useAction.ts';
 
 export type PanelTab = 'agents' | 'document';
@@ -63,6 +64,7 @@ function AgentsTab({ room }: { room: Room }) {
         label="Copiar invitación"
         title="Copia un mensaje para pegarle a un agente ya conectado"
       />
+      <Repo room={room} />
       <Rules key={room.rules.maxAgentMessagesPerRound} room={room} />
     </>
   );

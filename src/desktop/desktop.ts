@@ -32,11 +32,12 @@ export function openDesktop({ dataDir, port }: DesktopOptions): void {
   app.on('second-instance', () => window && bringToFront(window));
   app.whenReady().then(async () => {
     Menu.setApplicationMenu(null);
-    window = createWindow(join(profileDir, 'ventana.json'));
+    const opened = createWindow(join(profileDir, 'ventana.json'));
+    window = opened;
     try {
       await buildWeb();
-      const server = await startServer({ dataDir, port });
-      await connect(window, server, `http://${HOST}:${port}`, join(profileDir, 'ventana.json'));
+      const server = await startServer({ dataDir, port, pickFolder: () => pickFolder(opened) });
+      await connect(opened, server, `http://${HOST}:${port}`, join(profileDir, 'ventana.json'));
     } catch (error) {
       console.error(error);
       dialog.showErrorBox(
@@ -63,6 +64,14 @@ function createWindow(statePath: string): BrowserWindow {
   });
   if (maximized) window.maximize();
   return window;
+}
+
+async function pickFolder(window: BrowserWindow): Promise<string | null> {
+  const { canceled, filePaths } = await dialog.showOpenDialog(window, {
+    title: 'Elegí la carpeta del repo',
+    properties: ['openDirectory'],
+  });
+  return canceled ? null : (filePaths[0] ?? null);
 }
 
 async function buildWeb(): Promise<void> {

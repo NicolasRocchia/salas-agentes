@@ -14,7 +14,9 @@ import { HUMAN_ID } from './db.ts';
 import type { Documents } from './documents.ts';
 import { RequestError } from './errors.ts';
 import { createMcpEndpoint, type Caller } from './mcp.ts';
+import { requireGitFolder } from './git.ts';
 import type { Moderator } from './moderator.ts';
+import { Repos } from './repo.ts';
 import type { Rooms } from './rooms.ts';
 
 declare module 'fastify' {
@@ -23,6 +25,8 @@ declare module 'fastify' {
   }
 }
 
+export type PickFolder = () => Promise<string | null>;
+
 interface AppOptions {
   agents: Agents;
   rooms: Rooms;
@@ -30,6 +34,7 @@ interface AppOptions {
   moderator: Moderator;
   allowedHosts: string[];
   webDir?: string;
+  pickFolder?: PickFolder;
 }
 
 const MCP_PATH = '/mcp';
@@ -50,7 +55,7 @@ function parseClientMessage(raw: string): ClientMessage | null {
 }
 
 export async function createApp(options: AppOptions): Promise<FastifyInstance> {
-  const { agents, rooms, documents, moderator, allowedHosts, webDir } = options;
+  const { agents, rooms, documents, moderator, allowedHosts, webDir, pickFolder } = options;
   const app = Fastify({ forceCloseConnections: true });
   const hosts = new Set(allowedHosts);
   const origins = new Set(allowedHosts.map((host) => `http://${host}`));
@@ -207,6 +212,31 @@ export async function createApp(options: AppOptions): Promise<FastifyInstance> {
     },
   );
 
+  app.put<{ Params: { id: string }; Body: { path: string | null } }>(
+    '/api/rooms/:id/repo',
+    {
+      schema: {
+        body: {
+          type: 'object',
+          required: ['path'],
+          properties: { path: { type: ['string', 'null'], maxLength: 1_000 } },
+        },
+      },
+    },
+    async (request) => {
+      const { id } = rooms.find(request.params.id);
+      const { path } = request.body;
+      // "Copiar como ruta de acceso", del Explorador, agrega comillas.
+      moderator.setRepo(id, path === null ? null : await requireGitFolder(path.trim().replace(/^"(.*)"$/, '$1')));
+      return rooms.find(id);
+    },
+  );
+
+  app.post('/api/pick-folder', async () => {
+    if (!pickFolder) throw new RequestError(404, 'Escribí la ruta: el selector solo está en la app de escritorio.');
+    return { path: await pickFolder() };
+  });
+
   app.get<{ Params: { id: string } }>('/api/rooms/:id/document', async (request) =>
     documents.view(rooms.find(request.params.id).id),
   );
@@ -327,7 +357,7 @@ export async function createApp(options: AppOptions): Promise<FastifyInstance> {
     socket.on('close', unsubscribe);
   });
 
-  const mcp = createMcpEndpoint(rooms, documents);
+  const mcp = createMcpEndpoint(rooms, documents, new Repos(rooms));
   app.addHook('preClose', async () => {
     await moderator.close();
     await mcp.close();

@@ -95,6 +95,9 @@ const MIGRATIONS = [
 
   UPDATE room_agents SET session_id = NULL;
   `,
+  `
+  ALTER TABLE rooms ADD COLUMN repo TEXT;
+  `,
 ];
 
 // work es síncrono: con una promesa, el COMMIT llegaría antes de que termine.

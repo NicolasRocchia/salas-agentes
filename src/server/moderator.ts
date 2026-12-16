@@ -7,7 +7,7 @@ import { RequestError } from './errors.ts';
 import { buildPrompt, TURN_SYSTEM } from './prompt.ts';
 import type { Rooms, Turn, TurnEnd } from './rooms.ts';
 
-type CutReason = 'stopped' | 'skipped' | 'inactive' | 'closing';
+type CutReason = 'stopped' | 'skipped' | 'inactive' | 'closing' | 'repo';
 
 interface ActiveTurn {
   turn: Turn;
@@ -104,6 +104,13 @@ export class Moderator {
   setMuted(roomId: string, agentId: string, muted: boolean): void {
     if (muted) this.#rooms.queue(roomId).delete(agentId);
     this.#rooms.setMuted(roomId, agentId, muted);
+  }
+
+  setRepo(roomId: string, repo: string | null): void {
+    if (this.#rooms.find(roomId).repo === repo) return;
+    const active = this.#active.get(roomId);
+    if (active?.turn.open) this.#cut(active, 'repo');
+    this.#rooms.setRepo(roomId, repo);
   }
 
   async close(): Promise<void> {
@@ -246,8 +253,9 @@ export class Moderator {
       for await (const event of adapter.run(request, abort.signal)) {
         inactivity.refresh();
         if (event.type === 'launched') command = event.command;
-        else if (event.type === 'session') this.#rooms.saveSession(room.id, agent.id, event.sessionId);
-        else if (event.type === 'result') return { ...event.result, command };
+        else if (event.type === 'session') {
+          if (turn.open) this.#rooms.saveSession(room.id, agent.id, event.sessionId);
+        } else if (event.type === 'result') return { ...event.result, command };
       }
     } finally {
       clearTimeout(inactivity);
@@ -260,13 +268,25 @@ export class Moderator {
     const outcome = cut ?? (ok ? 'completed' : 'failed');
     const end: TurnEnd = {
       markRead: outcome === 'completed',
-      details: { outcome, command, exitCode, durationMs, usage, ...(turn.passed && { passed: true }), ...(outcome === 'failed' && { error }) },
+      details: {
+        outcome,
+        command,
+        exitCode,
+        durationMs,
+        usage,
+        ...(turn.passed && { passed: true }),
+        ...(turn.repoFiles.size > 0 && { repoFiles: [...turn.repoFiles] }),
+        ...(outcome === 'failed' && { error }),
+      },
     };
     const name = turn.agentName;
     if (turn.answered || cut === 'stopped') return end;
     if (turn.passed) return { ...end, note: `${name} pasó: no tiene nada que agregar.` };
     const kept = turn.edits > 0 ? ' Lo que ya había editado en el documento quedó guardado.' : '';
     if (cut === 'skipped') return { ...end, note: `Cortaste el turno de ${name}.${kept}` };
+    if (cut === 'repo') {
+      return { ...end, note: `El turno de ${name} se cortó porque cambió el repo. Si lo volvés a mencionar, sigue.${kept}` };
+    }
     if (cut === 'closing') {
       return { ...end, note: `El turno de ${name} se interrumpió porque la app se cerró.${kept}` };
     }

@@ -62,6 +62,7 @@ export function Chat({ room, events, panelOpen, onTogglePanel }: ChatProps) {
             <EventItem
               key={event.seq}
               event={event}
+              agentName={room.participants.find(({ id }) => id === event.turn?.agentId)?.name}
               onRetry={canRetry(room, events, event) ? () => retryTurn(room.id, event.turn!.id) : null}
             />
           ))}
@@ -102,15 +103,34 @@ function describeNotice({ type, authorName, body, document }: RoomEvent): string
   return `${authorName} editó ${place} · versión ${document.version}. ${body}`;
 }
 
-function EventItem({ event, onRetry }: { event: RoomEvent; onRetry: (() => Promise<unknown>) | null }) {
+function RepoFiles({ agentName, files }: { agentName: string | undefined; files: string[] }) {
+  return (
+    <details className="repo-files">
+      <summary>{agentName} consultó {files.length === 1 ? '1 archivo' : `${files.length} archivos`} del repo</summary>
+      <ul className="mono">{files.map((file) => <li key={file}>{file}</li>)}</ul>
+    </details>
+  );
+}
+
+interface EventItemProps {
+  event: RoomEvent;
+  agentName: string | undefined;
+  onRetry: (() => Promise<unknown>) | null;
+}
+
+function EventItem({ event, agentName, onRetry }: EventItemProps) {
   const sentAt = new Date(event.createdAt);
   const color = event.authorColor ?? undefined;
   if (event.type !== 'message') {
     const text = describeNotice(event);
-    if (!text) return null;
-    return event.type === 'error'
-      ? <TurnError text={text} onRetry={onRetry} />
-      : <div className="notice"><span>{text}</span></div>;
+    if (event.type === 'error') return <TurnError text={text ?? ''} onRetry={onRetry} />;
+    if (!text && event.repoFiles.length === 0) return null;
+    return (
+      <>
+        {event.repoFiles.length > 0 && <RepoFiles agentName={agentName} files={event.repoFiles} />}
+        {text && <div className="notice"><span>{text}</span></div>}
+      </>
+    );
   }
   return (
     <article className="message">

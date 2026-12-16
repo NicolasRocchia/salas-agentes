@@ -23,6 +23,8 @@ export interface Turn {
   answered: boolean;
   passed: boolean;
   edits: number;
+  repoBytes: number;
+  readonly repoFiles: Set<string>;
 }
 
 export interface TurnEnd {
@@ -74,7 +76,7 @@ const DEFAULT_RULES: RoomRules = {
   maxAgentMessagesPerRound: 6,
 };
 
-const SELECT_ROOM = 'SELECT id, name, status, paused, rules, created_at AS createdAt FROM rooms';
+const SELECT_ROOM = 'SELECT id, name, status, paused, rules, repo, created_at AS createdAt FROM rooms';
 const SELECT_EVENT = `
   SELECT e.seq, e.room_id AS roomId, e.type, e.author, a.name AS authorName,
          a.color AS authorColor, e.body, e.meta, e.created_at AS createdAt
@@ -85,16 +87,17 @@ const LIMIT_REACHED = 'Los agentes llegaron al tope de la ronda y falta que escr
 // Una pausa o un cambio de regla no justifican que un agente externo gaste un turno en leerlos.
 const WAKES_AGENTS = `e.type IN ('message', 'join')`;
 
-type EventRow = Omit<RoomEvent, 'mentions' | 'document' | 'turn'> & { meta: string | null };
+type EventRow = Omit<RoomEvent, 'mentions' | 'document' | 'turn' | 'repoFiles'> & { meta: string | null };
 
 function toEvent(row: unknown): RoomEvent {
   const { meta, ...event } = row as EventRow;
-  const { mentions = [], version, section, turnId, agent } = JSON.parse(meta ?? '{}');
+  const { mentions = [], version, section, turnId, agent, repoFiles = [] } = JSON.parse(meta ?? '{}');
   return {
     ...event,
     mentions,
     document: event.type === 'doc_patch' ? { version, section } : null,
     turn: turnId && agent ? { id: turnId, agentId: agent } : null,
+    repoFiles,
   };
 }
 
@@ -294,6 +297,8 @@ export class Rooms {
         answered: false,
         passed: false,
         edits: 0,
+        repoBytes: 0,
+        repoFiles: new Set(),
       };
       return { turn, event };
     });
@@ -460,6 +465,20 @@ export class Rooms {
     });
   }
 
+  setRepo(roomId: string, repo: string | null): void {
+    this.change(roomId, (room) => {
+      if (room.repo === repo) return null;
+      this.#db.prepare('UPDATE rooms SET repo = ? WHERE id = ?').run(repo, roomId);
+      // Una sesión empezada conserva las instrucciones y el contenido del repo anterior.
+      this.#db.prepare('UPDATE room_agents SET session_id = NULL WHERE room_id = ?').run(roomId);
+      return {
+        type: 'repo',
+        author: HUMAN_ID,
+        body: repo ? `Los agentes pueden leer el repo ${repo}.` : 'Los agentes ya no pueden leer el repo.',
+      };
+    });
+  }
+
   addNotice(roomId: string, body: string): void {
     this.change(roomId, () => ({ type: 'notice', author: SYSTEM_ID, body }));
   }
@@ -615,7 +634,7 @@ export class Rooms {
   }
 
   #toRoom(row: unknown): Room {
-    const room = row as Pick<Room, 'id' | 'name' | 'status' | 'createdAt'> & { paused: number; rules: string };
+    const room = row as Pick<Room, 'id' | 'name' | 'status' | 'repo' | 'createdAt'> & { paused: number; rules: string };
     const participants = this.#db
       .prepare(
         `SELECT a.id, a.name, a.adapter, a.model, a.color, ra.muted FROM room_agents ra JOIN agents a ON a.id = ra.agent_id

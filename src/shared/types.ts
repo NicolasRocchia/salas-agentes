@@ -20,6 +20,7 @@ export type EventType =
   | 'mute'
   | 'unmute'
   | 'rules'
+  | 'repo'
   | 'notice'
   | 'doc_patch'
   | 'error';
@@ -49,6 +50,7 @@ export interface Room {
   participants: Participant[];
   turn: ActiveTurn | null;
   queue: string[];
+  repo: string | null;
   documentVersion: number;
   createdAt: string;
 }
@@ -64,6 +66,7 @@ export interface RoomEvent {
   mentions: string[];
   document: { version: number; section: string | null } | null;
   turn: { id: string; agentId: string } | null;
+  repoFiles: string[];
   createdAt: string;
 }
 

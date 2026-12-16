@@ -147,6 +147,11 @@ label { font-size: 12px; color: var(--muted); }
 .agent-actions { display: flex; flex-direction: column; gap: 6px; }
 .rules { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
 
+.repo-path { overflow-wrap: anywhere; font-size: 12px; }
+.repo-form { display: flex; flex-direction: column; gap: 8px; }
+.repo-files { color: var(--muted); font-size: 12px; text-align: center; }
+.repo-files ul { margin: 6px 0 0; padding: 0; list-style: none; overflow-wrap: anywhere; }
+
 .dialog { width: min(420px, calc(100vw - 32px)); padding: 20px; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--bg); color: var(--text); }
 .dialog.wide { width: min(860px, calc(100vw - 32px)); }
 .dialog::backdrop { background: rgb(0 0 0 / 60%); }
