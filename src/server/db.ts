@@ -1,0 +1,94 @@
+import { DatabaseSync } from 'node:sqlite';
+
+export const HUMAN_ID = 'human';
+export const SYSTEM_ID = 'system';
+
+const MIGRATIONS = [
+  `
+  CREATE TABLE rooms (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'idle',
+    rules TEXT NOT NULL,
+    workdir TEXT NOT NULL,
+    created_at TEXT NOT NULL
+  );
+
+  CREATE TABLE agents (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL UNIQUE,
+    adapter TEXT NOT NULL,
+    token_hash TEXT,
+    color TEXT
+  );
+
+  CREATE TABLE room_agents (
+    room_id TEXT NOT NULL REFERENCES rooms(id),
+    agent_id TEXT NOT NULL REFERENCES agents(id),
+    session_id TEXT,
+    state TEXT NOT NULL DEFAULT 'waiting',
+    last_read_seq INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (room_id, agent_id)
+  );
+
+  CREATE TABLE events (
+    seq INTEGER PRIMARY KEY AUTOINCREMENT,
+    room_id TEXT NOT NULL REFERENCES rooms(id),
+    type TEXT NOT NULL,
+    author TEXT NOT NULL REFERENCES agents(id),
+    body TEXT,
+    meta TEXT,
+    client_id TEXT,
+    created_at TEXT NOT NULL,
+    UNIQUE (room_id, author, client_id)
+  );
+
+  CREATE INDEX events_by_room ON events (room_id, seq);
+
+  CREATE TRIGGER events_no_update BEFORE UPDATE ON events
+  BEGIN SELECT RAISE(ABORT, 'events es un registro que solo crece'); END;
+
+  CREATE TRIGGER events_no_delete BEFORE DELETE ON events
+  BEGIN SELECT RAISE(ABORT, 'events es un registro que solo crece'); END;
+
+  INSERT INTO agents (id, name, adapter, color) VALUES
+    ('${HUMAN_ID}', 'Nico', 'human', '#e6e8eb'),
+    ('${SYSTEM_ID}', 'Sistema', 'system', NULL);
+  `,
+];
+
+export function transaction<T>(db: DatabaseSync, work: () => T): T {
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    const result = work();
+    db.exec('COMMIT');
+    return result;
+  } catch (error) {
+    if (db.isTransaction) db.exec('ROLLBACK');
+    throw error;
+  }
+}
+
+function schemaVersion(db: DatabaseSync): number {
+  return Number(db.prepare('PRAGMA user_version').get()?.user_version);
+}
+
+export function openDatabase(path: string): DatabaseSync {
+  const db = new DatabaseSync(path);
+  // Sin recursive_triggers, INSERT OR REPLACE borra eventos sin disparar events_no_delete.
+  db.exec(`
+    PRAGMA journal_mode = WAL;
+    PRAGMA foreign_keys = ON;
+    PRAGMA recursive_triggers = ON;
+  `);
+
+  if (schemaVersion(db) > MIGRATIONS.length) {
+    db.close();
+    throw new Error('La base fue creada por una versión más nueva de salas-agentes.');
+  }
+  for (const [index, sql] of MIGRATIONS.entries()) {
+    if (index < schemaVersion(db)) continue;
+    transaction(db, () => db.exec(`${sql}; PRAGMA user_version = ${index + 1};`));
+  }
+  return db;
+}

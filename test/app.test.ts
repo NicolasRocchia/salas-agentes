@@ -1,0 +1,150 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { createServer, mergeConfig } from 'vite';
+import config from '../vite.config.ts';
+import { connect, freePort, onEnd, plain, startApp, until, upgradeStatus } from './helpers.ts';
+
+const FOREIGN_ORIGIN = 'http://otra-web.example';
+
+test('dos pestañas reciben los mismos mensajes en el mismo orden', async (t) => {
+  const { app, rooms, host } = await startApp(t);
+  const room = rooms.create('Pruebas');
+  const tabs = [await connect(t, app, host), await connect(t, app, host)] as const;
+  for (const tab of tabs) tab.subscribe(room.id);
+  await until(() => tabs.every((tab) => tab.events().length === 1));
+
+  const sent = Array.from({ length: 20 }, (_, index) => `mensaje ${index}`);
+  await Promise.all(
+    sent.map((body, index) =>
+      app.inject({
+        method: 'POST',
+        url: `/api/rooms/${room.id}/messages`,
+        headers: { host, origin: `http://${host}` },
+        payload: { body, clientId: String(index) },
+      }),
+    ),
+  );
+  await until(() => tabs.every((tab) => tab.events().length === 21));
+
+  const stored = plain(rooms.eventsSince(room.id, 0));
+  assert.deepEqual(tabs[0].events(), stored);
+  assert.deepEqual(tabs[1].events(), stored);
+  assert.deepEqual(stored.slice(1).map((event) => event.body).sort(), [...sent].sort());
+});
+
+test('al reconectar llega solo lo pendiente, aunque otra sala haya avanzado', async (t) => {
+  const { app, rooms, host } = await startApp(t);
+  const [a, b] = [rooms.create('A'), rooms.create('B')];
+  const post = (roomId: string, body: string) =>
+    rooms.postMessage({ roomId, author: 'human', body, clientId: body }).event;
+
+  const before = await connect(t, app, host);
+  before.subscribe(a.id);
+  post(a.id, 'a1');
+  await until(() => before.events().length === 2);
+  const lastSeen = before.events().at(-1)!.seq;
+  before.close();
+
+  const missed = post(a.id, 'a2');
+  post(b.id, 'b1');
+
+  const after = await connect(t, app, host);
+  after.subscribe(a.id, lastSeen);
+  await until(() => after.events().length === 1);
+  const live = post(a.id, 'a3');
+  post(b.id, 'b2');
+  await until(() => after.events().length === 2);
+  assert.deepEqual(after.events(), plain([missed, live]));
+});
+
+test('un mensaje no válido no corta la conexión', async (t) => {
+  const { app, rooms, host } = await startApp(t);
+  const room = rooms.create('Pruebas');
+  const tab = await connect(t, app, host);
+  tab.sendRaw('{roto');
+  tab.sendRaw(JSON.stringify({ type: 'subscribe', roomId: room.id, since: -1 }));
+  tab.subscribe('nada');
+  tab.subscribe(room.id);
+  await until(() => tab.events().length === 1);
+  assert.deepEqual(tab.received.map((message) => message.type), ['error', 'error', 'error', 'events']);
+});
+
+test('la API valida los datos y responde reintentos y conflictos', async (t) => {
+  const { app, host } = await startApp(t);
+  const headers = { host, origin: `http://${host}` };
+  const post = (url: string, payload: object) => app.inject({ method: 'POST', url, headers, payload });
+
+  assert.equal((await post('/api/rooms', { name: '   ' })).statusCode, 400);
+  const created = await post('/api/rooms', { name: '  Pruebas ' });
+  assert.equal(created.statusCode, 201);
+  assert.equal(created.json().name, 'Pruebas');
+
+  const url = `/api/rooms/${created.json().id}/messages`;
+  const statuses = [];
+  for (const payload of [
+    { body: 'hola', clientId: 'a' },
+    { body: 'hola', clientId: 'a' },
+    { body: 'otro', clientId: 'a' },
+    { body: ' \n ', clientId: 'b' },
+    { body: 'hola' },
+  ]) {
+    statuses.push((await post(url, payload)).statusCode);
+  }
+  assert.deepEqual(statuses, [201, 200, 409, 400, 400]);
+  assert.equal((await post('/api/rooms/nada/messages', { body: 'x', clientId: 'x' })).statusCode, 404);
+});
+
+test('rechaza hosts y orígenes ajenos por HTTP', async (t) => {
+  const { app, rooms, host, origin } = await startApp(t);
+  const status = async (method: 'GET' | 'POST', headers: Record<string, string>) =>
+    (await app.inject({ method, url: '/api/rooms', headers, ...(method === 'POST' && { payload: { name: 'x' } }) }))
+      .statusCode;
+
+  assert.equal(await status('GET', { host }), 200);
+  assert.equal(await status('GET', { host, origin: FOREIGN_ORIGIN }), 403);
+  assert.equal(await status('GET', { host: 'otra-web.example' }), 403);
+  assert.equal(await status('POST', { host }), 403);
+  assert.equal(await status('POST', { host, origin: 'null' }), 403);
+  assert.equal(await status('POST', { host, origin: FOREIGN_ORIGIN }), 403);
+  assert.deepEqual(rooms.list(), []);
+  assert.equal(await status('POST', { host, origin }), 201);
+});
+
+test('rechaza el WebSocket de otro origen', async (t) => {
+  const { origin } = await startApp(t);
+  const url = `${origin}/ws`;
+  assert.equal(await upgradeStatus(url, { Origin: origin }), 101);
+  assert.equal(await upgradeStatus(url, { Origin: FOREIGN_ORIGIN }), 403);
+  assert.equal(await upgradeStatus(url, { Origin: 'null' }), 403);
+  assert.equal(await upgradeStatus(url, {}), 403);
+  assert.equal(await upgradeStatus(url, { Origin: origin, Host: 'otra-web.example' }), 403);
+});
+
+test('el proxy de Vite no esquiva el control de origen', async (t) => {
+  const webPort = await freePort();
+  const webHost = `127.0.0.1:${webPort}`;
+  const { origin: target, rooms } = await startApp(t, [webHost]);
+  const vite = await createServer(
+    mergeConfig(config, {
+      configFile: false,
+      logLevel: 'silent',
+      server: { port: webPort, proxy: { '/api': { target }, '/ws': { target } } },
+    }),
+  );
+  await vite.listen();
+  onEnd(t, () => vite.close());
+
+  const webOrigin = `http://${webHost}`;
+  assert.equal(await upgradeStatus(`${webOrigin}/ws`, { Origin: webOrigin }), 101);
+  assert.equal(await upgradeStatus(`${webOrigin}/ws`, { Origin: FOREIGN_ORIGIN }), 403);
+
+  const create = (origin: string) =>
+    fetch(`${webOrigin}/api/rooms`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: origin },
+      body: JSON.stringify({ name: 'x' }),
+    });
+  assert.equal((await create(FOREIGN_ORIGIN)).status, 403);
+  assert.equal(rooms.list().length, 0);
+  assert.equal((await create(webOrigin)).status, 201);
+});

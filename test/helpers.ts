@@ -1,0 +1,113 @@
+import { once } from 'node:events';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { request } from 'node:http';
+import { createServer, type AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import type { TestContext } from 'node:test';
+import type { RoomEvent, ServerMessage } from '../src/shared/types.ts';
+import { createApp } from '../src/server/app.ts';
+import { openDatabase } from '../src/server/db.ts';
+import { Rooms } from '../src/server/rooms.ts';
+
+const cleanups = new WeakMap<TestContext, (() => unknown)[]>();
+
+export function onEnd(t: TestContext, cleanup: () => unknown): void {
+  const pending = cleanups.get(t);
+  if (pending) {
+    pending.push(cleanup);
+    return;
+  }
+  const stack = [cleanup];
+  cleanups.set(t, stack);
+  t.after(async () => {
+    while (stack.length > 0) await stack.pop()!();
+  });
+}
+
+export function plain<T>(value: T): T {
+  return JSON.parse(JSON.stringify(value));
+}
+
+export function tempDir(t: TestContext): string {
+  const dir = mkdtempSync(join(tmpdir(), 'salas-'));
+  onEnd(t, () => rmSync(dir, { recursive: true, force: true }));
+  return dir;
+}
+
+export function openRooms(dir: string) {
+  const db = openDatabase(join(dir, 'salas.db'));
+  return { db, rooms: new Rooms(db, join(dir, 'salas')) };
+}
+
+export async function freePort(): Promise<number> {
+  const server = createServer().listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const { port } = server.address() as AddressInfo;
+  server.close();
+  await once(server, 'close');
+  return port;
+}
+
+export async function startApp(t: TestContext, extraHosts: string[] = []) {
+  const dir = tempDir(t);
+  const { db, rooms } = openRooms(dir);
+  const port = await freePort();
+  const host = `127.0.0.1:${port}`;
+  const app = await createApp({ rooms, allowedHosts: [host, ...extraHosts] });
+  await app.listen({ host: '127.0.0.1', port });
+  onEnd(t, async () => {
+    await app.close();
+    db.close();
+  });
+  return { app, rooms, port, host, origin: `http://${host}` };
+}
+
+export function upgradeStatus(url: string, headers: Record<string, string>): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const attempt = request(url, {
+      agent: false,
+      headers: {
+        Connection: 'Upgrade',
+        Upgrade: 'websocket',
+        'Sec-WebSocket-Version': '13',
+        'Sec-WebSocket-Key': 'dGhlIHNhbXBsZSBub25jZQ==',
+        ...headers,
+      },
+    });
+    attempt.on('upgrade', (response, socket) => {
+      socket.destroy();
+      resolve(response.statusCode ?? 0);
+    });
+    attempt.on('response', (response) => {
+      response.resume();
+      resolve(response.statusCode ?? 0);
+    });
+    attempt.on('error', reject);
+    attempt.end();
+  });
+}
+
+export async function connect(t: TestContext, app: Awaited<ReturnType<typeof createApp>>, host: string) {
+  const socket = await app.injectWS('/ws', { headers: { host, origin: `http://${host}` } });
+  onEnd(t, () => socket.terminate());
+  const received: ServerMessage[] = [];
+  socket.on('message', (raw: Buffer) => received.push(JSON.parse(raw.toString())));
+  return {
+    received,
+    events: (): RoomEvent[] =>
+      received.flatMap((message) => (message.type === 'events' ? message.events : [])),
+    subscribe: (roomId: string, since = 0) =>
+      socket.send(JSON.stringify({ type: 'subscribe', roomId, since })),
+    sendRaw: (raw: string) => socket.send(raw),
+    close: () => socket.terminate(),
+  };
+}
+
+export async function until(condition: () => boolean): Promise<void> {
+  const deadline = Date.now() + 3000;
+  while (!condition()) {
+    if (Date.now() > deadline) throw new Error('La condición no se cumplió a tiempo.');
+    await new Promise((resolve) => setTimeout(resolve, 5));
+  }
+}
