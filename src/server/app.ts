@@ -29,7 +29,7 @@ function parseClientMessage(raw: string): ClientMessage | null {
 }
 
 export async function createApp({ rooms, allowedHosts, webDir }: AppOptions): Promise<FastifyInstance> {
-  const app = Fastify();
+  const app = Fastify({ forceCloseConnections: true });
   const hosts = new Set(allowedHosts);
   const origins = new Set(allowedHosts.map((host) => `http://${host}`));
 
