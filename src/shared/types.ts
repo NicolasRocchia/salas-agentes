@@ -15,6 +15,12 @@ export interface Participant {
   id: string;
   name: string;
   adapter: string;
+  model: string | null;
+}
+
+export interface ActiveTurn {
+  agentId: string;
+  startedAt: string;
 }
 
 export interface Room {
@@ -22,6 +28,7 @@ export interface Room {
   name: string;
   status: RoomStatus;
   participants: Participant[];
+  turn: ActiveTurn | null;
   createdAt: string;
 }
 

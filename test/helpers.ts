@@ -8,7 +8,9 @@ import type { TestContext } from 'node:test';
 import type { RoomEvent, ServerMessage } from '../src/shared/types.ts';
 import { Agents } from '../src/server/agents.ts';
 import { createApp } from '../src/server/app.ts';
+import type { AgentAdapter } from '../src/server/adapters/adapter.ts';
 import { openDatabase } from '../src/server/db.ts';
+import { Moderator } from '../src/server/moderator.ts';
 import { Rooms } from '../src/server/rooms.ts';
 
 const cleanups = new WeakMap<TestContext, (() => unknown)[]>();
@@ -50,18 +52,20 @@ export async function freePort(): Promise<number> {
   return port;
 }
 
-export async function startApp(t: TestContext, extraHosts: string[] = []) {
+export async function startApp(t: TestContext, extraHosts: string[] = [], adapters: AgentAdapter[] = []) {
   const dir = tempDir(t);
   const { db, agents, rooms } = openRooms(dir);
   const port = await freePort();
   const host = `127.0.0.1:${port}`;
-  const app = await createApp({ agents, rooms, allowedHosts: [host, ...extraHosts] });
+  const moderator = new Moderator({ rooms, adapters, mcpUrl: `http://${host}/mcp` });
+  const app = await createApp({ agents, rooms, moderator, allowedHosts: [host, ...extraHosts] });
   await app.listen({ host: '127.0.0.1', port });
+  moderator.start();
   onEnd(t, async () => {
     await app.close();
     db.close();
   });
-  return { app, agents, rooms, port, host, origin: `http://${host}` };
+  return { app, db, agents, rooms, moderator, port, host, origin: `http://${host}` };
 }
 
 export function upgradeStatus(url: string, headers: Record<string, string>): Promise<number> {

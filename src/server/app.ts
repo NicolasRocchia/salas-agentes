@@ -2,26 +2,30 @@ import { existsSync } from 'node:fs';
 import fastifyStatic from '@fastify/static';
 import fastifyWebsocket from '@fastify/websocket';
 import Fastify, { type FastifyInstance } from 'fastify';
+import { CLAUDE_MODELS, type ClaudeModel } from '../shared/models.ts';
 import type { ClientMessage, ServerMessage } from '../shared/types.ts';
 import type { Agents } from './agents.ts';
 import { HUMAN_ID } from './db.ts';
 import { RequestError } from './errors.ts';
-import { createMcpEndpoint } from './mcp.ts';
+import { createMcpEndpoint, type Caller } from './mcp.ts';
+import type { Moderator } from './moderator.ts';
 import type { Rooms } from './rooms.ts';
 
 declare module 'fastify' {
   interface FastifyRequest {
-    agentId: string;
+    caller: Caller | null;
   }
 }
 
 interface AppOptions {
   agents: Agents;
   rooms: Rooms;
+  moderator: Moderator;
   allowedHosts: string[];
   webDir?: string;
 }
 
+const CLAUDE_ADAPTER = 'claude-code';
 const MCP_PATH = '/mcp';
 const READ_METHODS = new Set(['GET', 'HEAD']);
 
@@ -40,7 +44,7 @@ function parseClientMessage(raw: string): ClientMessage | null {
 }
 
 export async function createApp(options: AppOptions): Promise<FastifyInstance> {
-  const { agents, rooms, allowedHosts, webDir } = options;
+  const { agents, rooms, moderator, allowedHosts, webDir } = options;
   const app = Fastify({ forceCloseConnections: true });
   const hosts = new Set(allowedHosts);
   const origins = new Set(allowedHosts.map((host) => `http://${host}`));
@@ -107,6 +111,31 @@ export async function createApp(options: AppOptions): Promise<FastifyInstance> {
     },
   );
 
+  app.post<{ Params: { id: string }; Body: { name: string; model: ClaudeModel } }>(
+    '/api/rooms/:id/agents',
+    {
+      schema: {
+        body: {
+          type: 'object',
+          required: ['name', 'model'],
+          properties: { name: { type: 'string' }, model: { enum: [...CLAUDE_MODELS] } },
+        },
+      },
+    },
+    async (request) => {
+      const { id } = rooms.find(request.params.id);
+      await moderator.requireAvailable(CLAUDE_ADAPTER);
+      rooms.join(id, agents.ensureManaged(request.body.name, CLAUDE_ADAPTER, request.body.model));
+      return rooms.find(id);
+    },
+  );
+
+  app.post<{ Params: { id: string } }>('/api/rooms/:id/stop', async (request) => {
+    const { id } = rooms.find(request.params.id);
+    moderator.stop(id);
+    return rooms.find(id);
+  });
+
   app.get('/ws', { websocket: true }, (socket) => {
     let subscribedRoom: string | null = null;
     const send = (message: ServerMessage) => socket.send(JSON.stringify(message));
@@ -140,21 +169,26 @@ export async function createApp(options: AppOptions): Promise<FastifyInstance> {
   });
 
   const mcp = createMcpEndpoint(rooms);
-  app.addHook('preClose', () => mcp.close());
-  app.decorateRequest('agentId', '');
+  app.addHook('preClose', async () => {
+    await moderator.close();
+    await mcp.close();
+  });
+  app.decorateRequest('caller', null);
   app.route({
     method: ['GET', 'POST', 'DELETE'],
     url: MCP_PATH,
     onRequest: async (request, reply) => {
       const token = /^Bearer (\S+)$/i.exec(request.headers.authorization ?? '')?.[1];
+      const turn = token && moderator.turnByToken(token);
       const agentId = token && agents.idByToken(token);
-      if (!agentId) return reply.code(401).send({ message: 'Token no válido.' });
-      request.agentId = agentId;
+      if (turn) request.caller = { turn };
+      else if (agentId) request.caller = { agentId };
+      else return reply.code(401).send({ message: 'Token no válido.' });
     },
     handler: async (request, reply) => {
       reply.hijack();
       try {
-        await mcp.handle(request.raw, reply.raw, request.agentId, request.body);
+        await mcp.handle(request.raw, reply.raw, request.caller!, request.body);
       } catch (error) {
         console.error('Falló un pedido MCP:', error);
         reply.raw.destroy();

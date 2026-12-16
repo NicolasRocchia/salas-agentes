@@ -57,6 +57,10 @@ const MIGRATIONS = [
     ('${HUMAN_ID}', 'Nico', 'human', '#e6e8eb'),
     ('${SYSTEM_ID}', 'Sistema', 'system', NULL);
   `,
+  `
+  ALTER TABLE agents ADD COLUMN model TEXT;
+  UPDATE rooms SET rules = replace(rules, '"turnTimeoutMs"', '"inactivityTimeoutMs"');
+  `,
 ];
 
 export function transaction<T>(db: DatabaseSync, work: () => T): T {

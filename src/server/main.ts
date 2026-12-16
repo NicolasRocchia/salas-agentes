@@ -1,9 +1,11 @@
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { DEV_WEB_PORT, HOST, PORT } from '../shared/network.ts';
+import { ClaudeCodeAdapter } from './adapters/claude-code.ts';
 import { Agents } from './agents.ts';
 import { createApp } from './app.ts';
 import { openDatabase } from './db.ts';
+import { Moderator } from './moderator.ts';
 import { dataDir, databasePath, projectRoot } from './paths.ts';
 import { Rooms } from './rooms.ts';
 
@@ -12,9 +14,16 @@ const ports = isDev ? [PORT, DEV_WEB_PORT] : [PORT];
 
 mkdirSync(dataDir, { recursive: true });
 const db = openDatabase(databasePath);
+const rooms = new Rooms(db, join(dataDir, 'salas'));
+const moderator = new Moderator({
+  rooms,
+  adapters: [new ClaudeCodeAdapter()],
+  mcpUrl: `http://${HOST}:${PORT}/mcp`,
+});
 const app = await createApp({
   agents: new Agents(db),
-  rooms: new Rooms(db, join(dataDir, 'salas')),
+  rooms,
+  moderator,
   allowedHosts: ports.flatMap((port) => [`${HOST}:${port}`, `localhost:${port}`]),
   webDir: join(projectRoot, 'dist/web'),
 });
@@ -29,6 +38,7 @@ process.once('SIGTERM', shutDown);
 
 try {
   await app.listen({ host: HOST, port: PORT });
+  moderator.start();
   console.log(`Salas en http://${HOST}:${isDev ? DEV_WEB_PORT : PORT}`);
 } catch (error) {
   db.close();

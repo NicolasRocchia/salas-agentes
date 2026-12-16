@@ -27,7 +27,7 @@ test('un token nuevo conserva la identidad e invalida el anterior', (t) => {
   const second = agents.renewToken('claude');
   assert.equal(agents.idByToken(second.token), id);
   assert.equal(agents.idByToken(first.token), undefined);
-  assert.throws(() => agents.renewToken('Nico'), /No hay un agente/);
+  assert.throws(() => agents.renewToken('Nico'), /No hay un agente externo/);
 });
 
 test('rechaza nombres no válidos, repetidos o que imitan a otros', (t) => {
