@@ -72,7 +72,9 @@ function AgentCard({ room, agent }: { room: Room; agent: Participant }) {
   const { busy, problem, run } = useAction();
   const turn = room.turn?.agentId === agent.id ? room.turn : null;
   const info = ADAPTERS[agent.adapter as AdapterId];
-  const waiting = room.rules.responders === 'all' ? 'En espera' : 'Esperando mención';
+  const position = room.queue.indexOf(agent.id);
+  const idle = room.rules.responders === 'all' ? 'En espera' : 'Esperando mención';
+  const waiting = position === 0 ? 'Sigue' : position > 0 ? 'En cola' : idle;
 
   return (
     <li className={turn ? 'agent thinking' : 'agent'}>

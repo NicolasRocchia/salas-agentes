@@ -107,7 +107,8 @@ label { font-size: 12px; color: var(--muted); }
 .notice::before, .notice::after { content: ''; flex: 1; height: 1px; background: var(--line); }
 
 .notice > span { max-width: 70%; text-align: center; overflow-wrap: anywhere; }
-.turn-error { margin: 0; padding: 10px 14px; border: 1px solid var(--danger); border-radius: 8px; color: var(--danger); overflow-wrap: anywhere; }
+.turn-error { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 14px; border: 1px solid var(--danger); border-radius: 8px; color: var(--danger); }
+.turn-error > span { flex: 1 1 240px; min-width: 0; overflow-wrap: anywhere; }
 
 .status-bar { display: flex; align-items: center; gap: 10px; padding: 10px 24px; border-top: 1px solid var(--line); color: var(--accent); }
 

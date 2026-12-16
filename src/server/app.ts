@@ -166,6 +166,12 @@ export async function createApp(options: AppOptions): Promise<FastifyInstance> {
     return rooms.find(id);
   });
 
+  app.post<{ Params: { id: string; turnId: string } }>('/api/rooms/:id/turns/:turnId/retry', async (request) => {
+    const { id } = rooms.find(request.params.id);
+    rooms.retryTurn(id, request.params.turnId);
+    return rooms.find(id);
+  });
+
   app.patch<{ Params: { id: string; agentId: string }; Body: { muted: boolean } }>(
     '/api/rooms/:id/agents/:agentId',
     {

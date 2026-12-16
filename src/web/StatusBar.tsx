@@ -1,6 +1,14 @@
 import type { Room } from '../shared/types.ts';
 import { Elapsed } from './Elapsed.tsx';
 
+const listFormat = new Intl.ListFormat('es-AR', { type: 'conjunction' });
+
+function describeQueue({ queue, participants }: Room): string | null {
+  if (queue.length === 0) return null;
+  const names = queue.map((id) => participants.find((participant) => participant.id === id)?.name ?? id);
+  return `${names.length === 1 ? 'Sigue' : 'Siguen'} ${listFormat.format(names)}.`;
+}
+
 function describeWait({ paused, status, turn }: Room): string | null {
   if (paused && turn) return 'La pausa empieza cuando termine este turno.';
   if (paused && status === 'limit') return 'Sala en pausa. Además se llegó al tope: después de reanudar, escribí algo para que sigan.';
@@ -19,7 +27,7 @@ export function StatusBar({ room }: { room: Room }) {
   if (!turn && !wait) return null;
   return (
     <div className="status-bar">
-      <span role="status">{[turn && `${name} está pensando.`, wait].filter(Boolean).join(' ')}</span>
+      <span role="status">{[turn && `${name} está pensando.`, wait, describeQueue(room)].filter(Boolean).join(' ')}</span>
       {turn && <Elapsed since={turn.startedAt} />}
     </div>
   );

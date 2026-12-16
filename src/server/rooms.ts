@@ -20,6 +20,7 @@ export interface Turn {
   readonly frontier: number;
   open: boolean;
   answered: boolean;
+  passed: boolean;
   edits: number;
 }
 
@@ -82,12 +83,17 @@ const LIMIT_REACHED = 'Los agentes llegaron al tope de la ronda y falta que escr
 // Una pausa o un cambio de regla no justifican que un agente externo gaste un turno en leerlos.
 const WAKES_AGENTS = `e.type IN ('message', 'join')`;
 
-type EventRow = Omit<RoomEvent, 'mentions' | 'document'> & { meta: string | null };
+type EventRow = Omit<RoomEvent, 'mentions' | 'document' | 'turn'> & { meta: string | null };
 
 function toEvent(row: unknown): RoomEvent {
   const { meta, ...event } = row as EventRow;
-  const { mentions = [], version, section } = JSON.parse(meta ?? '{}');
-  return { ...event, mentions, document: event.type === 'doc_patch' ? { version, section } : null };
+  const { mentions = [], version, section, turnId, agent } = JSON.parse(meta ?? '{}');
+  return {
+    ...event,
+    mentions,
+    document: event.type === 'doc_patch' ? { version, section } : null,
+    turn: turnId && agent ? { id: turnId, agentId: agent } : null,
+  };
 }
 
 function takePage(rows: Iterable<unknown>): { events: RoomEvent[]; hasMore: boolean } {
@@ -127,6 +133,7 @@ export class Rooms {
   readonly #workdirRoot: string;
   readonly #listeners = new Set<Listener>();
   readonly #turns = new Map<string, Turn>();
+  readonly #queues = new Map<string, Set<string>>();
 
   constructor(db: DatabaseSync, workdirRoot: string) {
     this.#db = db;
@@ -232,7 +239,7 @@ export class Rooms {
       };
     }
     const turn = this.#turns.get(room.id);
-    if (free === 1 && turn?.open && !turn.answered) {
+    if (free === 1 && turn?.open && !turn.answered && !turn.passed) {
       return {
         rejected: `El último lugar de la ronda es de ${turn.agentName}, que está pensando: no se publicó.`,
         limitEvent: null,
@@ -247,6 +254,12 @@ export class Rooms {
     if (room.status === 'stopped') return 'La sala está detenida hasta que escriba la persona';
     const full = room.roundMessages >= room.rules.maxAgentMessagesPerRound;
     return room.status === 'limit' || full ? LIMIT_REACHED : null;
+  }
+
+  queue(roomId: string): Set<string> {
+    const queue = this.#queues.get(roomId) ?? new Set();
+    this.#queues.set(roomId, queue);
+    return queue;
   }
 
   startTurn(roomId: string, agentId: string): Turn {
@@ -273,6 +286,7 @@ export class Rooms {
         frontier: last!.seq as number,
         open: true,
         answered: false,
+        passed: false,
         edits: 0,
       };
       return { turn, event };
@@ -292,6 +306,7 @@ export class Rooms {
         if (previous.body === reply.body) return { event: previous, created: false };
         throw new RequestError(409, 'Ya respondiste en este turno. Terminá sin agregar nada.');
       }
+      if (turn.passed) throw new RequestError(409, 'Ya pasaste en este turno. Terminá sin agregar nada.');
       const mentions = this.#resolveMentions(this.#requireRoom(turn.roomId).participants, message);
       const event = this.#insertEvent({ ...message, mentions, type: 'message', details: { turnId: turn.id } });
       this.#markRead(turn);
@@ -302,17 +317,27 @@ export class Rooms {
     return event;
   }
 
+  passTurn(turn: Turn): void {
+    requireOpen(turn);
+    if (turn.answered) throw new RequestError(409, 'Ya respondiste en este turno. Terminá sin agregar nada.');
+    this.#markRead(turn);
+    turn.passed = true;
+  }
+
   finishTurn(turn: Turn, end: TurnEnd): void {
     turn.open = false;
     const events = transaction(this.#db, () => {
       const system = { roomId: turn.roomId, author: SYSTEM_ID };
-      const events = end.error ? [this.#insertEvent({ ...system, type: 'error', body: end.error })] : [];
+      const reference = { turnId: turn.id, agent: turn.agentId };
+      const events = end.error
+        ? [this.#insertEvent({ ...system, type: 'error', body: end.error, details: reference })]
+        : [];
       events.push(
         this.#insertEvent({
           ...system,
           type: 'turn_end',
           ...(end.note && { body: end.note }),
-          details: { turnId: turn.id, agent: turn.agentId, ...end.details },
+          details: { ...reference, ...end.details },
         }),
       );
       if (end.markRead) this.#markRead(turn);
@@ -363,6 +388,41 @@ export class Rooms {
       this.#setStatus(roomId, 'stopped');
       return { type: 'stop', author: HUMAN_ID, body: 'Sala detenida.' };
     });
+  }
+
+  retryTurn(roomId: string, turnId: string): void {
+    this.change(roomId, (room) => {
+      const failed = this.#db
+        .prepare(
+          `SELECT seq, json_extract(meta, '$.agent') AS agentId FROM events
+           WHERE room_id = ? AND type = 'error' AND json_extract(meta, '$.turnId') = ?`,
+        )
+        .get(roomId, turnId) as { seq: number; agentId: string } | undefined;
+      const agent = room.participants.find(({ id }) => id === failed?.agentId);
+      if (!failed || !agent) throw new RequestError(404, 'Ese turno no se puede reintentar.');
+      if (room.queue.includes(agent.id) || this.#startedAfter(roomId, agent.id, failed.seq)) return null;
+      if (agent.muted) throw new RequestError(409, `${agent.name} está en silencio.`);
+      if (room.status === 'stopped' || room.status === 'limit') {
+        throw new RequestError(409, 'La sala está frenada. Escribí algo para que sigan.');
+      }
+      return {
+        type: 'retry',
+        author: HUMAN_ID,
+        body: `Reintento del turno de ${agent.name}.`,
+        details: { turnId, agent: agent.id },
+      };
+    });
+  }
+
+  #startedAfter(roomId: string, agentId: string, seq: number): boolean {
+    return (
+      this.#db
+        .prepare(
+          `SELECT 1 FROM events
+           WHERE room_id = ? AND seq > ? AND type = 'turn_start' AND json_extract(meta, '$.agent') = ?`,
+        )
+        .get(roomId, seq, agentId) !== undefined
+    );
   }
 
   reachLimit(roomId: string): void {
@@ -566,6 +626,7 @@ export class Rooms {
       roundMessages: this.#agentMessagesInRound(room.id),
       participants: participants.map((participant) => ({ ...participant, muted: participant.muted === 1 })),
       turn: turn ? { id: turn.id, agentId: turn.agentId, startedAt: turn.startedAt } : null,
+      queue: [...(this.#queues.get(room.id) ?? [])],
     };
   }
 

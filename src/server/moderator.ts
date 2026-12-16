@@ -50,7 +50,6 @@ export class Moderator {
   readonly #documents: Documents;
   readonly #adapters: Map<string, AgentAdapter>;
   readonly #mcpUrl: string;
-  readonly #queues = new Map<string, Set<string>>();
   readonly #active = new Map<string, ActiveTurn>();
   #unsubscribe = () => {};
   #closing = false;
@@ -67,7 +66,9 @@ export class Moderator {
     this.#rooms.closeLostTurns();
     this.#documents.start();
     this.#unsubscribe = this.#rooms.subscribe((notice) => {
-      if (notice.type === 'event' && notice.event.type === 'message') this.#receive(notice.event);
+      if (notice.type !== 'event') return;
+      if (notice.event.type === 'message') this.#receive(notice.event);
+      else if (notice.event.type === 'retry') this.#enqueue(notice.event.roomId, [notice.event.turn!.agentId]);
     });
   }
 
@@ -84,7 +85,7 @@ export class Moderator {
   }
 
   stop(roomId: string): void {
-    this.#queues.delete(roomId);
+    this.#rooms.queue(roomId).clear();
     this.#rooms.stop(roomId);
     const active = this.#active.get(roomId);
     if (active?.turn.open) this.#cut(active, 'stopped');
@@ -101,14 +102,13 @@ export class Moderator {
   }
 
   setMuted(roomId: string, agentId: string, muted: boolean): void {
+    if (muted) this.#rooms.queue(roomId).delete(agentId);
     this.#rooms.setMuted(roomId, agentId, muted);
-    if (muted) this.#queues.get(roomId)?.delete(agentId);
   }
 
   async close(): Promise<void> {
     this.#closing = true;
     this.#unsubscribe();
-    this.#queues.clear();
     const active = [...this.#active.values()];
     for (const turn of active) this.#cut(turn, 'closing');
     await Promise.all(active.map((turn) => turn.done));
@@ -130,16 +130,19 @@ export class Moderator {
     const muted = mentioned.filter((participant) => participant.muted);
     if (called.length === 0 && muted.length === 0) return;
 
-    const queue = this.#queues.get(event.roomId) ?? new Set();
-    this.#queues.set(event.roomId, queue);
-    for (const { id } of called) queue.add(id);
+    this.#enqueue(event.roomId, called.map(({ id }) => id), muted);
+  }
 
-    // Avisar e iniciar turnos registra eventos: hacerlo acá los entregaría antes que este mensaje.
+  #enqueue(roomId: string, agentIds: string[], muted: Participant[] = []): void {
+    const queue = this.#rooms.queue(roomId);
+    for (const id of agentIds) queue.add(id);
+
+    // Avisar e iniciar turnos registra eventos: hacerlo acá los entregaría antes que el que los causó.
     queueMicrotask(() => {
       if (this.#closing) return;
       try {
-        if (muted.length > 0) this.#rooms.addNotice(event.roomId, describeMuted(muted));
-        this.#advance(event.roomId);
+        if (muted.length > 0) this.#rooms.addNotice(roomId, describeMuted(muted));
+        this.#advance(roomId);
       } catch (error) {
         console.error('No se pudo iniciar un turno:', error);
       }
@@ -147,8 +150,8 @@ export class Moderator {
   }
 
   #advance(roomId: string): void {
-    const queue = this.#queues.get(roomId);
-    if (this.#closing || this.#active.has(roomId) || !queue?.size) return;
+    const queue = this.#rooms.queue(roomId);
+    if (this.#closing || this.#active.has(roomId) || queue.size === 0) return;
 
     const { status, paused, rules, roundMessages, participants } = this.#rooms.find(roomId);
     if (paused) return;
@@ -257,10 +260,11 @@ export class Moderator {
     const outcome = cut ?? (ok ? 'completed' : 'failed');
     const end: TurnEnd = {
       markRead: outcome === 'completed',
-      details: { outcome, command, exitCode, durationMs, usage, ...(outcome === 'failed' && { error }) },
+      details: { outcome, command, exitCode, durationMs, usage, ...(turn.passed && { passed: true }), ...(outcome === 'failed' && { error }) },
     };
     const name = turn.agentName;
     if (turn.answered || cut === 'stopped') return end;
+    if (turn.passed) return { ...end, note: `${name} pasó: no tiene nada que agregar.` };
     const kept = turn.edits > 0 ? ' Lo que ya había editado en el documento quedó guardado.' : '';
     if (cut === 'skipped') return { ...end, note: `Cortaste el turno de ${name}.${kept}` };
     if (cut === 'closing') {

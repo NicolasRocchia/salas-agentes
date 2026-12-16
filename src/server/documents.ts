@@ -174,6 +174,7 @@ export class Documents {
     const authorize = () => {
       requireOpen(turn);
       if (turn.answered) throw new RequestError(409, 'Ya respondiste en este turno: no se guardó. Terminá sin agregar nada.');
+      if (turn.passed) throw new RequestError(409, 'Ya pasaste en este turno: no se guardó. Terminá sin agregar nada.');
       if (turn.edits >= MAX_EDITS) {
         throw new RequestError(409, `Llegaste a ${MAX_EDITS} ediciones en este turno. Respondé con send.`);
       }

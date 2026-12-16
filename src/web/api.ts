@@ -57,6 +57,9 @@ export const resumeRoom = (roomId: string) => request<Room>(`/api/rooms/${roomId
 export const cutTurn = (roomId: string, turnId: string) =>
   request<Room>(`/api/rooms/${roomId}/turns/${turnId}/cut`, {});
 
+export const retryTurn = (roomId: string, turnId: string) =>
+  request<Room>(`/api/rooms/${roomId}/turns/${turnId}/retry`, {});
+
 export const setMuted = (roomId: string, agentId: string, muted: boolean) =>
   request<Room>(`/api/rooms/${roomId}/agents/${agentId}`, { muted }, 'PATCH');
 

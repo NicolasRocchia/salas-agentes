@@ -1,6 +1,6 @@
 import { useRef } from 'react';
 import type { Room, RoomEvent } from '../shared/types.ts';
-import { pauseRoom, resumeRoom, stopRoom } from './api.ts';
+import { pauseRoom, resumeRoom, retryTurn, stopRoom } from './api.ts';
 import { Composer } from './Composer.tsx';
 import { StatusBar } from './StatusBar.tsx';
 import { useAction } from './useAction.ts';
@@ -58,12 +58,40 @@ export function Chat({ room, events, panelOpen, onTogglePanel }: ChatProps) {
       </header>
       <div className="messages" ref={scrollRef} role="log" aria-label="Mensajes" tabIndex={0}>
         <div className="message-list">
-          {events?.map((event) => <EventItem key={event.seq} event={event} />)}
+          {events?.map((event) => (
+            <EventItem
+              key={event.seq}
+              event={event}
+              onRetry={canRetry(room, events, event) ? () => retryTurn(room.id, event.turn!.id) : null}
+            />
+          ))}
         </div>
       </div>
       <StatusBar room={room} />
       <Composer roomId={room.id} onSend={() => scrollRef.current?.scrollTo({ top: 0 })} />
     </>
+  );
+}
+
+function canRetry({ status, participants, queue }: Room, events: RoomEvent[], { type, seq, turn }: RoomEvent): boolean {
+  if (type !== 'error' || !turn || status === 'stopped' || status === 'limit' || queue.includes(turn.agentId)) return false;
+  const muted = participants.find(({ id }) => id === turn.agentId)?.muted;
+  const superseded = events.some(
+    (event) => event.seq > seq && event.type === 'turn_start' && event.turn?.agentId === turn.agentId,
+  );
+  return !muted && !superseded;
+}
+
+function TurnError({ text, onRetry }: { text: string; onRetry: (() => Promise<unknown>) | null }) {
+  const { busy, problem, run } = useAction();
+  return (
+    <div className="turn-error">
+      <span>{text}</span>
+      {onRetry && (
+        <button className="small" disabled={busy} onClick={() => run(onRetry)}>Reintentar</button>
+      )}
+      {problem && <p className="error" role="alert">{problem}</p>}
+    </div>
   );
 }
 
@@ -74,14 +102,14 @@ function describeNotice({ type, authorName, body, document }: RoomEvent): string
   return `${authorName} editó ${place} · versión ${document.version}. ${body}`;
 }
 
-function EventItem({ event }: { event: RoomEvent }) {
+function EventItem({ event, onRetry }: { event: RoomEvent; onRetry: (() => Promise<unknown>) | null }) {
   const sentAt = new Date(event.createdAt);
   const color = event.authorColor ?? undefined;
   if (event.type !== 'message') {
     const text = describeNotice(event);
     if (!text) return null;
     return event.type === 'error'
-      ? <p className="turn-error">{text}</p>
+      ? <TurnError text={text} onRetry={onRetry} />
       : <div className="notice"><span>{text}</span></div>;
   }
   return (

@@ -16,6 +16,7 @@ export type EventType =
   | 'pause'
   | 'resume'
   | 'stop'
+  | 'retry'
   | 'mute'
   | 'unmute'
   | 'rules'
@@ -47,6 +48,7 @@ export interface Room {
   roundMessages: number;
   participants: Participant[];
   turn: ActiveTurn | null;
+  queue: string[];
   documentVersion: number;
   createdAt: string;
 }
@@ -61,6 +63,7 @@ export interface RoomEvent {
   body: string | null;
   mentions: string[];
   document: { version: number; section: string | null } | null;
+  turn: { id: string; agentId: string } | null;
   createdAt: string;
 }
 

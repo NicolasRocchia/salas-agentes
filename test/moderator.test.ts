@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { Moderator } from '../src/server/moderator.ts';
 import { connect, onEnd, openRooms, startApp, tempDir, until } from './helpers.ts';
 import { FakeAdapter, setUp, type Json } from './moderator-setup.ts';
 
@@ -357,4 +358,134 @@ test('la base de una versión anterior conserva sus salas', (t) => {
   onEnd(t, () => reopened.db.close());
   assert.deepEqual(reopened.rooms.list(), [{ ...room, status: 'limit' }]);
   assert.equal(join(dir, 'salas', room.id), reopened.rooms.workdir(room.id));
+});
+
+test('un agente puede pasar: no publica nada, no gasta la ronda y no vuelve a recibir lo mismo', async (t) => {
+  const { rooms, room, adapter, addAgent, say, events, replies, ended } = await setUp(t);
+  addAgent('Claude');
+  const results: Json[] = [];
+  adapter.scripts.push(async (turn) => {
+    results.push(await turn.call('pass', {}), await turn.call('pass', {}), await turn.say('me arrepentí'));
+    results.push(await turn.call('doc_patch', { section: 'A', content: 'a', reason: 'r' }));
+    return { ok: false, error: 'se cayó', exitCode: 1 };
+  });
+  say('@Claude primera');
+  await ended(1);
+  assert.match(results[1]!.next, /Pasaste/);
+  assert.match(results[2]!.error, /Ya pasaste/);
+  assert.match(results[3]!.error, /Ya pasaste/);
+  assert.deepEqual(replies(), []);
+  assert.deepEqual(events('error'), []);
+  assert.equal(events('turn_end')[0]!.body, 'Claude pasó: no tiene nada que agregar.');
+  assert.equal(rooms.find(room.id).roundMessages, 0);
+  assert.equal(rooms.find(room.id).documentVersion, 0);
+
+  adapter.scripts.push(async (turn) => {
+    await turn.say('ahora sí');
+    results.push(await turn.call('pass', {}));
+  });
+  say('@Claude segunda');
+  await ended(2);
+  assert.doesNotMatch(adapter.turns[1]!.request.prompt, /primera/);
+  assert.match(results[4]!.error, /Ya respondiste/);
+});
+
+test('cada turno informa la ronda y que se puede pasar, también en una sesión ya empezada', async (t) => {
+  const { adapter, addAgent, say, ended } = await setUp(t);
+  addAgent('Ana');
+  adapter.scripts.push(async (turn) => void (await turn.say('listo')));
+  say('@Ana hola');
+  await ended(1);
+  say('@Ana y ahora');
+  await ended(2);
+  const { sessionId, prompt } = adapter.turns[1]!.request;
+  assert.equal(sessionId, 'sesion-1');
+  assert.match(prompt, /en esta ronda: 0 de 6/);
+  assert.match(prompt, /llamá a pass/);
+});
+
+test('la interfaz ve quién sigue, sin repetir al que está pensando', async (t) => {
+  const { app, host, rooms, room, adapter, addAgent, say, ended } = await setUp(t);
+  const [ana, beto, caro] = ['Ana', 'Beto', 'Caro'].map((name) => addAgent(name));
+  const tab = await connect(t, app, host);
+  tab.subscribe(room.id);
+  await until(() => tab.events().length > 0);
+  adapter.scripts.push(async (turn) => void (await turn.say('@Caro después vos')));
+  say('@Ana y @Beto hola');
+  await ended(3);
+  await until(() => tab.events().at(-1)?.type === 'turn_end');
+  const states = tab.received.flatMap((message) =>
+    message.type === 'room' && message.room.turn ? [[message.room.turn.agentId, message.room.queue]] : [],
+  );
+  assert.deepEqual(states[0], [ana, [beto]]);
+  assert.ok(states.some(([agent, queue]) => agent === ana && String(queue) === String([beto, caro])));
+  assert.deepEqual(states.at(-1), [caro, []]);
+  assert.deepEqual(rooms.find(room.id).queue, []);
+});
+
+test('detener una cadena y reabrir la app no trae respuestas nuevas', async (t) => {
+  const { rooms, room, moderator, documents, adapter, codex, addAgent, say, replies, ended } = await setUp(t);
+  addAgent('Ana');
+  addAgent('Beto', undefined, 'codex');
+  adapter.scripts.push((turn) => turn.aborted().then(() => ({ ok: false, exitCode: null })));
+  say('@Ana y @Beto hola');
+  await until(() => adapter.turns.length === 1);
+  moderator.stop(room.id);
+  await ended(1);
+  await moderator.close();
+
+  const reopened = new Moderator({ rooms, documents, adapters: [adapter, codex], mcpUrl: 'http://127.0.0.1:1/mcp' });
+  reopened.start();
+  await new Promise((resolve) => setTimeout(resolve, 30));
+  assert.deepEqual(rooms.find(room.id).queue, []);
+  assert.equal(rooms.find(room.id).status, 'stopped');
+  assert.equal(adapter.turns.length + codex.turns.length, 1);
+  assert.deepEqual(replies(), []);
+  await reopened.close();
+});
+
+test('reintentar repite solo el turno fallido, una vez, con lo que había quedado pendiente', async (t) => {
+  const { app, host, origin, room, adapter, codex, addAgent, say, events, replies, ended } = await setUp(t);
+  addAgent('Ana');
+  addAgent('Beto', undefined, 'codex');
+  const retry = async (turnId: string) => {
+    const url = `/api/rooms/${room.id}/turns/${turnId}/retry`;
+    return (await app.inject({ method: 'POST', url, headers: { host, origin }, payload: {} })).statusCode;
+  };
+  adapter.scripts.push(async () => ({ ok: false, error: 'sin conexión', exitCode: 1 }));
+  say('@Ana y @Beto consulta');
+  await ended(2);
+  assert.deepEqual(replies(), ['listo']);
+
+  const { turn } = events('error')[0]!;
+  assert.deepEqual(await Promise.all([retry(turn!.id), retry(turn!.id)]), [200, 200]);
+  await ended(3);
+  assert.equal(await retry(turn!.id), 200);
+  assert.deepEqual(events('retry').map((event) => event.body), ['Reintento del turno de Ana.']);
+  assert.equal(adapter.turns.length, 2);
+  assert.equal(codex.turns.length, 1);
+  assert.match(adapter.turns[1]!.request.prompt, /consulta/);
+  assert.equal(await retry(events('turn_start')[1]!.turn!.id), 404);
+});
+
+test('no se reintenta con la sala detenida ni a un agente en silencio, y en pausa espera', async (t) => {
+  const { rooms, room, moderator, adapter, addAgent, say, events, ended } = await setUp(t);
+  const ana = addAgent('Ana');
+  adapter.scripts.push(async () => ({ ok: false, error: 'sin conexión', exitCode: 1 }));
+  say('@Ana hola');
+  await ended(1);
+  const { id } = events('error')[0]!.turn!;
+  moderator.stop(room.id);
+  assert.throws(() => rooms.retryTurn(room.id, id), /frenada/);
+  say('sigan');
+  moderator.setMuted(room.id, ana, true);
+  assert.throws(() => rooms.retryTurn(room.id, id), /en silencio/);
+  moderator.setMuted(room.id, ana, false);
+  rooms.setPaused(room.id, true);
+  rooms.retryTurn(room.id, id);
+  await new Promise((resolve) => setTimeout(resolve, 30));
+  assert.equal(adapter.turns.length, 1);
+  assert.deepEqual(rooms.find(room.id).queue, [ana]);
+  moderator.resume(room.id);
+  await ended(2);
 });
