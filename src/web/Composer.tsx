@@ -4,14 +4,14 @@ import { postMessage } from './api.ts';
 const draftKey = (roomId: string) => `borrador:${roomId}`;
 
 export function Composer({ roomId, onSend }: { roomId: string; onSend: () => void }) {
-  const [draft, setDraft] = useState(() => sessionStorage.getItem(draftKey(roomId)) ?? '');
+  const [draft, setDraft] = useState(() => localStorage.getItem(draftKey(roomId)) ?? '');
   const [sending, setSending] = useState(false);
   const [failed, setFailed] = useState(false);
   const attemptRef = useRef<{ body: string; clientId: string } | null>(null);
 
   const changeDraft = (value: string) => {
     setDraft(value);
-    sessionStorage.setItem(draftKey(roomId), value);
+    localStorage.setItem(draftKey(roomId), value);
   };
 
   const send = async () => {

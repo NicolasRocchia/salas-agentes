@@ -86,7 +86,7 @@ export function DocumentEditor({ roomId, view, load, onClose }: DocumentEditorPr
           )}
           <button className="secondary" onClick={onClose}>Cerrar</button>
         </div>
-        {edited && <p className="muted">Si cerrás, tu borrador queda guardado en esta pestaña del navegador.</p>}
+        {edited && <p className="muted">Si cerrás, tu borrador queda guardado en esta PC.</p>}
       </div>
     </Dialog>
   );
