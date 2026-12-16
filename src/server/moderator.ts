@@ -1,6 +1,7 @@
-import type { Participant, RoomEvent } from '../shared/types.ts';
+import type { Participant, RepoMode, RoomEvent } from '../shared/types.ts';
 import type { AgentAdapter, TurnRequest, TurnResult } from './adapters/adapter.ts';
 import { newToken } from './agents.ts';
+import type { Changes } from './changes.ts';
 import { HUMAN_ID } from './db.ts';
 import type { Documents } from './documents.ts';
 import { RequestError } from './errors.ts';
@@ -25,6 +26,7 @@ interface Attempt extends TurnResult {
 interface ModeratorOptions {
   rooms: Rooms;
   documents: Documents;
+  changes: Changes;
   adapters: AgentAdapter[];
   mcpUrl: string;
 }
@@ -48,15 +50,17 @@ function describeMuted(participants: Participant[]): string {
 export class Moderator {
   readonly #rooms: Rooms;
   readonly #documents: Documents;
+  readonly #changes: Changes;
   readonly #adapters: Map<string, AgentAdapter>;
   readonly #mcpUrl: string;
   readonly #active = new Map<string, ActiveTurn>();
   #unsubscribe = () => {};
   #closing = false;
 
-  constructor({ rooms, documents, adapters, mcpUrl }: ModeratorOptions) {
+  constructor({ rooms, documents, changes, adapters, mcpUrl }: ModeratorOptions) {
     this.#rooms = rooms;
     this.#documents = documents;
+    this.#changes = changes;
     this.#adapters = new Map(adapters.map((adapter) => [adapter.id, adapter]));
     this.#mcpUrl = mcpUrl;
   }
@@ -65,6 +69,7 @@ export class Moderator {
   start(): void {
     this.#rooms.closeLostTurns();
     this.#documents.start();
+    this.#changes.recover();
     this.#unsubscribe = this.#rooms.subscribe((notice) => {
       if (notice.type !== 'event') return;
       if (notice.event.type === 'message') this.#receive(notice.event);
@@ -107,10 +112,24 @@ export class Moderator {
   }
 
   setRepo(roomId: string, repo: string | null): void {
-    if (this.#rooms.find(roomId).repo === repo) return;
+    const room = this.#rooms.find(roomId);
+    if (room.repo === repo) return;
+    this.#rooms.requireNoChanges(room);
+    this.#cutForRepo(roomId);
+    this.#rooms.setRepo(roomId, repo);
+  }
+
+  setRepoMode(roomId: string, mode: RepoMode): void {
+    const room = this.#rooms.find(roomId);
+    if (room.repoMode === mode) return;
+    this.#rooms.requireNoChanges(room);
+    if (room.repo) this.#cutForRepo(roomId);
+    this.#rooms.setRepoMode(roomId, mode);
+  }
+
+  #cutForRepo(roomId: string): void {
     const active = this.#active.get(roomId);
     if (active?.turn.open) this.#cut(active, 'repo');
-    this.#rooms.setRepo(roomId, repo);
   }
 
   async close(): Promise<void> {
@@ -240,6 +259,7 @@ export class Moderator {
         this.#rooms.turnContext(turn, continuing),
         continuing,
         this.#documents.summary(room.id),
+        this.#changes.summary(room.id),
       ),
       model: agent.model,
       workdir: this.#rooms.workdir(room.id),
@@ -276,16 +296,18 @@ export class Moderator {
         usage,
         ...(turn.passed && { passed: true }),
         ...(turn.repoFiles.size > 0 && { repoFiles: [...turn.repoFiles] }),
+        ...(turn.repoChanged.size > 0 && { repoChanged: [...turn.repoChanged] }),
         ...(outcome === 'failed' && { error }),
       },
     };
     const name = turn.agentName;
     if (turn.answered || cut === 'stopped') return end;
     if (turn.passed) return { ...end, note: `${name} pasó: no tiene nada que agregar.` };
-    const kept = turn.edits > 0 ? ' Lo que ya había editado en el documento quedó guardado.' : '';
+    const edited = turn.edits > 0 || turn.repoEdits > 0;
+    const kept = edited ? ' Lo que ya había editado quedó guardado.' : '';
     if (cut === 'skipped') return { ...end, note: `Cortaste el turno de ${name}.${kept}` };
     if (cut === 'repo') {
-      return { ...end, note: `El turno de ${name} se cortó porque cambió el repo. Si lo volvés a mencionar, sigue.${kept}` };
+      return { ...end, note: `El turno de ${name} se cortó porque cambió el acceso al repo. Si lo volvés a mencionar, sigue.${kept}` };
     }
     if (cut === 'closing') {
       return { ...end, note: `El turno de ${name} se interrumpió porque la app se cerró.${kept}` };
@@ -297,7 +319,7 @@ export class Moderator {
         error: `Corté el turno de ${name}: pasó ${limit} sin dar señales de vida. Si lo volvés a mencionar, retoma la charla.${kept}`,
       };
     }
-    if (ok) return turn.edits > 0 ? end : { ...end, note: `${name} terminó su turno sin responder.` };
+    if (ok) return edited ? end : { ...end, note: `${name} terminó su turno sin responder.` };
     return { ...end, error: `${name} no pudo responder. ${error}${kept}` };
   }
 }

@@ -101,6 +101,28 @@ const MIGRATIONS = [
   `
   ALTER TABLE room_agents ADD COLUMN role TEXT;
   `,
+  `
+  ALTER TABLE rooms ADD COLUMN repo_mode TEXT NOT NULL DEFAULT 'read';
+  ALTER TABLE rooms ADD COLUMN repo_version INTEGER NOT NULL DEFAULT 0;
+
+  CREATE TABLE repo_changes (
+    room_id TEXT NOT NULL REFERENCES rooms(id),
+    path_key TEXT NOT NULL,
+    path TEXT NOT NULL,
+    base BLOB,
+    content BLOB,
+    authors TEXT NOT NULL,
+    reason TEXT NOT NULL,
+    PRIMARY KEY (room_id, path_key)
+  );
+
+  CREATE TABLE repo_publications (
+    id TEXT PRIMARY KEY,
+    room_id TEXT NOT NULL REFERENCES rooms(id),
+    state TEXT NOT NULL,
+    plan TEXT NOT NULL
+  );
+  `,
 ];
 
 // work es síncrono: con una promesa, el COMMIT llegaría antes de que termine.

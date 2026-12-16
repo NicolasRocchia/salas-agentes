@@ -98,16 +98,17 @@ function TurnError({ text, onRetry }: { text: string; onRetry: (() => Promise<un
 }
 
 function describeNotice({ type, authorName, body, document }: RoomEvent): string | null {
+  if (type === 'repo_edit') return null;
   if (type === 'join') return `${authorName} entró a la sala`;
   if (!document) return body;
   const place = document.section === null ? 'el documento' : `la sección ${document.section}`;
   return `${authorName} editó ${place} · versión ${document.version}. ${body}`;
 }
 
-function RepoFiles({ agentName, files }: { agentName: string | undefined; files: string[] }) {
+function RepoFiles({ title, files }: { title: string; files: string[] }) {
   return (
     <details className="repo-files">
-      <summary>{agentName} consultó {files.length === 1 ? '1 archivo' : `${files.length} archivos`} del repo</summary>
+      <summary>{title} {files.length === 1 ? '1 archivo' : `${files.length} archivos`} del repo</summary>
       <ul className="mono">{files.map((file) => <li key={file}>{file}</li>)}</ul>
     </details>
   );
@@ -125,10 +126,11 @@ function EventItem({ event, agentName, onRetry }: EventItemProps) {
   if (event.type !== 'message') {
     const text = describeNotice(event);
     if (event.type === 'error') return <TurnError text={text ?? ''} onRetry={onRetry} />;
-    if (!text && event.repoFiles.length === 0) return null;
+    if (!text && event.repoFiles.length === 0 && event.repoChanged.length === 0) return null;
     return (
       <>
-        {event.repoFiles.length > 0 && <RepoFiles agentName={agentName} files={event.repoFiles} />}
+        {event.repoFiles.length > 0 && <RepoFiles title={`${agentName} consultó`} files={event.repoFiles} />}
+        {event.repoChanged.length > 0 && <RepoFiles title={`${agentName} cambió en la copia`} files={event.repoChanged} />}
         {text && <div className="notice"><span>{text}</span></div>}
       </>
     );

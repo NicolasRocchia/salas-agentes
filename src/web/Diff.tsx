@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { diffLines, type DiffLine } from './diff.ts';
+import { diffLines, type DiffLine } from '../shared/diff.ts';
 
 const SIGNS: Record<DiffLine['kind'], string> = { same: ' ', added: '+', removed: '−', gap: ' ' };
 

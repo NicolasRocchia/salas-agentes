@@ -22,6 +22,9 @@ export type EventType =
   | 'unmute'
   | 'rules'
   | 'repo'
+  | 'repo_edit'
+  | 'repo_apply'
+  | 'repo_discard'
   | 'role'
   | 'notice'
   | 'doc_patch'
@@ -43,6 +46,8 @@ export interface ActiveTurn {
   startedAt: string;
 }
 
+export type RepoMode = 'read' | 'edit';
+
 export interface Room {
   id: string;
   name: string;
@@ -54,6 +59,9 @@ export interface Room {
   turn: ActiveTurn | null;
   queue: string[];
   repo: string | null;
+  repoMode: RepoMode;
+  repoVersion: number;
+  pendingChanges: number;
   documentVersion: number;
   createdAt: string;
 }
@@ -70,6 +78,7 @@ export interface RoomEvent {
   document: { version: number; section: string | null } | null;
   turn: { id: string; agentId: string } | null;
   repoFiles: string[];
+  repoChanged: string[];
   createdAt: string;
 }
 
@@ -102,6 +111,24 @@ export interface DocumentView {
   sections: DocumentSection[];
   path: string;
   file: DocumentFile;
+}
+
+export type ChangeKind = 'created' | 'modified' | 'deleted';
+
+export interface PendingChange {
+  path: string;
+  kind: ChangeKind;
+  before: string;
+  after: string;
+  authors: string[];
+  reason: string;
+  sensitive: boolean;
+  conflict: string | null;
+}
+
+export interface PendingChanges {
+  token: string;
+  files: PendingChange[];
 }
 
 export type ClientMessage = { type: 'subscribe'; roomId: string; since: number };

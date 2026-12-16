@@ -4,15 +4,16 @@ import { MAX_MESSAGES_PER_ROUND, type Participant, type Room, type RoomRules } f
 import { AddAgent } from './AddAgent.tsx';
 import { AgentRole } from './AgentRole.tsx';
 import { cutTurn, setMuted, setRules } from './api.ts';
+import { ChangesTab } from './ChangesTab.tsx';
 import { CopyButton } from './CopyButton.tsx';
 import { Elapsed } from './Elapsed.tsx';
 import { DocumentTab } from './DocumentTab.tsx';
 import { Repo } from './Repo.tsx';
 import { useAction } from './useAction.ts';
 
-export type PanelTab = 'agents' | 'document';
+export type PanelTab = 'agents' | 'document' | 'changes';
 
-const TABS: Record<PanelTab, string> = { agents: 'Agentes', document: 'Documento' };
+const TABS: Record<PanelTab, string> = { agents: 'Agentes', document: 'Documento', changes: 'Cambios' };
 
 const invitation = (room: Room) =>
   `Entrá a la sala "${room.name}" con la tool room_join del servidor MCP "salas" (id: ${room.id}). ` +
@@ -26,11 +27,13 @@ interface RoomPanelProps {
   onClose: () => void;
 }
 
-export function RoomPanel({ room, tab, onTab, open, onClose }: RoomPanelProps) {
+export function RoomPanel({ room, tab: wantedTab, onTab, open, onClose }: RoomPanelProps) {
+  const tabs = (Object.keys(TABS) as PanelTab[]).filter((id) => id !== 'changes' || room.repoMode === 'edit');
+  const tab = tabs.includes(wantedTab) ? wantedTab : 'agents';
   return (
-    <aside id="room-panel" className={open ? 'panel open' : 'panel'} aria-label="Agentes y documento">
+    <aside id="room-panel" className={open ? 'panel open' : 'panel'} aria-label="Agentes, documento y cambios">
       <div className="tabs" role="tablist" aria-label="Panel de la sala">
-        {(Object.keys(TABS) as PanelTab[]).map((id) => (
+        {tabs.map((id) => (
           <button
             key={id}
             id={`tab-${id}`}
@@ -39,13 +42,15 @@ export function RoomPanel({ room, tab, onTab, open, onClose }: RoomPanelProps) {
             aria-controls="panel-content"
             onClick={() => onTab(id)}
           >
-            {TABS[id]}
+            {TABS[id]}{id === 'changes' && room.pendingChanges > 0 && ` (${room.pendingChanges})`}
           </button>
         ))}
         <button className="small panel-toggle" onClick={onClose}>Cerrar</button>
       </div>
       <div id="panel-content" className="panel-content" role="tabpanel" aria-labelledby={`tab-${tab}`}>
-        {tab === 'agents' ? <AgentsTab room={room} /> : <DocumentTab room={room} />}
+        {tab === 'agents' && <AgentsTab room={room} />}
+        {tab === 'document' && <DocumentTab room={room} />}
+        {tab === 'changes' && <ChangesTab room={room} />}
       </div>
     </aside>
   );

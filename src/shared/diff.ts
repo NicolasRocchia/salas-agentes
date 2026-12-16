@@ -39,6 +39,10 @@ const toLines = (text: string) => (text === '' ? [] : text.replace(/\n$/, '').sp
 export function diffLines(beforeText: string, afterText: string): DiffLine[] {
   const before = toLines(beforeText);
   const after = toLines(afterText);
+  if (before.length > 0 && after.length > 0 && beforeText.endsWith('\n') !== afterText.endsWith('\n')) {
+    const unfinished = beforeText.endsWith('\n') ? after : before;
+    unfinished.push(`${unfinished.pop()} ⟨sin salto de línea al final⟩`);
+  }
   let start = 0;
   while (start < before.length && start < after.length && before[start] === after[start]) start++;
   let end = 0;

@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
-import type { Room } from '../shared/types.ts';
-import { pickFolder, setRepo } from './api.ts';
+import type { RepoMode, Room } from '../shared/types.ts';
+import { pickFolder, setRepo, setRepoMode } from './api.ts';
 import { useAction } from './useAction.ts';
 
 const isDesktop = navigator.userAgent.includes('Electron');
@@ -30,13 +30,30 @@ export function Repo({ room }: { room: Room }) {
         <>
           <p className="repo-path mono">{room.repo}</p>
           <p className="muted">
-            Los agentes lo leen y no pueden modificarlo. Lo que leen se envía a Anthropic u OpenAI.
-            {room.turn && ' Si lo cambiás o lo quitás ahora, se corta el turno en curso.'}
+            Lo que los agentes leen se envía a Anthropic u OpenAI.
+            {room.turn && ' Si cambiás algo de acá ahora, se corta el turno en curso.'}
           </p>
+          <label htmlFor="repo-mode">Qué pueden hacer los agentes</label>
+          <select
+            id="repo-mode"
+            value={room.repoMode}
+            disabled={busy || room.pendingChanges > 0}
+            onChange={(event) => run(() => setRepoMode(room.id, event.target.value as RepoMode))}
+          >
+            <option value="read">Solo leer</option>
+            <option value="edit">Editar en una copia</option>
+          </select>
+          {room.repoMode === 'edit' && (
+            <p className="muted">
+              {room.pendingChanges > 0
+                ? 'Para cambiar el modo o el repo, primero aplicá o descartá los cambios pendientes.'
+                : 'Nada llega a tu carpeta hasta que lo apliques desde la pestaña Cambios.'}
+            </p>
+          )}
         </>
       ) : (
         <p className="muted">
-          Elegí un repo de Git para que los agentes lo lean, sin modificarlo. Lo que lean se envía a Anthropic u OpenAI.
+          Elegí un repo de Git para que los agentes lo lean. Lo que lean se envía a Anthropic u OpenAI.
         </p>
       )}
       {!isDesktop && !room.repo && (
@@ -53,10 +70,16 @@ export function Repo({ room }: { room: Room }) {
       )}
       <div className="row">
         {isDesktop && (
-          <button className="small" disabled={busy} onClick={choose}>{room.repo ? 'Cambiar' : 'Elegir carpeta'}</button>
+          <button className="small" disabled={busy || room.pendingChanges > 0} onClick={choose}>{room.repo ? 'Cambiar' : 'Elegir carpeta'}</button>
         )}
         {room.repo && (
-          <button className="small" disabled={busy} onClick={() => run(() => setRepo(room.id, null))}>Quitar</button>
+          <button
+            className="small"
+            disabled={busy || room.pendingChanges > 0}
+            onClick={() => run(() => setRepo(room.id, null))}
+          >
+            Quitar
+          </button>
         )}
       </div>
       {problem && <p className="error" role="alert">{problem}</p>}

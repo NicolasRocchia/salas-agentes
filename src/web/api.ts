@@ -1,5 +1,5 @@
 import type { AdapterId } from '../shared/adapters.ts';
-import type { DocumentVersion, DocumentView, Room, RoomEvent, RoomRules } from '../shared/types.ts';
+import type { DocumentVersion, DocumentView, PendingChanges, RepoMode, Room, RoomEvent, RoomRules } from '../shared/types.ts';
 
 async function request<T>(url: string, body?: object, method = 'POST'): Promise<T> {
   const response = await fetch(
@@ -71,6 +71,19 @@ export const setRules = (roomId: string, rules: Partial<RoomRules>) =>
 
 export const setRepo = (roomId: string, path: string | null) =>
   request<Room>(`/api/rooms/${roomId}/repo`, { path }, 'PUT');
+
+export const setRepoMode = (roomId: string, mode: RepoMode) =>
+  request<Room>(`/api/rooms/${roomId}/repo/mode`, { mode }, 'PUT');
+
+const changesUrl = (roomId: string) => `/api/rooms/${roomId}/changes`;
+
+export const fetchChanges = (roomId: string) => request<PendingChanges>(changesUrl(roomId));
+
+export const applyChanges = (roomId: string, token: string) =>
+  request<PendingChanges>(`${changesUrl(roomId)}/apply`, { token });
+
+export const discardChanges = (roomId: string, token: string, path?: string) =>
+  request<PendingChanges>(`${changesUrl(roomId)}/discard`, { token, path });
 
 export const pickFolder = () => request<{ path: string | null }>('/api/pick-folder', {});
 

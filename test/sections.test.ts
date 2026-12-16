@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { normalizeText, parseSections, replaceSection, validateDocument } from '../src/server/sections.ts';
-import { diffLines } from '../src/web/diff.ts';
+import { diffLines } from '../src/shared/diff.ts';
 
 const titles = (content: string) => parseSections(content).sections.map(({ title }) => title);
 

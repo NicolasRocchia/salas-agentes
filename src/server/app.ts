@@ -7,16 +7,19 @@ import {
   MAX_MESSAGES_PER_ROUND,
   MAX_ROLE_CHARS,
   type ClientMessage,
+  type RepoMode,
   type RoomRules,
   type ServerMessage,
 } from '../shared/types.ts';
 import type { Agents } from './agents.ts';
+import type { Changes } from './changes.ts';
 import { HUMAN_ID } from './db.ts';
 import type { Documents } from './documents.ts';
 import { RequestError } from './errors.ts';
 import { createMcpEndpoint, type Caller } from './mcp.ts';
 import { requireGitFolder } from './git.ts';
 import type { Moderator } from './moderator.ts';
+import { RepoEditor } from './repo-edit.ts';
 import { Repos } from './repo.ts';
 import type { Rooms } from './rooms.ts';
 
@@ -32,6 +35,7 @@ interface AppOptions {
   agents: Agents;
   rooms: Rooms;
   documents: Documents;
+  changes: Changes;
   moderator: Moderator;
   allowedHosts: string[];
   webDir?: string;
@@ -56,7 +60,7 @@ function parseClientMessage(raw: string): ClientMessage | null {
 }
 
 export async function createApp(options: AppOptions): Promise<FastifyInstance> {
-  const { agents, rooms, documents, moderator, allowedHosts, webDir, pickFolder } = options;
+  const { agents, rooms, documents, changes, moderator, allowedHosts, webDir, pickFolder } = options;
   const app = Fastify({ forceCloseConnections: true });
   const hosts = new Set(allowedHosts);
   const origins = new Set(allowedHosts.map((host) => `http://${host}`));
@@ -243,6 +247,50 @@ export async function createApp(options: AppOptions): Promise<FastifyInstance> {
     },
   );
 
+  app.put<{ Params: { id: string }; Body: { mode: RepoMode } }>(
+    '/api/rooms/:id/repo/mode',
+    {
+      schema: { body: { type: 'object', required: ['mode'], properties: { mode: { enum: ['read', 'edit'] } } } },
+    },
+    async (request) => {
+      const { id } = rooms.find(request.params.id);
+      moderator.setRepoMode(id, request.body.mode);
+      return rooms.find(id);
+    },
+  );
+
+  app.get<{ Params: { id: string } }>('/api/rooms/:id/changes', async (request) =>
+    changes.view(rooms.find(request.params.id).id),
+  );
+
+  app.post<{ Params: { id: string }; Body: { token: string } }>(
+    '/api/rooms/:id/changes/apply',
+    { schema: { body: { type: 'object', required: ['token'], properties: { token: { type: 'string' } } } } },
+    async (request) => {
+      const { id } = rooms.find(request.params.id);
+      changes.apply(id, request.body.token);
+      return changes.view(id);
+    },
+  );
+
+  app.post<{ Params: { id: string }; Body: { token: string; path?: string } }>(
+    '/api/rooms/:id/changes/discard',
+    {
+      schema: {
+        body: {
+          type: 'object',
+          required: ['token'],
+          properties: { token: { type: 'string' }, path: { type: 'string' } },
+        },
+      },
+    },
+    async (request) => {
+      const { id } = rooms.find(request.params.id);
+      changes.discard(id, request.body.token, request.body.path);
+      return changes.view(id);
+    },
+  );
+
   app.post('/api/pick-folder', async () => {
     if (!pickFolder) throw new RequestError(404, 'Escribí la ruta: el selector solo está en la app de escritorio.');
     return { path: await pickFolder() };
@@ -368,7 +416,8 @@ export async function createApp(options: AppOptions): Promise<FastifyInstance> {
     socket.on('close', unsubscribe);
   });
 
-  const mcp = createMcpEndpoint(rooms, documents, new Repos(rooms));
+  const repos = new Repos(rooms, changes);
+  const mcp = createMcpEndpoint(rooms, documents, repos, new RepoEditor(repos, changes));
   app.addHook('preClose', async () => {
     await moderator.close();
     await mcp.close();

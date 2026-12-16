@@ -1,0 +1,471 @@
+import assert from 'node:assert/strict';
+import { execFileSync, spawn } from 'node:child_process';
+import { once } from 'node:events';
+import {
+  existsSync,
+  linkSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
+import { dirname, join } from 'node:path';
+import { test, type TestContext } from 'node:test';
+import type { PendingChanges } from '../src/shared/types.ts';
+import { diffLines } from '../src/shared/diff.ts';
+import { Changes } from '../src/server/changes.ts';
+import { cleanUp, hash, missingFolders, publish, rollBack } from '../src/server/publish.ts';
+import { onEnd, tempDir, until } from './helpers.ts';
+import { setUp as setUpRoom, type FakeTurn, type Json } from './moderator-setup.ts';
+
+function write(root: string, path: string, content: string | Uint8Array): void {
+  mkdirSync(dirname(join(root, path)), { recursive: true });
+  writeFileSync(join(root, path), content);
+}
+
+function makeRoot(t: TestContext, files: Record<string, string | Uint8Array>): string {
+  const root = join(realpathSync.native(tempDir(t)), 'repo');
+  mkdirSync(root);
+  for (const [path, content] of Object.entries(files)) write(root, path, content);
+  return root;
+}
+
+async function setUp(t: TestContext, files: Record<string, string | Uint8Array> = {}) {
+  const started = await setUpRoom(t);
+  const { app, host, origin, room, adapter, moderator, rooms, say, ended, events } = started;
+  const root = makeRoot(t, files);
+  execFileSync('git', ['init', '-q', root]);
+  const agents = { Ana: started.addAgent('Ana'), Beto: started.addAgent('Beto') };
+  moderator.setRepo(room.id, root);
+  moderator.setRepoMode(room.id, 'edit');
+
+  const inTurn = async (work: (turn: FakeTurn) => Promise<unknown>, name = 'Ana') => {
+    let failure: unknown;
+    adapter.scripts.push(async (turn) => {
+      await work(turn).catch((error) => (failure = error));
+      await turn.say('listo');
+    });
+    const before = events('turn_end').length;
+    say(`@${name} dale`);
+    await ended(before + 1);
+    if (failure) throw failure;
+  };
+  const read = (turn: FakeTurn, path: string) => turn.call('repo_read', { path });
+  const edit = async (turn: FakeTurn, path: string, old_text: string, new_text: string) => {
+    const { revision } = await read(turn, path);
+    return turn.call('repo_edit', { path, revision, old_text, new_text, reason: 'prueba' });
+  };
+  const create = (turn: FakeTurn, path: string, content = 'x\n') =>
+    turn.call('repo_create', { path, content, reason: 'prueba' });
+  const remove = async (turn: FakeTurn, path: string) =>
+    turn.call('repo_delete', { path, revision: (await read(turn, path)).revision, reason: 'prueba' });
+  const request = async (method: 'GET' | 'POST' | 'PUT', path: string, payload?: object) => {
+    const url = `/api/rooms/${room.id}/${path}`;
+    const response = await app.inject({ method, url, headers: { host, origin }, ...(payload && { payload }) });
+    return { status: response.statusCode, body: response.json() as Json };
+  };
+  const view = async () => (await request('GET', 'changes')).body as PendingChanges;
+  const apply = async (token?: string) => request('POST', 'changes/apply', { token: token ?? (await view()).token });
+  const onDisk = (path: string) => readFileSync(join(root, path), 'utf8');
+  const leftovers = () =>
+    readdirSync(root, { recursive: true, encoding: 'utf8' }).filter((name) => /\.salas-/.test(name));
+  const pending = () => rooms.find(room.id).pendingChanges;
+  return { ...started, root, agents, inTurn, read, edit, create, remove, request, view, apply, onDisk, leftovers, pending };
+}
+
+test('los agentes comparten una copia y nada llega a la carpeta hasta aplicarlo', async (t) => {
+  const { inTurn, read, edit, create, remove, view, apply, onDisk, leftovers, events, root, adapter, pending } = await setUp(t, {
+    'src/a.ts': '﻿uno\r\ndos\r\ntres',
+    'src/b.ts': 'b\n',
+    'c.txt': 'c\n',
+  });
+  await inTurn(async (turn) => {
+    const first = await edit(turn, 'SRC\\a.ts', 'dos\ntres', "DOS $& $'\ntres");
+    assert.equal(first.path, 'src/a.ts');
+    const second = { path: 'src/a.ts', revision: first.revision, old_text: 'uno', new_text: 'UNO', reason: 'prueba' };
+    assert.ok((await turn.call('repo_edit', second)).revision);
+    assert.equal((await create(turn, 'SRC/nueva/d.ts', 'uno\r\ndos\r\n')).path, 'src/nueva/d.ts');
+    assert.equal((await remove(turn, 'c.txt')).deleted, true);
+    assert.deepEqual((await turn.call('repo_list', {})).files, ['src/a.ts', 'src/b.ts', 'src/nueva/d.ts']);
+    assert.match((await read(turn, 'c.txt')).error, /no existe/);
+  });
+  assert.equal(onDisk('src/a.ts'), '﻿uno\r\ndos\r\ntres');
+  assert.ok(existsSync(join(root, 'c.txt')) && !existsSync(join(root, 'src/nueva')));
+  assert.deepEqual(events('turn_end')[0]!.repoChanged, ['src/a.ts', 'src/nueva/d.ts', 'c.txt']);
+
+  await inTurn(async (turn) => {
+    assert.match(turn.request.prompt, /"path":"src\/a\.ts","change":"modified","by":\["Ana"\]/);
+    assert.equal((await turn.call('repo_changes', {})).files.length, 3);
+    assert.match((await turn.call('repo_changes', { path: 'src/a.ts' })).diff, /^-.?uno\n-dos\n\+.?UNO\n\+DOS/);
+    assert.deepEqual((await turn.call('repo_search', { query: 'DOS $&' })).matches.map(({ line }: Json) => line), [2]);
+    await edit(turn, 'src/a.ts', 'UNO', 'uno!');
+  }, 'Beto');
+  assert.ok(adapter.turns.length === 2);
+
+  const seen = await view();
+  assert.deepEqual(seen.files.map(({ path, kind, authors, conflict }) => [path, kind, authors, conflict]), [
+    ['c.txt', 'deleted', ['Ana'], null],
+    ['src/a.ts', 'modified', ['Ana', 'Beto'], null],
+    ['src/nueva/d.ts', 'created', ['Ana'], null],
+  ]);
+  const applied = await apply(seen.token);
+  assert.deepEqual([applied.status, applied.body.files], [200, []]);
+  assert.equal(onDisk('src/a.ts'), "﻿uno!\r\nDOS $& $'\r\ntres");
+  assert.equal(onDisk('src/nueva/d.ts'), 'uno\ndos\n');
+  assert.ok(!existsSync(join(root, 'c.txt')));
+  assert.deepEqual(leftovers(), []);
+  assert.deepEqual([pending(), events('repo_apply').length], [0, 1]);
+});
+
+test('una edición exige haber leído lo último y un texto único', async (t) => {
+  const { inTurn, read, edit, create, remove, pending } = await setUp(t, {
+    'a.ts': 'x\nx\nuno\n',
+    'mixto.txt': 'a\r\nb\nc',
+    'latino.txt': Buffer.from('a\xf1o', 'latin1'),
+  });
+  let stale = '';
+  await inTurn(async (turn) => {
+    stale = (await read(turn, 'a.ts')).revision;
+    assert.match((await edit(turn, 'a.ts', 'x', 'y')).error, /más de una vez/);
+    assert.match((await edit(turn, 'a.ts', 'nada', 'y')).error, /no está en el archivo/);
+    assert.match((await edit(turn, 'a.ts', 'uno', 'uno')).error, /igual al anterior/);
+    assert.match((await edit(turn, 'a.ts', 'uno', 'u\0')).error, /no son válidos/);
+    assert.match((await edit(turn, 'mixto.txt', 'a', 'b')).error, /mezcla finales de línea/);
+    assert.match((await edit(turn, 'latino.txt', 'a', 'b')).error, /UTF-8/);
+    assert.match((await remove(turn, 'latino.txt')).error, /UTF-8/);
+    assert.match((await create(turn, 'A.ts')).error, /ya existe/);
+  });
+  await inTurn((turn) => edit(turn, 'a.ts', 'uno', 'dos'), 'Beto');
+  await inTurn(async (turn) => {
+    const change = { path: 'a.ts', revision: stale, old_text: 'dos', new_text: 'tres', reason: 'prueba' };
+    assert.match((await turn.call('repo_edit', change)).error, /cambió desde que lo leíste/);
+    assert.equal(pending(), 1);
+    assert.ok((await edit(turn, 'a.ts', 'dos', 'uno')).revision);
+  });
+  assert.equal(pending(), 0);
+});
+
+test('no se puede crear nada afuera, excluido, ignorado ni con nombres que Windows interpreta', async (t) => {
+  const { inTurn, create, root, pending } = await setUp(t, {
+    '.gitignore': 'ignorado/\n',
+    'archivo': 'x',
+    'src/a.ts': 'x',
+  });
+  writeFileSync(join(root, '.git/info/exclude'), 'privado/\n');
+  const outside = join(dirname(root), 'fuera');
+  mkdirSync(outside);
+  symlinkSync(outside, join(root, 'junction'), 'junction');
+  symlinkSync(join(root, 'src'), join(root, 'interna'), 'junction');
+  const paths = [
+    '../fuera/x.ts',
+    'src/../../fuera/x.ts',
+    join(outside, 'x.ts'),
+    '/x.ts',
+    '//localhost/c$/x.ts',
+    'junction/x.ts',
+    'interna/x.ts',
+    'archivo/x.ts',
+    'archivo::$DATA',
+    'a.ts:oculto',
+    '.git/hooks/pre-commit',
+    '.GIT/config',
+    'GIT~1/hooks/pre-commit',
+    '.git./config',
+    '.git /config',
+    '.env',
+    'sub/.env.local',
+    'clave.pem',
+    'salas-data/x.ts',
+    'ignorado/x.ts',
+    'privado/x.ts',
+    'NUL',
+    'src/con.txt',
+    'com1 .txt',
+    'punto.',
+    'espacio ',
+    'a//b.ts',
+    'src',
+    'x.ts.salas-12345678.old',
+    'x'.repeat(260),
+  ];
+  await inTurn(async (turn) => {
+    for (const path of paths) assert.ok((await create(turn, path)).error, path);
+    for (const path of ['--all', '[ab].ts', 'ñandú.ts', '.env.example']) {
+      assert.equal((await create(turn, path)).path, path);
+    }
+    assert.match((await create(turn, '--all/x.ts')).error, /choca/);
+  });
+  assert.equal(pending(), 4);
+  assert.deepEqual(readdirSync(outside), []);
+});
+
+test('el agente no puede cambiar las reglas de lo ignorado para crear algo ignorado', async (t) => {
+  const { inTurn, edit, create } = await setUp(t, { '.gitignore': 'privado/\n' });
+  await inTurn(async (turn) => {
+    assert.ok((await edit(turn, '.gitignore', 'privado/', '# nada')).revision);
+    assert.match((await create(turn, 'privado/x.ts')).error, /ignora/);
+  });
+});
+
+test('si un archivo cambió en la carpeta, no se aplica nada y se puede descartar solo ese', async (t) => {
+  const { inTurn, edit, create, view, apply, onDisk, root, request, leftovers } = await setUp(t, {
+    'a.ts': 'a\n',
+    'b.ts': 'b\n',
+    'c.ts': 'c\n',
+  });
+  await inTurn(async (turn) => {
+    await edit(turn, 'a.ts', 'a', 'A');
+    await edit(turn, 'b.ts', 'b', 'B');
+    await create(turn, 'nuevo.ts');
+  });
+  write(root, 'b.ts', 'mío\n');
+  write(root, 'nuevo.ts', 'también mío\n');
+  write(root, 'c.ts', 'sin relación\n');
+  const failed = await apply();
+  assert.equal(failed.status, 409);
+  assert.match(failed.body.message, /b\.ts: cambió en tu carpeta; nuevo\.ts: ya existe/);
+  assert.deepEqual([onDisk('a.ts'), onDisk('b.ts'), onDisk('nuevo.ts')], ['a\n', 'mío\n', 'también mío\n']);
+
+  for (const path of ['b.ts', 'nuevo.ts']) {
+    assert.equal((await request('POST', 'changes/discard', { token: (await view()).token, path })).status, 200);
+  }
+  assert.equal((await apply()).status, 200);
+  assert.deepEqual([onDisk('a.ts'), onDisk('b.ts'), onDisk('c.ts')], ['A\n', 'mío\n', 'sin relación\n']);
+  assert.deepEqual(leftovers(), []);
+});
+
+test('no aplica a través de una carpeta reemplazada por un enlace ni sobre un enlace duro', async (t) => {
+  const { inTurn, edit, apply, root } = await setUp(t, { 'src/a.ts': 'a\n', 'b.ts': 'b\n' });
+  await inTurn(async (turn) => {
+    await edit(turn, 'src/a.ts', 'a', 'A');
+    await edit(turn, 'b.ts', 'b', 'B');
+  });
+  const outside = join(dirname(root), 'fuera');
+  renameSync(join(root, 'src'), outside);
+  symlinkSync(outside, join(root, 'src'), 'junction');
+  linkSync(join(root, 'b.ts'), join(dirname(root), 'duro.ts'));
+  const { body } = await apply();
+  assert.match(body.message, /b\.ts: es un enlace; src\/a\.ts: la carpeta cambió o es un enlace/);
+  assert.equal(readFileSync(join(outside, 'a.ts'), 'utf8'), 'a\n');
+});
+
+test('con un archivo abierto por otro programa deshace todo y se puede reintentar', async (t) => {
+  const { inTurn, edit, create, remove, apply, onDisk, root, leftovers, pending, db } = await setUp(t, {
+    'a.ts': 'a\n',
+    'b.ts': 'b\n',
+    'c.ts': 'c\n',
+  });
+  await inTurn(async (turn) => {
+    await edit(turn, 'a.ts', 'a', 'A');
+    await remove(turn, 'b.ts');
+    await edit(turn, 'c.ts', 'c', 'C');
+    await create(turn, 'aa/bb/nuevo.ts');
+  });
+  const script = `$f = [IO.File]::Open('${join(root, 'c.ts')}', 'Open', 'Read', 'Read'); 'listo'; [Console]::In.ReadLine(); $f.Close()`;
+  const locker = spawn('powershell.exe', ['-NoProfile', '-Command', script]);
+  onEnd(t, () => locker.kill());
+  await once(locker.stdout, 'data');
+  t.mock.method(console, 'error', () => {});
+  const failed = await apply();
+  assert.equal(failed.status, 409);
+  assert.match(failed.body.message, /los deshice/);
+  assert.deepEqual([onDisk('a.ts'), onDisk('b.ts'), onDisk('c.ts')], ['a\n', 'b\n', 'c\n']);
+  assert.ok(!existsSync(join(root, 'aa')));
+  assert.deepEqual([leftovers(), pending()], [[], 4]);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM repo_publications').get()!.n, 0);
+
+  const closed = once(locker, 'close');
+  locker.stdin.end('\n');
+  await closed;
+  assert.equal((await apply()).status, 200);
+  assert.deepEqual([onDisk('a.ts'), existsSync(join(root, 'b.ts')), onDisk('c.ts')], ['A\n', false, 'C\n']);
+});
+
+function plan(root: string, files: Record<string, [string | null, string | null]>) {
+  const steps = Object.entries(files).map(([path, [before, after]]) => ({
+    path,
+    before: before === null ? null : hash(before),
+    after: after === null ? null : hash(after),
+  }));
+  const contents = new Map(
+    Object.entries(files).flatMap(([path, [, after]]) => (after === null ? [] : [[path, Buffer.from(after)] as const])),
+  );
+  return { publication: { id: 'aaaaaaaa', root, steps, newFolders: missingFolders(root, steps) }, contents };
+}
+
+test('después de una caída en cualquier punto, deshacer deja la carpeta como estaba', (t) => {
+  const original = { 'a.ts': 'a', 'b.ts': 'b', 'c.ts': 'c' };
+  const change = {
+    'a.ts': ['a', 'A'],
+    'b.ts': ['b', null],
+    'x/y/n.ts': [null, 'n'],
+    'c.ts': ['c', 'C'],
+  } satisfies Record<string, [string | null, string | null]>;
+  for (let step = 0; step <= 4; step++) {
+    for (const phase of ['antes', 'apartado', 'enlazado']) {
+      const root = makeRoot(t, original);
+      const { publication, contents } = plan(root, change);
+      publish({ ...publication, steps: publication.steps.slice(0, step) }, contents);
+      for (const { path, after } of publication.steps.slice(step)) {
+        if (after !== null) write(root, `${path}.salas-aaaaaaaa.new`, contents.get(path)!);
+      }
+      const current = publication.steps[step];
+      if (current && phase !== 'antes') {
+        const target = join(root, current.path);
+        if (current.before !== null) renameSync(target, `${target}.salas-aaaaaaaa.old`);
+        if (current.after !== null && phase === 'enlazado') linkSync(`${target}.salas-aaaaaaaa.new`, target);
+      }
+      assert.deepEqual(rollBack(publication), []);
+      assert.deepEqual(rollBack(publication), []);
+      assert.deepEqual(readdirSync(root).sort(), ['a.ts', 'b.ts', 'c.ts'], `${step} ${phase}`);
+      for (const [path, content] of Object.entries(original)) assert.equal(readFileSync(join(root, path), 'utf8'), content);
+    }
+  }
+});
+
+test('deshacer y ordenar nunca pisan lo que otro programa guardó en el medio', (t) => {
+  const root = makeRoot(t, { 'a.ts': 'a', 'b.ts': 'b' });
+  const { publication, contents } = plan(root, { 'a.ts': ['a', 'A'], 'b.ts': ['b', 'B'], 'n.ts': [null, 'n'] });
+  publish(publication, contents);
+  write(root, 'a.ts', 'mío');
+  write(root, 'n.ts', 'también mío');
+  assert.deepEqual(rollBack(publication), ['a.ts.salas-aaaaaaaa.old']);
+  const read = (path: string) => readFileSync(join(root, path), 'utf8');
+  assert.deepEqual([read('a.ts'), read('a.ts.salas-aaaaaaaa.old'), read('b.ts'), read('n.ts')], ['mío', 'a', 'b', 'también mío']);
+
+  const second = makeRoot(t, { 'a.ts': 'guardado justo antes' });
+  const late = plan(second, { 'a.ts': ['a', 'A'] });
+  assert.throws(() => publish(late.publication, late.contents), /cambió mientras/);
+  assert.deepEqual(rollBack(late.publication), []);
+  assert.equal(readFileSync(join(second, 'a.ts'), 'utf8'), 'guardado justo antes');
+
+  const third = makeRoot(t, { 'a.ts': 'a' });
+  const done = plan(third, { 'a.ts': ['a', 'A'] });
+  publish(done.publication, done.contents);
+  write(third, 'a.ts.salas-aaaaaaaa.old', 'escrito con el archivo ya apartado');
+  assert.deepEqual(cleanUp(done.publication), ['a.ts.salas-aaaaaaaa.old']);
+});
+
+test('al reabrir, deshace una aplicación interrumpida y termina de ordenar una completa', async (t) => {
+  const { db, rooms, room, inTurn, edit, root, onDisk, leftovers, events, pending, apply } = await setUp(t, { 'a.ts': 'a' });
+  await inTurn((turn) => edit(turn, 'a.ts', 'a', 'A'));
+  const { publication, contents } = plan(root, { 'a.ts': ['a', 'A'] });
+  const insert = (state: string) =>
+    db.prepare('INSERT INTO repo_publications VALUES (?, ?, ?, ?)').run(publication.id, room.id, state, JSON.stringify(publication));
+  insert('applying');
+  publish(publication, contents);
+  assert.equal(onDisk('a.ts'), 'A');
+  new Changes(db, rooms).recover();
+  assert.deepEqual([onDisk('a.ts'), leftovers(), pending()], ['a', [], 1]);
+  assert.match(events('notice')[0]!.body!, /La app se cerró/);
+
+  insert('applied');
+  publish(publication, contents);
+  new Changes(db, rooms).recover();
+  assert.deepEqual([onDisk('a.ts'), leftovers()], ['A', []]);
+  assert.equal(events('notice').length, 1);
+
+  rmSync(join(root, 'a.ts'));
+  assert.match((await apply()).body.message, /ya no está/);
+});
+
+test('no se aplica lo que no se vio, ni con un turno en curso', async (t) => {
+  const { adapter, inTurn, edit, view, apply, request, say, ended, onDisk, moderator, room } = await setUp(t, { 'a.ts': 'a\n' });
+  await inTurn((turn) => edit(turn, 'a.ts', 'a', 'b'));
+  const old = (await view()).token;
+  await inTurn((turn) => edit(turn, 'a.ts', 'b', 'c'));
+  assert.match((await apply(old)).body.message, /ya no son los que estabas viendo/);
+
+  adapter.scripts.push(async (turn) => {
+    await turn.aborted();
+    return { ok: false, exitCode: null };
+  });
+  say('@Ana seguí');
+  await until(() => adapter.turns.length === 3);
+  const { token } = await view();
+  assert.match((await apply(token)).body.message, /sin ningún turno en curso/);
+  assert.equal((await request('POST', 'changes/discard', { token })).status, 409);
+  moderator.stop(room.id);
+  await ended(3);
+  assert.equal((await apply(token)).status, 200);
+  assert.equal(onDisk('a.ts'), 'c\n');
+  assert.match((await apply(token)).body.message, /No hay cambios/);
+});
+
+test('cortar el turno o cambiar el permiso impide que una edición en vuelo se guarde', async (t) => {
+  const { adapter, rooms, room, say, ended, pending, moderator, create } = await setUp(t, { 'a.ts': 'a\n' });
+  let outcome: Promise<Json> | undefined;
+  adapter.scripts.push(async (turn) => {
+    outcome = create(turn, 'b.ts');
+    await turn.aborted();
+    return { ok: false, exitCode: null };
+  });
+  const find = rooms.find.bind(rooms);
+  let scheduled = false;
+  t.mock.method(rooms, 'find', (reference: string) => {
+    if (!scheduled && new Error().stack!.includes('requireEditable')) {
+      scheduled = true;
+      setImmediate(() => moderator.setRepoMode(room.id, 'read'));
+    }
+    return find(reference);
+  });
+  say('@Ana creá');
+  await until(() => adapter.turns.length === 1);
+  await ended(1);
+  assert.match((await outcome!).error, /Tu turno ya terminó/);
+  assert.equal(pending(), 0);
+});
+
+test('el modo y el repo no cambian con cambios pendientes, y en solo lectura no hay tools de edición', async (t) => {
+  const { inTurn, edit, read, request, view, rooms, room, agents, events } = await setUp(t, { 'a.ts': 'a\n' });
+  await inTurn((turn) => edit(turn, 'a.ts', 'a', 'b'));
+  assert.match((await request('PUT', 'repo/mode', { mode: 'read' })).body.message, /aplicá o descartá/);
+  assert.equal((await request('PUT', 'repo', { path: null })).status, 409);
+  assert.equal((await request('POST', 'changes/discard', { token: (await view()).token })).status, 200);
+  assert.equal(events('repo_discard').length, 1);
+  assert.equal((await request('PUT', 'repo/mode', { mode: 'read' })).body.repoMode, 'read');
+  assert.equal(rooms.session(room.id, agents.Ana), null);
+  await inTurn(async (turn) => {
+    assert.equal((await read(turn, 'a.ts')).revision, undefined);
+    await assert.rejects(turn.call('repo_create', { path: 'x.ts', content: 'x', reason: 'x' }));
+  });
+  assert.equal((await request('PUT', 'repo', { path: null })).body.repoMode, 'read');
+  assert.equal((await request('PUT', 'repo/mode', { mode: 'edit' })).status, 409);
+  assert.equal((await request('PUT', 'repo/mode', { mode: 'todo' })).status, 400);
+});
+
+test('dos salas con el mismo repo no se pisan', async (t) => {
+  const started = await setUp(t, { 'a.ts': 'a\n', 'b.ts': 'b\n' });
+  const { inTurn, edit, apply, rooms, changes, moderator, root, room, db, onDisk } = started;
+  const other = rooms.create('Otra');
+  moderator.setRepo(other.id, root);
+  moderator.setRepoMode(other.id, 'edit');
+  await inTurn(async (turn) => {
+    await edit(turn, 'a.ts', 'a', 'de Pruebas');
+    await edit(turn, 'b.ts', 'b', 'de Pruebas');
+  });
+  db.prepare(
+    `INSERT INTO repo_changes SELECT ?, path_key, path, base, ?, authors, reason FROM repo_changes WHERE room_id = ? AND path = 'b.ts'`,
+  ).run(other.id, Buffer.from('de Otra\n'), room.id);
+  changes.apply(other.id, changes.view(other.id).token);
+  assert.match((await apply()).body.message, /b\.ts: cambió en tu carpeta/);
+  assert.deepEqual([onDisk('a.ts'), onDisk('b.ts')], ['a\n', 'de Otra\n']);
+});
+
+test('destaca los archivos que otras herramientas ejecutan u obedecen', async (t) => {
+  const { inTurn, create, view } = await setUp(t);
+  const sensitive = ['.claude/settings.json', '.github/workflows/x.yml', 'sub/AGENTS.md', 'sub/package.json', 'x.ps1'];
+  await inTurn(async (turn) => {
+    for (const path of [...sensitive, 'package.json.ts', 'a.ts']) assert.equal((await create(turn, path)).path, path);
+  });
+  assert.deepEqual((await view()).files.filter((file) => file.sensitive).map(({ path }) => path), sensitive);
+});
+
+test('el diff muestra un cambio que solo agrega o saca el último salto de línea', () => {
+  assert.deepEqual(diffLines('a', 'a\n').map(({ kind }) => kind), ['removed', 'added']);
+  assert.match(diffLines('a\n', 'a')[1]!.text, /sin salto de línea al final/);
+});

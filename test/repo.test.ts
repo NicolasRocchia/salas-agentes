@@ -216,7 +216,7 @@ test('cambiar el repo corta el turno y no deja que vuelva la sesión anterior', 
   assert.equal((await setRepo(other.root)).json().repo, other.root);
   await ended(2);
   assert.deepEqual(late, { status: 401 });
-  assert.match(events('turn_end')[1]!.body!, /cambió el repo/);
+  assert.match(events('turn_end')[1]!.body!, /cambió el acceso al repo/);
   assert.equal(rooms.session(room.id, ana), null);
   assert.equal(events('repo').length, 2);
 

@@ -1,11 +1,13 @@
 import { open, realpath } from 'node:fs/promises';
 import { join, relative, sep } from 'node:path';
+import { keyOf, revisionOf, type Changes, type Entry } from './changes.ts';
 import { RequestError } from './errors.ts';
 import { listFiles } from './git.ts';
+import { LEFTOVER } from './publish.ts';
 import { ENVELOPE_BYTES, fitText, MAX_RESPONSE_BYTES, sizeOf } from './response.ts';
 import { requireOpen, type Rooms, type Turn } from './rooms.ts';
 
-const MAX_FILE_BYTES = 1_000_000;
+export const MAX_FILE_BYTES = 1_000_000;
 const MAX_TURN_BYTES = 200_000;
 const MAX_LISTED = 1_000;
 const MAX_MATCHES = 100;
@@ -21,7 +23,8 @@ const SECRET_FILE =
 
 const NOT_READABLE = 'Ese archivo no existe o no se puede leer desde la sala. Usá repo_list para ver cuáles hay.';
 
-type FileReading = { text: string } | { problem: string };
+type FileReading = { bytes: Uint8Array } | { problem: string };
+type Entries = Map<string, Entry>;
 
 interface Range {
   path: string;
@@ -39,14 +42,17 @@ interface Match {
   text: string;
 }
 
-const asRepoPath = (path: string) => path.replaceAll('\\', '/').replace(/^(\.\/)+/, '').replace(/\/+$/, '');
+export const asRepoPath = (path: string) => path.replaceAll('\\', '/').replace(/^(\.\/)+/, '').replace(/\/+$/, '');
 
 export function isExcluded(path: string): boolean {
   return path
     .split('/')
     .some(
       (name) =>
-        EXCLUDED_SEGMENT.test(name) || SECRET_FILE.test(name) || (ENV_FILE.test(name) && !ENV_EXAMPLE.test(name)),
+        LEFTOVER.test(name) ||
+        EXCLUDED_SEGMENT.test(name) ||
+        SECRET_FILE.test(name) ||
+        (ENV_FILE.test(name) && !ENV_EXAMPLE.test(name)),
     );
 }
 
@@ -75,12 +81,17 @@ async function readListed(root: string, path: string): Promise<FileReading> {
     if (opened.size > MAX_FILE_BYTES) return { problem: 'El archivo es demasiado grande: supera 1 MB.' };
     const bytes = await opened.file.readFile();
     if (bytes.includes(0)) return { problem: 'El archivo no es de texto.' };
-    return { text: decode(bytes) };
+    return { bytes };
   } catch {
     return { problem: NOT_READABLE };
   } finally {
     await opened.file.close();
   }
+}
+
+async function readCurrent(root: string, path: string, entries: Entries): Promise<FileReading> {
+  const content = entries.get(keyOf(path))?.content;
+  return content ? { bytes: content } : readListed(root, path);
 }
 
 function decode(bytes: Uint8Array): string {
@@ -114,19 +125,40 @@ function parseSearchCursor(cursor: string | undefined): { path: string; line: nu
 
 export class Repos {
   readonly #rooms: Rooms;
+  readonly #changes: Changes;
 
-  constructor(rooms: Rooms) {
+  constructor(rooms: Rooms, changes: Changes) {
     this.#rooms = rooms;
+    this.#changes = changes;
+  }
+
+  requireEditable(turn: Turn): string {
+    requireOpen(turn);
+    const { repo, repoMode } = this.#rooms.find(turn.roomId);
+    if (!repo || repoMode !== 'edit') throw new RequestError(409, 'En esta sala el repo es de solo lectura.');
+    return repo;
+  }
+
+  async open(turn: Turn, root: string, requested: string) {
+    const entries = this.#changes.entries(turn.roomId);
+    const wanted = keyOf(asRepoPath(requested));
+    const path = (await this.#paths(root, entries)).find((listed) => keyOf(listed) === wanted);
+    if (!path) throw new RequestError(404, NOT_READABLE);
+    const reading = await readCurrent(root, path, entries);
+    if ('problem' in reading) throw new RequestError(409, reading.problem);
+    return { path, bytes: reading.bytes, entry: entries.get(wanted) };
   }
 
   list(turn: Turn, { path: folder, cursor }: Scope) {
     return this.#deliver(turn, async (root, check) => {
-      const pending = within(await this.#paths(root), folder).filter((path) => cursor === undefined || path > cursor);
+      const entries = this.#changes.entries(turn.roomId);
+      const paths = within(await this.#paths(root, entries), folder);
+      const pending = paths.filter((path) => cursor === undefined || path > cursor);
       const files: string[] = [];
       let size = ENVELOPE_BYTES;
       for (let start = 0; start < pending.length; start += BATCH) {
         const batch = pending.slice(start, start + BATCH);
-        const readable = await Promise.all(batch.map((path) => isReadable(root, path)));
+        const readable = await Promise.all(batch.map((path) => entries.has(keyOf(path)) || isReadable(root, path)));
         check();
         for (const path of batch.filter((_, index) => readable[index])) {
           size += sizeOf(path) + 1;
@@ -142,13 +174,9 @@ export class Repos {
 
   read(turn: Turn, { path: requested, from_line: from = 1 }: Range) {
     return this.#deliver(turn, async (root) => {
-      const wanted = asRepoPath(requested).toLowerCase();
-      const path = (await this.#paths(root)).find((listed) => listed.toLowerCase() === wanted);
-      if (!path) throw new RequestError(404, NOT_READABLE);
-      const reading = await readListed(root, path);
-      if ('problem' in reading) throw new RequestError(409, reading.problem);
-
-      const lines = reading.text.split(/\r?\n/);
+      const { path, bytes } = await this.open(turn, root, requested);
+      const { repoMode } = this.#rooms.find(turn.roomId);
+      const lines = decode(bytes).split(/\r?\n/);
       if (from > lines.length) throw new RequestError(400, `El archivo tiene ${lines.length} líneas.`);
       const taken: string[] = [];
       let free = MAX_RESPONSE_BYTES - ENVELOPE_BYTES - sizeOf(path);
@@ -168,6 +196,7 @@ export class Repos {
       turn.repoFiles.add(path);
       return {
         path,
+        ...(repoMode === 'edit' && { revision: revisionOf(bytes) }),
         from_line: from,
         total_lines: lines.length,
         content: taken.join('\n'),
@@ -181,7 +210,8 @@ export class Repos {
   search(turn: Turn, { query, path: folder, cursor }: Scope & { query: string }) {
     return this.#deliver(turn, async (root, check) => {
       const from = parseSearchCursor(cursor);
-      const pending = within(await this.#paths(root), folder).filter((path) => !from || path >= from.path);
+      const entries = this.#changes.entries(turn.roomId);
+      const pending = within(await this.#paths(root, entries), folder).filter((path) => !from || path >= from.path);
       const needle = query.toLowerCase();
       const deadline = performance.now() + SEARCH_MS;
       const matches: Match[] = [];
@@ -200,7 +230,7 @@ export class Repos {
           return partial(`0:${pending[start]}`, 'La búsqueda tardó demasiado y quedó incompleta. Seguí con next_cursor.');
         }
         const batch = pending.slice(start, start + BATCH);
-        const readings = await Promise.all(batch.map((path) => readListed(root, path)));
+        const readings = await Promise.all(batch.map((path) => readCurrent(root, path, entries)));
         check();
         for (const [index, reading] of readings.entries()) {
           if ('problem' in reading) {
@@ -208,9 +238,10 @@ export class Repos {
             continue;
           }
           const path = batch[index]!;
-          if (!reading.text.toLowerCase().includes(needle)) continue;
+          const text = decode(reading.bytes);
+          if (!text.toLowerCase().includes(needle)) continue;
           const after = from?.path === path ? from.line : 0;
-          for (const [position, line] of reading.text.split(/\r?\n/).entries()) {
+          for (const [position, line] of text.split(/\r?\n/).entries()) {
             const found = position < after ? -1 : line.toLowerCase().indexOf(needle);
             if (found === -1) continue;
             const match = { path, line: position + 1, text: excerpt(line, found) };
@@ -225,8 +256,10 @@ export class Repos {
     });
   }
 
-  async #paths(root: string): Promise<string[]> {
-    return (await listFiles(root)).filter((path) => !isExcluded(path));
+  async #paths(root: string, entries: Entries): Promise<string[]> {
+    const listed = (await listFiles(root)).filter((path) => !isExcluded(path) && !entries.has(keyOf(path)));
+    const own = [...entries.values()].flatMap(({ path, content }) => (content ? [path] : []));
+    return own.length === 0 ? listed : [...listed, ...own].sort();
   }
 
   #authorize(turn: Turn): string {

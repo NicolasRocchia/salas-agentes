@@ -55,6 +55,22 @@ export async function requireGitFolder(path: string): Promise<string> {
   return root;
 }
 
+export async function isIgnored(root: string, path: string): Promise<boolean> {
+  try {
+    await git(root, ['check-ignore', '-q', '--', `./${path}`]);
+    return true;
+  } catch (error) {
+    if ((error as { code?: unknown }).code === 1) return false;
+    if (error instanceof RequestError) throw error;
+    throw new RequestError(409, 'No se guardó: Git no acepta esa ruta.');
+  }
+}
+
+// En Windows, Git puede dejar un enlace simbólico como un archivo de texto con la ruta adentro.
+export async function isLink(root: string, path: string): Promise<boolean> {
+  return (await git(root, ['--literal-pathspecs', 'ls-files', '-s', '-z', '--', path])).startsWith('120000');
+}
+
 export async function listFiles(root: string): Promise<string[]> {
   try {
     const output = await git(root, ['ls-files', '-z', '--cached', '--others', '--exclude-standard']);
