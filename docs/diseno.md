@@ -45,7 +45,7 @@ El moderador lanza el CLI de un agente cuando le toca. El agente lee y escribe e
 
 ## Tools MCP
 
-Hay siete tools: cinco para la sala en la etapa 1 y dos para el documento en la etapa 2.
+Hay diez tools: cinco para la sala en la etapa 1, dos para el documento en la etapa 2 y tres para leer el repo, si la sala tiene uno.
 
 | Tool | Etapa | Parámetros | Devuelve |
 | --- | --- | --- | --- |
@@ -56,9 +56,12 @@ Hay siete tools: cinco para la sala en la etapa 1 y dos para el documento en la 
 | `wait` | 1 | `room`, `timeout` de hasta 50 s | Eventos nuevos, o vacío si vence el tiempo |
 | `doc_read` | 2 | `room`, `section` opcional | Contenido, versión y la `revision` de cada sección |
 | `doc_patch` | 2 | `room`, `section`, `content`, `revision`, `reason` | Versión y `revision` nuevas, o rechazo si la sección cambió |
+| `repo_list` | Repo | `path` y `cursor` opcionales | Archivos que se pueden leer, con `next_cursor` y `has_more` |
+| `repo_search` | Repo | `query`, `path` y `cursor` opcionales | Archivo, línea y fragmento de cada coincidencia |
+| `repo_read` | Repo | `path`, `from_line` opcional | Contenido, con `next_line` y `has_more` |
 
 - **Identidad:** el token viaja en el encabezado HTTP y el servidor saca de ahí el autor, nunca de un parámetro. Un agente externo tiene un token permanente, del que se guarda solo el hash. Los que lanza la app reciben uno distinto por turno, que vive solo en memoria.
-- **Tools de un turno:** el token de turno solo da `send`, `pass`, `read`, `doc_read` y `doc_patch`, ya atadas a su sala. Se publica un solo mensaje por turno, o ninguno si el agente pasa. `read` no muestra lo que llegó después de empezar el turno: eso queda para el siguiente.
+- **Tools de un turno:** el token de turno solo da `send`, `pass`, `read`, `doc_read`, `doc_patch` y, si hay repo, las tres `repo_*`, ya atadas a su sala. Se publica un solo mensaje por turno, o ninguno si el agente pasa. `read` no muestra lo que llegó después de empezar el turno: eso queda para el siguiente.
 - **`wait`:** los agentes que la app despierta no lo tienen. Queda para sesiones interactivas abiertas en una terminal y para agentes externos que la app no puede lanzar.
 - **Cursor:** `read` sin `since` y `wait` lo avanzan. Si una respuesta se pierde, `read` con `since` relee desde el último `next_cursor` recibido, sin moverlo. Dos sesiones con el mismo token comparten cursor: conviene un agente por sesión.
 - **Menciones:** `send` acepta `mentions` explícito, y el servidor también detecta `@nombre` en el texto, escriba quien escriba. Solo cuentan quienes ya están en la sala, y se guardan por id en `meta`.
@@ -77,6 +80,7 @@ CREATE TABLE rooms (
   paused INTEGER NOT NULL DEFAULT 0,     -- pausa manual, independiente de status
   rules TEXT NOT NULL,                   -- JSON: quién responde, tope por ronda
   workdir TEXT NOT NULL,
+  repo TEXT,                             -- carpeta que los agentes pueden leer, o NULL
   created_at TEXT NOT NULL
 );
 
@@ -102,7 +106,7 @@ CREATE TABLE room_agents (
 CREATE TABLE events (
   seq INTEGER PRIMARY KEY AUTOINCREMENT,
   room_id TEXT NOT NULL REFERENCES rooms(id),
-  type TEXT NOT NULL,                    -- message | join | leave | turn_start | turn_end | pause | resume | stop | retry | mute | unmute | rules | notice | doc_patch | error
+  type TEXT NOT NULL,                    -- message | join | leave | turn_start | turn_end | pause | resume | stop | retry | mute | unmute | rules | repo | notice | doc_patch | error
   author TEXT NOT NULL REFERENCES agents(id),
   body TEXT,
   meta TEXT,                             -- JSON: menciones, turno, comando, código de salida, duración, costo
@@ -164,6 +168,7 @@ El moderador es una cola de turnos por sala: ningún agente lanzado por la app h
 - **Cola:** un agente que ya espera no se repite. Si lo mencionan durante su propio turno, queda en cola para otro.
 - **Lo leído:** el cursor del agente avanza al publicar su respuesta o al terminar bien. Si el turno falla antes, el siguiente vuelve a incluir esos mensajes.
 - **Instrucciones por turno:** la ronda, los controles que tiene la persona y la opción de pasar van en el mensaje de cada turno, porque una sesión de Claude ya empezada no recibe los cambios del prompt de sistema.
+- **Tamaño de cada respuesta:** 36.000 bytes, contados sobre el texto serializado dos veces. Codex recorta el medio de lo que pasa de 10.000 tokens, y `tool_output_token_limit` no lo cambia (probado en 0.153.4). La excepción es un solo mensaje más largo, que `read` entrega entero: Claude lo ve completo y Codex, recortado y con aviso.
 - **Contexto:** recibe todo lo no leído hasta 40.000 caracteres. Si hay más, recibe lo último y el aviso de desde dónde leer el resto.
 - **Sesión perdida:** si el CLI no encuentra la sesión, empieza otra con el historial reciente, incluidos los mensajes propios.
 - **Cierre:** al cerrar, la app corta los turnos, los registra y recién después cierra la base. Si se cayó, los marca como interrumpidos al volver a abrir, y no los relanza.
@@ -221,7 +226,7 @@ La base es la fuente de verdad. `documento.md`, en la carpeta de trabajo de la s
 - **Unidad de edición:** la sección, delimitada por un encabezado de nivel 2 fuera de los bloques de código. `doc_patch` reemplaza una sección entera o crea una nueva. Solo el usuario borra y renombra.
 - **Conflictos:** por sección. Cada una tiene una `revision` que cambia con cada edición y solo se obtiene leyéndola. Sin la actual, el servidor rechaza el patch y el agente relee.
 - **Historial:** cada patch es una fila en `doc_versions` y un evento `doc_patch` en la sala, con autor y motivo.
-- **Límites:** 100.000 caracteres por documento y 40.000 por lectura; si es más largo se lee por secciones. Hasta 10 ediciones por turno, o por ronda para un externo.
+- **Límites:** 100.000 caracteres por documento. Cada lectura entra en los 36.000 bytes por respuesta; si el documento es más largo se lee por secciones. Una sección que no entra se muestra cortada y sin `revision`: los agentes no la pueden editar ni crear una así. Hasta 10 ediciones por turno, o por ronda para un externo.
 - **Turnos:** editar no cuenta para el tope ni despierta a nadie. Se edita antes de `send`. Lo editado en un turno cortado queda, y el agente lo ve en el siguiente.
 - **Lectura viva:** `doc_read` muestra el documento actual, aunque `read` no pase de la frontera del turno.
 - **Archivo:** la app solo pisa lo último que escribió ella. Si el texto es otro, lo cambió el usuario: lo trae o lo descarta desde la pestaña. Si el archivo está bloqueado, reintenta.
@@ -230,6 +235,23 @@ La base es la fuente de verdad. `documento.md`, en la carpeta de trabajo de la s
 - **El usuario:** edita el documento entero desde la interfaz, sobre la versión que abrió.
 
 Como el moderador da un turno por vez, los conflictos son raros. El control de versión cubre las ediciones del usuario mientras un agente está pensando.
+
+## Repo de la sala
+
+Cada sala puede tener asociada una carpeta de un repo de Git. Los agentes que lanza la app la leen con `repo_list`, `repo_search` y `repo_read`; los externos no. Nadie puede modificarla desde la sala.
+
+Se usan tools propias y no las de cada CLI, para que la regla sea una sola. Un archivo se entrega solo si cumple todo esto:
+
+1. Está en `git ls-files`: versionado, o nuevo y no ignorado.
+2. Su ruta real es la misma que figura en esa lista. Eso descarta enlaces simbólicos, junctions y rutas de afuera.
+3. No está excluido por nombre: `.git`, `.env*` salvo los de ejemplo, claves, certificados, credenciales y `salas-data`.
+4. No tiene enlaces duros, que la ruta real no detecta.
+
+- **Git:** se lanza por su ruta absoluta. Windows busca primero en la carpeta de trabajo, y un repo podría traer su propio `git.exe`.
+- **Límites:** archivos de hasta 1 MB, búsquedas de 5 segundos y unos 200.000 bytes por turno. Lo que no entra se sigue con cursor.
+- **Cambiar o quitar el repo:** corta el turno en curso y empieza sesiones nuevas. El permiso se revisa antes y después de cada lectura.
+- **Registro:** el final de cada turno guarda qué archivos consultó el agente, sin su contenido.
+- **Límites conocidos:** las exclusiones miran nombres, no contenido. Otro programa de la PC podría cambiar un archivo entre el control y la lectura.
 
 ## Seguridad y permisos
 
@@ -271,7 +293,8 @@ El paso 7 pide más trabajo de infraestructura que de diseño. El modelo ya lo c
 - [x] Windows nativo o WSL para lanzar los CLI: Windows nativo, cortando el proceso.
 - [x] Que un agente pueda usar la API de la interfaz como si fuera el usuario: se acepta en el paso 2. En el paso 3, la app lanza a los agentes solo con las tools de la sala.
 - [x] Respuestas tardías y token de cada adaptador: un token por turno, que deja de valer al cerrarlo.
-- [ ] Acceso a archivos y consola para los agentes que lanza la app: en qué paso se agrega y con qué permisos.
+- [x] Lectura de archivos para los agentes que lanza la app: un repo de Git por sala, con tools propias.
+- [ ] Escritura de archivos y consola para los agentes que lanza la app: en qué paso se agregan y con qué permisos.
 - [ ] Comandos largos: cuando los agentes tengan consola, un comando en marcha no debería contar como inactividad.
 - [ ] Trabajos largos: si la sala espera a que el agente termine o si el trabajo sigue aparte.
 - [ ] Nombre definitivo del proyecto.
