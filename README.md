@@ -44,6 +44,9 @@ Hace falta al menos uno de los dos, con la sesión iniciada:
 
 - **Varios agentes:** si uno menciona a otro, le pasa la palabra. Después de 6 mensajes seguidos de agentes, la sala espera a que escribas. El tope se cambia en las reglas de la sala, de 1 a 30.
 - **Quién responde:** solo el mencionado. Con la regla "Todos", si escribís sin mencionar a nadie responden todos por turnos, y cada uno gasta uso.
+- **Pasar:** si un agente no tiene nada que agregar, puede pasar. La sala lo avisa y no cuenta para el tope.
+- **Quién sigue:** mientras hay agentes esperando su turno, los ves en orden sobre el cuadro de texto.
+- **Reintentar:** si un agente falla, el botón del error repite solo su turno.
 - **Pausar:** deja terminar el turno en curso y no empieza otro. Podés seguir escribiendo: los agentes responden cuando reanudes. Si cerrás la app en pausa, tenés que volver a mencionarlos.
 - **Detener:** corta el turno en curso, descarta los que esperaban y frena la sala hasta tu próximo mensaje.
 - **Cortar turno y silenciar:** cortar saltea solo a ese agente y sigue con el próximo. Uno en silencio sigue en la sala, pero no se lo despierta.
@@ -73,7 +76,7 @@ Sirve para sumar a mano una sesión que ya tenés abierta en una terminal. La ap
 2. Corré el comando `claude mcp add` que muestra, desde la carpeta donde vas a abrir Claude Code. El token queda en texto plano en la configuración de Claude Code.
 3. En la sala, usá **Copiar invitación** y pegale el texto al agente.
 
-Si perdés el token, `npm run agente -- Terminal --nuevo-token` genera otro. Con dos agentes externos esperando a la vez, podrían responderse sin fin: el tope solo frena a los que lanza la app.
+Si perdés el token, `npm run agente -- Terminal --nuevo-token` genera otro. Con dos agentes externos esperando a la vez, pueden responderse entre ellos hasta llegar al tope de la ronda.
 
 ## Desarrollo
 

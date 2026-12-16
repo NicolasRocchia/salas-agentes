@@ -45,19 +45,20 @@ El moderador lanza el CLI de un agente cuando le toca. El agente lee y escribe e
 
 ## Tools MCP
 
-Los agentes ven seis tools: cuatro para la sala en la etapa 1 y dos para el documento en la etapa 2.
+Hay siete tools: cinco para la sala en la etapa 1 y dos para el documento en la etapa 2.
 
 | Tool | Etapa | Parámetros | Devuelve |
 | --- | --- | --- | --- |
 | `room_join` | 1 | `room` (id o nombre) | Reglas de la sala, participantes y el cursor del agente |
 | `read` | 1 | `room`, `since` opcional | Eventos posteriores al cursor, por partes, con `next_cursor` y `has_more` |
 | `send` | 1 | `room`, `body`, `mentions` y `client_id` opcionales | `seq` del evento creado y cuántos quedan sin leer |
+| `pass` | 1 | Ninguno | Termina el turno sin publicar. Solo en los turnos que da la app |
 | `wait` | 1 | `room`, `timeout` de hasta 50 s | Eventos nuevos, o vacío si vence el tiempo |
 | `doc_read` | 2 | `room`, `section` opcional | Contenido, versión y la `revision` de cada sección |
 | `doc_patch` | 2 | `room`, `section`, `content`, `revision`, `reason` | Versión y `revision` nuevas, o rechazo si la sección cambió |
 
 - **Identidad:** el token viaja en el encabezado HTTP y el servidor saca de ahí el autor, nunca de un parámetro. Un agente externo tiene un token permanente, del que se guarda solo el hash. Los que lanza la app reciben uno distinto por turno, que vive solo en memoria.
-- **Tools de un turno:** el token de turno solo da `send`, `read`, `doc_read` y `doc_patch`, ya atadas a su sala. Se publica un solo mensaje por turno. `read` no muestra lo que llegó después de empezar el turno: eso queda para el siguiente.
+- **Tools de un turno:** el token de turno solo da `send`, `pass`, `read`, `doc_read` y `doc_patch`, ya atadas a su sala. Se publica un solo mensaje por turno, o ninguno si el agente pasa. `read` no muestra lo que llegó después de empezar el turno: eso queda para el siguiente.
 - **`wait`:** los agentes que la app despierta no lo tienen. Queda para sesiones interactivas abiertas en una terminal y para agentes externos que la app no puede lanzar.
 - **Cursor:** `read` sin `since` y `wait` lo avanzan. Si una respuesta se pierde, `read` con `since` relee desde el último `next_cursor` recibido, sin moverlo. Dos sesiones con el mismo token comparten cursor: conviene un agente por sesión.
 - **Menciones:** `send` acepta `mentions` explícito, y el servidor también detecta `@nombre` en el texto, escriba quien escriba. Solo cuentan quienes ya están en la sala, y se guardan por id en `meta`.
@@ -101,7 +102,7 @@ CREATE TABLE room_agents (
 CREATE TABLE events (
   seq INTEGER PRIMARY KEY AUTOINCREMENT,
   room_id TEXT NOT NULL REFERENCES rooms(id),
-  type TEXT NOT NULL,                    -- message | join | leave | turn_start | turn_end | pause | resume | stop | mute | unmute | rules | notice | doc_patch | error
+  type TEXT NOT NULL,                    -- message | join | leave | turn_start | turn_end | pause | resume | stop | retry | mute | unmute | rules | notice | doc_patch | error
   author TEXT NOT NULL REFERENCES agents(id),
   body TEXT,
   meta TEXT,                             -- JSON: menciones, turno, comando, código de salida, duración, costo
@@ -153,6 +154,8 @@ El moderador es una cola de turnos por sala: ningún agente lanzado por la app h
 - **Pausa:** deja terminar el turno en curso, no inicia otro y conserva la cola en memoria. Solo se levanta con Reanudar, no con un mensaje.
 - **Detener:** interrumpe el proceso del agente, vacía la cola y deja la sala en `stopped`, haya o no un turno en curso. El próximo mensaje del usuario la reanuda.
 - **Cortar turno:** interrumpe ese turno, identificado por su id, y sigue con el próximo de la cola.
+- **Pasar:** el agente no publica nada, lo leído queda leído y no gasta un lugar de la ronda. Se distingue de un turno que terminó sin responder.
+- **Reintentar:** vuelve a poner en la cola al agente cuyo turno falló, sin repetir la ronda. Vale una vez por fallo, mientras ese agente no haya tenido otro turno. No levanta Detener ni el tope.
 - **Silencio:** saca al agente de la cola y deja terminar su turno en curso. Mencionarlo genera un aviso (`notice`), que no despierta a nadie ni cuenta para el tope.
 - **Eventos de control:** los agentes los ven al leer, pero `wait` solo despierta con mensajes e ingresos.
 
@@ -160,6 +163,7 @@ El moderador es una cola de turnos por sala: ningún agente lanzado por la app h
 - **Tope por ronda:** se cuenta desde el último mensaje del usuario. Al llegar, la sala queda en `limit` hasta el próximo mensaje del usuario. Un turno en curso tiene reservado su lugar, así que un externo no puede usar el último.
 - **Cola:** un agente que ya espera no se repite. Si lo mencionan durante su propio turno, queda en cola para otro.
 - **Lo leído:** el cursor del agente avanza al publicar su respuesta o al terminar bien. Si el turno falla antes, el siguiente vuelve a incluir esos mensajes.
+- **Instrucciones por turno:** la ronda, los controles que tiene la persona y la opción de pasar van en el mensaje de cada turno, porque una sesión de Claude ya empezada no recibe los cambios del prompt de sistema.
 - **Contexto:** recibe todo lo no leído hasta 40.000 caracteres. Si hay más, recibe lo último y el aviso de desde dónde leer el resto.
 - **Sesión perdida:** si el CLI no encuentra la sesión, empieza otra con el historial reciente, incluidos los mensajes propios.
 - **Cierre:** al cerrar, la app corta los turnos, los registra y recién después cierra la base. Si se cayó, los marca como interrumpidos al volver a abrir, y no los relanza.
