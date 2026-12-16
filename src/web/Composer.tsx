@@ -48,7 +48,7 @@ export function Composer({ roomId, onSend }: { roomId: string; onSend: () => voi
         void send();
       }}
     >
-      <label htmlFor="message">Tu mensaje. Enter envía, Shift+Enter agrega una línea.</label>
+      <label htmlFor="message">Tu mensaje. Usá @ para darle el turno a un agente. Enter envía, Shift+Enter agrega una línea.</label>
       <div className="row">
         <textarea
           id="message"
