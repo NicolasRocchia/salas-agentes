@@ -1,10 +1,11 @@
 import { mkdirSync } from 'node:fs';
+import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { HOST, PORT } from '../shared/network.ts';
 import { Agents } from './agents.ts';
 import { openDatabase } from './db.ts';
 import { RequestError } from './errors.ts';
-import { dataDir, databasePath } from './paths.ts';
+import { dataDir } from './paths.ts';
 
 const USAGE = `Uso:
   npm run agente -- Claude                  crea el agente
@@ -29,7 +30,7 @@ if (!options) {
 }
 
 mkdirSync(dataDir, { recursive: true });
-const db = openDatabase(databasePath);
+const db = openDatabase(join(dataDir, 'salas.db'));
 try {
   const agents = new Agents(db);
   const { name, token } = options.renew ? agents.renewToken(options.name) : agents.create(options.name);

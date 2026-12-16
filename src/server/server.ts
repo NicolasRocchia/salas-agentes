@@ -1,0 +1,58 @@
+import { mkdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { HOST } from '../shared/network.ts';
+import { ClaudeCodeAdapter } from './adapters/claude-code.ts';
+import { CodexAdapter } from './adapters/codex.ts';
+import { Agents } from './agents.ts';
+import { createApp } from './app.ts';
+import { openDatabase } from './db.ts';
+import { Documents } from './documents.ts';
+import { Moderator } from './moderator.ts';
+import { projectRoot } from './paths.ts';
+import { Rooms } from './rooms.ts';
+
+interface ServerOptions {
+  dataDir: string;
+  port: number;
+  extraPorts?: number[];
+}
+
+export async function startServer({ dataDir, port, extraPorts = [] }: ServerOptions) {
+  mkdirSync(dataDir, { recursive: true });
+  const db = openDatabase(join(dataDir, 'salas.db'));
+  const rooms = new Rooms(db, join(dataDir, 'salas'));
+  const documents = new Documents(db, rooms);
+  const moderator = new Moderator({
+    rooms,
+    documents,
+    adapters: [new ClaudeCodeAdapter(), new CodexAdapter()],
+    mcpUrl: `http://${HOST}:${port}/mcp`,
+  });
+  const app = await createApp({
+    agents: new Agents(db),
+    rooms,
+    documents,
+    moderator,
+    allowedHosts: [port, ...extraPorts].flatMap((each) => [`${HOST}:${each}`, `localhost:${each}`]),
+    webDir: join(projectRoot, 'dist/web'),
+  });
+
+  try {
+    await app.listen({ host: HOST, port });
+    moderator.start();
+  } catch (error) {
+    await app.close();
+    db.close();
+    throw error;
+  }
+
+  return {
+    rooms,
+    close: async () => {
+      await app.close();
+      db.close();
+    },
+  };
+}
+
+export const isPortInUse = (error: unknown) => (error as NodeJS.ErrnoException).code === 'EADDRINUSE';
