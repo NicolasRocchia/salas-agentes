@@ -1,9 +1,11 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useState } from 'react';
 import type { ChangeKind, PendingChange, PendingChanges, Room } from '../shared/types.ts';
-import { applyChanges, discardChanges, fetchChanges } from './api.ts';
+import { applyChanges, discardChanges } from './api.ts';
 import { Dialog } from './Dialog.tsx';
 import { Diff } from './Diff.tsx';
+import { LastRun } from './LastRun.tsx';
 import { useAction } from './useAction.ts';
+import { useChanges } from './useChanges.ts';
 
 const KINDS: Record<ChangeKind, string> = { created: 'Nuevo', modified: 'Modificado', deleted: 'Borrado' };
 
@@ -12,24 +14,9 @@ const countFiles = (total: number) => (total === 1 ? '1 archivo' : `${total} arc
 const joinNames = new Intl.ListFormat('es-AR', { type: 'conjunction' });
 
 export function ChangesTab({ room }: { room: Room }) {
-  const [view, setView] = useState<PendingChanges | null>(null);
-  const [failed, setFailed] = useState(false);
+  const { view, setView, failed } = useChanges(room);
   const [reviewing, setReviewing] = useState(false);
-
-  const refresh = useCallback(async () => {
-    try {
-      setView(await fetchChanges(room.id));
-      setFailed(false);
-    } catch {
-      setFailed(true);
-    }
-  }, [room.id]);
-
-  useEffect(() => {
-    void refresh();
-    window.addEventListener('focus', refresh);
-    return () => window.removeEventListener('focus', refresh);
-  }, [refresh, room.repoVersion]);
+  const editor = room.participants.find(({ id }) => id === room.editor)?.name;
 
   if (!view) return <p className="muted" role="status">{failed ? 'No se pudieron leer los cambios.' : 'Cargando…'}</p>;
 
@@ -40,7 +27,7 @@ export function ChangesTab({ room }: { room: Room }) {
         <h2>Cambios</h2>
         <p className="muted">
           {files.length === 0
-            ? 'No hay cambios pendientes. Pedile a un agente que modifique algo del repo.'
+            ? `No hay cambios pendientes.${editor ? ` Pedile a ${editor} que modifique algo del repo.` : ''}`
             : `${countFiles(files.length)} sin aplicar. Tu carpeta sigue igual.`}
         </p>
       </div>
@@ -57,6 +44,7 @@ export function ChangesTab({ room }: { room: Room }) {
           <button className="primary" onClick={() => setReviewing(true)}>Revisar y aplicar</button>
         </>
       )}
+      <LastRun room={room} token={view.token} />
       {reviewing && <Review room={room} view={view} onView={setView} onClose={() => setReviewing(false)} />}
     </>
   );

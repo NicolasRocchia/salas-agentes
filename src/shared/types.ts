@@ -2,6 +2,8 @@ export type RoomStatus = 'idle' | 'running' | 'limit' | 'stopped';
 
 export const MAX_MESSAGES_PER_ROUND = 30;
 export const MAX_ROLE_CHARS = 500;
+export const MAX_COMMANDS = 10;
+export const MAX_COMMAND_CHARS = 300;
 
 export interface RoomRules {
   responders: 'mentioned' | 'all';
@@ -25,6 +27,10 @@ export type EventType =
   | 'repo_edit'
   | 'repo_apply'
   | 'repo_discard'
+  | 'run_request'
+  | 'run_reject'
+  | 'run_start'
+  | 'run_end'
   | 'role'
   | 'notice'
   | 'doc_patch'
@@ -46,7 +52,29 @@ export interface ActiveTurn {
   startedAt: string;
 }
 
-export type RepoMode = 'read' | 'edit';
+export type RunState =
+  | 'pending'
+  | 'running'
+  | 'passed'
+  | 'failed'
+  | 'timeout'
+  | 'broken'
+  | 'cut'
+  | 'lost'
+  | 'rejected'
+  | 'withdrawn';
+
+export interface Run {
+  id: string;
+  command: string;
+  state: RunState;
+  requestedBy: string;
+  requesterName: string;
+  reason: string | null;
+  repoVersion: number;
+  exitCode: number | null;
+  startedAt: string | null;
+}
 
 export interface Room {
   id: string;
@@ -59,7 +87,9 @@ export interface Room {
   turn: ActiveTurn | null;
   queue: string[];
   repo: string | null;
-  repoMode: RepoMode;
+  editor: string | null;
+  commands: string[];
+  run: Run | null;
   repoVersion: number;
   pendingChanges: number;
   documentVersion: number;

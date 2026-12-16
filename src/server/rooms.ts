@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdirSync, rmdirSync } from 'node:fs';
 import { join } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
-import type { EventType, Participant, RepoMode, Room, RoomEvent, RoomRules, RoomStatus } from '../shared/types.ts';
+import type { EventType, Participant, Room, RoomEvent, RoomRules, RoomStatus, Run } from '../shared/types.ts';
 import { HUMAN_ID, SYSTEM_ID, transaction } from './db.ts';
 import { RequestError } from './errors.ts';
 import { mentionedKeys, nameKey } from './names.ts';
@@ -79,16 +79,20 @@ const DEFAULT_RULES: RoomRules = {
 };
 
 const SELECT_ROOM = `
-  SELECT id, name, status, paused, rules, repo, repo_mode AS repoMode, repo_version AS repoVersion,
+  SELECT id, name, status, paused, rules, repo, editor, commands, repo_version AS repoVersion,
          (SELECT COUNT(*) FROM repo_changes WHERE room_id = rooms.id) AS pendingChanges, created_at AS createdAt
   FROM rooms`;
+export const SELECT_RUN = `
+  SELECT r.id, r.command, r.state, r.requested_by AS requestedBy, a.name AS requesterName, r.reason,
+         r.repo_version AS repoVersion, r.exit_code AS exitCode, r.started_at AS startedAt
+  FROM repo_runs r JOIN agents a ON a.id = r.requested_by WHERE r.room_id = ?`;
 const SELECT_EVENT = `
   SELECT e.seq, e.room_id AS roomId, e.type, e.author, a.name AS authorName,
          a.color AS authorColor, e.body, e.meta, e.created_at AS createdAt
   FROM events e JOIN agents a ON a.id = e.author`;
 
 // Cada turno ya trae el resumen de los cambios pendientes: los eventos uno por uno taparían la charla.
-const FOR_AGENTS = `e.type NOT IN ('turn_start', 'turn_end', 'error', 'repo_edit')`;
+const FOR_AGENTS = `e.type NOT IN ('turn_start', 'turn_end', 'error', 'repo_edit', 'run_start')`;
 const LIMIT_REACHED = 'Los agentes llegaron al tope de la ronda y falta que escriba la persona';
 // Una pausa o un cambio de regla no justifican que un agente externo gaste un turno en leerlos.
 const WAKES_AGENTS = `e.type IN ('message', 'join')`;
@@ -492,7 +496,10 @@ export class Rooms {
     this.change(roomId, (room) => {
       if (room.repo === repo) return null;
       this.requireNoChanges(room);
-      this.#db.prepare(`UPDATE rooms SET repo = ?, repo_mode = 'read' WHERE id = ?`).run(repo, roomId);
+      this.#db
+        .prepare(`UPDATE rooms SET repo = ?, editor = NULL, commands = '[]', repo_version = repo_version + 1 WHERE id = ?`)
+        .run(repo, roomId);
+      this.#db.prepare(`UPDATE repo_runs SET state = 'withdrawn' WHERE room_id = ? AND state = 'pending'`).run(roomId);
       // Una sesión empezada conserva las instrucciones y el contenido del repo anterior.
       this.#db.prepare('UPDATE room_agents SET session_id = NULL WHERE room_id = ?').run(roomId);
       return {
@@ -503,20 +510,35 @@ export class Rooms {
     });
   }
 
-  setRepoMode(roomId: string, mode: RepoMode): void {
+  setEditor(roomId: string, agentId: string | null): void {
     this.change(roomId, (room) => {
-      if (room.repoMode === mode) return null;
+      if (room.editor === agentId) return null;
       if (!room.repo) throw new RequestError(409, 'Primero asociá un repo.');
-      this.requireNoChanges(room);
-      this.#db.prepare('UPDATE rooms SET repo_mode = ? WHERE id = ?').run(mode, roomId);
-      this.#db.prepare('UPDATE room_agents SET session_id = NULL WHERE room_id = ?').run(roomId);
+      this.#db.prepare('UPDATE rooms SET editor = ? WHERE id = ?').run(agentId, roomId);
+      for (const id of [room.editor, agentId]) if (id) this.saveSession(roomId, id, null);
+      const name = room.participants.find(({ id }) => id === agentId)?.name;
+      return {
+        type: 'repo',
+        author: HUMAN_ID,
+        body: name
+          ? `${name} puede editar una copia del repo. Los demás solo lo leen, y nada llega a tu carpeta hasta que lo apliques.`
+          : 'Ningún agente puede editar el repo: quedó en solo lectura.',
+      };
+    });
+  }
+
+  setCommands(roomId: string, commands: string[]): void {
+    this.change(roomId, (room) => {
+      if (JSON.stringify(room.commands) === JSON.stringify(commands)) return null;
+      if (!room.repo) throw new RequestError(409, 'Primero asociá un repo.');
+      this.#db.prepare('UPDATE rooms SET commands = ? WHERE id = ?').run(JSON.stringify(commands), roomId);
       return {
         type: 'repo',
         author: HUMAN_ID,
         body:
-          mode === 'edit'
-            ? 'Los agentes pueden editar una copia del repo. Nada llega a tu carpeta hasta que lo apliques.'
-            : 'Los agentes vuelven a tener el repo en solo lectura.',
+          commands.length > 0
+            ? `Comandos que se pueden pedir: ${commands.map((command) => `“${command}”`).join(', ')}. Cada corrida necesita tu OK.`
+            : 'Ya no hay comandos para correr en esta sala.',
       };
     });
   }
@@ -680,8 +702,9 @@ export class Rooms {
   }
 
   #toRoom(row: unknown): Room {
-    const room = row as Omit<Room, 'paused' | 'rules' | 'roundMessages' | 'participants' | 'turn' | 'queue' | 'documentVersion'> & {
+    const room = row as Omit<Room, 'paused' | 'rules' | 'roundMessages' | 'participants' | 'turn' | 'queue' | 'documentVersion' | 'commands' | 'run'> & {
       paused: number;
+      commands: string;
       rules: string;
     };
     const participants = this.#db
@@ -691,12 +714,15 @@ export class Rooms {
       )
       .all(room.id) as unknown as (Omit<Participant, 'muted'> & { muted: number })[];
     const turn = this.#turns.get(room.id);
+    const run = this.#db.prepare(`${SELECT_RUN} ORDER BY r.rowid DESC LIMIT 1`).get(room.id) as Run | undefined;
     const document = this.#db.prepare('SELECT MAX(version) AS version FROM doc_versions WHERE room_id = ?').get(room.id);
     return {
       ...room,
       documentVersion: (document!.version as number | null) ?? 0,
       paused: room.paused === 1,
       rules: JSON.parse(room.rules),
+      commands: JSON.parse(room.commands),
+      run: run ?? null,
       roundMessages: this.#agentMessagesInRound(room.id),
       participants: participants.map((participant) => ({ ...participant, muted: participant.muted === 1 })),
       turn: turn ? { id: turn.id, agentId: turn.agentId, startedAt: turn.startedAt } : null,

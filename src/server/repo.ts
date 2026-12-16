@@ -57,7 +57,7 @@ export function isExcluded(path: string): boolean {
 }
 
 // Exigir la misma ruta descarta enlaces y junctions; el enlace duro solo se nota en nlink.
-async function openListed(root: string, path: string) {
+export async function openListed(root: string, path: string) {
   const real = await realpath(join(root, path));
   const actual = relative(root, real).replaceAll(sep, '/');
   if (actual.toLowerCase() !== path.toLowerCase()) return null;
@@ -134,9 +134,14 @@ export class Repos {
 
   requireEditable(turn: Turn): string {
     requireOpen(turn);
-    const { repo, repoMode } = this.#rooms.find(turn.roomId);
-    if (!repo || repoMode !== 'edit') throw new RequestError(409, 'En esta sala el repo es de solo lectura.');
+    const { repo, editor } = this.#rooms.find(turn.roomId);
+    if (!repo || editor !== turn.agentId) throw new RequestError(409, 'No podés editar el repo: la persona no te eligió para eso.');
     return repo;
+  }
+
+  requireReadable(turn: Turn): void {
+    requireOpen(turn);
+    if (!this.#rooms.find(turn.roomId).repo) throw new RequestError(409, 'Esta sala no tiene un repo asociado.');
   }
 
   async open(turn: Turn, root: string, requested: string) {
@@ -175,7 +180,7 @@ export class Repos {
   read(turn: Turn, { path: requested, from_line: from = 1 }: Range) {
     return this.#deliver(turn, async (root) => {
       const { path, bytes } = await this.open(turn, root, requested);
-      const { repoMode } = this.#rooms.find(turn.roomId);
+      const { editor } = this.#rooms.find(turn.roomId);
       const lines = decode(bytes).split(/\r?\n/);
       if (from > lines.length) throw new RequestError(400, `El archivo tiene ${lines.length} líneas.`);
       const taken: string[] = [];
@@ -196,7 +201,7 @@ export class Repos {
       turn.repoFiles.add(path);
       return {
         path,
-        ...(repoMode === 'edit' && { revision: revisionOf(bytes) }),
+        ...(editor === turn.agentId && { revision: revisionOf(bytes) }),
         from_line: from,
         total_lines: lines.length,
         content: taken.join('\n'),

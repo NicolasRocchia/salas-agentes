@@ -1,5 +1,5 @@
 import type { AdapterId } from '../shared/adapters.ts';
-import type { DocumentVersion, DocumentView, PendingChanges, RepoMode, Room, RoomEvent, RoomRules } from '../shared/types.ts';
+import type { DocumentVersion, DocumentView, PendingChanges, Room, RoomEvent, RoomRules } from '../shared/types.ts';
 
 async function request<T>(url: string, body?: object, method = 'POST'): Promise<T> {
   const response = await fetch(
@@ -72,8 +72,25 @@ export const setRules = (roomId: string, rules: Partial<RoomRules>) =>
 export const setRepo = (roomId: string, path: string | null) =>
   request<Room>(`/api/rooms/${roomId}/repo`, { path }, 'PUT');
 
-export const setRepoMode = (roomId: string, mode: RepoMode) =>
-  request<Room>(`/api/rooms/${roomId}/repo/mode`, { mode }, 'PUT');
+export const setEditor = (roomId: string, agentId: string | null) =>
+  request<Room>(`/api/rooms/${roomId}/repo/editor`, { agentId }, 'PUT');
+
+export const setCommands = (roomId: string, commands: string[]) =>
+  request<Room>(`/api/rooms/${roomId}/repo/commands`, { commands }, 'PUT');
+
+const runsUrl = (roomId: string) => `/api/rooms/${roomId}/runs`;
+
+export const startRun = (roomId: string, command: string, token: string) =>
+  request<Room>(runsUrl(roomId), { command, token });
+
+export const approveRun = (roomId: string, runId: string, token: string) =>
+  request<Room>(`${runsUrl(roomId)}/${runId}/approve`, { token });
+
+export const answerRun = (roomId: string, runId: string, answer: 'reject' | 'cut') =>
+  request<Room>(`${runsUrl(roomId)}/${runId}/${answer}`, {});
+
+export const fetchRunOutput = (roomId: string, runId: string) =>
+  request<{ output: string }>(`${runsUrl(roomId)}/${runId}/output`);
 
 const changesUrl = (roomId: string) => `/api/rooms/${roomId}/changes`;
 

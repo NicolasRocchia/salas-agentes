@@ -353,7 +353,9 @@ test('la base de una versión anterior conserva sus salas', (t) => {
     DROP TABLE repo_changes;
     DROP TABLE repo_publications;
     ALTER TABLE rooms DROP COLUMN repo;
-    ALTER TABLE rooms DROP COLUMN repo_mode;
+    DROP TABLE repo_runs;
+    ALTER TABLE rooms DROP COLUMN editor;
+    ALTER TABLE rooms DROP COLUMN commands;
     ALTER TABLE rooms DROP COLUMN repo_version;
     ALTER TABLE room_agents DROP COLUMN muted;
     ALTER TABLE room_agents DROP COLUMN role;
@@ -430,7 +432,7 @@ test('la interfaz ve quién sigue, sin repetir al que está pensando', async (t)
 });
 
 test('detener una cadena y reabrir la app no trae respuestas nuevas', async (t) => {
-  const { rooms, room, moderator, documents, changes, adapter, codex, addAgent, say, replies, ended } = await setUp(t);
+  const { rooms, room, moderator, documents, changes, runs, adapter, codex, addAgent, say, replies, ended } = await setUp(t);
   addAgent('Ana');
   addAgent('Beto', undefined, 'codex');
   adapter.scripts.push((turn) => turn.aborted().then(() => ({ ok: false, exitCode: null })));
@@ -440,7 +442,7 @@ test('detener una cadena y reabrir la app no trae respuestas nuevas', async (t) 
   await ended(1);
   await moderator.close();
 
-  const reopened = new Moderator({ rooms, documents, changes, adapters: [adapter, codex], mcpUrl: 'http://127.0.0.1:1/mcp' });
+  const reopened = new Moderator({ rooms, documents, changes, runs, adapters: [adapter, codex], mcpUrl: 'http://127.0.0.1:1/mcp' });
   reopened.start();
   await new Promise((resolve) => setTimeout(resolve, 30));
   assert.deepEqual(rooms.find(room.id).queue, []);

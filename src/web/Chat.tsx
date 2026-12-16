@@ -3,6 +3,7 @@ import type { Room, RoomEvent } from '../shared/types.ts';
 import { pauseRoom, resumeRoom, retryTurn, stopRoom } from './api.ts';
 import { Composer } from './Composer.tsx';
 import { Markdown } from './Markdown.tsx';
+import { RunCard } from './RunCard.tsx';
 import { StatusBar } from './StatusBar.tsx';
 import { useAction } from './useAction.ts';
 
@@ -14,9 +15,10 @@ interface ChatProps {
   events: RoomEvent[] | undefined;
   panelOpen: boolean;
   onTogglePanel: () => void;
+  onShowChanges: () => void;
 }
 
-export function Chat({ room, events, panelOpen, onTogglePanel }: ChatProps) {
+export function Chat({ room, events, panelOpen, onTogglePanel, onShowChanges }: ChatProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const { busy, problem, run } = useAction();
   const { responders, maxAgentMessagesPerRound } = room.rules;
@@ -69,6 +71,7 @@ export function Chat({ room, events, panelOpen, onTogglePanel }: ChatProps) {
           ))}
         </div>
       </div>
+      <RunCard room={room} onShowChanges={onShowChanges} />
       <StatusBar room={room} />
       <Composer roomId={room.id} onSend={() => scrollRef.current?.scrollTo({ top: 0 })} />
     </>

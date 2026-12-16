@@ -1,4 +1,4 @@
-import type { Participant, RepoMode, RoomEvent } from '../shared/types.ts';
+import type { Participant, RoomEvent, RunState } from '../shared/types.ts';
 import type { AgentAdapter, TurnRequest, TurnResult } from './adapters/adapter.ts';
 import { newToken } from './agents.ts';
 import type { Changes } from './changes.ts';
@@ -7,6 +7,9 @@ import type { Documents } from './documents.ts';
 import { RequestError } from './errors.ts';
 import { buildPrompt, TURN_SYSTEM } from './prompt.ts';
 import type { Rooms, Turn, TurnEnd } from './rooms.ts';
+import type { Runs } from './runs.ts';
+
+const NEWS_FOR_EDITOR = new Set<RunState>(['passed', 'failed', 'timeout', 'broken']);
 
 type CutReason = 'stopped' | 'skipped' | 'inactive' | 'closing' | 'repo';
 
@@ -27,6 +30,7 @@ interface ModeratorOptions {
   rooms: Rooms;
   documents: Documents;
   changes: Changes;
+  runs: Runs;
   adapters: AgentAdapter[];
   mcpUrl: string;
 }
@@ -51,16 +55,18 @@ export class Moderator {
   readonly #rooms: Rooms;
   readonly #documents: Documents;
   readonly #changes: Changes;
+  readonly #runs: Runs;
   readonly #adapters: Map<string, AgentAdapter>;
   readonly #mcpUrl: string;
   readonly #active = new Map<string, ActiveTurn>();
   #unsubscribe = () => {};
   #closing = false;
 
-  constructor({ rooms, documents, changes, adapters, mcpUrl }: ModeratorOptions) {
+  constructor({ rooms, documents, changes, runs, adapters, mcpUrl }: ModeratorOptions) {
     this.#rooms = rooms;
     this.#documents = documents;
     this.#changes = changes;
+    this.#runs = runs;
     this.#adapters = new Map(adapters.map((adapter) => [adapter.id, adapter]));
     this.#mcpUrl = mcpUrl;
   }
@@ -70,10 +76,12 @@ export class Moderator {
     this.#rooms.closeLostTurns();
     this.#documents.start();
     this.#changes.recover();
+    this.#runs.recover();
     this.#unsubscribe = this.#rooms.subscribe((notice) => {
       if (notice.type !== 'event') return;
       if (notice.event.type === 'message') this.#receive(notice.event);
       else if (notice.event.type === 'retry') this.#enqueue(notice.event.roomId, [notice.event.turn!.agentId]);
+      else if (notice.event.type === 'run_end') this.#reportRun(notice.event.roomId);
     });
   }
 
@@ -94,6 +102,7 @@ export class Moderator {
     this.#rooms.stop(roomId);
     const active = this.#active.get(roomId);
     if (active?.turn.open) this.#cut(active, 'stopped');
+    this.#runs.cut(roomId);
   }
 
   resume(roomId: string): void {
@@ -116,15 +125,26 @@ export class Moderator {
     if (room.repo === repo) return;
     this.#rooms.requireNoChanges(room);
     this.#cutForRepo(roomId);
+    this.#runs.cut(roomId);
     this.#rooms.setRepo(roomId, repo);
   }
 
-  setRepoMode(roomId: string, mode: RepoMode): void {
-    const room = this.#rooms.find(roomId);
-    if (room.repoMode === mode) return;
-    this.#rooms.requireNoChanges(room);
-    if (room.repo) this.#cutForRepo(roomId);
-    this.#rooms.setRepoMode(roomId, mode);
+  setEditor(roomId: string, agentId: string | null): void {
+    const { repo, editor, participants } = this.#rooms.find(roomId);
+    if (editor === agentId) return;
+    const agent = participants.find(({ id }) => id === agentId);
+    if (agentId !== null && !this.#adapters.has(agent?.adapter ?? '')) {
+      throw new RequestError(400, 'Solo puede editar un agente de esta sala que lance la app.');
+    }
+    if (repo) this.#cutForRepo(roomId);
+    this.#rooms.setEditor(roomId, agentId);
+  }
+
+  #reportRun(roomId: string): void {
+    const { run, editor, participants } = this.#rooms.find(roomId);
+    const agent = participants.find(({ id }) => id === editor);
+    if (!run || !agent || agent.muted || run.requestedBy !== agent.id || !NEWS_FOR_EDITOR.has(run.state)) return;
+    this.#enqueue(roomId, [agent.id]);
   }
 
   #cutForRepo(roomId: string): void {
@@ -260,6 +280,7 @@ export class Moderator {
         continuing,
         this.#documents.summary(room.id),
         this.#changes.summary(room.id),
+        this.#runs.recent(room.id),
       ),
       model: agent.model,
       workdir: this.#rooms.workdir(room.id),

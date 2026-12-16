@@ -5,13 +5,14 @@ export const ENVELOPE_BYTES = 1_000;
 
 export const sizeOf = (value: unknown) => Buffer.byteLength(JSON.stringify(JSON.stringify(value)));
 
-export function fitText(text: string, maxBytes: number): string {
+export function fitText(text: string, maxBytes: number, keep: 'start' | 'end' = 'start'): string {
+  const take = (length: number) => (keep === 'start' ? text.slice(0, length) : text.slice(text.length - length));
   let fits = 0;
   let over = Math.min(text.length, maxBytes) + 1;
   while (over - fits > 1) {
     const middle = Math.floor((fits + over) / 2);
-    if (sizeOf(text.slice(0, middle)) <= maxBytes) fits = middle;
+    if (sizeOf(take(middle)) <= maxBytes) fits = middle;
     else over = middle;
   }
-  return text.slice(0, fits);
+  return take(fits);
 }

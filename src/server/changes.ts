@@ -84,6 +84,10 @@ export class Changes {
     };
   }
 
+  token(roomId: string): string {
+    return tokenOf(this.#rows(roomId));
+  }
+
   view(roomId: string): PendingChanges {
     const { repo } = this.#rooms.find(roomId);
     const names = this.#names(roomId);
@@ -110,7 +114,7 @@ export class Changes {
       if (turn.answered || turn.passed) {
         throw new RequestError(409, 'Ya terminaste este turno: no se guardó. Terminá sin agregar nada.');
       }
-      if (room.repo !== edit.root || room.repoMode !== 'edit') {
+      if (room.repo !== edit.root || room.editor !== turn.agentId) {
         throw new RequestError(409, 'La persona cambió el acceso al repo: no se guardó.');
       }
       if (turn.repoEdits >= MAX_EDITS) {

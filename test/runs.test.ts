@@ -1,0 +1,401 @@
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { test, type TestContext } from 'node:test';
+import type { Run } from '../src/shared/types.ts';
+import { buildEnv, runCommand } from '../src/server/command.ts';
+import { Runs } from '../src/server/runs.ts';
+import { startServer } from '../src/server/server.ts';
+import { onEnd, openRooms, tempDir } from './helpers.ts';
+import { setUp as setUpRoom, type FakeTurn, type Json } from './moderator-setup.ts';
+
+const script = (name: string) => `"${process.execPath}" ${name}`;
+const TEST = script('prueba.cjs');
+const SLOW = script('lento.cjs');
+
+const isAlive = (pid: number) => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+async function eventually(condition: () => boolean): Promise<void> {
+  const deadline = Date.now() + 15_000;
+  while (!condition()) {
+    if (Date.now() > deadline) throw new Error('La condición no se cumplió a tiempo.');
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+}
+
+async function setUp(t: TestContext, files: Record<string, string>) {
+  const started = await setUpRoom(t);
+  const { app, host, origin, room, adapter, moderator, rooms, changes, say, dir, addAgent, ended, events } = started;
+  const root = join(realpathSync.native(tempDir(t)), 'repo');
+  const write = (path: string, content: string) => {
+    mkdirSync(dirname(join(root, path)), { recursive: true });
+    writeFileSync(join(root, path), content);
+  };
+  write('.gitignore', 'node_modules\n');
+  // Escribe su pid y lanza un hijo: cortar tiene que terminar con los dos.
+  write(
+    'lento.cjs',
+    `const { spawn } = require('node:child_process');
+     const child = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
+     require('node:fs').writeFileSync(${JSON.stringify(join(realpathSync.native(dir), 'pids.txt'))}, process.pid + ' ' + child.pid);
+     setInterval(() => {}, 1000);`,
+  );
+  for (const [path, content] of Object.entries(files)) write(path, content);
+  execFileSync('git', ['init', '-q', root]);
+  const agents = { Ana: addAgent('Ana'), Beto: addAgent('Beto') };
+  moderator.setRepo(room.id, root);
+  moderator.setEditor(room.id, agents.Ana);
+  rooms.setCommands(room.id, [TEST, SLOW]);
+
+  const request = async (method: 'GET' | 'POST' | 'PUT', path: string, payload?: object) => {
+    const url = `/api/rooms/${room.id}/${path}`;
+    const response = await app.inject({ method, url, headers: { host, origin }, ...(payload && { payload }) });
+    return { status: response.statusCode, body: response.json() as Json };
+  };
+  const inTurn = async (work: (turn: FakeTurn) => Promise<unknown>, name = 'Ana') => {
+    let failure: unknown;
+    adapter.scripts.push(async (turn) => {
+      await work(turn).catch((error) => (failure = error));
+      await turn.say('listo');
+    });
+    const before = events('turn_end').length;
+    say(`@${name} dale`);
+    await ended(before + 1);
+    if (failure) throw failure;
+  };
+  const run = (): Run => rooms.find(room.id).run!;
+  const token = () => changes.token(room.id);
+  const answer = (action: 'approve' | 'reject' | 'cut', id = run().id) =>
+    request('POST', `runs/${id}/${action}`, { token: token() });
+  const start = (command = TEST, seen = token()) => request('POST', 'runs', { command, token: seen });
+  const finished = () => eventually(() => !['pending', 'running'].includes(run().state));
+  const pids = async () => {
+    const file = join(dir, 'pids.txt');
+    await eventually(() => existsSync(file) && / \d+$/.test(readFileSync(file, 'utf8')));
+    const found = readFileSync(file, 'utf8').split(' ').map(Number);
+    rmSync(file);
+    return found;
+  };
+  return { ...started, root, write, agents, request, inTurn, run, answer, start, token, finished, pids };
+}
+
+const ask = (turn: FakeTurn, command = TEST) => turn.call('repo_run', { command, reason: 'ver si anda' });
+
+test('el editor pide una corrida, la persona acepta y el resultado le da otro turno', async (t) => {
+  const started = await setUp(t, {
+    'prueba.cjs': `
+      const fs = require('node:fs');
+      fs.writeFileSync('node_modules/dep/index.js', 'roto');
+      fs.writeFileSync('basura.txt', 'x');
+      console.log(JSON.stringify({
+        nuevo: fs.readFileSync('nuevo.txt', 'utf8'),
+        borrado: fs.existsSync('viejo.txt'),
+        env: fs.existsSync('.env'),
+        paquete: fs.readFileSync('node_modules/interno/index.js', 'utf8'),
+        secreto: process.env.SALAS_PRUEBA_SECRETO ?? null,
+      }));
+      process.exit(3);`,
+    'viejo.txt': 'viejo\n',
+    '.env': 'CLAVE=1\n',
+    'package.json': '{}\n',
+    'paquetes/interno/index.js': 'original\n',
+    'node_modules/dep/index.js': 'dep\n',
+  });
+  const { root, inTurn, run, answer, adapter, ended, events, finished, rooms, room, dir } = started;
+  symlinkSync(join(root, 'paquetes/interno'), join(root, 'node_modules/interno'), 'junction');
+  process.env.SALAS_PRUEBA_SECRETO = 'secreto';
+  onEnd(t, () => delete process.env.SALAS_PRUEBA_SECRETO);
+
+  await inTurn(async (turn) => {
+    await turn.call('repo_create', { path: 'nuevo.txt', content: 'hola', reason: 'r' });
+    const old = await turn.call('repo_read', { path: 'viejo.txt' });
+    await turn.call('repo_delete', { path: 'viejo.txt', revision: old.revision, reason: 'r' });
+    const inner = await turn.call('repo_read', { path: 'paquetes/interno/index.js' });
+    await turn.call('repo_edit', {
+      path: 'paquetes/interno/index.js',
+      revision: inner.revision,
+      old_text: 'original',
+      new_text: 'cambiado',
+      reason: 'r',
+    });
+    assert.match((await ask(turn)).next, /Pedido hecho/);
+  });
+  assert.equal(run().state, 'pending');
+  assert.equal(events('turn_end').length, 1);
+  assert.equal(existsSync(join(root, 'basura.txt')), false);
+
+  const seen: Json[] = [];
+  adapter.scripts.push(async (turn) => {
+    seen.push(await turn.call('repo_run_result', {}));
+    await turn.say('lo arreglo');
+  });
+  assert.equal((await answer('approve')).status, 200);
+  await finished();
+  await ended(2);
+
+  const { output, id, ...result } = seen[0]!;
+  assert.equal(id, run().id);
+  assert.deepEqual(result, {
+    command: TEST,
+    state: 'failed',
+    exit_code: 3,
+    requested_by: 'Ana',
+    same_changes_as_now: true,
+  });
+  assert.deepEqual(JSON.parse(output), { nuevo: 'hola', borrado: false, env: false, paquete: 'cambiado\n', secreto: null });
+  assert.match(adapter.turns.at(-1)!.request.prompt, /terminó con error/);
+  assert.equal(readFileSync(join(root, 'node_modules/dep/index.js'), 'utf8'), 'dep\n');
+  assert.equal(readFileSync(join(root, 'paquetes/interno/index.js'), 'utf8'), 'original\n');
+  assert.deepEqual([existsSync(join(root, 'basura.txt')), existsSync(join(root, 'viejo.txt'))], [false, true]);
+  await eventually(() => readdirSync(join(dir, 'corridas')).length === 0);
+  assert.equal(rooms.find(room.id).pendingChanges, 3);
+});
+
+test('solo el agente elegido edita y pide corridas; los demás leen y revisan', async (t) => {
+  const { inTurn, request, agents, rooms, room, codex, addAgent } = await setUp(t, { 'a.ts': 'a\n', 'prueba.cjs': '' });
+  await inTurn((turn) => turn.call('repo_create', { path: 'b.ts', content: 'b\n', reason: 'r' }));
+  await inTurn(async (turn) => {
+    assert.equal((await turn.call('repo_read', { path: 'a.ts' })).revision, undefined);
+    assert.match((await turn.call('repo_changes', { path: 'b.ts' })).diff, /\+b/);
+    for (const tool of ['repo_create', 'repo_run']) await assert.rejects(turn.call(tool, {}));
+    assert.match(turn.request.prompt, /la persona eligió a Ana para editar/);
+  }, 'Beto');
+
+  const external = addAgent('Afuera', room.id, 'externo');
+  assert.equal((await request('PUT', 'repo/editor', { agentId: external })).status, 400);
+  assert.equal((await request('PUT', 'repo/editor', { agentId: 'nadie' })).status, 400);
+  assert.equal((await request('PUT', 'repo/editor', { agentId: 'human' })).status, 400);
+  assert.equal((await request('PUT', 'repo/editor', { agentId: agents.Beto })).body.editor, agents.Beto);
+  assert.equal(rooms.session(room.id, agents.Ana), null);
+  await inTurn(async (turn) => {
+    const { revision } = await turn.call('repo_read', { path: 'b.ts' });
+    assert.ok((await turn.call('repo_edit', { path: 'b.ts', revision, old_text: 'b', new_text: 'c', reason: 'r' })).revision);
+  }, 'Beto');
+  await inTurn((turn) => assert.rejects(turn.call('repo_create', { path: 'x.ts', content: 'x', reason: 'r' })));
+  assert.equal((await request('PUT', 'repo/editor', { agentId: null })).body.pendingChanges, 1);
+  assert.equal(codex.turns.length, 0);
+});
+
+test('el OK vale para una sola corrida y para esa versión de los cambios', async (t) => {
+  const { inTurn, run, answer, start, token, finished, ended, events, app, host, rooms, room } = await setUp(t, {
+    'prueba.cjs': 'console.log("ok")',
+  });
+  await inTurn(async (turn) => {
+    assert.match((await ask(turn, 'del /s C:\\')).error, /no está permitido/);
+    await ask(turn);
+    await turn.call('repo_create', { path: 'despues.ts', content: 'x', reason: 'r' });
+  });
+  const stale = run().id;
+  assert.match((await answer('approve')).body.message, /ya no son los del pedido/);
+
+  await inTurn((turn) => ask(turn));
+  assert.match((await answer('approve', stale)).body.message, /no está vigente/);
+  const withoutOrigin = await app.inject({
+    method: 'POST',
+    url: `/api/rooms/${room.id}/runs/${run().id}/approve`,
+    headers: { host },
+  });
+  assert.equal(withoutOrigin.statusCode, 403);
+  assert.equal((await answer('reject')).body.run.state, 'rejected');
+  assert.equal((await answer('approve')).status, 409);
+  assert.equal(events('turn_end').length, 2);
+
+  await inTurn((turn) => ask(turn));
+  assert.equal((await answer('approve')).status, 200);
+  assert.equal((await answer('approve')).status, 409);
+  await finished();
+  assert.equal(run().state, 'passed');
+  await ended(4);
+  const seen = token();
+  await inTurn((turn) => turn.call('repo_create', { path: 'otro.ts', content: 'x', reason: 'r' }));
+  assert.match((await start(TEST, seen)).body.message, /ya no son los que estabas viendo/);
+  rooms.setCommands(room.id, []);
+  assert.equal((await start()).status, 409);
+});
+
+test('cortar termina con todo lo que lanzó la corrida, no despierta a nadie y deja correr otra', async (t) => {
+  const { inTurn, start, answer, run, pids, finished, events, moderator, room, request } = await setUp(t, {
+    'prueba.cjs': 'console.log("ok")',
+  });
+  await inTurn((turn) => ask(turn, SLOW));
+  assert.equal((await answer('approve')).body.run.state, 'running');
+  const first = await pids();
+  assert.match((await start()).body.message, /Ya hay una corrida/);
+  await answer('cut');
+  await finished();
+  assert.equal(run().state, 'cut');
+  await eventually(() => !first.some(isAlive));
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  assert.equal(events('turn_start').length, 1);
+
+  assert.equal((await start()).status, 200);
+  await finished();
+  assert.equal(run().state, 'passed');
+  assert.equal((await request('GET', `runs/${run().id}/output`)).body.output, 'ok');
+
+  await start(SLOW);
+  const second = await pids();
+  moderator.stop(room.id);
+  await finished();
+  assert.equal(run().state, 'cut');
+  await eventually(() => !second.some(isAlive));
+});
+
+test('una corrida que no termina se corta sola, y si la app se cierra queda registrada', async (t) => {
+  const { db, rooms, changes, room, dir, root, pids, token } = await setUp(t, {});
+  const runs = new Runs({ db, rooms, changes, dir: join(realpathSync.native(dir), 'otras'), timeoutMs: 1_500 });
+  const state = () => rooms.find(room.id).run!.state;
+  runs.startOwn(room.id, SLOW, token());
+  const started = await pids();
+  await eventually(() => state() === 'timeout');
+  await eventually(() => !started.some(isAlive));
+
+  const patient = new Runs({ db, rooms, changes, dir: join(realpathSync.native(dir), 'otras') });
+  patient.startOwn(room.id, SLOW, token());
+  const closing = await pids();
+  await patient.close();
+  assert.equal(state(), 'lost');
+  await eventually(() => !closing.some(isAlive));
+  assert.deepEqual(readdirSync(join(dir, 'otras')), []);
+
+  db.prepare(`UPDATE repo_runs SET state = 'running' WHERE id = ?`).run(rooms.find(room.id).run!.id);
+  const leftover = join(dir, 'otras', 'c-viejo');
+  mkdirSync(leftover);
+  symlinkSync(root, join(leftover, 'enlace'), 'junction');
+  const reopened = new Runs({ db, rooms, changes, dir: join(realpathSync.native(dir), 'otras') });
+  reopened.recover();
+  await reopened.close();
+  assert.equal(state(), 'lost');
+  assert.equal(existsSync(leftover), false);
+  assert.ok(existsSync(join(root, 'lento.cjs')));
+});
+
+test('cambiar el repo corta la corrida, retira el pedido y borra los comandos', async (t) => {
+  const { inTurn, request, run, rooms, room, answer, start, pids, finished, root } = await setUp(t, { 'prueba.cjs': '' });
+  await start(SLOW);
+  const running = await pids();
+  await request('PUT', 'repo', { path: null });
+  await finished();
+  assert.equal(run().state, 'cut');
+  await eventually(() => !running.some(isAlive));
+
+  const { editor } = (await request('PUT', 'repo', { path: root })).body;
+  assert.equal(editor, null);
+  await request('PUT', 'repo/editor', { agentId: rooms.find(room.id).participants.find(({ name }) => name === 'Ana')!.id });
+  await request('PUT', 'repo/commands', { commands: [TEST] });
+  await inTurn((turn) => ask(turn));
+  assert.equal((await request('PUT', 'repo', { path: null })).status, 200);
+  assert.equal(run().state, 'withdrawn');
+  assert.deepEqual([rooms.find(room.id).editor, rooms.find(room.id).commands], [null, []]);
+  assert.equal((await answer('approve')).status, 409);
+  assert.equal((await request('PUT', 'repo/commands', { commands: ['npm test'] })).status, 409);
+  assert.equal((await request('PUT', 'repo/commands', { commands: ['npm test\r\ndel x'] })).status, 400);
+});
+
+test('una corrida no escribe fuera de la copia ni ejecuta lo que se borró', async (t) => {
+  const { root, write, inTurn, start, finished, run, request } = await setUp(t, {
+    'prueba.cjs': `console.log(require('node:fs').existsSync('node_modules/propio/a.js'))`,
+    'node_modules/propio/a.js': 'a\n',
+  });
+  write('.gitignore', '');
+  const output = async () => (await request('GET', `runs/${run().id}/output`)).body.output;
+  await inTurn(async (turn) => {
+    const { revision } = await turn.call('repo_read', { path: 'node_modules/propio/a.js' });
+    assert.ok((await turn.call('repo_delete', { path: 'node_modules/propio/a.js', revision, reason: 'r' })).deleted);
+  });
+  await start();
+  await finished();
+  assert.equal(await output(), 'false');
+
+  const outside = tempDir(t);
+  symlinkSync(outside, join(root, 'node_modules/externo'), 'junction');
+  await start();
+  await finished();
+  assert.equal(run().state, 'broken');
+  assert.match(await output(), /fuera del repo/);
+  assert.deepEqual(readdirSync(outside), []);
+});
+
+test('el editor puede leer el resultado que motivó su turno aunque después haya habido otra corrida', async (t) => {
+  const { inTurn, adapter, answer, start, finished, rooms, room, moderator, run, ended } = await setUp(t, {
+    'prueba.cjs': 'console.log("de los tests"); process.exit(1)',
+    'otra.cjs': 'console.log("otra")',
+  });
+  rooms.setCommands(room.id, [TEST, script('otra.cjs')]);
+  await inTurn((turn) => ask(turn));
+  const requested = run().id;
+  rooms.setPaused(room.id, true);
+  await answer('approve');
+  await finished();
+  await start(script('otra.cjs'));
+  await finished();
+  const outputs: string[] = [];
+  adapter.scripts.push(async (turn) => {
+    assert.ok(turn.request.prompt.includes(requested));
+    for (const args of [{}, { id: requested }]) outputs.push((await turn.call('repo_run_result', args)).output);
+    await turn.say('listo');
+  });
+  moderator.resume(room.id);
+  await ended(2);
+  assert.deepEqual(outputs, ['otra', 'de los tests']);
+});
+
+test('un nombre con caracteres invisibles no se puede crear', async (t) => {
+  const { inTurn } = await setUp(t, {});
+  await inTurn(async (turn) => {
+    for (const path of ['reporte\u202Etxt.js', 'a\u200B.ts']) {
+      assert.match((await turn.call('repo_create', { path, content: 'x', reason: 'r' })).error, /nombres válidos/);
+    }
+    assert.equal((await turn.call('repo_create', { path: 'año/ñandú 1.ts', content: 'x', reason: 'r' })).path, 'año/ñandú 1.ts');
+  });
+});
+
+test('la salida conserva los acentos de los programas de Windows y el código del último comando', async (t) => {
+  const dir = tempDir(t);
+  const options = { cwd: dir, tempDir: dir, signal: new AbortController().signal };
+  const result = await runCommand(`powershell -NoProfile -Command "'acción ñandú'" && exit 7`, options);
+  assert.deepEqual(result, { exitCode: 7, output: 'acción ñandú' });
+  assert.equal((await runCommand('exit 1 || echo no', options)).exitCode, 1);
+});
+
+test('con el puerto ocupado no se toca la base', async (t) => {
+  const { port } = await setUpRoom(t);
+  const dataDir = join(tempDir(t), 'datos');
+  await assert.rejects(startServer({ dataDir, port }), { code: 'EADDRINUSE' });
+  assert.equal(existsSync(dataDir), false);
+});
+
+test('el proceso recibe solo las variables necesarias', () => {
+  const names = Object.keys(buildEnv('C:\\t'));
+  assert.ok(names.includes('SystemRoot'));
+  assert.deepEqual(names.filter((name) => /token|password|secret|anthropic|openai|salas|key/i.test(name)), []);
+});
+
+test('una sala que estaba en edición conserva sus cambios y queda sin editor', (t) => {
+  const dir = tempDir(t);
+  const { db, rooms } = openRooms(dir);
+  const { id } = rooms.create('Vieja');
+  rooms.saveSession(id, 'human', 'sesion-vieja');
+  db.exec(`DROP TABLE repo_runs;
+    ALTER TABLE rooms DROP COLUMN editor;
+    ALTER TABLE rooms DROP COLUMN commands;
+    ALTER TABLE rooms ADD COLUMN repo_mode TEXT NOT NULL DEFAULT 'read';
+    UPDATE rooms SET repo = 'C:\\x', repo_mode = 'edit';
+    INSERT INTO repo_changes VALUES ('${id}', 'a.ts', 'a.ts', NULL, x'61', '[]', 'r');
+    PRAGMA user_version = 7;`);
+  db.close();
+  const reopened = openRooms(dir);
+  onEnd(t, () => reopened.db.close());
+  assert.equal(reopened.rooms.session(id, 'human'), null);
+  assert.equal(Buffer.from(reopened.changes.entries(id).get('a.ts')!.content!).toString(), 'a');
+  const { editor, pendingChanges, commands, run } = reopened.rooms.find(id);
+  assert.deepEqual({ editor, pendingChanges, commands, run }, { editor: null, pendingChanges: 1, commands: [], run: null });
+});

@@ -11,7 +11,8 @@ import type { Turn } from './rooms.ts';
 
 const MAX_PATH_CHARS = 240;
 const RESERVED = /^(con|prn|aux|nul|com[0-9¹²³]|lpt[0-9¹²³]|conin\$|conout\$)\s*(\.|$)/i;
-const INVALID_SEGMENT = /[<>:"|?*\x00-\x1f]|^\s|[. ]$|^$/;
+// \p{C} incluye los caracteres invisibles que disfrazan una extensión.
+const INVALID_SEGMENT = /[<>:"|?*\p{C}]|^\s|[. ]$|^$/u;
 
 interface Change {
   path: string;
@@ -115,7 +116,7 @@ export class RepoEditor {
   }
 
   review(turn: Turn, requested?: string) {
-    this.#repos.requireEditable(turn);
+    this.#repos.requireReadable(turn);
     if (requested === undefined) return this.#changes.summary(turn.roomId);
     const entry = this.#changes.entries(turn.roomId).get(keyOf(asRepoPath(requested)));
     if (!entry) throw new RequestError(404, 'Ese archivo no tiene cambios pendientes.');

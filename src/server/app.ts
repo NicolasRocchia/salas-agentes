@@ -4,10 +4,11 @@ import fastifyWebsocket from '@fastify/websocket';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { ADAPTER_IDS, modelsOf, type AdapterId } from '../shared/adapters.ts';
 import {
+  MAX_COMMAND_CHARS,
+  MAX_COMMANDS,
   MAX_MESSAGES_PER_ROUND,
   MAX_ROLE_CHARS,
   type ClientMessage,
-  type RepoMode,
   type RoomRules,
   type ServerMessage,
 } from '../shared/types.ts';
@@ -22,6 +23,7 @@ import type { Moderator } from './moderator.ts';
 import { RepoEditor } from './repo-edit.ts';
 import { Repos } from './repo.ts';
 import type { Rooms } from './rooms.ts';
+import type { Runs } from './runs.ts';
 
 declare module 'fastify' {
   interface FastifyRequest {
@@ -36,6 +38,7 @@ interface AppOptions {
   rooms: Rooms;
   documents: Documents;
   changes: Changes;
+  runs: Runs;
   moderator: Moderator;
   allowedHosts: string[];
   webDir?: string;
@@ -60,7 +63,7 @@ function parseClientMessage(raw: string): ClientMessage | null {
 }
 
 export async function createApp(options: AppOptions): Promise<FastifyInstance> {
-  const { agents, rooms, documents, changes, moderator, allowedHosts, webDir, pickFolder } = options;
+  const { agents, rooms, documents, changes, runs, moderator, allowedHosts, webDir, pickFolder } = options;
   const app = Fastify({ forceCloseConnections: true });
   const hosts = new Set(allowedHosts);
   const origins = new Set(allowedHosts.map((host) => `http://${host}`));
@@ -247,17 +250,83 @@ export async function createApp(options: AppOptions): Promise<FastifyInstance> {
     },
   );
 
-  app.put<{ Params: { id: string }; Body: { mode: RepoMode } }>(
-    '/api/rooms/:id/repo/mode',
+  app.put<{ Params: { id: string }; Body: { agentId: string | null } }>(
+    '/api/rooms/:id/repo/editor',
     {
-      schema: { body: { type: 'object', required: ['mode'], properties: { mode: { enum: ['read', 'edit'] } } } },
+      schema: {
+        body: { type: 'object', required: ['agentId'], properties: { agentId: { type: ['string', 'null'] } } },
+      },
     },
     async (request) => {
       const { id } = rooms.find(request.params.id);
-      moderator.setRepoMode(id, request.body.mode);
+      moderator.setEditor(id, request.body.agentId);
       return rooms.find(id);
     },
   );
+
+  app.put<{ Params: { id: string }; Body: { commands: string[] } }>(
+    '/api/rooms/:id/repo/commands',
+    {
+      schema: {
+        body: {
+          type: 'object',
+          required: ['commands'],
+          properties: {
+            commands: {
+              type: 'array',
+              maxItems: MAX_COMMANDS,
+              items: { type: 'string', maxLength: MAX_COMMAND_CHARS, pattern: '^[^\\r\\n\\0]*\\S[^\\r\\n\\0]*$' },
+            },
+          },
+        },
+      },
+    },
+    async (request) => {
+      const { id } = rooms.find(request.params.id);
+      rooms.setCommands(id, [...new Set(request.body.commands.map((command) => command.trim()))]);
+      return rooms.find(id);
+    },
+  );
+
+  app.post<{ Params: { id: string }; Body: { command: string; token: string } }>(
+    '/api/rooms/:id/runs',
+    {
+      schema: {
+        body: {
+          type: 'object',
+          required: ['command', 'token'],
+          properties: { command: { type: 'string' }, token: { type: 'string' } },
+        },
+      },
+    },
+    async (request) => {
+      const { id } = rooms.find(request.params.id);
+      runs.startOwn(id, request.body.command, request.body.token);
+      return rooms.find(id);
+    },
+  );
+
+  app.post<{ Params: { id: string; runId: string }; Body: { token: string } }>(
+    '/api/rooms/:id/runs/:runId/approve',
+    { schema: { body: { type: 'object', required: ['token'], properties: { token: { type: 'string' } } } } },
+    async (request) => {
+      const { id } = rooms.find(request.params.id);
+      runs.approve(id, request.params.runId, request.body.token);
+      return rooms.find(id);
+    },
+  );
+
+  for (const action of ['reject', 'cut'] as const) {
+    app.post<{ Params: { id: string; runId: string } }>(`/api/rooms/:id/runs/:runId/${action}`, async (request) => {
+      const { id } = rooms.find(request.params.id);
+      runs[action](id, request.params.runId);
+      return rooms.find(id);
+    });
+  }
+
+  app.get<{ Params: { id: string; runId: string } }>('/api/rooms/:id/runs/:runId/output', async (request) => ({
+    output: runs.output(rooms.find(request.params.id).id, request.params.runId),
+  }));
 
   app.get<{ Params: { id: string } }>('/api/rooms/:id/changes', async (request) =>
     changes.view(rooms.find(request.params.id).id),
@@ -417,9 +486,10 @@ export async function createApp(options: AppOptions): Promise<FastifyInstance> {
   });
 
   const repos = new Repos(rooms, changes);
-  const mcp = createMcpEndpoint(rooms, documents, repos, new RepoEditor(repos, changes));
+  const mcp = createMcpEndpoint({ rooms, documents, repos, editor: new RepoEditor(repos, changes), runs });
   app.addHook('preClose', async () => {
     await moderator.close();
+    await runs.close();
     await mcp.close();
     documents.close();
   });

@@ -28,7 +28,9 @@ interface RoomPanelProps {
 }
 
 export function RoomPanel({ room, tab: wantedTab, onTab, open, onClose }: RoomPanelProps) {
-  const tabs = (Object.keys(TABS) as PanelTab[]).filter((id) => id !== 'changes' || room.repoMode === 'edit');
+  const tabs = (Object.keys(TABS) as PanelTab[]).filter(
+    (id) => id !== 'changes' || room.editor !== null || room.pendingChanges > 0,
+  );
   const tab = tabs.includes(wantedTab) ? wantedTab : 'agents';
   return (
     <aside id="room-panel" className={open ? 'panel open' : 'panel'} aria-label="Agentes, documento y cambios">
@@ -89,7 +91,7 @@ function AgentCard({ room, agent }: { room: Room; agent: Participant }) {
     <li className={turn ? 'agent thinking' : 'agent'}>
       <div className="agent-info">
         <span className="agent-name" style={{ color: agent.color ?? undefined }}>{agent.name}</span>
-        <span className="muted">{info ? info.label : 'Externo'}</span>
+        <span className="muted">{info ? info.label : 'Externo'}{room.editor === agent.id && ' · Edita el repo'}</span>
         <span className={turn ? 'agent-state' : 'muted'}>
           {turn ? <>Pensando · <Elapsed since={turn.startedAt} /></> : agent.muted ? 'En silencio' : info ? waiting : 'Conectado por su cuenta'}
         </span>

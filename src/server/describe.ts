@@ -1,8 +1,17 @@
-import type { Participant, RoomEvent } from '../shared/types.ts';
+import type { Participant, RoomEvent, Run } from '../shared/types.ts';
 import { SYSTEM_ID } from './db.ts';
 
 export const kindOf = (participant: Participant | undefined) =>
   participant?.adapter === 'human' ? 'user' : 'agent';
+
+export const describeRun = (run: Run, repoVersion: number) => ({
+  id: run.id,
+  command: run.command,
+  state: run.state,
+  ...(run.exitCode !== null && { exit_code: run.exitCode }),
+  requested_by: run.requesterName,
+  same_changes_as_now: run.repoVersion === repoVersion,
+});
 
 export function describeEvents(participants: Participant[], agentId: string, events: RoomEvent[]) {
   const byId = new Map(participants.map((participant) => [participant.id, participant]));

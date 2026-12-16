@@ -123,6 +123,30 @@ const MIGRATIONS = [
     plan TEXT NOT NULL
   );
   `,
+  // Las sesiones ya empezadas creen que cualquiera puede editar: se empiezan otras.
+  `
+  UPDATE room_agents SET session_id = NULL WHERE room_id IN (SELECT id FROM rooms WHERE repo_mode = 'edit');
+  ALTER TABLE rooms DROP COLUMN repo_mode;
+  ALTER TABLE rooms ADD COLUMN editor TEXT REFERENCES agents(id);
+  ALTER TABLE rooms ADD COLUMN commands TEXT NOT NULL DEFAULT '[]';
+
+  CREATE TABLE repo_runs (
+    id TEXT PRIMARY KEY,
+    room_id TEXT NOT NULL REFERENCES rooms(id),
+    command TEXT NOT NULL,
+    state TEXT NOT NULL,
+    requested_by TEXT NOT NULL REFERENCES agents(id),
+    reason TEXT,
+    repo_version INTEGER NOT NULL,
+    exit_code INTEGER,
+    output TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL,
+    started_at TEXT,
+    finished_at TEXT
+  );
+
+  CREATE INDEX repo_runs_by_room ON repo_runs (room_id);
+  `,
 ];
 
 // work es síncrono: con una promesa, el COMMIT llegaría antes de que termine.

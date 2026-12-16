@@ -41,10 +41,11 @@ async function setUp(t: TestContext, files: Record<string, string | Uint8Array> 
   execFileSync('git', ['init', '-q', root]);
   const agents = { Ana: started.addAgent('Ana'), Beto: started.addAgent('Beto') };
   moderator.setRepo(room.id, root);
-  moderator.setRepoMode(room.id, 'edit');
+  moderator.setEditor(room.id, agents.Ana);
 
-  const inTurn = async (work: (turn: FakeTurn) => Promise<unknown>, name = 'Ana') => {
+  const inTurn = async (work: (turn: FakeTurn) => Promise<unknown>, name: keyof typeof agents = 'Ana') => {
     let failure: unknown;
+    if (rooms.find(room.id).editor) moderator.setEditor(room.id, agents[name]);
     adapter.scripts.push(async (turn) => {
       await work(turn).catch((error) => (failure = error));
       await turn.say('listo');
@@ -409,7 +410,7 @@ test('cortar el turno o cambiar el permiso impide que una edición en vuelo se g
   t.mock.method(rooms, 'find', (reference: string) => {
     if (!scheduled && new Error().stack!.includes('requireEditable')) {
       scheduled = true;
-      setImmediate(() => moderator.setRepoMode(room.id, 'read'));
+      setImmediate(() => moderator.setEditor(room.id, null));
     }
     return find(reference);
   });
@@ -420,30 +421,30 @@ test('cortar el turno o cambiar el permiso impide que una edición en vuelo se g
   assert.equal(pending(), 0);
 });
 
-test('el modo y el repo no cambian con cambios pendientes, y en solo lectura no hay tools de edición', async (t) => {
+test('el repo no cambia con cambios pendientes, y sin editor no hay tools de edición', async (t) => {
   const { inTurn, edit, read, request, view, rooms, room, agents, events } = await setUp(t, { 'a.ts': 'a\n' });
   await inTurn((turn) => edit(turn, 'a.ts', 'a', 'b'));
-  assert.match((await request('PUT', 'repo/mode', { mode: 'read' })).body.message, /aplicá o descartá/);
   assert.equal((await request('PUT', 'repo', { path: null })).status, 409);
   assert.equal((await request('POST', 'changes/discard', { token: (await view()).token })).status, 200);
   assert.equal(events('repo_discard').length, 1);
-  assert.equal((await request('PUT', 'repo/mode', { mode: 'read' })).body.repoMode, 'read');
+  assert.equal((await request('PUT', 'repo/editor', { agentId: null })).body.editor, null);
   assert.equal(rooms.session(room.id, agents.Ana), null);
   await inTurn(async (turn) => {
     assert.equal((await read(turn, 'a.ts')).revision, undefined);
     await assert.rejects(turn.call('repo_create', { path: 'x.ts', content: 'x', reason: 'x' }));
   });
-  assert.equal((await request('PUT', 'repo', { path: null })).body.repoMode, 'read');
-  assert.equal((await request('PUT', 'repo/mode', { mode: 'edit' })).status, 409);
-  assert.equal((await request('PUT', 'repo/mode', { mode: 'todo' })).status, 400);
+  assert.equal((await request('PUT', 'repo', { path: null })).body.repo, null);
+  assert.equal((await request('PUT', 'repo/editor', { agentId: agents.Ana })).status, 409);
+  assert.equal((await request('PUT', 'repo/editor', { agentId: 1 })).status, 400);
 });
 
 test('dos salas con el mismo repo no se pisan', async (t) => {
   const started = await setUp(t, { 'a.ts': 'a\n', 'b.ts': 'b\n' });
-  const { inTurn, edit, apply, rooms, changes, moderator, root, room, db, onDisk } = started;
+  const { inTurn, edit, apply, rooms, changes, moderator, root, room, db, onDisk, agents } = started;
   const other = rooms.create('Otra');
   moderator.setRepo(other.id, root);
-  moderator.setRepoMode(other.id, 'edit');
+  rooms.join(other.id, agents.Ana);
+  moderator.setEditor(other.id, agents.Ana);
   await inTurn(async (turn) => {
     await edit(turn, 'a.ts', 'a', 'de Pruebas');
     await edit(turn, 'b.ts', 'b', 'de Pruebas');

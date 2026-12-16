@@ -50,6 +50,10 @@ export function App() {
             events={eventsByRoom[activeRoom.id]}
             panelOpen={panelOpen}
             onTogglePanel={() => setPanelOpen(!panelOpen)}
+            onShowChanges={() => {
+              setPanelTab('changes');
+              setPanelOpen(true);
+            }}
           />
         ) : (
           rooms && <p className="empty">Todavía no hay salas. Creá la primera para empezar.</p>

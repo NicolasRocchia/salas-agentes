@@ -1,5 +1,5 @@
 import { once } from 'node:events';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { request } from 'node:http';
 import { createServer, type AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -14,6 +14,7 @@ import { openDatabase } from '../src/server/db.ts';
 import { Documents } from '../src/server/documents.ts';
 import { Moderator } from '../src/server/moderator.ts';
 import { Rooms } from '../src/server/rooms.ts';
+import { Runs } from '../src/server/runs.ts';
 
 const cleanups = new WeakMap<TestContext, (() => unknown)[]>();
 
@@ -43,7 +44,9 @@ export function tempDir(t: TestContext): string {
 export function openRooms(dir: string) {
   const db = openDatabase(join(dir, 'salas.db'));
   const rooms = new Rooms(db, join(dir, 'salas'));
-  return { db, agents: new Agents(db), rooms, documents: new Documents(db, rooms), changes: new Changes(db, rooms) };
+  const changes = new Changes(db, rooms);
+  const runs = new Runs({ db, rooms, changes, dir: join(realpathSync.native(dir), 'corridas') });
+  return { db, agents: new Agents(db), rooms, documents: new Documents(db, rooms), changes, runs };
 }
 
 export async function freePort(): Promise<number> {
@@ -57,18 +60,18 @@ export async function freePort(): Promise<number> {
 
 export async function startApp(t: TestContext, extraHosts: string[] = [], adapters: AgentAdapter[] = []) {
   const dir = tempDir(t);
-  const { db, agents, rooms, documents, changes } = openRooms(dir);
+  const { db, agents, rooms, documents, changes, runs } = openRooms(dir);
   const port = await freePort();
   const host = `127.0.0.1:${port}`;
-  const moderator = new Moderator({ rooms, documents, changes, adapters, mcpUrl: `http://${host}/mcp` });
-  const app = await createApp({ agents, rooms, documents, changes, moderator, allowedHosts: [host, ...extraHosts] });
+  const moderator = new Moderator({ rooms, documents, changes, runs, adapters, mcpUrl: `http://${host}/mcp` });
+  const app = await createApp({ agents, rooms, documents, changes, runs, moderator, allowedHosts: [host, ...extraHosts] });
   await app.listen({ host: '127.0.0.1', port });
   moderator.start();
   onEnd(t, async () => {
     await app.close();
     db.close();
   });
-  return { app, db, agents, rooms, documents, changes, moderator, port, host, origin: `http://${host}` };
+  return { app, db, agents, rooms, documents, changes, runs, moderator, dir, port, host, origin: `http://${host}` };
 }
 
 export function upgradeStatus(url: string, headers: Record<string, string>): Promise<number> {
