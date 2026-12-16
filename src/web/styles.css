@@ -100,9 +100,28 @@ label { font-size: 12px; color: var(--muted); }
   color: var(--bg);
   font-weight: 600;
 }
-.message-content { min-width: 0; }
+.message-content { flex: 1; min-width: 0; }
 .message-author { display: flex; align-items: baseline; gap: 6px; font-weight: 600; }
-.message-body { white-space: pre-wrap; overflow-wrap: anywhere; }
+.message-body { overflow-wrap: anywhere; }
+.message-body > * { margin: 0; }
+.message-body > * + * { margin-top: 10px; }
+.message-body :is(h1, h2, h3, h4, h5, h6) { font-size: 15px; font-weight: 600; }
+/* Conserva los saltos de línea simples, que Markdown junta en un solo renglón. */
+.message-body :is(p, h1, h2, h3, h4, h5, h6), .message-body li:not(:has(> :is(p, ul, ol, div, blockquote))) { white-space: pre-wrap; }
+.message-body :is(ul, ol) { padding-left: 22px; }
+.message-body li > * { margin: 4px 0; }
+.message-body a { color: var(--accent); }
+.message-body blockquote { padding-left: 12px; border-left: 3px solid var(--line-strong); color: var(--muted); }
+.message-body blockquote > * { margin: 4px 0; }
+.message-body hr { border: 0; border-top: 1px solid var(--line); }
+.message-body code { padding: 1px 5px; border-radius: 4px; background: var(--selected); font: 12.5px/1.5 'JetBrains Mono', Consolas, monospace; }
+.code-block { position: relative; }
+.code-block pre { margin: 0; padding: 12px 84px 12px 14px; overflow-x: auto; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
+.code-block code { padding: 0; background: none; overflow-wrap: normal; }
+.code-block .small { position: absolute; top: 6px; right: 6px; min-height: 28px; background: var(--panel); }
+.table-scroll { overflow-x: auto; }
+.table-scroll table { border-collapse: collapse; }
+.table-scroll :is(th, td) { padding: 6px 10px; border: 1px solid var(--line); text-align: left; overflow-wrap: normal; }
 .notice { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 12px; }
 .notice::before, .notice::after { content: ''; flex: 1; height: 1px; background: var(--line); }
 

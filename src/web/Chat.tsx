@@ -2,6 +2,7 @@ import { useRef } from 'react';
 import type { Room, RoomEvent } from '../shared/types.ts';
 import { pauseRoom, resumeRoom, retryTurn, stopRoom } from './api.ts';
 import { Composer } from './Composer.tsx';
+import { Markdown } from './Markdown.tsx';
 import { StatusBar } from './StatusBar.tsx';
 import { useAction } from './useAction.ts';
 
@@ -143,7 +144,7 @@ function EventItem({ event, agentName, onRetry }: EventItemProps) {
             {timeFormat.format(sentAt)}
           </time>
         </div>
-        <div className="message-body">{event.body}</div>
+        <div className="message-body"><Markdown text={event.body ?? ''} /></div>
       </div>
     </article>
   );

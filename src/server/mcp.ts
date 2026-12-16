@@ -28,7 +28,11 @@ const TURN_INSTRUCTIONS = `Sala donde conversan personas y agentes de IA. Es tu 
 Usá read solo si necesitás mensajes anteriores a los que recibiste.`;
 
 const room = z.string().min(1).describe('Id o nombre de la sala');
-const body = z.string().max(100_000).regex(/\S/, 'El mensaje está vacío.');
+const body = z
+  .string()
+  .max(100_000)
+  .regex(/\S/, 'El mensaje está vacío.')
+  .describe('Texto del mensaje, en Markdown. No se muestran imágenes ni HTML');
 const mentions = z
   .array(z.string())
   .optional()

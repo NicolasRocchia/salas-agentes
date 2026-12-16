@@ -1,0 +1,32 @@
+import { isValidElement, memo, type ReactNode } from 'react';
+import ReactMarkdown, { type Components } from 'react-markdown';
+import remarkGfm from 'remark-gfm';
+import { CopyButton } from './CopyButton.tsx';
+
+const plugins = [remarkGfm];
+
+function textOf(node: ReactNode): string {
+  if (Array.isArray(node)) return node.map(textOf).join('');
+  if (isValidElement<{ children?: ReactNode }>(node)) return textOf(node.props.children);
+  return typeof node === 'string' ? node : '';
+}
+
+const components: Components = {
+  a: ({ href, children }) =>
+    href && /^https?:\/\//i.test(href)
+      ? <a href={href} title={href} target="_blank" rel="noopener noreferrer">{children}</a>
+      : <>{children}</>,
+  // Cargar una imagen remota avisa a su servidor: un texto malicioso podría usarla para sacar datos de la sala.
+  img: ({ src, alt }) => <span className="muted">[imagen: {[alt, src].filter(Boolean).join(' · ')}]</span>,
+  pre: ({ children }) => (
+    <div className="code-block">
+      <pre tabIndex={0}>{children}</pre>
+      <CopyButton small text={textOf(children).replace(/\n$/, '')} label="Copiar" title="Copiar el código" />
+    </div>
+  ),
+  table: ({ children }) => <div className="table-scroll" tabIndex={0}><table>{children}</table></div>,
+};
+
+export const Markdown = memo(function Markdown({ text }: { text: string }) {
+  return <ReactMarkdown remarkPlugins={plugins} components={components}>{text}</ReactMarkdown>;
+});

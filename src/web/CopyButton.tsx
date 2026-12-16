@@ -2,7 +2,14 @@ import { useEffect, useState } from 'react';
 
 const FEEDBACK_MS = 2000;
 
-export function CopyButton({ text, label, title }: { text: string; label: string; title?: string }) {
+interface CopyButtonProps {
+  text: string;
+  label: string;
+  title?: string;
+  small?: boolean;
+}
+
+export function CopyButton({ text, label, title, small }: CopyButtonProps) {
   const [result, setResult] = useState<'Copiado' | 'No se pudo copiar' | null>(null);
 
   useEffect(() => {
@@ -21,7 +28,7 @@ export function CopyButton({ text, label, title }: { text: string; label: string
   };
 
   return (
-    <button className="secondary" onClick={copy} title={title}>
+    <button className={small ? 'small' : 'secondary'} onClick={copy} title={title}>
       <span aria-live="polite">{result ?? label}</span>
     </button>
   );
