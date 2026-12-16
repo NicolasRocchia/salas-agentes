@@ -45,6 +45,8 @@ export interface Participant {
   role: string | null;
 }
 
+export type BlindState = 'pending' | 'thinking' | 'answered' | 'failed' | 'skipped';
+
 export interface ActiveTurn {
   id: string;
   agentId: string;
@@ -84,6 +86,7 @@ export interface Room {
   roundMessages: number;
   participants: Participant[];
   turn: ActiveTurn | null;
+  blind: Record<string, BlindState> | null;
   queue: string[];
   repo: string | null;
   editor: string | null;
@@ -106,6 +109,7 @@ export interface RoomEvent {
   mentions: string[];
   document: { version: number; section: string | null } | null;
   turn: { id: string; agentId: string } | null;
+  blind: boolean;
   repoFiles: string[];
   repoChanged: string[];
   createdAt: string;

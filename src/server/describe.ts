@@ -23,6 +23,7 @@ export function describeEvents(participants: Participant[], agentId: string, eve
       kind: event.author === SYSTEM_ID ? 'system' : kindOf(byId.get(event.author)),
       ...(event.author === agentId && { you: true }),
     },
+    ...(event.blind && { blind: true }),
     ...(event.document && event.document),
     ...(event.body !== null && { [event.document ? 'reason' : 'body']: event.body }),
     ...(event.mentions.length > 0 && {

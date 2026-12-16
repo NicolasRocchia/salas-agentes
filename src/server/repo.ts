@@ -5,7 +5,7 @@ import { RequestError } from './errors.ts';
 import { listFiles } from './git.ts';
 import { LEFTOVER } from './publish.ts';
 import { ENVELOPE_BYTES, fitText, MAX_RESPONSE_BYTES, sizeOf } from './response.ts';
-import { requireOpen, type Rooms, type Turn } from './rooms.ts';
+import { requireNotBlind, requireOpen, type Rooms, type Turn } from './rooms.ts';
 
 export const MAX_FILE_BYTES = 1_000_000;
 const MAX_TURN_BYTES = 200_000;
@@ -134,6 +134,7 @@ export class Repos {
 
   requireEditable(turn: Turn): string {
     requireOpen(turn);
+    requireNotBlind(turn);
     const { repo, editor } = this.#rooms.find(turn.roomId);
     if (!repo || editor !== turn.agentId) throw new RequestError(409, 'No podés editar el repo: la persona no te eligió para eso.');
     return repo;

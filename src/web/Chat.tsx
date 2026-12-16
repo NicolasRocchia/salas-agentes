@@ -73,13 +73,18 @@ export function Chat({ room, events, panelOpen, onTogglePanel, onShowChanges }: 
       </div>
       <RunCard room={room} onShowChanges={onShowChanges} />
       <StatusBar room={room} />
-      <Composer roomId={room.id} onSend={() => scrollRef.current?.scrollTo({ top: 0 })} />
+      <Composer room={room} onSend={() => scrollRef.current?.scrollTo({ top: 0 })} />
     </>
   );
 }
 
-function canRetry({ status, participants, queue }: Room, events: RoomEvent[], { type, seq, turn }: RoomEvent): boolean {
+function canRetry(
+  { status, participants, queue, blind: round }: Room,
+  events: RoomEvent[],
+  { type, seq, turn, blind }: RoomEvent,
+): boolean {
   if (type !== 'error' || !turn || status === 'stopped' || status === 'limit' || queue.includes(turn.agentId)) return false;
+  if (blind && round?.[turn.agentId] !== 'failed') return false;
   const muted = participants.find(({ id }) => id === turn.agentId)?.muted;
   const superseded = events.some(
     (event) => event.seq > seq && event.type === 'turn_start' && event.turn?.agentId === turn.agentId,
@@ -145,6 +150,7 @@ function EventItem({ event, agentName, onRetry }: EventItemProps) {
         <div className="message-author">
           <span style={{ color }}>{event.authorName}</span>
           {event.author === 'human' && <span className="muted">vos</span>}
+          {event.blind && <span className="blind-mark">a ciegas</span>}
           <time className="muted" dateTime={event.createdAt} title={dateTimeFormat.format(sentAt)}>
             {timeFormat.format(sentAt)}
           </time>

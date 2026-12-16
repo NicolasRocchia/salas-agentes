@@ -6,7 +6,7 @@ import type { DocumentFile, DocumentView, DocumentVersion } from '../shared/type
 import { HUMAN_ID } from './db.ts';
 import { RequestError } from './errors.ts';
 import { ENVELOPE_BYTES, fitText, MAX_RESPONSE_BYTES, sizeOf } from './response.ts';
-import { requireOpen, type Rooms, type Turn } from './rooms.ts';
+import { requireNotBlind, requireOpen, type Rooms, type Turn } from './rooms.ts';
 import {
   bodyOf,
   normalizeText,
@@ -173,6 +173,7 @@ export class Documents {
   patchInTurn(turn: Turn, patch: Omit<Patch, 'roomId'>) {
     const authorize = () => {
       requireOpen(turn);
+      requireNotBlind(turn);
       if (turn.answered) throw new RequestError(409, 'Ya respondiste en este turno: no se guardó. Terminá sin agregar nada.');
       if (turn.passed) throw new RequestError(409, 'Ya pasaste en este turno: no se guardó. Terminá sin agregar nada.');
       if (turn.edits >= MAX_EDITS) {

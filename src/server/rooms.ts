@@ -2,7 +2,8 @@ import { randomUUID } from 'node:crypto';
 import { mkdirSync, rmdirSync } from 'node:fs';
 import { join } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
-import type { EventType, Participant, Room, RoomEvent, RoomRules, RoomStatus, Run } from '../shared/types.ts';
+import { ADAPTERS } from '../shared/adapters.ts';
+import type { BlindState, EventType, Participant, Room, RoomEvent, RoomRules, RoomStatus, Run } from '../shared/types.ts';
 import { HUMAN_ID, SYSTEM_ID, transaction } from './db.ts';
 import { RequestError } from './errors.ts';
 import { mentionedKeys, nameKey } from './names.ts';
@@ -10,6 +11,12 @@ import { ENVELOPE_BYTES, MAX_RESPONSE_BYTES, sizeOf } from './response.ts';
 
 export type Notice = { type: 'room'; room: Room } | { type: 'event'; event: RoomEvent };
 type Listener = (notice: Notice) => void;
+
+interface BlindRound {
+  readonly question: number;
+  readonly agents: Map<string, BlindState>;
+  dismissed: boolean;
+}
 
 export interface Turn {
   readonly id: string;
@@ -19,6 +26,7 @@ export interface Turn {
   readonly startedAt: string;
   // Último evento que el agente puede ver: lo posterior queda para su próximo turno.
   readonly frontier: number;
+  readonly blind: BlindRound | null;
   open: boolean;
   answered: boolean;
   passed: boolean;
@@ -53,6 +61,7 @@ interface NewMessage {
   body: string;
   clientId?: string;
   mentions?: string[];
+  blind?: boolean;
 }
 
 type PostResult = { event: RoomEvent; created: boolean };
@@ -70,6 +79,7 @@ export interface NewEvent {
   details?: Record<string, unknown>;
 }
 
+const listFormat = new Intl.ListFormat('es-AR', { type: 'conjunction' });
 const MAX_PROMPT_CHARS = 40_000;
 const MAX_PAGE_BYTES = MAX_RESPONSE_BYTES - ENVELOPE_BYTES;
 
@@ -99,16 +109,17 @@ const LIMIT_REACHED = 'Los agentes llegaron al tope de la ronda y falta que escr
 // Una pausa o un cambio de regla no justifican que un agente externo gaste un turno en leerlos.
 const WAKES_AGENTS = `e.type IN ('message', 'join')`;
 
-type EventRow = Omit<RoomEvent, 'mentions' | 'document' | 'turn' | 'repoFiles' | 'repoChanged'> & { meta: string | null };
+type EventRow = Omit<RoomEvent, 'mentions' | 'document' | 'turn' | 'blind' | 'repoFiles' | 'repoChanged'> & { meta: string | null };
 
 function toEvent(row: unknown): RoomEvent {
   const { meta, ...event } = row as EventRow;
-  const { mentions = [], version, section, turnId, agent, repoFiles = [], repoChanged = [] } = JSON.parse(meta ?? '{}');
+  const { mentions = [], version, section, turnId, agent, blind, repoFiles = [], repoChanged = [] } = JSON.parse(meta ?? '{}');
   return {
     ...event,
     mentions,
     document: event.type === 'doc_patch' ? { version, section } : null,
     turn: turnId && agent ? { id: turnId, agentId: agent } : null,
+    blind: Boolean(blind),
     repoFiles,
     repoChanged,
   };
@@ -150,12 +161,22 @@ export function requireOpen(turn: Turn): void {
   if (!turn.open) throw new RequestError(409, 'Tu turno ya terminó.');
 }
 
+export function requireNotBlind(turn: Turn): void {
+  if (turn.blind) {
+    throw new RequestError(409, 'En una ronda a ciegas no se edita ni se piden corridas. Respondé con send.');
+  }
+}
+
+const isBusy = ({ agents }: BlindRound) =>
+  [...agents.values()].some((state) => state === 'pending' || state === 'thinking');
+
 export class Rooms {
   readonly #db: DatabaseSync;
   readonly #workdirRoot: string;
   readonly #listeners = new Set<Listener>();
   readonly #turns = new Map<string, Turn>();
   readonly #queues = new Map<string, Set<string>>();
+  readonly #blindRounds = new Map<string, BlindRound>();
 
   constructor(db: DatabaseSync, workdirRoot: string) {
     this.#db = db;
@@ -223,11 +244,13 @@ export class Rooms {
   }
 
   postMessage(message: NewMessage): PostResult {
+    const round = message.author === HUMAN_ID ? this.#blindRounds.get(message.roomId) : undefined;
+    const started = { blind: null as BlindRound | null, closing: null as RoomEvent | null };
     const result = transaction(this.#db, (): PostResult | Rejection => {
       const room = this.#requireRoom(message.roomId);
       const previous = message.clientId && this.#findByClientId(message, message.clientId);
       if (previous) {
-        if (previous.body !== message.body) {
+        if (previous.body !== message.body || previous.blind !== Boolean(message.blind)) {
           throw new RequestError(409, 'Ese client_id ya se usó con otro mensaje.');
         }
         return { event: previous, created: false };
@@ -238,7 +261,19 @@ export class Rooms {
       if (message.author === HUMAN_ID && (room.status === 'limit' || room.status === 'stopped')) {
         this.#setStatus(room.id, room.turn ? 'running' : 'idle');
       }
-      return { event: this.#insertEvent({ ...message, mentions, type: 'message' }), created: true };
+      const convened = message.blind ? this.#convene(room, mentions) : null;
+      if (round && !isBusy(round)) started.closing = this.#insertBlindEnd(room, round);
+      const event = this.#insertEvent({
+        ...message,
+        mentions,
+        type: 'message',
+        ...(convened && { details: { blind: true } }),
+      });
+      if (convened) {
+        const agents = new Map(convened.map((id): [string, BlindState] => [id, 'pending']));
+        started.blind = { question: event.seq, agents, dismissed: false };
+      }
+      return { event, created: true };
     });
 
     // El rechazo se lanza recién acá: dentro de la transacción desharía el paso a 'limit'.
@@ -246,8 +281,89 @@ export class Rooms {
       if (result.limitEvent) this.#publishChange(result.limitEvent);
       throw new RequestError(409, result.rejected);
     }
-    if (result.created) this.#publishChange(result.event);
+    if (result.created) {
+      if (started.closing) this.#blindRounds.delete(message.roomId);
+      else if (round) round.dismissed = true;
+      if (started.blind) this.#blindRounds.set(message.roomId, started.blind);
+      if (started.closing) this.#publish({ type: 'event', event: started.closing });
+      this.#publishChange(result.event);
+    }
     return result;
+  }
+
+  #convene({ id, turn, queue, run, rules, participants }: Room, mentions: string[]): string[] {
+    const round = this.#blindRounds.get(id);
+    if (round && isBusy(round)) throw new RequestError(409, 'Ya hay una ronda a ciegas en curso.');
+    if (turn || queue.length > 0) {
+      throw new RequestError(409, 'Para empezar una ronda a ciegas, esperá a que terminen los turnos o detené la sala.');
+    }
+    if (run?.state === 'running') {
+      throw new RequestError(409, 'Para empezar una ronda a ciegas, esperá a que termine la corrida.');
+    }
+    const convened = participants.filter(
+      (participant) =>
+        Object.hasOwn(ADAPTERS, participant.adapter) &&
+        !participant.muted &&
+        (mentions.length === 0 || mentions.includes(participant.id)),
+    );
+    if (convened.length < 2) {
+      throw new RequestError(
+        409,
+        'Una ronda a ciegas necesita al menos dos agentes que lance la app y no estén en silencio. Mencionalos, o no menciones a nadie para convocar a todos.',
+      );
+    }
+    if (convened.length > rules.maxAgentMessagesPerRound) {
+      throw new RequestError(
+        409,
+        `El tope por ronda es ${rules.maxAgentMessagesPerRound} y convocaste a ${convened.length} agentes. Subilo en las reglas de la sala.`,
+      );
+    }
+    return convened.map((participant) => participant.id);
+  }
+
+  #insertBlindEnd({ id, participants }: Room, { agents }: BlindRound): RoomEvent {
+    const namesOf = (answered: boolean) =>
+      participants
+        .filter((participant) => agents.has(participant.id) && (agents.get(participant.id) === 'answered') === answered)
+        .map(({ name }) => name);
+    const answered = namesOf(true);
+    const silent = namesOf(false);
+    const summary =
+      answered.length === 0
+        ? 'No respondió nadie.'
+        : `${answered.length === 1 ? 'Respondió' : 'Respondieron'} ${listFormat.format(answered)}.`;
+    const missing = answered.length > 0 && silent.length > 0 ? ` Sin respuesta: ${listFormat.format(silent)}.` : '';
+    return this.#insertEvent({
+      roomId: id,
+      type: 'notice',
+      author: SYSTEM_ID,
+      body: `Fin de la ronda a ciegas. ${summary}${missing}`,
+    });
+  }
+
+  nextBlind(roomId: string): string | undefined {
+    const agents = this.#blindRounds.get(roomId)?.agents ?? [];
+    return [...agents].find(([, state]) => state === 'pending')?.[0];
+  }
+
+  settleBlindRound(roomId: string): void {
+    const round = this.#blindRounds.get(roomId);
+    if (!round || isBusy(round)) return;
+    const canRetry = [...round.agents.values()].includes('failed');
+    if (canRetry && !round.dismissed) return;
+    const event = transaction(this.#db, () => this.#insertBlindEnd(this.#requireRoom(roomId), round));
+    this.#blindRounds.delete(roomId);
+    this.#publishChange(event);
+  }
+
+  cancelBlindRound(roomId: string): void {
+    this.#blindRounds.delete(roomId);
+  }
+
+  requireNoBlindRound(roomId: string): void {
+    if (this.#blindRounds.has(roomId)) {
+      throw new RequestError(409, 'Primero tiene que terminar la ronda a ciegas.');
+    }
   }
 
   #rejectAgent(room: Room, agentId: string): Rejection | null {
@@ -274,6 +390,7 @@ export class Rooms {
     if (room.paused) return 'La sala está en pausa';
     if (room.participants.find(({ id }) => id === agentId)?.muted) return 'Estás en silencio en esta sala';
     if (room.status === 'stopped') return 'La sala está detenida hasta que escriba la persona';
+    if (this.#blindRounds.has(room.id)) return 'Hay una ronda a ciegas en curso';
     const full = room.roundMessages >= room.rules.maxAgentMessagesPerRound;
     return room.status === 'limit' || full ? LIMIT_REACHED : null;
   }
@@ -286,6 +403,7 @@ export class Rooms {
 
   startTurn(roomId: string, agentId: string): Turn {
     const id = randomUUID();
+    const blind = this.#blindRounds.get(roomId) ?? null;
     const { turn, event } = transaction(this.#db, () => {
       const room = this.#requireRoom(roomId);
       const agent = room.participants.find((participant) => participant.id === agentId);
@@ -305,7 +423,8 @@ export class Rooms {
         agentId,
         agentName: agent.name,
         startedAt: event.createdAt,
-        frontier: last!.seq as number,
+        frontier: blind?.question ?? (last!.seq as number),
+        blind,
         open: true,
         answered: false,
         passed: false,
@@ -318,6 +437,7 @@ export class Rooms {
       return { turn, event };
     });
     this.#turns.set(roomId, turn);
+    blind?.agents.set(agentId, 'thinking');
     this.#publishRoom(roomId);
     this.#publish({ type: 'event', event });
     return turn;
@@ -334,7 +454,7 @@ export class Rooms {
       }
       if (turn.passed) throw new RequestError(409, 'Ya pasaste en este turno. Terminá sin agregar nada.');
       const mentions = this.#resolveMentions(this.#requireRoom(turn.roomId).participants, message);
-      const event = this.#insertEvent({ ...message, mentions, type: 'message', details: { turnId: turn.id } });
+      const event = this.#insertEvent({ ...message, mentions, type: 'message', details: { turnId: turn.id, blind: turn.blind?.question } });
       this.#markRead(turn);
       return { event, created: true };
     });
@@ -352,9 +472,14 @@ export class Rooms {
 
   finishTurn(turn: Turn, end: TurnEnd): void {
     turn.open = false;
+    if (turn.blind) {
+      const muted = this.find(turn.roomId).participants.find(({ id }) => id === turn.agentId)?.muted;
+      const unanswered = end.error && !muted ? 'failed' : 'skipped';
+      turn.blind.agents.set(turn.agentId, turn.answered ? 'answered' : unanswered);
+    }
     const events = transaction(this.#db, () => {
       const system = { roomId: turn.roomId, author: SYSTEM_ID };
-      const reference = { turnId: turn.id, agent: turn.agentId };
+      const reference = { turnId: turn.id, agent: turn.agentId, ...(turn.blind && { blind: true }) };
       const events = end.error
         ? [this.#insertEvent({ ...system, type: 'error', body: end.error, details: reference })]
         : [];
@@ -417,13 +542,14 @@ export class Rooms {
   }
 
   retryTurn(roomId: string, turnId: string): void {
-    this.change(roomId, (room) => {
+    let convene = () => {};
+    const retry = (room: Room): Omit<NewEvent, 'roomId'> | null => {
       const failed = this.#db
         .prepare(
-          `SELECT seq, json_extract(meta, '$.agent') AS agentId FROM events
+          `SELECT seq, json_extract(meta, '$.agent') AS agentId, json_extract(meta, '$.blind') AS blind FROM events
            WHERE room_id = ? AND type = 'error' AND json_extract(meta, '$.turnId') = ?`,
         )
-        .get(roomId, turnId) as { seq: number; agentId: string } | undefined;
+        .get(roomId, turnId) as { seq: number; agentId: string; blind: number | null } | undefined;
       const agent = room.participants.find(({ id }) => id === failed?.agentId);
       if (!failed || !agent) throw new RequestError(404, 'Ese turno no se puede reintentar.');
       if (room.queue.includes(agent.id) || this.#startedAfter(roomId, agent.id, failed.seq)) return null;
@@ -431,13 +557,21 @@ export class Rooms {
       if (room.status === 'stopped' || room.status === 'limit') {
         throw new RequestError(409, 'La sala está frenada. Escribí algo para que sigan.');
       }
+      if (failed.blind) {
+        const round = this.#blindRounds.get(roomId);
+        if (round?.agents.get(agent.id) !== 'failed') {
+          throw new RequestError(409, `La ronda a ciegas ya terminó. Mencioná a ${agent.name} para que responda viendo las demás respuestas.`);
+        }
+        convene = () => void round.agents.set(agent.id, 'pending');
+      }
       return {
         type: 'retry',
         author: HUMAN_ID,
         body: `Reintento del turno de ${agent.name}.`,
-        details: { turnId, agent: agent.id },
+        details: { turnId, agent: agent.id, ...(failed.blind && { blind: true }) },
       };
-    });
+    };
+    this.change(roomId, retry, () => convene());
   }
 
   #startedAfter(roomId: string, agentId: string, seq: number): boolean {
@@ -457,7 +591,7 @@ export class Rooms {
   }
 
   setMuted(roomId: string, agentId: string, muted: boolean): void {
-    this.change(roomId, ({ participants }) => {
+    const save = ({ participants }: Room): Omit<NewEvent, 'roomId'> | null => {
       const agent = participants.find(({ id, adapter }) => id === agentId && adapter !== 'human');
       if (!agent) throw new RequestError(404, 'Ese agente no está en la sala.');
       if (agent.muted === muted) return null;
@@ -467,6 +601,11 @@ export class Rooms {
       return muted
         ? { type: 'mute', author: HUMAN_ID, body: `${agent.name} queda en silencio.` }
         : { type: 'unmute', author: HUMAN_ID, body: `${agent.name} puede volver a hablar.` };
+    };
+    this.change(roomId, save, () => {
+      const agents = this.#blindRounds.get(roomId)?.agents;
+      const state = agents?.get(agentId);
+      if (muted && (state === 'pending' || state === 'failed')) agents!.set(agentId, 'skipped');
     });
   }
 
@@ -537,12 +676,19 @@ export class Rooms {
     this.change(roomId, () => ({ type: 'notice', author: SYSTEM_ID, body }));
   }
 
-  change(roomId: string, apply: (room: Room) => Omit<NewEvent, 'roomId'> | null): RoomEvent | null {
+  change(
+    roomId: string,
+    apply: (room: Room) => Omit<NewEvent, 'roomId'> | null,
+    onSaved: () => void = () => {},
+  ): RoomEvent | null {
     const event = transaction(this.#db, () => {
       const change = apply(this.#requireRoom(roomId));
       return change && this.#insertEvent({ ...change, roomId });
     });
-    if (event) this.#publishChange(event);
+    if (event) {
+      onSaved();
+      this.#publishChange(event);
+    }
     return event;
   }
 
@@ -569,10 +715,13 @@ export class Rooms {
   #agentMessagesInRound(roomId: string): number {
     const row = this.#db
       .prepare(
-        `SELECT COUNT(*) AS total FROM events WHERE room_id = ? AND type = 'message' AND seq >
-           (SELECT COALESCE(MAX(seq), 0) FROM events WHERE room_id = ? AND type = 'message' AND author = ?)`,
+        `WITH last AS (
+           SELECT COALESCE(MAX(seq), 0) AS seq FROM events WHERE room_id = ? AND type = 'message' AND author = ?
+         )
+         SELECT COUNT(*) AS total FROM events e, last WHERE e.room_id = ? AND e.type = 'message' AND e.seq > last.seq
+           AND COALESCE(json_extract(e.meta, '$.blind'), last.seq) = last.seq`,
       )
-      .get(roomId, roomId, HUMAN_ID);
+      .get(roomId, HUMAN_ID, roomId);
     return row!.total as number;
   }
 
@@ -688,7 +837,7 @@ export class Rooms {
   }
 
   #toRoom(row: unknown): Room {
-    const room = row as Omit<Room, 'paused' | 'rules' | 'roundMessages' | 'participants' | 'turn' | 'queue' | 'documentVersion' | 'commands' | 'run'> & {
+    const room = row as Omit<Room, 'paused' | 'rules' | 'roundMessages' | 'participants' | 'turn' | 'blind' | 'queue' | 'documentVersion' | 'commands' | 'run'> & {
       paused: number;
       rules: string;
     };
@@ -699,6 +848,8 @@ export class Rooms {
       )
       .all(room.id) as unknown as (Omit<Participant, 'muted'> & { muted: number })[];
     const turn = this.#turns.get(room.id);
+    const blind = this.#blindRounds.get(room.id)?.agents;
+    const convened = [...(blind ?? [])].flatMap(([id, state]) => (state === 'pending' ? [id] : []));
     const run = this.#db.prepare(`${SELECT_RUN} ORDER BY r.rowid DESC LIMIT 1`).get(room.id) as Run | undefined;
     const document = this.#db.prepare('SELECT MAX(version) AS version FROM doc_versions WHERE room_id = ?').get(room.id);
     return {
@@ -711,7 +862,8 @@ export class Rooms {
       roundMessages: this.#agentMessagesInRound(room.id),
       participants: participants.map((participant) => ({ ...participant, muted: participant.muted === 1 })),
       turn: turn ? { id: turn.id, agentId: turn.agentId, startedAt: turn.startedAt } : null,
-      queue: [...(this.#queues.get(room.id) ?? [])],
+      blind: blind ? Object.fromEntries(blind) : null,
+      queue: [...new Set([...convened, ...(this.#queues.get(room.id) ?? [])])],
     };
   }
 

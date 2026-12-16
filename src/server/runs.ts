@@ -8,7 +8,7 @@ import type { Changes, Entry } from './changes.ts';
 import { runCommand } from './command.ts';
 import { HUMAN_ID, SYSTEM_ID } from './db.ts';
 import { RequestError } from './errors.ts';
-import { requireOpen, SELECT_RUN, type Rooms, type Turn } from './rooms.ts';
+import { requireNotBlind, requireOpen, SELECT_RUN, type Rooms, type Turn } from './rooms.ts';
 import { copyRepo } from './workspace.ts';
 
 const TIMEOUT_MS = 10 * 60_000;
@@ -77,6 +77,7 @@ export class Runs {
     const command = proposed.trim();
     this.#rooms.change(turn.roomId, (room) => {
       requireOpen(turn);
+      requireNotBlind(turn);
       if (turn.answered || turn.passed) throw new RequestError(409, 'Ya terminaste este turno: no se pidió.');
       if (room.editor !== turn.agentId) throw new RequestError(409, 'Solo quien edita el repo puede pedir una corrida.');
       if (!command || command.length > MAX_COMMAND_CHARS || !isUnambiguous(command)) {
@@ -174,6 +175,7 @@ export class Runs {
 
   #launch(room: Room, command: string, save: () => string): void {
     if (this.#closing) throw new RequestError(409, 'La app se está cerrando.');
+    this.#rooms.requireNoBlindRound(room.id);
     if (this.#active) throw new RequestError(409, `Ya hay una corrida en curso en la sala ${this.#active.roomName}.`);
     const active: Active = {
       id: '',

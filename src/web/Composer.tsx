@@ -1,13 +1,25 @@
 import { useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
+import { ADAPTERS } from '../shared/adapters.ts';
+import type { Room } from '../shared/types.ts';
 import { postMessage } from './api.ts';
 
 const draftKey = (roomId: string) => `borrador:${roomId}`;
 
-export function Composer({ roomId, onSend }: { roomId: string; onSend: () => void }) {
+function whyNotBlind({ turn, queue, run, participants }: Room): string | null {
+  if (turn || queue.length > 0) return 'Disponible cuando terminen los turnos.';
+  if (run?.state === 'running') return 'Disponible cuando termine la corrida.';
+  const able = participants.filter(({ adapter, muted }) => Object.hasOwn(ADAPTERS, adapter) && !muted);
+  return able.length < 2 ? 'Hacen falta dos agentes que lance la app, sin silenciar.' : null;
+}
+
+export function Composer({ room, onSend }: { room: Room; onSend: () => void }) {
+  const roomId = room.id;
   const [draft, setDraft] = useState(() => localStorage.getItem(draftKey(roomId)) ?? '');
   const [sending, setSending] = useState(false);
-  const [failed, setFailed] = useState(false);
-  const attemptRef = useRef<{ body: string; clientId: string } | null>(null);
+  const [problem, setProblem] = useState('');
+  const [blind, setBlind] = useState(false);
+  const attemptRef = useRef<{ body: string; clientId: string; blind: boolean } | null>(null);
+  const unavailable = whyNotBlind(room);
 
   const changeDraft = (value: string) => {
     setDraft(value);
@@ -17,18 +29,19 @@ export function Composer({ roomId, onSend }: { roomId: string; onSend: () => voi
   const send = async () => {
     if (!draft.trim() || sending) return;
     // Un reintento del mismo texto conserva el clientId: el primer envío pudo haberse guardado.
-    if (attemptRef.current?.body !== draft) {
-      attemptRef.current = { body: draft, clientId: crypto.randomUUID() };
+    if (attemptRef.current?.body !== draft || attemptRef.current.blind !== blind) {
+      attemptRef.current = { body: draft, clientId: crypto.randomUUID(), blind };
     }
     setSending(true);
-    setFailed(false);
+    setProblem('');
     onSend();
     try {
       await postMessage(roomId, attemptRef.current);
       attemptRef.current = null;
       changeDraft('');
-    } catch {
-      setFailed(true);
+      setBlind(false);
+    } catch (error) {
+      setProblem(error instanceof TypeError ? 'No se pudo enviar. Probá de nuevo.' : (error as Error).message);
     } finally {
       setSending(false);
     }
@@ -63,11 +76,22 @@ export function Composer({ roomId, onSend }: { roomId: string; onSend: () => voi
         />
         <button type="submit" className="primary" disabled={!draft.trim() || sending}>Enviar</button>
       </div>
-      {failed && (
-        <p className="error" role="alert">
-          No se pudo enviar. Tu texto sigue acá: probá de nuevo.
-        </p>
-      )}
+      <div className="blind-option">
+        <label>
+          <input
+            type="checkbox"
+            checked={blind}
+            disabled={sending || (unavailable !== null && !blind)}
+            aria-describedby="blind-help"
+            onChange={(event) => setBlind(event.target.checked)}
+          />
+          A ciegas
+        </label>
+        <span id="blind-help" className="muted">
+          {unavailable ?? 'Responden sin ver lo que contestan los demás: los que menciones o, si no mencionás a nadie, todos.'}
+        </span>
+      </div>
+      {problem && <p className="error" role="alert">{problem} Tu texto sigue acá.</p>}
     </form>
   );
 }

@@ -101,5 +101,5 @@ export const discardChanges = (roomId: string, token: string, path?: string) =>
 
 export const pickFolder = () => request<{ path: string | null }>('/api/pick-folder', {});
 
-export const postMessage = (roomId: string, message: { body: string; clientId: string }) =>
+export const postMessage = (roomId: string, message: { body: string; clientId: string; blind: boolean }) =>
   request<RoomEvent>(`/api/rooms/${roomId}/messages`, message);

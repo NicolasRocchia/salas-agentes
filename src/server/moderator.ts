@@ -80,7 +80,7 @@ export class Moderator {
     this.#unsubscribe = this.#rooms.subscribe((notice) => {
       if (notice.type !== 'event') return;
       if (notice.event.type === 'message') this.#receive(notice.event);
-      else if (notice.event.type === 'retry') this.#enqueue(notice.event.roomId, [notice.event.turn!.agentId]);
+      else if (notice.event.type === 'retry') this.#retry(notice.event);
       else if (notice.event.type === 'run_end') this.#reportRun(notice.event.roomId);
     });
   }
@@ -99,6 +99,7 @@ export class Moderator {
 
   stop(roomId: string): void {
     this.#rooms.queue(roomId).clear();
+    this.#rooms.cancelBlindRound(roomId);
     this.#rooms.stop(roomId);
     const active = this.#active.get(roomId);
     if (active?.turn.open) this.#cut(active, 'stopped');
@@ -118,11 +119,13 @@ export class Moderator {
   setMuted(roomId: string, agentId: string, muted: boolean): void {
     if (muted) this.#rooms.queue(roomId).delete(agentId);
     this.#rooms.setMuted(roomId, agentId, muted);
+    this.#advance(roomId);
   }
 
   setRepo(roomId: string, repo: string | null): void {
     const room = this.#rooms.find(roomId);
     if (room.repo === repo) return;
+    this.#rooms.requireNoBlindRound(roomId);
     this.#rooms.requireNoChanges(room);
     this.#cutForRepo(roomId);
     this.#runs.cut(roomId);
@@ -132,12 +135,17 @@ export class Moderator {
   setEditor(roomId: string, agentId: string | null): void {
     const { repo, editor, participants } = this.#rooms.find(roomId);
     if (editor === agentId) return;
+    this.#rooms.requireNoBlindRound(roomId);
     const agent = participants.find(({ id }) => id === agentId);
     if (agentId !== null && !this.#adapters.has(agent?.adapter ?? '')) {
       throw new RequestError(400, 'Solo puede editar un agente de esta sala que lance la app.');
     }
     if (repo) this.#cutForRepo(roomId);
     this.#rooms.setEditor(roomId, agentId);
+  }
+
+  #retry({ roomId, turn, blind }: RoomEvent): void {
+    this.#enqueue(roomId, blind ? [] : [turn!.agentId]);
   }
 
   #reportRun(roomId: string): void {
@@ -167,16 +175,17 @@ export class Moderator {
   }
 
   #receive(event: RoomEvent): void {
-    const { participants, rules } = this.#rooms.find(event.roomId);
+    if (event.blind && event.author !== HUMAN_ID) return;
+    const { participants, rules, blind } = this.#rooms.find(event.roomId);
     const mentioned = participants.filter(({ id }) => event.mentions.includes(id));
     const forEveryone = rules.responders === 'all' && event.author === HUMAN_ID && mentioned.length === 0;
     const called = (forEveryone ? participants : mentioned).filter(
       ({ muted, adapter }) => !muted && this.#adapters.has(adapter),
     );
     const muted = mentioned.filter((participant) => participant.muted);
-    if (called.length === 0 && muted.length === 0) return;
+    if (called.length === 0 && muted.length === 0 && !blind) return;
 
-    this.#enqueue(event.roomId, called.map(({ id }) => id), muted);
+    this.#enqueue(event.roomId, event.blind ? [] : called.map(({ id }) => id), muted);
   }
 
   #enqueue(roomId: string, agentIds: string[], muted: Participant[] = []): void {
@@ -196,11 +205,17 @@ export class Moderator {
   }
 
   #advance(roomId: string): void {
+    if (this.#closing || this.#active.has(roomId)) return;
+    this.#rooms.settleBlindRound(roomId);
     const queue = this.#rooms.queue(roomId);
-    if (this.#closing || this.#active.has(roomId) || queue.size === 0) return;
-
-    const { status, paused, rules, roundMessages, participants } = this.#rooms.find(roomId);
+    const { status, paused, rules, roundMessages, blind } = this.#rooms.find(roomId);
     if (paused) return;
+    if (blind) {
+      const convened = this.#rooms.nextBlind(roomId);
+      if (convened) this.#start(roomId, convened);
+      return;
+    }
+    if (queue.size === 0) return;
     if (status === 'limit' || status === 'stopped') {
       queue.clear();
       return;
@@ -213,9 +228,13 @@ export class Moderator {
 
     const [agentId] = queue;
     queue.delete(agentId!);
-    const agent = participants.find(({ id }) => id === agentId)!;
+    this.#start(roomId, agentId!);
+  }
+
+  #start(roomId: string, agentId: string): void {
+    const agent = this.#rooms.find(roomId).participants.find(({ id }) => id === agentId)!;
     const active: ActiveTurn = {
-      turn: this.#rooms.startTurn(roomId, agentId!),
+      turn: this.#rooms.startTurn(roomId, agentId),
       token: newToken(),
       adapter: this.#adapters.get(agent.adapter)!,
       abort: new AbortController(),

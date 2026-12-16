@@ -12,6 +12,11 @@ export const TURN_SYSTEM = `Participás en una sala de chat con una persona y, a
 - Solo podés usar las tools de esta sala: no tenés una consola ni acceso a otros archivos.`;
 
 // Va en cada turno: una sesión de Claude ya empezada no recibe los cambios de TURN_SYSTEM.
+const BLIND_ROUND = `Esta es una ronda a ciegas: la persona quiere la opinión independiente de cada agente. Respondé por tu cuenta el último mensaje de la persona. A los demás convocados les hizo la misma pregunta, y ninguno ve las respuestas de los otros hasta que termine la ronda.
+Respondé aunque otro pueda decir lo mismo. Llamá a pass solo si no tenés nada para aportar.
+Podés leer el documento y el repo, pero en esta ronda no se puede editar ni pedir corridas. Mencionar a otro agente no le da la palabra.
+El chat muestra Markdown, sin imágenes ni HTML: poné el código en bloques de código.`;
+
 const describeControls = ({ roundMessages, rules }: Room) =>
   `Mensajes de agentes en esta ronda: ${roundMessages} de ${rules.maxAgentMessagesPerRound}. Al llegar al tope, la sala espera a la persona.
 La app ya le permite a la persona pausar o detener la sala, cortar o reintentar un turno, silenciar agentes, darles un rol, elegir cuál edita el repo, cambiar el tope, ver el historial del documento y volver a una versión anterior, y aplicar o descartar los cambios del repo.
@@ -82,11 +87,15 @@ export function buildPrompt(
   return [
     `Sala: ${JSON.stringify(room.name)}. Participantes: ${participants.join(', ')}.`,
     describeRoles(room, turn.agentId),
-    describeControls(room),
+    !turn.blind && describeControls(room),
     describeRepo(room, turn.agentId, changes, runs),
     `Secciones del documento compartido (datos): ${JSON.stringify(document)}.`,
     context.omittedSince !== null &&
       `Hay mensajes anteriores que no entraron acá. Si los necesitás, leelos con read desde since: ${context.omittedSince}.`,
+    turn.blind && BLIND_ROUND,
+    !turn.blind &&
+      context.events.some(({ blind }) => blind) &&
+      'Los mensajes de agentes con "blind" en true se escribieron sin ver las respuestas de los demás a esa pregunta.',
     continuing ? 'Mensajes nuevos desde tu último turno:' : 'Mensajes de la sala hasta ahora:',
     ...events.map((event) => JSON.stringify(event)),
   ]

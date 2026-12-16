@@ -103,7 +103,7 @@ export async function createApp(options: AppOptions): Promise<FastifyInstance> {
     async (request, reply) => reply.code(201).send(rooms.create(request.body.name.trim())),
   );
 
-  app.post<{ Params: { id: string }; Body: { body: string; clientId: string } }>(
+  app.post<{ Params: { id: string }; Body: { body: string; clientId: string; blind?: boolean } }>(
     '/api/rooms/:id/messages',
     {
       schema: {
@@ -113,6 +113,7 @@ export async function createApp(options: AppOptions): Promise<FastifyInstance> {
           properties: {
             body: { type: 'string', maxLength: 100_000, pattern: '\\S' },
             clientId: { type: 'string', minLength: 1, maxLength: 64 },
+            blind: { type: 'boolean' },
           },
         },
       },
@@ -123,6 +124,7 @@ export async function createApp(options: AppOptions): Promise<FastifyInstance> {
         author: HUMAN_ID,
         body: request.body.body,
         clientId: request.body.clientId,
+        ...(request.body.blind && { blind: true }),
       });
       return reply.code(created ? 201 : 200).send(event);
     },
