@@ -6,6 +6,7 @@ import type { EventType, Participant, Room, RoomEvent, RoomRules, RoomStatus } f
 import { HUMAN_ID, SYSTEM_ID, transaction } from './db.ts';
 import { RequestError } from './errors.ts';
 import { mentionedKeys, nameKey } from './names.ts';
+import { ENVELOPE_BYTES, MAX_RESPONSE_BYTES, sizeOf } from './response.ts';
 
 export type Notice = { type: 'room'; room: Room } | { type: 'event'; event: RoomEvent };
 type Listener = (notice: Notice) => void;
@@ -65,7 +66,8 @@ export interface NewEvent {
   details?: Record<string, unknown>;
 }
 
-const PAGE_MAX_CHARS = 40_000;
+const MAX_PROMPT_CHARS = 40_000;
+const MAX_PAGE_BYTES = MAX_RESPONSE_BYTES - ENVELOPE_BYTES;
 
 const DEFAULT_RULES: RoomRules = {
   responders: 'mentioned',
@@ -96,14 +98,18 @@ function toEvent(row: unknown): RoomEvent {
   };
 }
 
-function takePage(rows: Iterable<unknown>): { events: RoomEvent[]; hasMore: boolean } {
+function takePage(
+  rows: Iterable<unknown>,
+  max: number,
+  measure: (event: RoomEvent) => number,
+): { events: RoomEvent[]; hasMore: boolean } {
   const events: RoomEvent[] = [];
   let size = 0;
   for (const row of rows) {
     const event = toEvent(row);
-    size += JSON.stringify(event).length;
+    size += measure(event);
     // Un evento que solo no entra igual se entrega: si no, la lectura no avanzaría nunca.
-    if (events.length > 0 && size > PAGE_MAX_CHARS) return { events, hasMore: true };
+    if (events.length > 0 && size > max) return { events, hasMore: true };
     events.push(event);
   }
   return { events, hasMore: false };
@@ -518,7 +524,7 @@ export class Rooms {
          ORDER BY e.seq DESC`,
       )
       .iterate(turn.roomId, since, turn.frontier, continuing ? turn.agentId : '');
-    const { events, hasMore } = takePage(rows);
+    const { events, hasMore } = takePage(rows, MAX_PROMPT_CHARS, (event) => JSON.stringify(event).length);
     return { events: events.reverse(), omittedSince: hasMore ? since : null };
   }
 
@@ -539,7 +545,7 @@ export class Rooms {
     const rows = this.#db
       .prepare(`${SELECT_EVENT} WHERE e.room_id = ? AND e.seq > ? AND e.seq <= ? AND ${FOR_AGENTS} ORDER BY e.seq`)
       .iterate(roomId, since, upTo);
-    const { events, hasMore } = takePage(rows);
+    const { events, hasMore } = takePage(rows, MAX_PAGE_BYTES, sizeOf);
     return { events, nextCursor: events.at(-1)?.seq ?? since, hasMore };
   }
 

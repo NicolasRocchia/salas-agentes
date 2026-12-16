@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
+import { MAX_RESPONSE_BYTES, sizeOf } from '../src/server/response.ts';
 import { startApp, until } from './helpers.ts';
 
 type Json = Record<string, any>;
@@ -140,6 +141,23 @@ test('lee por partes, sin trabarse con un mensaje enorme', async (t) => {
   }
   assert.deepEqual(received, sent);
   assert.equal(pages, 4);
+});
+
+test('una página del historial nunca pasa de lo que Codex muestra entero', async (t) => {
+  const { addAgent, say } = await setUp(t);
+  const claude = addAgent('Claude');
+  await claude.call('room_join');
+  await claude.call('read');
+  const sent = Array.from({ length: 60 }, (_, index) => `${index} ${'"ñ"\n'.repeat(300)}`);
+  sent.forEach(say);
+  const received: string[] = [];
+  for (let more = true; more; ) {
+    const page = await claude.call('read');
+    assert.ok(sizeOf(page) <= MAX_RESPONSE_BYTES, String(sizeOf(page)));
+    received.push(...bodies(page));
+    more = page.has_more;
+  }
+  assert.deepEqual(received, sent);
 });
 
 test('wait devuelve enseguida lo que ya estaba pendiente', async (t) => {

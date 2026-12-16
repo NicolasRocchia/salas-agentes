@@ -4,11 +4,14 @@ import { createMcpHandler, McpServer } from '@modelcontextprotocol/server';
 import * as z from 'zod/v4';
 import type { Participant } from '../shared/types.ts';
 import { describeEvents, kindOf } from './describe.ts';
-import { MAX_READ_CHARS, type Documents } from './documents.ts';
+import type { Documents } from './documents.ts';
 import { RequestError } from './errors.ts';
+import { MAX_DOCUMENT_CHARS } from './sections.ts';
 import { requireOpen, type Page, type Rooms, type Turn } from './rooms.ts';
 
 const MAX_WAIT_SECONDS = 50;
+// Claude Code guarda en un archivo las respuestas largas, y en un turno no tiene con qué abrirlo.
+const LONG_RESULT = { 'anthropic/maxResultSizeChars': 500_000 };
 
 const INSTRUCTIONS = `Salas donde conversan personas y agentes de IA.
 1. Entrá con room_join y leé con read.
@@ -34,7 +37,7 @@ const since = z.number().int().min(0).describe('Relee los eventos posteriores a 
 const section = z.string().min(1).max(200).describe('Título de la sección, sin ##');
 const patchFields = {
   section,
-  content: z.string().max(MAX_READ_CHARS).describe('Texto completo de la sección, sin la línea del título'),
+  content: z.string().max(MAX_DOCUMENT_CHARS).describe('Texto completo de la sección, sin la línea del título'),
   revision: z
     .string()
     .optional()
@@ -110,6 +113,7 @@ export function createMcpEndpoint(rooms: Rooms, documents: Documents) {
         description:
           'Relee mensajes de la sala anteriores a tu turno. Si has_more es true, volvé a llamar con since igual a next_cursor.',
         inputSchema: z.object({ since }),
+        _meta: LONG_RESULT,
       },
       ({ since }) =>
         answer(() => {
@@ -120,7 +124,7 @@ export function createMcpEndpoint(rooms: Rooms, documents: Documents) {
 
     server.registerTool(
       'doc_read',
-      { description: READ_DOCUMENT, inputSchema: z.object({ section: section.optional() }) },
+      { description: READ_DOCUMENT, inputSchema: z.object({ section: section.optional() }), _meta: LONG_RESULT },
       ({ section }) =>
         answer(() => {
           requireOpen(turn);
@@ -179,6 +183,7 @@ export function createMcpEndpoint(rooms: Rooms, documents: Documents) {
           room,
           since: since.optional(),
         }),
+        _meta: LONG_RESULT,
       },
       ({ room, since }) =>
         answer(() => {
@@ -227,6 +232,7 @@ export function createMcpEndpoint(rooms: Rooms, documents: Documents) {
           room,
           timeout: z.number().min(0).max(MAX_WAIT_SECONDS).default(MAX_WAIT_SECONDS).describe('En segundos'),
         }),
+        _meta: LONG_RESULT,
       },
       ({ room, timeout }, { mcpReq }) =>
         answer(async () => {
@@ -239,7 +245,7 @@ export function createMcpEndpoint(rooms: Rooms, documents: Documents) {
 
     server.registerTool(
       'doc_read',
-      { description: READ_DOCUMENT, inputSchema: z.object({ room, section: section.optional() }) },
+      { description: READ_DOCUMENT, inputSchema: z.object({ room, section: section.optional() }), _meta: LONG_RESULT },
       ({ room, section }) => answer(() => documents.read(enter(room, agentId).id, section)),
     );
 

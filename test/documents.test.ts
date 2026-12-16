@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { test, type TestContext } from 'node:test';
 import { Documents } from '../src/server/documents.ts';
+import { MAX_RESPONSE_BYTES, sizeOf } from '../src/server/response.ts';
 import { onEnd, openRooms, tempDir, until } from './helpers.ts';
 import { setUp as setUpRoom, type Json } from './moderator-setup.ts';
 
@@ -147,9 +148,27 @@ test('un documento largo se lee por secciones y lo que no entra no se puede edit
   assert.equal(all.content, undefined);
   assert.deepEqual(all.sections, [{ title: 'A', chars: 45_000 }, { title: 'B', chars: 1 }]);
   const long = documents.read(room.id, 'A') as Json;
-  assert.deepEqual([long.truncated, long.revision, long.content.length], [true, undefined, 40_000]);
+  assert.deepEqual([long.truncated, long.revision], [true, undefined]);
+  assert.ok(sizeOf(long) <= MAX_RESPONSE_BYTES && long.content.length > 30_000);
   assert.ok((documents.read(room.id, 'B') as Json).revision);
   assert.throws(() => documents.read(room.id, 'X'), /No existe esa sección/);
+});
+
+test('un agente no puede reemplazar una sección que Codex vería recortada, ni crear una así', async (t) => {
+  const { documents, room, save, patch, revision } = await setUp(t);
+  const dense = '"ñ"\n'.repeat(5_000);
+  save(`## A\n\n${dense}`);
+  const long = documents.read(room.id, 'A') as Json;
+  assert.ok(long.chars < 40_000);
+  assert.deepEqual([long.truncated, long.revision], [true, undefined]);
+  assert.ok(sizeOf(long) <= MAX_RESPONSE_BYTES);
+  assert.equal((documents.read(room.id) as Json).content, undefined);
+  assert.throws(() => patch('A', 'corta'), /no la leíste/);
+  assert.throws(() => patch('B', dense), /Dividila en varias/);
+
+  patch('B', 'x'.repeat(30_000));
+  const readable = documents.read(room.id, 'B') as Json;
+  assert.deepEqual([readable.truncated, readable.revision], [undefined, revision('B')]);
 });
 
 test('la API guarda, compara, restaura y detecta conflictos', async (t) => {

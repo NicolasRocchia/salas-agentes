@@ -5,6 +5,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import type { DocumentFile, DocumentView, DocumentVersion } from '../shared/types.ts';
 import { HUMAN_ID } from './db.ts';
 import { RequestError } from './errors.ts';
+import { ENVELOPE_BYTES, fitText, MAX_RESPONSE_BYTES, sizeOf } from './response.ts';
 import { requireOpen, type Rooms, type Turn } from './rooms.ts';
 import {
   bodyOf,
@@ -23,7 +24,7 @@ const MAX_FILE_BYTES = 2_000_000;
 const VERSIONS_PER_PAGE = 30;
 const MAX_LISTED_SECTIONS = 100;
 export const MAX_EDITS = 10;
-export const MAX_READ_CHARS = 40_000;
+const MAX_SECTION_BYTES = MAX_RESPONSE_BYTES - ENVELOPE_BYTES;
 
 interface SectionMark {
   title: string | null;
@@ -142,9 +143,10 @@ export class Documents {
     const { version, content, marks } = this.#current(roomId);
     const { sections } = parseSections(content);
     const describe = (mark: SectionMark, section: Section) => {
-      const chars = bodyOf(section).length;
+      const body = bodyOf(section);
+      const editable = mark.title !== null && sizeOf(body) <= MAX_SECTION_BYTES;
       // Sin revision no se puede editar: evita reemplazar una sección que no se mostró entera.
-      return { title: mark.title, chars, ...(mark.title !== null && chars <= MAX_READ_CHARS && { revision: revisionOf(roomId, mark) }) };
+      return { title: mark.title, chars: body.length, ...(editable && { revision: revisionOf(roomId, mark) }) };
     };
     if (title !== undefined) {
       const section = findSection(sections, title);
@@ -153,21 +155,19 @@ export class Documents {
         throw new RequestError(404, `No existe esa sección. Hay: ${JSON.stringify(this.summary(roomId).sections)}.`);
       }
       const body = bodyOf(section);
+      const shown = fitText(body, MAX_SECTION_BYTES);
       return {
         version,
         ...describe(mark, section),
-        content: body.slice(0, MAX_READ_CHARS),
-        ...(body.length > MAX_READ_CHARS && { truncated: true }),
+        content: shown,
+        ...(shown !== body && { truncated: true }),
       };
     }
-    if (content.length > MAX_READ_CHARS) {
-      const listed = marks.slice(0, MAX_LISTED_SECTIONS).map((mark, index) => {
-        const { title, chars } = describe(mark, sections[index]!);
-        return { title, chars };
-      });
-      return { version, sections: listed, note: 'El documento es largo: leé cada sección con section.' };
-    }
-    return { version, sections: marks.map((mark, index) => describe(mark, sections[index]!)), content };
+    const described = marks.map((mark, index) => describe(mark, sections[index]!));
+    const whole = { version, sections: described, content };
+    if (sizeOf(whole) <= MAX_RESPONSE_BYTES) return whole;
+    const listed = described.slice(0, MAX_LISTED_SECTIONS).map(({ title, chars }) => ({ title, chars }));
+    return { version, sections: listed, note: 'El documento es largo: leé cada sección con section.' };
   }
 
   patchInTurn(turn: Turn, patch: Omit<Patch, 'roomId'>) {
@@ -231,6 +231,9 @@ export class Documents {
     const { roomId, section, content, revision, reason } = patch;
     const { snapshot, saved } = this.#commit({ roomId, author, reason, ...(details && { details }) }, (current) => {
       authorize();
+      if (sizeOf(content) > MAX_SECTION_BYTES) {
+        throw new RequestError(400, 'No se guardó: la sección es tan larga que después no se podría leer entera. Dividila en varias.');
+      }
       const updated = replaceSection(current.content, section, content);
       if (updated === current.content) return updated;
       const mark = findSection(current.marks, section);
