@@ -4,8 +4,6 @@ import fastifyWebsocket from '@fastify/websocket';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { ADAPTER_IDS, modelsOf, type AdapterId } from '../shared/adapters.ts';
 import {
-  MAX_COMMAND_CHARS,
-  MAX_COMMANDS,
   MAX_MESSAGES_PER_ROUND,
   MAX_ROLE_CHARS,
   type ClientMessage,
@@ -260,30 +258,6 @@ export async function createApp(options: AppOptions): Promise<FastifyInstance> {
     async (request) => {
       const { id } = rooms.find(request.params.id);
       moderator.setEditor(id, request.body.agentId);
-      return rooms.find(id);
-    },
-  );
-
-  app.put<{ Params: { id: string }; Body: { commands: string[] } }>(
-    '/api/rooms/:id/repo/commands',
-    {
-      schema: {
-        body: {
-          type: 'object',
-          required: ['commands'],
-          properties: {
-            commands: {
-              type: 'array',
-              maxItems: MAX_COMMANDS,
-              items: { type: 'string', maxLength: MAX_COMMAND_CHARS, pattern: '^[^\\r\\n\\0]*\\S[^\\r\\n\\0]*$' },
-            },
-          },
-        },
-      },
-    },
-    async (request) => {
-      const { id } = rooms.find(request.params.id);
-      rooms.setCommands(id, [...new Set(request.body.commands.map((command) => command.trim()))]);
       return rooms.find(id);
     },
   );

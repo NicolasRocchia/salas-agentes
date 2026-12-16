@@ -75,9 +75,6 @@ export const setRepo = (roomId: string, path: string | null) =>
 export const setEditor = (roomId: string, agentId: string | null) =>
   request<Room>(`/api/rooms/${roomId}/repo/editor`, { agentId }, 'PUT');
 
-export const setCommands = (roomId: string, commands: string[]) =>
-  request<Room>(`/api/rooms/${roomId}/repo/commands`, { commands }, 'PUT');
-
 const runsUrl = (roomId: string) => `/api/rooms/${roomId}/runs`;
 
 export const startRun = (roomId: string, command: string, token: string) =>

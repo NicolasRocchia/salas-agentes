@@ -1,5 +1,6 @@
 import type { Room, Run } from '../shared/types.ts';
 import { answerRun, approveRun } from './api.ts';
+import { Command } from './Command.tsx';
 import { Elapsed } from './Elapsed.tsx';
 import { useAction } from './useAction.ts';
 import { useChanges } from './useChanges.ts';
@@ -22,7 +23,7 @@ function RunningCard({ room, run }: { room: Room; run: Run }) {
     <section className="run-card" aria-label="Corrida en curso">
       <div className="change-header">
         <span role="status">
-          Corriendo <span className="mono">{run.command}</span> · <Elapsed since={run.startedAt!} />
+          Corriendo <Command text={run.command} /> · <Elapsed since={run.startedAt!} />
         </span>
         <button className="small" disabled={busy} onClick={() => act(() => answerRun(room.id, run.id, 'cut'))}>
           Cortar
@@ -40,8 +41,9 @@ function RequestCard({ room, run, onShowChanges }: RunCardProps & { run: Run }) 
 
   return (
     <section className="run-card" aria-labelledby="run-title">
-      <h2 id="run-title">{run.requesterName} pide correr <span className="mono">{run.command}</span></h2>
-      <p>{run.reason}</p>
+      <h2 id="run-title">{run.requesterName} pide correr este comando</h2>
+      <div className="run-requested"><Command text={run.command} /></div>
+      <p>Motivo: {run.reason}</p>
       {view && view.files.length > 0 && (
         <ul className="run-files">
           {view.files.map(({ path, sensitive }) => (
@@ -58,8 +60,8 @@ function RequestCard({ room, run, onShowChanges }: RunCardProps & { run: Run }) 
         <p className="error">Los cambios se modificaron después del pedido. Rechazalo y pedile que lo haga de nuevo.</p>
       ) : (
         <p className="muted">
-          Corre en una copia de tu carpeta como está ahora, más estos cambios. Usa tu usuario de Windows: ese código
-          puede acceder a tus archivos y a internet.
+          Corre en una copia de tu carpeta como está ahora, más estos cambios. Usa tu usuario de Windows: el
+          comando puede acceder a tus archivos y a internet.
         </p>
       )}
       {problem && <p className="error" role="alert">{problem}</p>}

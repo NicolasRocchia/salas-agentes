@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { Room, Run, RunState } from '../shared/types.ts';
 import { fetchRunOutput, startRun } from './api.ts';
+import { Command } from './Command.tsx';
 import { useAction } from './useAction.ts';
 
 const RESULTS: Partial<Record<RunState, string>> = {
@@ -30,11 +31,11 @@ export function LastRun({ room, token }: { room: Room; token: string }) {
           disabled={busy || waiting}
           onClick={() => act(() => startRun(room.id, command, token))}
         >
-          Probar <span className="mono">{command}</span>
+          Probar <Command text={command} />
         </button>
       ))}
       {commands.length > 0 && (
-        <p className="muted">Corre en una copia con los cambios, con tu usuario de Windows.</p>
+        <p className="muted">Los últimos comandos que aceptaste. Corren en una copia con los cambios, con tu usuario de Windows.</p>
       )}
       {problem && <p className="error" role="alert">{problem}</p>}
     </section>
@@ -48,7 +49,7 @@ function Result({ room, run, result }: { room: Room; run: Run; result: string })
   return (
     <>
       <p className={run.state === 'passed' && current ? undefined : 'sensitive'}>
-        <span className="mono">{run.command}</span> {result}
+        <Command text={run.command} /> {result}
         {current ? '.' : ', con una versión anterior de los cambios.'}
       </p>
       <details

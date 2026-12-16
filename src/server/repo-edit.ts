@@ -1,6 +1,7 @@
 import { lstatSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { diffLines } from '../shared/diff.ts';
+import { isUnambiguous } from '../shared/unambiguous.ts';
 import { keyOf, revisionOf, stateOf, type Changes } from './changes.ts';
 import { RequestError } from './errors.ts';
 import { isIgnored, isLink } from './git.ts';
@@ -11,8 +12,7 @@ import type { Turn } from './rooms.ts';
 
 const MAX_PATH_CHARS = 240;
 const RESERVED = /^(con|prn|aux|nul|com[0-9¹²³]|lpt[0-9¹²³]|conin\$|conout\$)\s*(\.|$)/i;
-// \p{C} incluye los caracteres invisibles que disfrazan una extensión.
-const INVALID_SEGMENT = /[<>:"|?*\p{C}]|^\s|[. ]$|^$/u;
+const INVALID_SEGMENT = /[<>:"|?*]|^\s|[. ]$|^$/;
 
 interface Change {
   path: string;
@@ -82,7 +82,7 @@ export class RepoEditor {
     const root = this.#repos.requireEditable(turn);
     const requested = change.path.replaceAll('\\', '/').replace(/^(\.\/)+/, '');
     const segments = requested.split('/');
-    if (segments.some((name) => INVALID_SEGMENT.test(name) || RESERVED.test(name))) {
+    if (segments.some((name) => INVALID_SEGMENT.test(name) || !isUnambiguous(name) || RESERVED.test(name))) {
       throw refuse('la ruta tiene que ser relativa al repo y tener nombres válidos en Windows.');
     }
     if (isExcluded(requested)) throw refuse('ese archivo está excluido de la sala, como las claves y los .env.');

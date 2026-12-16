@@ -2,7 +2,8 @@ import { randomUUID } from 'node:crypto';
 import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
-import type { Room, Run, RunState } from '../shared/types.ts';
+import { isUnambiguous } from '../shared/unambiguous.ts';
+import { MAX_COMMAND_CHARS, type Room, type Run, type RunState } from '../shared/types.ts';
 import type { Changes, Entry } from './changes.ts';
 import { runCommand } from './command.ts';
 import { HUMAN_ID, SYSTEM_ID } from './db.ts';
@@ -72,12 +73,15 @@ export class Runs {
     this.#remove(this.#dir);
   }
 
-  request(turn: Turn, command: string, reason: string): void {
+  request(turn: Turn, proposed: string, reason: string): void {
+    const command = proposed.trim();
     this.#rooms.change(turn.roomId, (room) => {
       requireOpen(turn);
       if (turn.answered || turn.passed) throw new RequestError(409, 'Ya terminaste este turno: no se pidió.');
       if (room.editor !== turn.agentId) throw new RequestError(409, 'Solo quien edita el repo puede pedir una corrida.');
-      this.#requireCommand(room, command);
+      if (!command || command.length > MAX_COMMAND_CHARS || !isUnambiguous(command)) {
+        throw new RequestError(409, `El comando tiene que ir en una sola línea, sin caracteres invisibles ni espacios especiales, y con hasta ${MAX_COMMAND_CHARS} caracteres.`);
+      }
       if (room.run?.state === 'running') throw new RequestError(409, 'Ya hay una corrida en curso. Esperá su resultado.');
       this.#db.prepare(`UPDATE repo_runs SET state = 'withdrawn' WHERE room_id = ? AND state = 'pending'`).run(room.id);
       this.#insert(room, command, 'pending', turn.agentId, reason);
@@ -97,7 +101,6 @@ export class Runs {
       throw new RequestError(409, 'Los cambios ya no son los del pedido. Pedile al agente que lo haga de nuevo.');
     }
     this.#requireSeen(roomId, token);
-    this.#requireCommand(room, run.command);
     this.#launch(room, run.command, () => {
       this.#db
         .prepare(`UPDATE repo_runs SET state = 'running', started_at = ? WHERE id = ?`)
@@ -117,7 +120,7 @@ export class Runs {
   startOwn(roomId: string, command: string, token: string): void {
     const room = this.#rooms.find(roomId);
     this.#requireSeen(roomId, token);
-    this.#requireCommand(room, command);
+    if (!room.commands.includes(command)) throw new RequestError(409, 'Todavía no aceptaste ese comando para este repo.');
     if (room.run?.state === 'pending') throw new RequestError(409, 'Primero respondé el pedido de corrida del agente.');
     this.#launch(room, command, () => this.#insert(room, command, 'running', HUMAN_ID, null));
   }
@@ -152,26 +155,20 @@ export class Runs {
     }
   }
 
-  #requireCommand({ repo, commands }: Room, command: string): void {
-    if (!repo) throw new RequestError(409, 'Esta sala no tiene un repo asociado.');
-    if (commands.includes(command)) return;
-    throw new RequestError(409, `Ese comando no está permitido. Los permitidos son: ${JSON.stringify(commands)}.`);
-  }
-
   #requirePending({ run }: Room, runId: string) {
     if (run?.id !== runId || run.state !== 'pending') throw new RequestError(409, 'Ese pedido ya no está vigente.');
     return run;
   }
 
-  #insert({ id: roomId, repoVersion }: Room, command: string, state: RunState, by: string, reason: string | null): string {
+  #insert({ id: roomId, repo, repoVersion }: Room, command: string, state: RunState, by: string, reason: string | null): string {
     const id = randomUUID();
     const now = new Date().toISOString();
     this.#db
       .prepare(
-        `INSERT INTO repo_runs (id, room_id, command, state, requested_by, reason, repo_version, created_at, started_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO repo_runs (id, room_id, repo, command, state, requested_by, reason, repo_version, created_at, started_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
-      .run(id, roomId, command, state, by, reason, repoVersion, now, state === 'running' ? now : null);
+      .run(id, roomId, repo, command, state, by, reason, repoVersion, now, state === 'running' ? now : null);
     return id;
   }
 

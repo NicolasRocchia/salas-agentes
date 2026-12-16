@@ -78,8 +78,10 @@ const DEFAULT_RULES: RoomRules = {
   maxAgentMessagesPerRound: 6,
 };
 
+const MAX_ACCEPTED_COMMANDS = 3;
+
 const SELECT_ROOM = `
-  SELECT id, name, status, paused, rules, repo, editor, commands, repo_version AS repoVersion,
+  SELECT id, name, status, paused, rules, repo, editor, repo_version AS repoVersion,
          (SELECT COUNT(*) FROM repo_changes WHERE room_id = rooms.id) AS pendingChanges, created_at AS createdAt
   FROM rooms`;
 export const SELECT_RUN = `
@@ -497,7 +499,7 @@ export class Rooms {
       if (room.repo === repo) return null;
       this.requireNoChanges(room);
       this.#db
-        .prepare(`UPDATE rooms SET repo = ?, editor = NULL, commands = '[]', repo_version = repo_version + 1 WHERE id = ?`)
+        .prepare(`UPDATE rooms SET repo = ?, editor = NULL, repo_version = repo_version + 1 WHERE id = ?`)
         .run(repo, roomId);
       this.#db.prepare(`UPDATE repo_runs SET state = 'withdrawn' WHERE room_id = ? AND state = 'pending'`).run(roomId);
       // Una sesión empezada conserva las instrucciones y el contenido del repo anterior.
@@ -523,22 +525,6 @@ export class Rooms {
         body: name
           ? `${name} puede editar una copia del repo. Los demás solo lo leen, y nada llega a tu carpeta hasta que lo apliques.`
           : 'Ningún agente puede editar el repo: quedó en solo lectura.',
-      };
-    });
-  }
-
-  setCommands(roomId: string, commands: string[]): void {
-    this.change(roomId, (room) => {
-      if (JSON.stringify(room.commands) === JSON.stringify(commands)) return null;
-      if (!room.repo) throw new RequestError(409, 'Primero asociá un repo.');
-      this.#db.prepare('UPDATE rooms SET commands = ? WHERE id = ?').run(JSON.stringify(commands), roomId);
-      return {
-        type: 'repo',
-        author: HUMAN_ID,
-        body:
-          commands.length > 0
-            ? `Comandos que se pueden pedir: ${commands.map((command) => `“${command}”`).join(', ')}. Cada corrida necesita tu OK.`
-            : 'Ya no hay comandos para correr en esta sala.',
       };
     });
   }
@@ -704,7 +690,6 @@ export class Rooms {
   #toRoom(row: unknown): Room {
     const room = row as Omit<Room, 'paused' | 'rules' | 'roundMessages' | 'participants' | 'turn' | 'queue' | 'documentVersion' | 'commands' | 'run'> & {
       paused: number;
-      commands: string;
       rules: string;
     };
     const participants = this.#db
@@ -721,13 +706,24 @@ export class Rooms {
       documentVersion: (document!.version as number | null) ?? 0,
       paused: room.paused === 1,
       rules: JSON.parse(room.rules),
-      commands: JSON.parse(room.commands),
+      commands: this.#acceptedCommands(room.id, room.repo),
       run: run ?? null,
       roundMessages: this.#agentMessagesInRound(room.id),
       participants: participants.map((participant) => ({ ...participant, muted: participant.muted === 1 })),
       turn: turn ? { id: turn.id, agentId: turn.agentId, startedAt: turn.startedAt } : null,
       queue: [...(this.#queues.get(room.id) ?? [])],
     };
+  }
+
+  #acceptedCommands(roomId: string, repo: string | null): string[] {
+    return this.#db
+      .prepare(
+        `SELECT command FROM repo_runs
+         WHERE room_id = ? AND repo = ? AND state NOT IN ('pending', 'rejected', 'withdrawn')
+         GROUP BY command ORDER BY MAX(rowid) DESC LIMIT ?`,
+      )
+      .all(roomId, repo, MAX_ACCEPTED_COMMANDS)
+      .map(({ command }) => command as string);
   }
 
   #setStatus(roomId: string, status: RoomStatus): void {

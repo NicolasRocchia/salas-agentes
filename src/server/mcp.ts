@@ -161,11 +161,11 @@ export function createMcpEndpoint({ rooms, documents, repos, editor, runs }: Mcp
       (patch) => answer(() => documents.patchInTurn(turn, patch)),
     );
 
-    const { repo, editor, commands } = rooms.find(turn.roomId);
+    const { repo, editor } = rooms.find(turn.roomId);
     if (repo) registerRepoTools(server, turn);
     if (repo && editor === turn.agentId) {
       registerEditTools(server, turn);
-      if (commands.length > 0) registerRunTool(server, turn);
+      registerRunTool(server, turn);
     }
 
     return server;
@@ -251,7 +251,7 @@ export function createMcpEndpoint({ rooms, documents, repos, editor, runs }: Mcp
         description:
           'Le pide a la persona permiso para correr un comando sobre la copia del repo, con tus cambios. No espera el resultado: terminá tu turno y vas a tener otro cuando esté.',
         inputSchema: z.object({
-          command: z.string().max(MAX_COMMAND_CHARS).describe('Uno de los comandos permitidos, tal cual figura en tus instrucciones'),
+          command: z.string().max(MAX_COMMAND_CHARS).describe('Una sola línea para cmd.exe, desde la raíz del repo. Por ejemplo: npm test'),
           reason: z.string().max(300).regex(/\S/, 'Falta el motivo.').describe('Qué querés comprobar, en una frase'),
         }),
       },

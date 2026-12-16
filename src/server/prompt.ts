@@ -20,18 +20,15 @@ Si no tenés nada nuevo que agregar y nadie te preguntó algo a vos, llamá a pa
 
 type ChangesSummary = ReturnType<Changes['summary']>;
 
-function describeEditing({ editor, commands, participants }: Room, agentId: string): string {
+function describeEditing({ editor, participants }: Room, agentId: string): string {
   if (editor !== agentId) {
     const name = participants.find(({ id }) => id === editor)?.name;
     return name
       ? `No podés modificarlo: la persona eligió a ${name} para editar. Si te piden revisar, mirá sus cambios con repo_changes y decile qué corregir.`
       : 'No podés modificarlo. La persona puede elegir desde el panel qué agente lo edita.';
   }
-  const running =
-    commands.length > 0
-      ? `No tenés una consola. Para comprobar tus cambios, pedí con repo_run uno de estos comandos: ${JSON.stringify(commands)}. La persona decide si corre. No digas que algo pasó los tests sin ver el resultado con repo_run_result.`
-      : 'No podés ejecutar nada, así que no digas que lo probaste.';
-  return `La persona te eligió para editar el código de esta sala. Si te piden cambiarlo, hacelo con repo_edit, repo_create y repo_delete, y después contá con send qué cambiaste. Editás una copia: nada llega a la carpeta de la persona hasta que lo aplique desde la pestaña Cambios. ${running}`;
+  return `La persona te eligió para editar el código de esta sala. Si te piden cambiarlo, hacelo con repo_edit, repo_create y repo_delete, y después contá con send qué cambiaste. Editás una copia: nada llega a la carpeta de la persona hasta que lo aplique desde la pestaña Cambios.
+No tenés una consola. Para comprobar tus cambios, pedí un comando con repo_run. Usá los del proyecto: buscalos en package.json, en el README o en la configuración de los tests. La persona lee el comando y decide si corre, así que pedí uno corto y sin pasos de más. Corre con cmd.exe en una copia nueva cada vez, con node_modules pero sin .git ni archivos ignorados: lo que escriba dentro de esa copia se pierde al terminar, pero lo que escriba afuera queda en la PC de la persona. No pidas instalaciones globales ni cambios fuera del repo. No digas que algo pasó los tests sin ver el resultado con repo_run_result.`;
 }
 
 function describeRepo(room: Room, agentId: string, changes: ChangesSummary, runs: Run[]): string {

@@ -355,7 +355,6 @@ test('la base de una versión anterior conserva sus salas', (t) => {
     ALTER TABLE rooms DROP COLUMN repo;
     DROP TABLE repo_runs;
     ALTER TABLE rooms DROP COLUMN editor;
-    ALTER TABLE rooms DROP COLUMN commands;
     ALTER TABLE rooms DROP COLUMN repo_version;
     ALTER TABLE room_agents DROP COLUMN muted;
     ALTER TABLE room_agents DROP COLUMN role;

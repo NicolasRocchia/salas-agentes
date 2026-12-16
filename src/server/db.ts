@@ -147,6 +147,11 @@ const MIGRATIONS = [
 
   CREATE INDEX repo_runs_by_room ON repo_runs (room_id);
   `,
+  `
+  ALTER TABLE rooms DROP COLUMN commands;
+  ALTER TABLE repo_runs ADD COLUMN repo TEXT;
+  UPDATE repo_runs SET state = 'withdrawn' WHERE state = 'pending';
+  `,
 ];
 
 // work es síncrono: con una promesa, el COMMIT llegaría antes de que termine.
