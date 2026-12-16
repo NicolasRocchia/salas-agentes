@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import { ADAPTER_IDS, ADAPTERS, modelsOf, type AdapterId } from '../shared/adapters.ts';
 import type { Room } from '../shared/types.ts';
 import { addAgent } from './api.ts';
+import { Dialog } from './Dialog.tsx';
 
 const firstModel = (adapter: AdapterId) => Object.keys(modelsOf(adapter))[0]!;
 
@@ -11,20 +12,15 @@ function suggestName(room: Room, adapter: AdapterId): string {
 }
 
 export function AddAgent({ room }: { room: Room }) {
-  const dialogRef = useRef<HTMLDialogElement>(null);
   const [open, setOpen] = useState(false);
-
-  useEffect(() => {
-    if (open) dialogRef.current?.showModal();
-  }, [open]);
 
   return (
     <>
       <button className="secondary" onClick={() => setOpen(true)}>Sumar agente</button>
       {open && (
-        <dialog ref={dialogRef} className="dialog" aria-labelledby="add-agent-title" onClose={() => setOpen(false)}>
+        <Dialog titleId="add-agent-title" onClose={() => setOpen(false)}>
           <AddAgentForm room={room} onDone={() => setOpen(false)} />
-        </dialog>
+        </Dialog>
       )}
     </>
   );

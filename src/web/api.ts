@@ -1,5 +1,5 @@
 import type { AdapterId } from '../shared/adapters.ts';
-import type { Room, RoomEvent, RoomRules } from '../shared/types.ts';
+import type { DocumentVersion, DocumentView, Room, RoomEvent, RoomRules } from '../shared/types.ts';
 
 async function request<T>(url: string, body?: object, method = 'POST'): Promise<T> {
   const response = await fetch(
@@ -16,6 +16,30 @@ async function request<T>(url: string, body?: object, method = 'POST'): Promise<
   }
   return response.json();
 }
+
+const documentUrl = (roomId: string) => `/api/rooms/${roomId}/document`;
+
+export const fetchDocument = (roomId: string) => request<DocumentView>(documentUrl(roomId));
+
+export const fetchVersions = (roomId: string, before?: number) =>
+  request<{ versions: DocumentVersion[]; hasMore: boolean }>(
+    `${documentUrl(roomId)}/versions${before ? `?before=${before}` : ''}`,
+  );
+
+export const fetchComparison = (roomId: string, version: number) =>
+  request<{ content: string; previousContent: string }>(`${documentUrl(roomId)}/versions/${version}`);
+
+export const saveDocument = (roomId: string, body: { content: string; baseVersion: number }) =>
+  request<DocumentView>(documentUrl(roomId), body, 'PUT');
+
+export const restoreVersion = (roomId: string, body: { version: number; baseVersion: number }) =>
+  request<DocumentView>(`${documentUrl(roomId)}/restore`, body);
+
+export const importFile = (roomId: string, body: { fingerprint: string; baseVersion: number }) =>
+  request<DocumentView>(`${documentUrl(roomId)}/file/import`, body);
+
+export const discardFile = (roomId: string, fingerprint: string) =>
+  request<DocumentView>(`${documentUrl(roomId)}/file/discard`, { fingerprint });
 
 export const fetchRooms = () => request<Room[]>('/api/rooms');
 

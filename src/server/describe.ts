@@ -14,7 +14,8 @@ export function describeEvents(participants: Participant[], agentId: string, eve
       kind: event.author === SYSTEM_ID ? 'system' : kindOf(byId.get(event.author)),
       ...(event.author === agentId && { you: true }),
     },
-    ...(event.body !== null && { body: event.body }),
+    ...(event.document && event.document),
+    ...(event.body !== null && { [event.document ? 'reason' : 'body']: event.body }),
     ...(event.mentions.length > 0 && {
       mentions: event.mentions.map((id) => byId.get(id)?.name ?? id),
       mentions_you: event.mentions.includes(agentId),

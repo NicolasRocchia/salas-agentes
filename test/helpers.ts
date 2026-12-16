@@ -10,6 +10,7 @@ import { Agents } from '../src/server/agents.ts';
 import { createApp } from '../src/server/app.ts';
 import type { AdapterEvent, AgentAdapter, TurnRequest } from '../src/server/adapters/adapter.ts';
 import { openDatabase } from '../src/server/db.ts';
+import { Documents } from '../src/server/documents.ts';
 import { Moderator } from '../src/server/moderator.ts';
 import { Rooms } from '../src/server/rooms.ts';
 
@@ -40,7 +41,8 @@ export function tempDir(t: TestContext): string {
 
 export function openRooms(dir: string) {
   const db = openDatabase(join(dir, 'salas.db'));
-  return { db, agents: new Agents(db), rooms: new Rooms(db, join(dir, 'salas')) };
+  const rooms = new Rooms(db, join(dir, 'salas'));
+  return { db, agents: new Agents(db), rooms, documents: new Documents(db, rooms) };
 }
 
 export async function freePort(): Promise<number> {
@@ -54,18 +56,18 @@ export async function freePort(): Promise<number> {
 
 export async function startApp(t: TestContext, extraHosts: string[] = [], adapters: AgentAdapter[] = []) {
   const dir = tempDir(t);
-  const { db, agents, rooms } = openRooms(dir);
+  const { db, agents, rooms, documents } = openRooms(dir);
   const port = await freePort();
   const host = `127.0.0.1:${port}`;
-  const moderator = new Moderator({ rooms, adapters, mcpUrl: `http://${host}/mcp` });
-  const app = await createApp({ agents, rooms, moderator, allowedHosts: [host, ...extraHosts] });
+  const moderator = new Moderator({ rooms, documents, adapters, mcpUrl: `http://${host}/mcp` });
+  const app = await createApp({ agents, rooms, documents, moderator, allowedHosts: [host, ...extraHosts] });
   await app.listen({ host: '127.0.0.1', port });
   moderator.start();
   onEnd(t, async () => {
     await app.close();
     db.close();
   });
-  return { app, db, agents, rooms, moderator, port, host, origin: `http://${host}` };
+  return { app, db, agents, rooms, documents, moderator, port, host, origin: `http://${host}` };
 }
 
 export function upgradeStatus(url: string, headers: Record<string, string>): Promise<number> {

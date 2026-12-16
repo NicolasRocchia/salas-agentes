@@ -1,0 +1,60 @@
+export interface DiffLine {
+  kind: 'same' | 'added' | 'removed' | 'gap';
+  text: string;
+}
+
+const MAX_CELLS = 4_000_000;
+const CONTEXT_LINES = 2;
+
+function compare(before: string[], after: string[]): DiffLine[] {
+  const removed = before.map((text): DiffLine => ({ kind: 'removed', text }));
+  const added = after.map((text): DiffLine => ({ kind: 'added', text }));
+  if (before.length * after.length > MAX_CELLS) return [...removed, ...added];
+
+  const width = after.length + 1;
+  const common = new Uint32Array((before.length + 1) * width);
+  for (let i = before.length - 1; i >= 0; i--) {
+    for (let j = after.length - 1; j >= 0; j--) {
+      common[i * width + j] =
+        before[i] === after[j]
+          ? common[(i + 1) * width + j + 1]! + 1
+          : Math.max(common[(i + 1) * width + j]!, common[i * width + j + 1]!);
+    }
+  }
+  const lines: DiffLine[] = [];
+  let [i, j] = [0, 0];
+  while (i < before.length && j < after.length) {
+    if (before[i] === after[j]) {
+      lines.push({ kind: 'same', text: before[i]! });
+      i++;
+      j++;
+    } else if (common[(i + 1) * width + j]! >= common[i * width + j + 1]!) lines.push(removed[i++]!);
+    else lines.push(added[j++]!);
+  }
+  return [...lines, ...removed.slice(i), ...added.slice(j)];
+}
+
+const toLines = (text: string) => (text === '' ? [] : text.replace(/\n$/, '').split('\n'));
+
+export function diffLines(beforeText: string, afterText: string): DiffLine[] {
+  const before = toLines(beforeText);
+  const after = toLines(afterText);
+  let start = 0;
+  while (start < before.length && start < after.length && before[start] === after[start]) start++;
+  let end = 0;
+  while (end < before.length - start && end < after.length - start && before.at(-1 - end) === after.at(-1 - end)) end++;
+
+  const same = (text: string): DiffLine => ({ kind: 'same', text });
+  const lines = [
+    ...before.slice(0, start).map(same),
+    ...compare(before.slice(start, before.length - end), after.slice(start, after.length - end)),
+    ...before.slice(before.length - end).map(same),
+  ];
+  const visible = lines.map((_, index) =>
+    lines.slice(Math.max(0, index - CONTEXT_LINES), index + CONTEXT_LINES + 1).some(({ kind }) => kind !== 'same'),
+  );
+  return lines.flatMap((line, index) => {
+    if (visible[index]) return [line];
+    return index === 0 || visible[index - 1] ? [{ kind: 'gap', text: '⋯' } as const] : [];
+  });
+}

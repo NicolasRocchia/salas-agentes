@@ -346,6 +346,8 @@ test('la base de una versión anterior conserva sus salas', (t) => {
   const { db, rooms } = openRooms(dir);
   const room = rooms.create('Vieja');
   db.exec(`ALTER TABLE agents DROP COLUMN model;
+    DROP TABLE doc_versions;
+    DROP TABLE doc_files;
     ALTER TABLE rooms DROP COLUMN paused;
     ALTER TABLE room_agents DROP COLUMN muted;
     UPDATE rooms SET status = 'paused', rules = json_set(rules, '$.turnTimeoutMs', 300000);

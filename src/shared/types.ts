@@ -47,6 +47,7 @@ export interface Room {
   roundMessages: number;
   participants: Participant[];
   turn: ActiveTurn | null;
+  documentVersion: number;
   createdAt: string;
 }
 
@@ -59,7 +60,39 @@ export interface RoomEvent {
   authorColor: string | null;
   body: string | null;
   mentions: string[];
+  document: { version: number; section: string | null } | null;
   createdAt: string;
+}
+
+export interface DocumentVersion {
+  version: number;
+  section: string | null;
+  reason: string;
+  authorName: string;
+  authorColor: string | null;
+  createdAt: string;
+}
+
+export interface DocumentSection {
+  title: string | null;
+  authorName: string;
+  authorColor: string | null;
+  version: number;
+  changedAt: string;
+}
+
+export type DocumentFile =
+  | { state: 'synced' | 'outdated' }
+  | { state: 'changed'; fingerprint: string; content: string | null; problem: string | null };
+
+export interface DocumentView {
+  version: number;
+  content: string;
+  last: DocumentVersion | null;
+  previousContent: string;
+  sections: DocumentSection[];
+  path: string;
+  file: DocumentFile;
 }
 
 export type ClientMessage = { type: 'subscribe'; roomId: string; since: number };

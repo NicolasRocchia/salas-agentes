@@ -38,7 +38,7 @@ export function Chat({ room, events, panelOpen, onTogglePanel }: ChatProps) {
             aria-controls="room-panel"
             onClick={onTogglePanel}
           >
-            Agentes
+            Panel
           </button>
           <button
             className="secondary"
@@ -67,11 +67,18 @@ export function Chat({ room, events, panelOpen, onTogglePanel }: ChatProps) {
   );
 }
 
+function describeNotice({ type, authorName, body, document }: RoomEvent): string | null {
+  if (type === 'join') return `${authorName} entró a la sala`;
+  if (!document) return body;
+  const place = document.section === null ? 'el documento' : `la sección ${document.section}`;
+  return `${authorName} editó ${place} · versión ${document.version}. ${body}`;
+}
+
 function EventItem({ event }: { event: RoomEvent }) {
   const sentAt = new Date(event.createdAt);
   const color = event.authorColor ?? undefined;
   if (event.type !== 'message') {
-    const text = event.type === 'join' ? `${event.authorName} entró a la sala` : event.body;
+    const text = describeNotice(event);
     if (!text) return null;
     return event.type === 'error'
       ? <p className="turn-error">{text}</p>

@@ -6,6 +6,7 @@ import { CodexAdapter } from './adapters/codex.ts';
 import { Agents } from './agents.ts';
 import { createApp } from './app.ts';
 import { openDatabase } from './db.ts';
+import { Documents } from './documents.ts';
 import { Moderator } from './moderator.ts';
 import { dataDir, databasePath, projectRoot } from './paths.ts';
 import { Rooms } from './rooms.ts';
@@ -16,14 +17,17 @@ const ports = isDev ? [PORT, DEV_WEB_PORT] : [PORT];
 mkdirSync(dataDir, { recursive: true });
 const db = openDatabase(databasePath);
 const rooms = new Rooms(db, join(dataDir, 'salas'));
+const documents = new Documents(db, rooms);
 const moderator = new Moderator({
   rooms,
+  documents,
   adapters: [new ClaudeCodeAdapter(), new CodexAdapter()],
   mcpUrl: `http://${HOST}:${PORT}/mcp`,
 });
 const app = await createApp({
   agents: new Agents(db),
   rooms,
+  documents,
   moderator,
   allowedHosts: ports.flatMap((port) => [`${HOST}:${port}`, `localhost:${port}`]),
   webDir: join(projectRoot, 'dist/web'),

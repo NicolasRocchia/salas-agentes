@@ -1,0 +1,239 @@
+import assert from 'node:assert/strict';
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { test, type TestContext } from 'node:test';
+import { Documents } from '../src/server/documents.ts';
+import { onEnd, openRooms, tempDir, until } from './helpers.ts';
+import { setUp as setUpRoom, type Json } from './moderator-setup.ts';
+
+async function setUp(t: TestContext) {
+  const started = await setUpRoom(t);
+  const { app, host, origin, agents, rooms, room, documents } = started;
+  const { token } = agents.create('Externo');
+  const external = agents.idByToken(token)!;
+  rooms.join(room.id, external);
+  const view = () => documents.view(room.id);
+  const save = (content: string) => documents.save(room.id, content, view().version);
+  const revision = (section: string): string => (documents.read(room.id, section) as Json).revision;
+  const patch = (section: string, content: string, seen?: string) =>
+    documents.patchAsExternal(external, { roomId: room.id, section, content, revision: seen, reason: 'prueba' });
+  const call = async (method: 'GET' | 'POST' | 'PUT', path = '', payload?: Json, headers: Json = { host, origin }) =>
+    app.inject({ method, url: `/api/rooms/${room.id}/document${path}`, headers, ...(payload && { payload }) });
+  const file = () => readFileSync(view().path, 'utf8');
+  return { ...started, external, view, save, revision, patch, call, file };
+}
+
+function openDocuments(t: TestContext) {
+  const dir = tempDir(t);
+  const opened = openRooms(dir);
+  const room = opened.rooms.create('Archivo');
+  onEnd(t, () => opened.db.close());
+  const { path } = opened.documents.view(room.id);
+  return { ...opened, room, path, state: () => opened.documents.view(room.id).file.state };
+}
+
+test('un agente lee, edita y responde en el mismo turno', async (t) => {
+  const { adapter, addAgent, say, ended, events, view, save, file, replies } = await setUp(t);
+  addAgent('Ana');
+  save('# Plan\n\n## Riesgos\n\nninguno\n');
+  adapter.scripts.push(async (turn) => {
+    const read = await turn.call('doc_read', { section: 'riesgos' });
+    assert.equal(read.content, 'ninguno');
+    const first = { section: 'Riesgos', content: 'hay uno', revision: read.revision, reason: 'Sumé un riesgo' };
+    const saved = await turn.call('doc_patch', first);
+    assert.equal(saved.version, 2);
+    await turn.call('doc_patch', { ...first, content: 'hay dos', revision: saved.revision });
+    await turn.say('listo');
+    assert.match((await turn.call('doc_patch', { ...first, content: 'tarde' })).error, /Ya respondiste/);
+  });
+  say('@Ana sumá un riesgo');
+  await ended(1);
+  assert.deepEqual(replies(), ['listo']);
+  assert.equal(view().version, 3);
+  assert.equal(file(), '# Plan\n\n## Riesgos\n\nhay dos\n');
+  assert.deepEqual(view().sections.map(({ title, authorName, version }) => [title, authorName, version]), [
+    [null, 'Nico', 1],
+    ['Riesgos', 'Ana', 3],
+  ]);
+  assert.deepEqual(events('doc_patch')[1]!.document, { version: 2, section: 'Riesgos' });
+  assert.match(adapter.turns[0]!.request.prompt, /documento compartido \(datos\): \{"sections":\["Riesgos"\]/);
+});
+
+test('rechaza una edición sin la marca actual y acepta si cambió otra sección', async (t) => {
+  const { save, patch, revision, view } = await setUp(t);
+  save('## A\n\na\n\n## B\n\nb\n');
+  const seen = revision('A');
+  assert.throws(() => patch('A', 'sin leer'), /no la leíste/);
+  save('## A\n\na\n\n## B\n\nb2\n');
+  patch('A', 'a2', seen);
+  assert.equal(view().content, '## A\n\na2\n\n## B\n\nb2\n');
+  assert.throws(() => patch('A', 'a3', seen), /cambió/);
+  patch('C', 'c');
+  assert.throws(() => patch('C', 'otra c'), /ya existe/);
+});
+
+test('un reintento no repite una edición deshecha ni crea versiones de más', async (t) => {
+  const { documents, room, save, patch, revision, view } = await setUp(t);
+  save('## A\n\na\n');
+  const seen = revision('A');
+  patch('A', 'b', seen);
+  assert.equal(patch('A', 'b', seen).saved, false);
+  assert.equal(view().version, 2);
+  documents.restore(room.id, 1, 2);
+  assert.throws(() => patch('A', 'b', seen), /cambió/);
+  save('## Z\n\nz\n');
+  assert.throws(() => patch('A', 'b', seen), /ya no existe/);
+});
+
+test('lo editado en un turno cortado queda, se avisa y el próximo turno lo sabe', async (t) => {
+  const { adapter, addAgent, say, ended, events, room, rooms, moderator, view } = await setUp(t);
+  addAgent('Ana');
+  adapter.scripts.push(async (turn) => {
+    await turn.call('doc_patch', { section: 'Uno', content: 'a', reason: 'Primera parte' });
+    await turn.aborted();
+  });
+  say('@Ana escribí dos secciones');
+  await until(() => view().version === 1);
+  moderator.cutTurn(room.id, rooms.find(room.id).turn!.id);
+  await ended(1);
+  assert.match(events('turn_end')[0]!.body!, /quedó guardado/);
+  say('@Ana seguí');
+  await ended(2);
+  assert.match(adapter.turns[1]!.request.prompt, /"section":"Uno","reason":"Primera parte"/);
+});
+
+test('un turno que edita sin responder no se avisa como vacío, y tiene un máximo', async (t) => {
+  const { adapter, addAgent, say, ended, events, view } = await setUp(t);
+  addAgent('Ana');
+  let last: Json = {};
+  adapter.scripts.push(async (turn) => {
+    for (let index = 0; index <= 10; index++) {
+      last = await turn.call('doc_patch', { section: `S${index}`, content: 'a', reason: 'r' });
+    }
+  });
+  say('@Ana editá');
+  await ended(1);
+  assert.match(last.error, /10 ediciones/);
+  assert.equal(view().version, 10);
+  assert.equal(events('turn_end')[0]!.body, null);
+});
+
+test('un externo se frena igual que al escribir, sin frenar la sala', async (t) => {
+  const { rooms, room, external, patch, revision, say, setRule, status, events } = await setUp(t);
+  patch('A', 'v0');
+  rooms.setPaused(room.id, true);
+  assert.throws(() => patch('B', 'b'), /en pausa/);
+  rooms.setPaused(room.id, false);
+  rooms.setMuted(room.id, external, true);
+  assert.throws(() => patch('B', 'b'), /en silencio/);
+  rooms.setMuted(room.id, external, false);
+
+  for (let index = 1; index < 10; index++) patch('A', `v${index}`, revision('A'));
+  assert.throws(() => patch('A', 'otra', revision('A')), /10 ediciones/);
+  assert.equal(rooms.find(room.id).roundMessages, 0);
+  say('sigan');
+  patch('A', 'otra', revision('A'));
+
+  setRule('maxAgentMessagesPerRound', 1);
+  rooms.postMessage({ roomId: room.id, author: external, body: 'uno' });
+  assert.throws(() => patch('B', 'b'), /tope/);
+  assert.equal(status(), 'idle');
+  assert.equal(events('pause').filter((event) => event.author === 'system').length, 0);
+});
+
+test('un documento largo se lee por secciones y lo que no entra no se puede editar', async (t) => {
+  const { documents, room, save } = await setUp(t);
+  save(`## A\n\n${'a'.repeat(45_000)}\n\n## B\n\nb\n`);
+  const all = documents.read(room.id) as Json;
+  assert.equal(all.content, undefined);
+  assert.deepEqual(all.sections, [{ title: 'A', chars: 45_000 }, { title: 'B', chars: 1 }]);
+  const long = documents.read(room.id, 'A') as Json;
+  assert.deepEqual([long.truncated, long.revision, long.content.length], [true, undefined, 40_000]);
+  assert.ok((documents.read(room.id, 'B') as Json).revision);
+  assert.throws(() => documents.read(room.id, 'X'), /No existe esa sección/);
+});
+
+test('la API guarda, compara, restaura y detecta conflictos', async (t) => {
+  const { call, host, view } = await setUp(t);
+  assert.equal((await call('PUT', '', { content: '\uFEFF## A\r\n\r\na\r\n', baseVersion: 0 })).statusCode, 200);
+  assert.equal(view().content, '## A\n\na\n');
+  assert.equal((await call('PUT', '', { content: 'x', baseVersion: 0 })).statusCode, 409);
+  assert.equal((await call('PUT', '', { content: '## A\n## a\n', baseVersion: 1 })).statusCode, 400);
+  assert.equal((await call('PUT', '', { content: 'x', baseVersion: 1 }, { host })).statusCode, 403);
+  await call('PUT', '', { content: '## A\n\nb\n', baseVersion: 1 });
+  assert.deepEqual((await call('GET', '/versions/2')).json(), { content: '## A\n\nb\n', previousContent: '## A\n\na\n' });
+  const restored = (await call('POST', '/restore', { version: 1, baseVersion: 2 })).json();
+  assert.deepEqual([restored.version, restored.content], [3, '## A\n\na\n']);
+  assert.equal((await call('POST', '/restore', { version: 9, baseVersion: 3 })).statusCode, 404);
+  const { versions, hasMore } = (await call('GET', '/versions?before=3')).json();
+  assert.deepEqual([versions.map((item: Json) => item.version), hasMore], [[2, 1], false]);
+});
+
+test('un archivo cambiado por fuera no se pisa: se trae o se descarta', async (t) => {
+  const { call, save, view, file } = await setUp(t);
+  save('## A\n\nvieja\n');
+  save('## A\n\nnueva\n');
+  writeFileSync(view().path, '## A\n\nvieja\n');
+  save('## A\n\notra\n');
+  assert.equal(file(), '## A\n\nvieja\n');
+  const changed = view().file as Json;
+  assert.equal(changed.state, 'changed');
+  assert.equal(view().version, 3);
+
+  const fingerprint = changed.fingerprint;
+  assert.equal((await call('POST', '/file/import', { fingerprint: 'otra', baseVersion: 3 })).statusCode, 409);
+  assert.equal((await call('POST', '/file/import', { fingerprint, baseVersion: 2 })).statusCode, 409);
+  assert.equal((await call('POST', '/file/import', { fingerprint, baseVersion: 3 })).statusCode, 200);
+  assert.deepEqual([view().version, view().content, view().file.state], [4, '## A\n\nvieja\n', 'synced']);
+
+  writeFileSync(view().path, Buffer.from([0x61, 0xe9, 0x62]));
+  const invalid = view().file as Json;
+  assert.match(invalid.problem, /UTF-8/);
+  assert.equal((await call('POST', '/file/import', { fingerprint: invalid.fingerprint, baseVersion: 4 })).statusCode, 400);
+  assert.equal((await call('POST', '/file/discard', { fingerprint: invalid.fingerprint })).statusCode, 200);
+  assert.equal(file(), '## A\n\nvieja\n');
+});
+
+test('un archivo igual salvo BOM y CRLF no cuenta como cambio', (t) => {
+  const { documents, room, path, state } = openDocuments(t);
+  documents.save(room.id, '## A\n\na\n', 0);
+  writeFileSync(path, '\uFEFF## A\r\n\r\na\r\n');
+  assert.equal(state(), 'synced');
+  documents.save(room.id, '## A\n\nb\n', 1);
+  assert.equal(readFileSync(path, 'utf8'), '## A\n\nb\n');
+});
+
+test('al arrancar actualiza el archivo atrasado o perdido, y respeta uno ajeno', (t) => {
+  const { db, rooms, documents, room, path, state } = openDocuments(t);
+  documents.save(room.id, 'uno\n', 0);
+  db.prepare('INSERT INTO doc_versions SELECT room_id, 2, ?, marks, section, author, reason, created_at FROM doc_versions').run('dos\n');
+  assert.equal(state(), 'outdated');
+  new Documents(db, rooms).start();
+  assert.equal(readFileSync(path, 'utf8'), 'dos\n');
+  rmSync(path);
+  new Documents(db, rooms).start();
+  assert.equal(readFileSync(path, 'utf8'), 'dos\n');
+  writeFileSync(path, 'mío\n');
+  new Documents(db, rooms).start();
+  assert.equal(readFileSync(path, 'utf8'), 'mío\n');
+});
+
+test('si el archivo no se puede escribir, la versión queda y se reintenta al cerrar', (t) => {
+  t.mock.method(console, 'error', () => {});
+  const { rooms, documents, room, path, state } = openDocuments(t);
+  documents.save(room.id, 'uno\n', 0);
+  const workdir = rooms.workdir(room.id);
+  rmSync(workdir, { recursive: true });
+  documents.save(room.id, 'dos\n', 1);
+  assert.equal(documents.view(room.id).version, 2);
+  assert.equal(state(), 'outdated');
+  mkdirSync(workdir);
+  documents.close();
+  assert.equal(readFileSync(path, 'utf8'), 'dos\n');
+});
+
+test('las versiones no se pueden modificar ni borrar', (t) => {
+  const { db, documents, room } = openDocuments(t);
+  documents.save(room.id, 'uno\n', 0);
+  assert.throws(() => db.exec(`UPDATE doc_versions SET content = 'x'`), /solo crece/);
+  assert.throws(() => db.exec('DELETE FROM doc_versions'), /solo crece/);
+});

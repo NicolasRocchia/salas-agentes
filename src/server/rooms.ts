@@ -20,6 +20,7 @@ export interface Turn {
   readonly frontier: number;
   open: boolean;
   answered: boolean;
+  edits: number;
 }
 
 export interface TurnEnd {
@@ -53,7 +54,7 @@ type Rejection = { rejected: string; limitEvent: RoomEvent | null };
 
 type TurnReply = Pick<NewMessage, 'body' | 'mentions'>;
 
-interface NewEvent {
+export interface NewEvent {
   roomId: string;
   type: EventType;
   author: string;
@@ -77,14 +78,16 @@ const SELECT_EVENT = `
   FROM events e JOIN agents a ON a.id = e.author`;
 
 const FOR_AGENTS = `e.type NOT IN ('turn_start', 'turn_end', 'error')`;
+const LIMIT_REACHED = 'Los agentes llegaron al tope de la ronda y falta que escriba la persona';
 // Una pausa o un cambio de regla no justifican que un agente externo gaste un turno en leerlos.
 const WAKES_AGENTS = `e.type IN ('message', 'join')`;
 
-type EventRow = Omit<RoomEvent, 'mentions'> & { meta: string | null };
+type EventRow = Omit<RoomEvent, 'mentions' | 'document'> & { meta: string | null };
 
 function toEvent(row: unknown): RoomEvent {
   const { meta, ...event } = row as EventRow;
-  return { ...event, mentions: meta ? JSON.parse(meta).mentions ?? [] : [] };
+  const { mentions = [], version, section } = JSON.parse(meta ?? '{}');
+  return { ...event, mentions, document: event.type === 'doc_patch' ? { version, section } : null };
 }
 
 function takePage(rows: Iterable<unknown>): { events: RoomEvent[]; hasMore: boolean } {
@@ -115,7 +118,7 @@ function describeRules(before: RoomRules, after: RoomRules): string {
   return changes.join(' ');
 }
 
-function requireOpen(turn: Turn): void {
+export function requireOpen(turn: Turn): void {
   if (!turn.open) throw new RequestError(409, 'Tu turno ya terminó.');
 }
 
@@ -219,24 +222,31 @@ export class Rooms {
   }
 
   #rejectAgent(room: Room, agentId: string): Rejection | null {
-    const reject = (rejected: string, limitEvent: RoomEvent | null = null) => ({ rejected, limitEvent });
-    if (room.paused) return reject('La sala está en pausa: no se publicó. Podés seguir leyendo.');
-    if (room.participants.find(({ id }) => id === agentId)?.muted) {
-      return reject('Estás en silencio en esta sala: no se publicó. Podés seguir leyendo.');
-    }
-    if (room.status === 'stopped') {
-      return reject('La sala está detenida hasta que escriba la persona: no se publicó.');
-    }
     const free = room.rules.maxAgentMessagesPerRound - room.roundMessages;
-    if (room.status === 'limit' || free <= 0) {
-      const limitEvent = room.status === 'limit' ? null : this.#enterLimit(room);
-      return reject('Los agentes llegaron al tope de la ronda: no se publicó. Esperá a que escriba la persona.', limitEvent);
+    const blocked = this.blockedReason(room, agentId);
+    if (blocked) {
+      const reachesLimit = free <= 0 && room.status !== 'limit' && blocked === LIMIT_REACHED;
+      return {
+        rejected: `${blocked}: no se publicó. Podés seguir leyendo.`,
+        limitEvent: reachesLimit ? this.#enterLimit(room) : null,
+      };
     }
     const turn = this.#turns.get(room.id);
     if (free === 1 && turn?.open && !turn.answered) {
-      return reject(`El último lugar de la ronda es de ${turn.agentName}, que está pensando: no se publicó.`);
+      return {
+        rejected: `El último lugar de la ronda es de ${turn.agentName}, que está pensando: no se publicó.`,
+        limitEvent: null,
+      };
     }
     return null;
+  }
+
+  blockedReason(room: Room, agentId: string): string | null {
+    if (room.paused) return 'La sala está en pausa';
+    if (room.participants.find(({ id }) => id === agentId)?.muted) return 'Estás en silencio en esta sala';
+    if (room.status === 'stopped') return 'La sala está detenida hasta que escriba la persona';
+    const full = room.roundMessages >= room.rules.maxAgentMessagesPerRound;
+    return room.status === 'limit' || full ? LIMIT_REACHED : null;
   }
 
   startTurn(roomId: string, agentId: string): Turn {
@@ -263,6 +273,7 @@ export class Rooms {
         frontier: last!.seq as number,
         open: true,
         answered: false,
+        edits: 0,
       };
       return { turn, event };
     });
@@ -337,7 +348,7 @@ export class Rooms {
   }
 
   setPaused(roomId: string, paused: boolean): void {
-    this.#change(roomId, (room) => {
+    this.change(roomId, (room) => {
       if (room.paused === paused) return null;
       this.#db.prepare('UPDATE rooms SET paused = ? WHERE id = ?').run(Number(paused), roomId);
       return paused
@@ -347,7 +358,7 @@ export class Rooms {
   }
 
   stop(roomId: string): void {
-    this.#change(roomId, (room) => {
+    this.change(roomId, (room) => {
       if (room.status === 'stopped') return null;
       this.#setStatus(roomId, 'stopped');
       return { type: 'stop', author: HUMAN_ID, body: 'Sala detenida.' };
@@ -360,7 +371,7 @@ export class Rooms {
   }
 
   setMuted(roomId: string, agentId: string, muted: boolean): void {
-    this.#change(roomId, ({ participants }) => {
+    this.change(roomId, ({ participants }) => {
       const agent = participants.find(({ id, adapter }) => id === agentId && adapter !== 'human');
       if (!agent) throw new RequestError(404, 'Ese agente no está en la sala.');
       if (agent.muted === muted) return null;
@@ -374,7 +385,7 @@ export class Rooms {
   }
 
   setRules(roomId: string, changes: Partial<RoomRules>): void {
-    this.#change(roomId, ({ rules }) => {
+    this.change(roomId, ({ rules }) => {
       const updated = { ...rules, ...changes };
       const body = describeRules(rules, updated);
       if (!body) return null;
@@ -384,15 +395,26 @@ export class Rooms {
   }
 
   addNotice(roomId: string, body: string): void {
-    this.#change(roomId, () => ({ type: 'notice', author: SYSTEM_ID, body }));
+    this.change(roomId, () => ({ type: 'notice', author: SYSTEM_ID, body }));
   }
 
-  #change(roomId: string, apply: (room: Room) => Omit<NewEvent, 'roomId'> | null): void {
+  change(roomId: string, apply: (room: Room) => Omit<NewEvent, 'roomId'> | null): RoomEvent | null {
     const event = transaction(this.#db, () => {
       const change = apply(this.#requireRoom(roomId));
       return change && this.#insertEvent({ ...change, roomId });
     });
     if (event) this.#publishChange(event);
+    return event;
+  }
+
+  editsInRound(roomId: string, agentId: string): number {
+    const row = this.#db
+      .prepare(
+        `SELECT COUNT(*) AS total FROM events WHERE room_id = ? AND type = 'doc_patch' AND author = ? AND seq >
+           (SELECT COALESCE(MAX(seq), 0) FROM events WHERE room_id = ? AND type = 'message' AND author = ?)`,
+      )
+      .get(roomId, agentId, roomId, HUMAN_ID);
+    return row!.total as number;
   }
 
   #enterLimit({ id, rules }: Room): RoomEvent {
@@ -432,7 +454,7 @@ export class Rooms {
     const since = continuing ? this.cursor(turn.roomId, turn.agentId) : 0;
     const rows = this.#db
       .prepare(
-        `${SELECT_EVENT} WHERE e.room_id = ? AND e.seq > ? AND e.seq <= ? AND e.author <> ? AND ${FOR_AGENTS}
+        `${SELECT_EVENT} WHERE e.room_id = ? AND e.seq > ? AND e.seq <= ? AND (e.author <> ? OR e.type = 'doc_patch') AND ${FOR_AGENTS}
          ORDER BY e.seq DESC`,
       )
       .iterate(turn.roomId, since, turn.frontier, continuing ? turn.agentId : '');
@@ -535,8 +557,10 @@ export class Rooms {
       )
       .all(room.id) as unknown as (Omit<Participant, 'muted'> & { muted: number })[];
     const turn = this.#turns.get(room.id);
+    const document = this.#db.prepare('SELECT MAX(version) AS version FROM doc_versions WHERE room_id = ?').get(room.id);
     return {
       ...room,
+      documentVersion: (document!.version as number | null) ?? 0,
       paused: room.paused === 1,
       rules: JSON.parse(room.rules),
       roundMessages: this.#agentMessagesInRound(room.id),

@@ -3,32 +3,68 @@ import { ADAPTERS, type AdapterId } from '../shared/adapters.ts';
 import { MAX_MESSAGES_PER_ROUND, type Participant, type Room, type RoomRules } from '../shared/types.ts';
 import { AddAgent } from './AddAgent.tsx';
 import { cutTurn, setMuted, setRules } from './api.ts';
+import { CopyButton } from './CopyButton.tsx';
 import { Elapsed } from './Elapsed.tsx';
-import { InviteButton } from './InviteButton.tsx';
+import { DocumentTab } from './DocumentTab.tsx';
 import { useAction } from './useAction.ts';
+
+export type PanelTab = 'agents' | 'document';
+
+const TABS: Record<PanelTab, string> = { agents: 'Agentes', document: 'Documento' };
+
+const invitation = (room: Room) =>
+  `Entrá a la sala "${room.name}" con la tool room_join del servidor MCP "salas" (id: ${room.id}). ` +
+  'Leé con read, respondé con send y quedate escuchando con wait hasta que te avise.';
 
 interface RoomPanelProps {
   room: Room;
+  tab: PanelTab;
+  onTab: (tab: PanelTab) => void;
   open: boolean;
   onClose: () => void;
 }
 
-export function RoomPanel({ room, open, onClose }: RoomPanelProps) {
-  const agents = room.participants.filter((participant) => participant.adapter !== 'human');
+export function RoomPanel({ room, tab, onTab, open, onClose }: RoomPanelProps) {
   return (
-    <aside id="room-panel" className={open ? 'panel open' : 'panel'} aria-label="Agentes y reglas">
-      <div className="panel-title">
-        <h2>Agentes</h2>
+    <aside id="room-panel" className={open ? 'panel open' : 'panel'} aria-label="Agentes y documento">
+      <div className="tabs" role="tablist" aria-label="Panel de la sala">
+        {(Object.keys(TABS) as PanelTab[]).map((id) => (
+          <button
+            key={id}
+            id={`tab-${id}`}
+            role="tab"
+            aria-selected={tab === id}
+            aria-controls="panel-content"
+            onClick={() => onTab(id)}
+          >
+            {TABS[id]}
+          </button>
+        ))}
         <button className="small panel-toggle" onClick={onClose}>Cerrar</button>
       </div>
+      <div id="panel-content" className="panel-content" role="tabpanel" aria-labelledby={`tab-${tab}`}>
+        {tab === 'agents' ? <AgentsTab room={room} /> : <DocumentTab room={room} />}
+      </div>
+    </aside>
+  );
+}
+
+function AgentsTab({ room }: { room: Room }) {
+  const agents = room.participants.filter((participant) => participant.adapter !== 'human');
+  return (
+    <>
       {agents.length === 0 && <p className="muted">Todavía no hay agentes en esta sala.</p>}
       <ul className="agent-list">
         {agents.map((agent) => <AgentCard key={agent.id} room={room} agent={agent} />)}
       </ul>
       <AddAgent room={room} />
-      <InviteButton room={room} />
+      <CopyButton
+        text={invitation(room)}
+        label="Copiar invitación"
+        title="Copia un mensaje para pegarle a un agente ya conectado"
+      />
       <Rules key={room.rules.maxAgentMessagesPerRound} room={room} />
-    </aside>
+    </>
   );
 }
 

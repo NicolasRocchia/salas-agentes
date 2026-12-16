@@ -11,6 +11,7 @@ import {
 } from '../shared/types.ts';
 import type { Agents } from './agents.ts';
 import { HUMAN_ID } from './db.ts';
+import type { Documents } from './documents.ts';
 import { RequestError } from './errors.ts';
 import { createMcpEndpoint, type Caller } from './mcp.ts';
 import type { Moderator } from './moderator.ts';
@@ -25,6 +26,7 @@ declare module 'fastify' {
 interface AppOptions {
   agents: Agents;
   rooms: Rooms;
+  documents: Documents;
   moderator: Moderator;
   allowedHosts: string[];
   webDir?: string;
@@ -48,7 +50,7 @@ function parseClientMessage(raw: string): ClientMessage | null {
 }
 
 export async function createApp(options: AppOptions): Promise<FastifyInstance> {
-  const { agents, rooms, moderator, allowedHosts, webDir } = options;
+  const { agents, rooms, documents, moderator, allowedHosts, webDir } = options;
   const app = Fastify({ forceCloseConnections: true });
   const hosts = new Set(allowedHosts);
   const origins = new Set(allowedHosts.map((host) => `http://${host}`));
@@ -199,6 +201,94 @@ export async function createApp(options: AppOptions): Promise<FastifyInstance> {
     },
   );
 
+  app.get<{ Params: { id: string } }>('/api/rooms/:id/document', async (request) =>
+    documents.view(rooms.find(request.params.id).id),
+  );
+
+  app.get<{ Params: { id: string }; Querystring: { before?: number } }>(
+    '/api/rooms/:id/document/versions',
+    { schema: { querystring: { type: 'object', properties: { before: { type: 'integer', minimum: 1 } } } } },
+    async (request) => documents.history(rooms.find(request.params.id).id, request.query.before),
+  );
+
+  app.get<{ Params: { id: string; version: number } }>(
+    '/api/rooms/:id/document/versions/:version',
+    {
+      schema: {
+        params: { type: 'object', properties: { id: { type: 'string' }, version: { type: 'integer', minimum: 1 } } },
+      },
+    },
+    async (request) => documents.comparison(rooms.find(request.params.id).id, request.params.version),
+  );
+
+  app.put<{ Params: { id: string }; Body: { content: string; baseVersion: number } }>(
+    '/api/rooms/:id/document',
+    {
+      schema: {
+        body: {
+          type: 'object',
+          required: ['content', 'baseVersion'],
+          properties: { content: { type: 'string' }, baseVersion: { type: 'integer' } },
+        },
+      },
+    },
+    async (request) => {
+      const { id } = rooms.find(request.params.id);
+      documents.save(id, request.body.content, request.body.baseVersion);
+      return documents.view(id);
+    },
+  );
+
+  app.post<{ Params: { id: string }; Body: { version: number; baseVersion: number } }>(
+    '/api/rooms/:id/document/restore',
+    {
+      schema: {
+        body: {
+          type: 'object',
+          required: ['version', 'baseVersion'],
+          properties: { version: { type: 'integer', minimum: 0 }, baseVersion: { type: 'integer' } },
+        },
+      },
+    },
+    async (request) => {
+      const { id } = rooms.find(request.params.id);
+      documents.restore(id, request.body.version, request.body.baseVersion);
+      return documents.view(id);
+    },
+  );
+
+  app.post<{ Params: { id: string }; Body: { fingerprint: string; baseVersion: number } }>(
+    '/api/rooms/:id/document/file/import',
+    {
+      schema: {
+        body: {
+          type: 'object',
+          required: ['fingerprint', 'baseVersion'],
+          properties: { fingerprint: { type: 'string' }, baseVersion: { type: 'integer' } },
+        },
+      },
+    },
+    async (request) => {
+      const { id } = rooms.find(request.params.id);
+      documents.importFile(id, request.body.baseVersion, request.body.fingerprint);
+      return documents.view(id);
+    },
+  );
+
+  app.post<{ Params: { id: string }; Body: { fingerprint: string } }>(
+    '/api/rooms/:id/document/file/discard',
+    {
+      schema: {
+        body: { type: 'object', required: ['fingerprint'], properties: { fingerprint: { type: 'string' } } },
+      },
+    },
+    async (request) => {
+      const { id } = rooms.find(request.params.id);
+      documents.discardFile(id, request.body.fingerprint);
+      return documents.view(id);
+    },
+  );
+
   app.get('/ws', { websocket: true }, (socket) => {
     let subscribedRoom: string | null = null;
     const send = (message: ServerMessage) => socket.send(JSON.stringify(message));
@@ -231,10 +321,11 @@ export async function createApp(options: AppOptions): Promise<FastifyInstance> {
     socket.on('close', unsubscribe);
   });
 
-  const mcp = createMcpEndpoint(rooms);
+  const mcp = createMcpEndpoint(rooms, documents);
   app.addHook('preClose', async () => {
     await moderator.close();
     await mcp.close();
+    documents.close();
   });
   app.decorateRequest('caller', null);
   app.route({

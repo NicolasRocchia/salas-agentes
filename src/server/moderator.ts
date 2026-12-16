@@ -2,6 +2,7 @@ import type { Participant, RoomEvent } from '../shared/types.ts';
 import type { AgentAdapter, TurnRequest, TurnResult } from './adapters/adapter.ts';
 import { newToken } from './agents.ts';
 import { HUMAN_ID } from './db.ts';
+import type { Documents } from './documents.ts';
 import { RequestError } from './errors.ts';
 import { buildPrompt, TURN_SYSTEM } from './prompt.ts';
 import type { Rooms, Turn, TurnEnd } from './rooms.ts';
@@ -23,6 +24,7 @@ interface Attempt extends TurnResult {
 
 interface ModeratorOptions {
   rooms: Rooms;
+  documents: Documents;
   adapters: AgentAdapter[];
   mcpUrl: string;
 }
@@ -45,6 +47,7 @@ function describeMuted(participants: Participant[]): string {
 
 export class Moderator {
   readonly #rooms: Rooms;
+  readonly #documents: Documents;
   readonly #adapters: Map<string, AgentAdapter>;
   readonly #mcpUrl: string;
   readonly #queues = new Map<string, Set<string>>();
@@ -52,8 +55,9 @@ export class Moderator {
   #unsubscribe = () => {};
   #closing = false;
 
-  constructor({ rooms, adapters, mcpUrl }: ModeratorOptions) {
+  constructor({ rooms, documents, adapters, mcpUrl }: ModeratorOptions) {
     this.#rooms = rooms;
+    this.#documents = documents;
     this.#adapters = new Map(adapters.map((adapter) => [adapter.id, adapter]));
     this.#mcpUrl = mcpUrl;
   }
@@ -61,6 +65,7 @@ export class Moderator {
   // Recién con el puerto tomado: otra copia de la app abierta puede tener turnos en marcha en la misma base.
   start(): void {
     this.#rooms.closeLostTurns();
+    this.#documents.start();
     this.#unsubscribe = this.#rooms.subscribe((notice) => {
       if (notice.type === 'event' && notice.event.type === 'message') this.#receive(notice.event);
     });
@@ -219,7 +224,13 @@ export class Moderator {
     const request: TurnRequest = {
       sessionId,
       system: TURN_SYSTEM,
-      prompt: buildPrompt(room, turn, this.#rooms.turnContext(turn, continuing), continuing),
+      prompt: buildPrompt(
+        room,
+        turn,
+        this.#rooms.turnContext(turn, continuing),
+        continuing,
+        this.#documents.summary(room.id),
+      ),
       model: agent.model,
       workdir: this.#rooms.workdir(room.id),
       mcpUrl: this.#mcpUrl,
@@ -250,16 +261,19 @@ export class Moderator {
     };
     const name = turn.agentName;
     if (turn.answered || cut === 'stopped') return end;
-    if (cut === 'skipped') return { ...end, note: `Cortaste el turno de ${name}.` };
-    if (cut === 'closing') return { ...end, note: `El turno de ${name} se interrumpió porque la app se cerró.` };
+    const kept = turn.edits > 0 ? ' Lo que ya había editado en el documento quedó guardado.' : '';
+    if (cut === 'skipped') return { ...end, note: `Cortaste el turno de ${name}.${kept}` };
+    if (cut === 'closing') {
+      return { ...end, note: `El turno de ${name} se interrumpió porque la app se cerró.${kept}` };
+    }
     if (cut === 'inactive') {
       const limit = minutesFormat.format(adapter.inactivityTimeoutMs / 60_000);
       return {
         ...end,
-        error: `Corté el turno de ${name}: pasó ${limit} sin dar señales de vida. Si lo volvés a mencionar, retoma la charla.`,
+        error: `Corté el turno de ${name}: pasó ${limit} sin dar señales de vida. Si lo volvés a mencionar, retoma la charla.${kept}`,
       };
     }
-    if (ok) return { ...end, note: `${name} terminó su turno sin responder.` };
-    return { ...end, error: `${name} no pudo responder. ${error}` };
+    if (ok) return turn.edits > 0 ? end : { ...end, note: `${name} terminó su turno sin responder.` };
+    return { ...end, error: `${name} no pudo responder. ${error}${kept}` };
   }
 }

@@ -67,9 +67,38 @@ const MIGRATIONS = [
   UPDATE rooms SET status = 'limit' WHERE status = 'paused';
   UPDATE rooms SET rules = json_remove(rules, '$.inactivityTimeoutMs');
   `,
+  // Las sesiones ya empezadas conservan instrucciones anteriores al documento: se empiezan otras.
+  `
+  CREATE TABLE doc_versions (
+    room_id TEXT NOT NULL REFERENCES rooms(id),
+    version INTEGER NOT NULL,
+    content TEXT NOT NULL,
+    marks TEXT NOT NULL,
+    section TEXT,
+    author TEXT NOT NULL REFERENCES agents(id),
+    reason TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    PRIMARY KEY (room_id, version)
+  );
+
+  CREATE TRIGGER doc_versions_no_update BEFORE UPDATE ON doc_versions
+  BEGIN SELECT RAISE(ABORT, 'doc_versions es un registro que solo crece'); END;
+
+  CREATE TRIGGER doc_versions_no_delete BEFORE DELETE ON doc_versions
+  BEGIN SELECT RAISE(ABORT, 'doc_versions es un registro que solo crece'); END;
+
+  CREATE TABLE doc_files (
+    room_id TEXT PRIMARY KEY REFERENCES rooms(id),
+    version INTEGER NOT NULL,
+    fingerprint TEXT NOT NULL
+  );
+
+  UPDATE room_agents SET session_id = NULL;
+  `,
 ];
 
-export function transaction<T>(db: DatabaseSync, work: () => T): T {
+// work es síncrono: con una promesa, el COMMIT llegaría antes de que termine.
+export function transaction<T>(db: DatabaseSync, work: () => T extends Promise<unknown> ? never : T): T {
   db.exec('BEGIN IMMEDIATE');
   try {
     const result = work();
