@@ -118,7 +118,7 @@ CREATE TABLE events (
   type TEXT NOT NULL,                    -- message | join | leave | turn_start | turn_end | pause | resume | stop | retry | mute | unmute | rules | repo | repo_edit | repo_apply | repo_discard | run_request | run_reject | run_start | run_end | role | notice | doc_patch | error
   author TEXT NOT NULL REFERENCES agents(id),
   body TEXT,
-  meta TEXT,                             -- JSON: menciones, turno, comando, código de salida, duración, costo
+  meta TEXT,                             -- JSON: menciones, turno, ronda a ciegas, comando, código de salida, duración, costo
   client_id TEXT,                        -- lo genera quien envía, para reintentar sin duplicar
   created_at TEXT NOT NULL,
   UNIQUE (room_id, author, client_id)
@@ -216,6 +216,21 @@ El moderador es una cola de turnos por sala: ningún agente lanzado por la app h
 - **Contexto:** recibe todo lo no leído hasta 40.000 caracteres. Si hay más, recibe lo último y el aviso de desde dónde leer el resto.
 - **Sesión perdida:** si el CLI no encuentra la sesión, empieza otra con el historial reciente, incluidos los mensajes propios.
 - **Cierre:** al cerrar, la app corta los turnos, los registra y recién después cierra la base. Si se cayó, los marca como interrumpidos al volver a abrir, y no los relanza.
+
+### Ronda a ciegas
+
+La persona puede marcar un mensaje como **A ciegas**: cada agente convocado lo responde sin ver lo que contestaron los demás, para que el primero no condicione al resto.
+
+- **Convocados:** los mencionados o, si no hay menciones, todos los que lanza la app y no están en silencio. Hacen falta al menos dos, y el tope tiene que alcanzar para todos. Se controla solo al empezar: bajarlo en el medio no corta la ronda.
+- **Cómo se oculta:** en lugar de ver hasta el último evento, los turnos de la ronda ven solo hasta la pregunta. Después, cada agente recibe las respuestas de los otros como mensajes no leídos, marcadas con `blind`.
+- **Para empezar:** la sala no puede tener turnos, cola ni corridas en marcha. Así, nada anterior se mezcla con la ronda ni sigue solo al terminar.
+- **Mientras dura:** los agentes leen y responden, pero no editan ni piden corridas. Los externos no publican ni editan. No se puede cambiar el repo ni el editor, ni iniciar corridas. El documento se lee en vivo: solo la persona puede cambiarlo.
+- **Turnos:** van de a uno. Las menciones dentro de una respuesta a ciegas no dan turnos.
+- **Fallos:** si un agente falla, la ronda queda abierta y se lo puede reintentar, también a ciegas. Escribir algo la cierra. Con la ronda cerrada no se reintenta, porque el agente ya podría ver las otras respuestas por el documento.
+- **Mensajes en el medio:** esperan a que terminen los turnos que faltan. Las respuestas a una pregunta anterior no cuentan para el tope de la ronda nueva.
+- **Final:** un aviso dice quiénes respondieron y la sala espera a la persona, salvo que haya escrito en el medio. No hay réplica automática.
+- **Controles:** Detener la cancela, Pausar la conserva y silenciar a un agente lo saca. Vive en memoria: si la app se cierra, se pierden los turnos que faltaban.
+- **Límites conocidos:** solo es a ciegas esa pregunta, porque lo que ya se habló en la sala se ve. Y no protege de otro programa de la PC que use la API local para copiar una respuesta.
 
 ## Contrato de los adaptadores
 
@@ -382,6 +397,7 @@ El paso 7 pide más trabajo de infraestructura que de diseño. El modelo ya lo c
 - [x] Lectura de archivos para los agentes que lanza la app: un repo de Git por sala, con tools propias.
 - [x] Escritura de archivos para los agentes que lanza la app: en una copia, con aprobación de la persona al final.
 - [x] Build y tests para los agentes que lanza la app: el editor propone el comando y la persona da su OK en cada corrida, sin aislamiento.
+- [x] Ronda a ciegas: un turno por vez y sin réplica automática. En paralelo sería más rápido, pero exige varios turnos activos por sala.
 - [ ] Comandos largos: cuando los agentes tengan consola, un comando en marcha no debería contar como inactividad.
 - [ ] Trabajos largos: si la sala espera a que el agente termine o si el trabajo sigue aparte.
 - [ ] Nombre definitivo del proyecto.
