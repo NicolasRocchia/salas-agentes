@@ -47,7 +47,7 @@ test('reintentar un envío devuelve el evento original', (t) => {
   const room = rooms.create('Pruebas');
   const message = { roomId: room.id, author: 'human', body: 'hola', clientId: 'a' };
   let notices = 0;
-  rooms.subscribe(() => notices++);
+  rooms.subscribe(({ type }) => type === 'event' && notices++);
 
   const first = rooms.postMessage(message);
   const retry = rooms.postMessage(message);

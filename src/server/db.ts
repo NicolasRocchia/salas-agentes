@@ -61,6 +61,12 @@ const MIGRATIONS = [
   ALTER TABLE agents ADD COLUMN model TEXT;
   UPDATE rooms SET rules = replace(rules, '"turnTimeoutMs"', '"inactivityTimeoutMs"');
   `,
+  `
+  ALTER TABLE rooms ADD COLUMN paused INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE room_agents ADD COLUMN muted INTEGER NOT NULL DEFAULT 0;
+  UPDATE rooms SET status = 'limit' WHERE status = 'paused';
+  UPDATE rooms SET rules = json_remove(rules, '$.inactivityTimeoutMs');
+  `,
 ];
 
 export function transaction<T>(db: DatabaseSync, work: () => T): T {

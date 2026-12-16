@@ -1,23 +1,59 @@
 import { useRef } from 'react';
 import type { Room, RoomEvent } from '../shared/types.ts';
-import { AddAgent } from './AddAgent.tsx';
+import { pauseRoom, resumeRoom, stopRoom } from './api.ts';
 import { Composer } from './Composer.tsx';
-import { InviteButton } from './InviteButton.tsx';
-import { TurnBar } from './TurnBar.tsx';
+import { StatusBar } from './StatusBar.tsx';
+import { useAction } from './useAction.ts';
 
 const timeFormat = new Intl.DateTimeFormat('es-AR', { hour: '2-digit', minute: '2-digit' });
 const dateTimeFormat = new Intl.DateTimeFormat('es-AR', { dateStyle: 'short', timeStyle: 'short' });
 
-export function Chat({ room, events }: { room: Room; events: RoomEvent[] | undefined }) {
+interface ChatProps {
+  room: Room;
+  events: RoomEvent[] | undefined;
+  panelOpen: boolean;
+  onTogglePanel: () => void;
+}
+
+export function Chat({ room, events, panelOpen, onTogglePanel }: ChatProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
+  const { busy, problem, run } = useAction();
+  const { responders, maxAgentMessagesPerRound } = room.rules;
 
   return (
     <>
       <header className="chat-header">
-        <h1>{room.name}</h1>
+        <div>
+          <h1>{room.name}</h1>
+          <p className="muted">
+            Ronda {room.roundMessages} de {maxAgentMessagesPerRound} ·{' '}
+            {responders === 'all' ? 'responden todos si no mencionás a nadie' : 'responde solo el mencionado'}
+          </p>
+          {problem && <p className="error" role="alert">{problem}</p>}
+        </div>
         <div className="row">
-          <AddAgent room={room} />
-          <InviteButton room={room} />
+          <button
+            className="secondary panel-toggle"
+            aria-expanded={panelOpen}
+            aria-controls="room-panel"
+            onClick={onTogglePanel}
+          >
+            Agentes
+          </button>
+          <button
+            className="secondary"
+            disabled={busy}
+            onClick={() => run(() => (room.paused ? resumeRoom : pauseRoom)(room.id))}
+          >
+            {room.paused ? 'Reanudar' : 'Pausar'}
+          </button>
+          <button
+            className="secondary danger"
+            disabled={busy || room.status === 'stopped'}
+            onClick={() => run(() => stopRoom(room.id))}
+          >
+            Detener
+          </button>
         </div>
       </header>
       <div className="messages" ref={scrollRef} role="log" aria-label="Mensajes" tabIndex={0}>
@@ -25,7 +61,7 @@ export function Chat({ room, events }: { room: Room; events: RoomEvent[] | undef
           {events?.map((event) => <EventItem key={event.seq} event={event} />)}
         </div>
       </div>
-      {room.turn && <TurnBar key={room.turn.startedAt} room={room} turn={room.turn} />}
+      <StatusBar room={room} />
       <Composer roomId={room.id} onSend={() => scrollRef.current?.scrollTo({ top: 0 })} />
     </>
   );

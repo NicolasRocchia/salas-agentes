@@ -40,7 +40,11 @@ input, select, textarea {
 }
 label { font-size: 12px; color: var(--muted); }
 
-.layout { display: grid; grid-template-columns: 260px minmax(0, 1fr); height: 100dvh; }
+.danger { color: var(--danger); }
+.small { flex: none; min-height: 36px; padding: 0 12px; border: 1px solid var(--line-strong); border-radius: 6px; background: transparent; font-size: 12px; font-weight: 500; }
+.panel-toggle { display: none; }
+
+.layout { display: grid; grid-template-columns: 260px minmax(0, 1fr) 300px; height: 100dvh; }
 
 .sidebar {
   display: flex;
@@ -78,6 +82,7 @@ label { font-size: 12px; color: var(--muted); }
 .empty { margin: auto; padding: 24px; color: var(--muted); }
 .chat-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 24px; border-bottom: 1px solid var(--line); }
 .chat-header h1 { margin: 0; font-size: 18px; font-weight: 600; overflow-wrap: anywhere; }
+.chat-header p { margin: 0; }
 
 /* column-reverse ancla el scroll al final: scrollTop 0 es el último mensaje. */
 .messages { flex: 1; display: flex; flex-direction: column-reverse; min-height: 0; overflow-y: auto; }
@@ -104,8 +109,20 @@ label { font-size: 12px; color: var(--muted); }
 .notice > span { max-width: 70%; text-align: center; overflow-wrap: anywhere; }
 .turn-error { margin: 0; padding: 10px 14px; border: 1px solid var(--danger); border-radius: 8px; color: var(--danger); overflow-wrap: anywhere; }
 
-.turn-bar { display: flex; align-items: center; gap: 10px; padding: 10px 24px; border-top: 1px solid var(--line); color: var(--accent); }
-.turn-bar .secondary { margin-left: auto; color: var(--text); }
+.status-bar { display: flex; align-items: center; gap: 10px; padding: 10px 24px; border-top: 1px solid var(--line); color: var(--accent); }
+
+.panel { display: flex; flex-direction: column; gap: 12px; min-height: 0; padding: 20px; overflow-y: auto; background: var(--panel); border-left: 1px solid var(--line); }
+.panel h2 { margin: 0; font-size: 14px; font-weight: 600; }
+.panel p { margin: 0; }
+.panel-title { display: flex; align-items: center; justify-content: space-between; }
+.agent-list { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.agent { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px; border: 1px solid var(--line); border-radius: 8px; }
+.agent.thinking { border-color: var(--accent); }
+.agent-info { display: flex; flex: 1; flex-direction: column; min-width: 0; }
+.agent-name { font-weight: 600; overflow-wrap: anywhere; }
+.agent-state { color: var(--accent); font-size: 12px; }
+.agent-actions { display: flex; flex-direction: column; gap: 6px; }
+.rules { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
 
 .dialog { width: min(420px, calc(100vw - 32px)); padding: 20px; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--bg); color: var(--text); }
 .dialog::backdrop { background: rgb(0 0 0 / 60%); }
@@ -117,6 +134,13 @@ label { font-size: 12px; color: var(--muted); }
 .composer { display: flex; flex-direction: column; gap: 6px; padding: 16px 24px 24px; border-top: 1px solid var(--line); }
 .composer textarea { field-sizing: content; max-height: 200px; resize: none; }
 .composer .primary { align-self: flex-end; }
+
+@media (max-width: 1100px) {
+  .layout { grid-template-columns: 260px minmax(0, 1fr); }
+  .panel-toggle { display: block; }
+  .panel { display: none; }
+  .panel.open { position: fixed; inset: 0 0 0 auto; display: flex; width: min(320px, 100vw); box-shadow: 0 0 40px rgb(0 0 0 / 60%); }
+}
 
 @media (max-width: 700px) {
   .layout { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); }

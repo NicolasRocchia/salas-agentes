@@ -1,13 +1,13 @@
 import { useState, type FormEvent } from 'react';
-import type { Participant, Room, RoomStatus } from '../shared/types.ts';
+import type { Participant, Room } from '../shared/types.ts';
 import { createRoom } from './api.ts';
 
-const STATUS_LABELS: Record<RoomStatus, string> = {
-  idle: 'sin actividad',
-  running: 'en curso',
-  paused: 'pausada',
-  stopped: 'detenida',
-};
+function describeStatus({ turn, paused, status }: Room): string {
+  if (turn) return 'en curso';
+  if (paused) return 'en pausa';
+  if (status === 'limit') return 'en el tope';
+  return status === 'stopped' ? 'detenida' : 'sin actividad';
+}
 
 const listFormat = new Intl.ListFormat('es-AR', { type: 'conjunction' });
 
@@ -43,7 +43,7 @@ export function RoomList({ rooms, activeId, onSelect, onCreated }: RoomListProps
             >
               <span className="room-heading">
                 <span className="room-name">{room.name}</span>
-                <span className={`room-status ${room.status}`}>{STATUS_LABELS[room.status]}</span>
+                <span className={room.turn ? 'room-status running' : 'room-status'}>{describeStatus(room)}</span>
               </span>
               <span className="muted">{describeParticipants(room.participants)}</span>
             </button>

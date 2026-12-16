@@ -1,105 +1,8 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
-import { test, type TestContext } from 'node:test';
-import type { AdapterEvent, AgentAdapter, TurnRequest, TurnResult } from '../src/server/adapters/adapter.ts';
+import { test } from 'node:test';
 import { connect, onEnd, openRooms, startApp, tempDir, until } from './helpers.ts';
-
-type Json = Record<string, any>;
-type Script = (turn: FakeTurn) => Promise<Partial<TurnResult> | void>;
-
-const OK: TurnResult = { ok: true, exitCode: 0 };
-
-class FakeTurn {
-  readonly request: TurnRequest;
-  readonly signal: AbortSignal;
-
-  constructor(request: TurnRequest, signal: AbortSignal) {
-    this.request = request;
-    this.signal = signal;
-  }
-
-  async call(tool: string, args: Json): Promise<Json> {
-    const response = await fetch(this.request.mcpUrl, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Accept: 'application/json, text/event-stream',
-        'MCP-Protocol-Version': '2025-11-25',
-        Authorization: `Bearer ${this.request.token}`,
-      },
-      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: tool, arguments: args } }),
-    });
-    if (response.status !== 200) return { status: response.status };
-    const text = await response.text();
-    const { content, isError } = JSON.parse(/^data: (\{.*)$/m.exec(text)?.[1] ?? text).result;
-    return isError ? { error: content[0].text } : JSON.parse(content[0].text);
-  }
-
-  say(body: string) {
-    return this.call('send', { body });
-  }
-
-  aborted(): Promise<void> {
-    return new Promise((resolve) => {
-      if (this.signal.aborted) resolve();
-      else this.signal.addEventListener('abort', () => resolve());
-    });
-  }
-}
-
-class FakeAdapter implements AgentAdapter {
-  readonly id: string;
-  inactivityTimeoutMs = 60_000;
-  readonly turns: FakeTurn[] = [];
-  readonly scripts: Script[] = [];
-  beat: number | null = null;
-
-  constructor(id = 'claude-code') {
-    this.id = id;
-  }
-
-  async detect() {
-    return { ok: true as const, version: '1' };
-  }
-
-  async *run(request: TurnRequest, signal: AbortSignal): AsyncGenerator<AdapterEvent> {
-    const turn = new FakeTurn(request, signal);
-    this.turns.push(turn);
-    yield { type: 'launched', command: 'falso' };
-    const script = this.scripts.shift() ?? ((current) => current.say('listo').then(() => {}));
-    const work = script(turn).then((result) => ({ ...OK, ...result }));
-    while (this.beat !== null) {
-      const pause = new Promise<null>((resolve) => setTimeout(resolve, this.beat!, null));
-      if (await Promise.race([work, pause])) break;
-      yield { type: 'activity' };
-    }
-    const result = await work;
-    if (!result.sessionLost) yield { type: 'session', sessionId: request.sessionId ?? 'sesion-1' };
-    yield { type: 'result', result };
-  }
-}
-
-async function setUp(t: TestContext) {
-  const adapter = new FakeAdapter();
-  const codex = new FakeAdapter('codex');
-  const started = await startApp(t, [], [adapter, codex]);
-  const { rooms, agents, db } = started;
-  const room = rooms.create('Pruebas');
-  const addAgent = (name: string, roomId = room.id, adapterId = 'claude-code') => {
-    const id = agents.ensureManaged(name, adapterId, 'haiku');
-    rooms.join(roomId, id);
-    return id;
-  };
-  const say = (body: string, roomId = room.id) =>
-    rooms.postMessage({ roomId, author: 'human', body, clientId: crypto.randomUUID() }).event;
-  const events = (type: string) => rooms.eventsSince(room.id, 0).filter((event) => event.type === type);
-  const replies = () => events('message').filter((event) => event.author !== 'human').map((event) => event.body);
-  const status = () => rooms.find(room.id).status;
-  const ended = (count: number) => until(() => events('turn_end').length === count);
-  const setRule = (rule: string, value: number) =>
-    db.prepare('UPDATE rooms SET rules = json_set(rules, ?, ?)').run(`$.${rule}`, value);
-  return { ...started, adapter, codex, room, addAgent, say, events, replies, status, ended, setRule };
-}
+import { FakeAdapter, setUp, type Json } from './moderator-setup.ts';
 
 test('una mención despierta al agente, que responde y retoma su sesión', async (t) => {
   const { rooms, room, adapter, addAgent, say, replies, ended, status } = await setUp(t);
@@ -222,13 +125,13 @@ test('los agentes se dan la palabra de a uno hasta el tope, y un mensaje tuyo lo
     });
   }
   say('@Ana empezá');
-  await until(() => status() === 'paused');
+  await until(() => status() === 'limit');
   assert.equal(replies().length, 4);
   assert.equal(most, 1);
-  assert.match(events('pause')[0]!.body!, /tope de 4/);
+  assert.match(events('pause')[0]!.body!, /tope de la ronda: 4/);
 
   say('@Ana seguí vos');
-  await until(() => replies().length === 8 && status() === 'paused');
+  await until(() => replies().length === 8 && status() === 'limit');
 });
 
 test('detener corta el turno, vacía la cola y frena la sala hasta que escribas', async (t) => {
@@ -246,7 +149,7 @@ test('detener corta el turno, vacía la cola y frena la sala hasta que escribas'
   });
   assert.equal(response.statusCode, 200);
   await ended(1);
-  assert.equal(events('turn_end')[0]!.body, 'Detuviste el turno de Ana.');
+  assert.deepEqual(events('stop').map((event) => event.body), ['Sala detenida.']);
   assert.equal(status(), 'stopped');
   assert.equal(adapter.turns.length, 1);
 
@@ -443,10 +346,13 @@ test('la base de una versión anterior conserva sus salas', (t) => {
   const { db, rooms } = openRooms(dir);
   const room = rooms.create('Vieja');
   db.exec(`ALTER TABLE agents DROP COLUMN model;
+    ALTER TABLE rooms DROP COLUMN paused;
+    ALTER TABLE room_agents DROP COLUMN muted;
+    UPDATE rooms SET status = 'paused', rules = json_set(rules, '$.turnTimeoutMs', 300000);
     PRAGMA user_version = 1;`);
   db.close();
   const reopened = openRooms(dir);
   onEnd(t, () => reopened.db.close());
-  assert.deepEqual(reopened.rooms.list(), [room]);
+  assert.deepEqual(reopened.rooms.list(), [{ ...room, status: 'limit' }]);
   assert.equal(join(dir, 'salas', room.id), reopened.rooms.workdir(room.id));
 });

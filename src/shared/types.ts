@@ -1,4 +1,11 @@
-export type RoomStatus = 'idle' | 'running' | 'paused' | 'stopped';
+export type RoomStatus = 'idle' | 'running' | 'limit' | 'stopped';
+
+export const MAX_MESSAGES_PER_ROUND = 30;
+
+export interface RoomRules {
+  responders: 'mentioned' | 'all';
+  maxAgentMessagesPerRound: number;
+}
 
 export type EventType =
   | 'message'
@@ -8,6 +15,11 @@ export type EventType =
   | 'turn_end'
   | 'pause'
   | 'resume'
+  | 'stop'
+  | 'mute'
+  | 'unmute'
+  | 'rules'
+  | 'notice'
   | 'doc_patch'
   | 'error';
 
@@ -16,9 +28,12 @@ export interface Participant {
   name: string;
   adapter: string;
   model: string | null;
+  color: string | null;
+  muted: boolean;
 }
 
 export interface ActiveTurn {
+  id: string;
   agentId: string;
   startedAt: string;
 }
@@ -27,6 +42,9 @@ export interface Room {
   id: string;
   name: string;
   status: RoomStatus;
+  paused: boolean;
+  rules: RoomRules;
+  roundMessages: number;
   participants: Participant[];
   turn: ActiveTurn | null;
   createdAt: string;

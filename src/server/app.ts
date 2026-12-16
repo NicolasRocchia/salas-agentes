@@ -3,7 +3,12 @@ import fastifyStatic from '@fastify/static';
 import fastifyWebsocket from '@fastify/websocket';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { ADAPTER_IDS, modelsOf, type AdapterId } from '../shared/adapters.ts';
-import type { ClientMessage, ServerMessage } from '../shared/types.ts';
+import {
+  MAX_MESSAGES_PER_ROUND,
+  type ClientMessage,
+  type RoomRules,
+  type ServerMessage,
+} from '../shared/types.ts';
 import type { Agents } from './agents.ts';
 import { HUMAN_ID } from './db.ts';
 import { RequestError } from './errors.ts';
@@ -140,6 +145,59 @@ export async function createApp(options: AppOptions): Promise<FastifyInstance> {
     moderator.stop(id);
     return rooms.find(id);
   });
+
+  app.post<{ Params: { id: string } }>('/api/rooms/:id/pause', async (request) => {
+    const { id } = rooms.find(request.params.id);
+    rooms.setPaused(id, true);
+    return rooms.find(id);
+  });
+
+  app.post<{ Params: { id: string } }>('/api/rooms/:id/resume', async (request) => {
+    const { id } = rooms.find(request.params.id);
+    moderator.resume(id);
+    return rooms.find(id);
+  });
+
+  app.post<{ Params: { id: string; turnId: string } }>('/api/rooms/:id/turns/:turnId/cut', async (request) => {
+    const { id } = rooms.find(request.params.id);
+    moderator.cutTurn(id, request.params.turnId);
+    return rooms.find(id);
+  });
+
+  app.patch<{ Params: { id: string; agentId: string }; Body: { muted: boolean } }>(
+    '/api/rooms/:id/agents/:agentId',
+    {
+      schema: {
+        body: { type: 'object', required: ['muted'], properties: { muted: { type: 'boolean' } } },
+      },
+    },
+    async (request) => {
+      const { id } = rooms.find(request.params.id);
+      moderator.setMuted(id, request.params.agentId, request.body.muted);
+      return rooms.find(id);
+    },
+  );
+
+  app.patch<{ Params: { id: string }; Body: Partial<RoomRules> }>(
+    '/api/rooms/:id/rules',
+    {
+      schema: {
+        body: {
+          type: 'object',
+          additionalProperties: false,
+          properties: {
+            responders: { enum: ['mentioned', 'all'] },
+            maxAgentMessagesPerRound: { type: 'integer', minimum: 1, maximum: MAX_MESSAGES_PER_ROUND },
+          },
+        },
+      },
+    },
+    async (request) => {
+      const { id } = rooms.find(request.params.id);
+      rooms.setRules(id, request.body);
+      return rooms.find(id);
+    },
+  );
 
   app.get('/ws', { websocket: true }, (socket) => {
     let subscribedRoom: string | null = null;

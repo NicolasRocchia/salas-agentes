@@ -1,0 +1,111 @@
+import { useState, type KeyboardEvent } from 'react';
+import { ADAPTERS, type AdapterId } from '../shared/adapters.ts';
+import { MAX_MESSAGES_PER_ROUND, type Participant, type Room, type RoomRules } from '../shared/types.ts';
+import { AddAgent } from './AddAgent.tsx';
+import { cutTurn, setMuted, setRules } from './api.ts';
+import { Elapsed } from './Elapsed.tsx';
+import { InviteButton } from './InviteButton.tsx';
+import { useAction } from './useAction.ts';
+
+interface RoomPanelProps {
+  room: Room;
+  open: boolean;
+  onClose: () => void;
+}
+
+export function RoomPanel({ room, open, onClose }: RoomPanelProps) {
+  const agents = room.participants.filter((participant) => participant.adapter !== 'human');
+  return (
+    <aside id="room-panel" className={open ? 'panel open' : 'panel'} aria-label="Agentes y reglas">
+      <div className="panel-title">
+        <h2>Agentes</h2>
+        <button className="small panel-toggle" onClick={onClose}>Cerrar</button>
+      </div>
+      {agents.length === 0 && <p className="muted">Todavía no hay agentes en esta sala.</p>}
+      <ul className="agent-list">
+        {agents.map((agent) => <AgentCard key={agent.id} room={room} agent={agent} />)}
+      </ul>
+      <AddAgent room={room} />
+      <InviteButton room={room} />
+      <Rules key={room.rules.maxAgentMessagesPerRound} room={room} />
+    </aside>
+  );
+}
+
+function AgentCard({ room, agent }: { room: Room; agent: Participant }) {
+  const { busy, problem, run } = useAction();
+  const turn = room.turn?.agentId === agent.id ? room.turn : null;
+  const info = ADAPTERS[agent.adapter as AdapterId];
+  const waiting = room.rules.responders === 'all' ? 'En espera' : 'Esperando mención';
+
+  return (
+    <li className={turn ? 'agent thinking' : 'agent'}>
+      <div className="agent-info">
+        <span className="agent-name" style={{ color: agent.color ?? undefined }}>{agent.name}</span>
+        <span className="muted">{info ? info.label : 'Externo'}</span>
+        <span className={turn ? 'agent-state' : 'muted'}>
+          {turn ? <>Pensando · <Elapsed since={turn.startedAt} /></> : agent.muted ? 'En silencio' : info ? waiting : 'Conectado por su cuenta'}
+        </span>
+      </div>
+      <div className="agent-actions">
+        {turn && (
+          <button className="small" disabled={busy} onClick={() => run(() => cutTurn(room.id, turn.id))}>
+            Cortar turno
+          </button>
+        )}
+        <button
+          className="small"
+          disabled={busy}
+          aria-label={`${agent.muted ? 'Dejar hablar a' : 'Silenciar a'} ${agent.name}`}
+          onClick={() => run(() => setMuted(room.id, agent.id, !agent.muted))}
+        >
+          {agent.muted ? 'Dejar hablar' : 'Silenciar'}
+        </button>
+      </div>
+      {problem && <p className="error" role="alert">{problem}</p>}
+    </li>
+  );
+}
+
+function Rules({ room }: { room: Room }) {
+  const { responders, maxAgentMessagesPerRound } = room.rules;
+  const [limit, setLimit] = useState(String(maxAgentMessagesPerRound));
+  const { busy, problem, run } = useAction();
+
+  const save = (changes: Partial<RoomRules>) => run(() => setRules(room.id, changes));
+
+  const saveLimit = () => {
+    const value = Number(limit);
+    if (Number.isInteger(value) && value >= 1 && value <= MAX_MESSAGES_PER_ROUND) {
+      if (value !== maxAgentMessagesPerRound) void save({ maxAgentMessagesPerRound: value });
+    } else setLimit(String(maxAgentMessagesPerRound));
+  };
+
+  return (
+    <section className="rules" aria-labelledby="rules-title">
+      <h2 id="rules-title">Reglas de la sala</h2>
+      <label htmlFor="rule-responders">Quién responde</label>
+      <select
+        id="rule-responders"
+        value={responders}
+        disabled={busy}
+        onChange={(event) => save({ responders: event.target.value as RoomRules['responders'] })}
+      >
+        <option value="mentioned">Solo el mencionado</option>
+        <option value="all">Todos, si no menciono a nadie</option>
+      </select>
+      <label htmlFor="rule-limit">Tope de mensajes de agentes por ronda (1 a {MAX_MESSAGES_PER_ROUND})</label>
+      <input
+        id="rule-limit"
+        type="number"
+        min={1}
+        max={MAX_MESSAGES_PER_ROUND}
+        value={limit}
+        onChange={(event) => setLimit(event.target.value)}
+        onBlur={saveLimit}
+        onKeyDown={(event: KeyboardEvent) => event.key === 'Enter' && saveLimit()}
+      />
+      {problem && <p className="error" role="alert">{problem}</p>}
+    </section>
+  );
+}

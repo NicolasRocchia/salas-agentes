@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Chat } from './Chat.tsx';
 import { RoomList } from './RoomList.tsx';
+import { RoomPanel } from './RoomPanel.tsx';
 import { useLiveRooms } from './useLiveRooms.ts';
 
 const readHash = () => location.hash.slice(1);
@@ -8,6 +9,7 @@ const readHash = () => location.hash.slice(1);
 export function App() {
   const { rooms, eventsByRoom, connected, addRooms, subscribe } = useLiveRooms();
   const [selectedId, setSelectedId] = useState(readHash);
+  const [panelOpen, setPanelOpen] = useState(false);
   const activeRoom = rooms?.find((room) => room.id === selectedId) ?? rooms?.[0];
   const activeId = activeRoom?.id;
 
@@ -41,11 +43,20 @@ export function App() {
           </div>
         )}
         {activeRoom ? (
-          <Chat key={activeRoom.id} room={activeRoom} events={eventsByRoom[activeRoom.id]} />
+          <Chat
+            key={activeRoom.id}
+            room={activeRoom}
+            events={eventsByRoom[activeRoom.id]}
+            panelOpen={panelOpen}
+            onTogglePanel={() => setPanelOpen(!panelOpen)}
+          />
         ) : (
           rooms && <p className="empty">Todavía no hay salas. Creá la primera para empezar.</p>
         )}
       </main>
+      {activeRoom && (
+        <RoomPanel key={activeRoom.id} room={activeRoom} open={panelOpen} onClose={() => setPanelOpen(false)} />
+      )}
     </div>
   );
 }

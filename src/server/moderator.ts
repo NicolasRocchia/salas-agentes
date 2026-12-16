@@ -1,11 +1,12 @@
-import type { RoomEvent } from '../shared/types.ts';
+import type { Participant, RoomEvent } from '../shared/types.ts';
 import type { AgentAdapter, TurnRequest, TurnResult } from './adapters/adapter.ts';
 import { newToken } from './agents.ts';
+import { HUMAN_ID } from './db.ts';
 import { RequestError } from './errors.ts';
 import { buildPrompt, TURN_SYSTEM } from './prompt.ts';
 import type { Rooms, Turn, TurnEnd } from './rooms.ts';
 
-type CutReason = 'stopped' | 'inactive' | 'closing';
+type CutReason = 'stopped' | 'skipped' | 'inactive' | 'closing';
 
 interface ActiveTurn {
   turn: Turn;
@@ -33,6 +34,15 @@ const minutesFormat = new Intl.NumberFormat('es-AR', {
   maximumFractionDigits: 1,
 });
 
+const listFormat = new Intl.ListFormat('es-AR', { type: 'conjunction' });
+
+function describeMuted(participants: Participant[]): string {
+  const names = listFormat.format(participants.map(({ name }) => name));
+  return participants.length === 1
+    ? `${names} está en silencio: no va a responder.`
+    : `${names} están en silencio: no van a responder.`;
+}
+
 export class Moderator {
   readonly #rooms: Rooms;
   readonly #adapters: Map<string, AgentAdapter>;
@@ -52,9 +62,7 @@ export class Moderator {
   start(): void {
     this.#rooms.closeLostTurns();
     this.#unsubscribe = this.#rooms.subscribe((notice) => {
-      if (notice.type !== 'event' || notice.event.type !== 'message') return;
-      // Un turno registra eventos: iniciarlo durante el aviso los entregaría antes que este mensaje.
-      queueMicrotask(() => this.#enqueueMentioned(notice.event));
+      if (notice.type === 'event' && notice.event.type === 'message') this.#receive(notice.event);
     });
   }
 
@@ -71,11 +79,25 @@ export class Moderator {
   }
 
   stop(roomId: string): void {
-    const active = this.#active.get(roomId);
-    if (!active?.turn.open) return;
     this.#queues.delete(roomId);
-    this.#rooms.halt(roomId, 'stopped');
-    this.#cut(active, 'stopped');
+    this.#rooms.stop(roomId);
+    const active = this.#active.get(roomId);
+    if (active?.turn.open) this.#cut(active, 'stopped');
+  }
+
+  resume(roomId: string): void {
+    this.#rooms.setPaused(roomId, false);
+    this.#advance(roomId);
+  }
+
+  cutTurn(roomId: string, turnId: string): void {
+    const active = this.#active.get(roomId);
+    if (active?.turn.open && active.turn.id === turnId) this.#cut(active, 'skipped');
+  }
+
+  setMuted(roomId: string, agentId: string, muted: boolean): void {
+    this.#rooms.setMuted(roomId, agentId, muted);
+    if (muted) this.#queues.get(roomId)?.delete(agentId);
   }
 
   async close(): Promise<void> {
@@ -93,39 +115,45 @@ export class Moderator {
     active.abort.abort();
   }
 
-  #enqueueMentioned(event: RoomEvent): void {
-    if (this.#closing || event.mentions.length === 0) return;
-    try {
-      const managed = this.#rooms
-        .find(event.roomId)
-        .participants.filter(({ id, adapter }) => event.mentions.includes(id) && this.#adapters.has(adapter));
-      if (managed.length === 0) return;
-      const queue = this.#queues.get(event.roomId) ?? new Set();
-      this.#queues.set(event.roomId, queue);
-      for (const { id } of managed) queue.add(id);
-      this.#advance(event.roomId);
-    } catch (error) {
-      console.error('No se pudo encolar un turno:', error);
-    }
+  #receive(event: RoomEvent): void {
+    const { participants, rules } = this.#rooms.find(event.roomId);
+    const mentioned = participants.filter(({ id }) => event.mentions.includes(id));
+    const forEveryone = rules.responders === 'all' && event.author === HUMAN_ID && mentioned.length === 0;
+    const called = (forEveryone ? participants : mentioned).filter(
+      ({ muted, adapter }) => !muted && this.#adapters.has(adapter),
+    );
+    const muted = mentioned.filter((participant) => participant.muted);
+    if (called.length === 0 && muted.length === 0) return;
+
+    const queue = this.#queues.get(event.roomId) ?? new Set();
+    this.#queues.set(event.roomId, queue);
+    for (const { id } of called) queue.add(id);
+
+    // Avisar e iniciar turnos registra eventos: hacerlo acá los entregaría antes que este mensaje.
+    queueMicrotask(() => {
+      if (this.#closing) return;
+      try {
+        if (muted.length > 0) this.#rooms.addNotice(event.roomId, describeMuted(muted));
+        this.#advance(event.roomId);
+      } catch (error) {
+        console.error('No se pudo iniciar un turno:', error);
+      }
+    });
   }
 
   #advance(roomId: string): void {
     const queue = this.#queues.get(roomId);
     if (this.#closing || this.#active.has(roomId) || !queue?.size) return;
 
-    const { status, participants } = this.#rooms.find(roomId);
-    if (status === 'paused' || status === 'stopped') {
+    const { status, paused, rules, roundMessages, participants } = this.#rooms.find(roomId);
+    if (paused) return;
+    if (status === 'limit' || status === 'stopped') {
       queue.clear();
       return;
     }
-    const { maxAgentMessagesPerRound: limit } = this.#rooms.rules(roomId);
-    if (this.#rooms.agentMessagesInRound(roomId) >= limit) {
+    if (roundMessages >= rules.maxAgentMessagesPerRound) {
       queue.clear();
-      this.#rooms.halt(
-        roomId,
-        'paused',
-        `Los agentes llegaron al tope de ${limit} mensajes seguidos. Escribí algo para que sigan.`,
-      );
+      this.#rooms.reachLimit(roomId);
       return;
     }
 
@@ -221,8 +249,8 @@ export class Moderator {
       details: { outcome, command, exitCode, durationMs, usage, ...(outcome === 'failed' && { error }) },
     };
     const name = turn.agentName;
-    if (cut === 'stopped') return { ...end, note: `Detuviste el turno de ${name}.` };
-    if (turn.answered) return end;
+    if (turn.answered || cut === 'stopped') return end;
+    if (cut === 'skipped') return { ...end, note: `Cortaste el turno de ${name}.` };
     if (cut === 'closing') return { ...end, note: `El turno de ${name} se interrumpió porque la app se cerró.` };
     if (cut === 'inactive') {
       const limit = minutesFormat.format(adapter.inactivityTimeoutMs / 60_000);
