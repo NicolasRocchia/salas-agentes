@@ -3,6 +3,8 @@ import { DatabaseSync } from 'node:sqlite';
 export const HUMAN_ID = 'human';
 export const SYSTEM_ID = 'system';
 
+const BUSY_TIMEOUT_MS = 2000;
+
 const MIGRATIONS = [
   `
   CREATE TABLE rooms (
@@ -74,7 +76,7 @@ function schemaVersion(db: DatabaseSync): number {
 }
 
 export function openDatabase(path: string): DatabaseSync {
-  const db = new DatabaseSync(path);
+  const db = new DatabaseSync(path, { timeout: BUSY_TIMEOUT_MS });
   // Sin recursive_triggers, INSERT OR REPLACE borra eventos sin disparar events_no_delete.
   db.exec(`
     PRAGMA journal_mode = WAL;

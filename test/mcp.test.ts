@@ -1,0 +1,249 @@
+import assert from 'node:assert/strict';
+import { test, type TestContext } from 'node:test';
+import { startApp, until } from './helpers.ts';
+
+type Json = Record<string, any>;
+
+async function post(origin: string, headers: Record<string, string>, message: Json, signal?: AbortSignal) {
+  return fetch(`${origin}/mcp`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'application/json, text/event-stream',
+      'MCP-Protocol-Version': '2025-11-25',
+      ...headers,
+    },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, ...message }),
+    ...(signal && { signal }),
+  });
+}
+
+function parseResult(text: string): Json {
+  const data = text.startsWith('{') ? text : /^data: (\{.*)$/m.exec(text)![1]!;
+  return JSON.parse(data).result;
+}
+
+async function setUp(t: TestContext) {
+  const app = await startApp(t);
+  const room = app.rooms.create('Pruebas');
+  const addAgent = (name: string) => {
+    const { token } = app.agents.create(name);
+    const call = async (tool: string, args: Json = {}, signal?: AbortSignal) => {
+      const response = await post(
+        app.origin,
+        { Authorization: `Bearer ${token}` },
+        { method: 'tools/call', params: { name: tool, arguments: { room: room.id, ...args } } },
+        signal,
+      );
+      const { content, isError } = parseResult(await response.text());
+      return isError ? { error: content[0].text as string } : (JSON.parse(content[0].text) as Json);
+    };
+    return { id: app.agents.idByToken(token)!, token, call };
+  };
+  const say = (body: string) =>
+    app.rooms.postMessage({ roomId: room.id, author: 'human', body, clientId: crypto.randomUUID() }).event;
+  return { ...app, room, addAgent, say };
+}
+
+const bodies = (page: Json) => page.events.map((event: Json) => event.body).filter(Boolean);
+
+test('exige token, admite que falte Origin y rechaza uno ajeno', async (t) => {
+  const { origin, addAgent } = await setUp(t);
+  const { token } = addAgent('Claude');
+  const status = async (headers: Record<string, string>) =>
+    (await post(origin, headers, { method: 'tools/list' })).status;
+  const Authorization = `Bearer ${token}`;
+
+  assert.equal(await status({}), 401);
+  assert.equal(await status({ Authorization: 'Bearer otro' }), 401);
+  assert.equal(await status({ Authorization }), 200);
+  assert.equal(await status({ Authorization, Origin: origin }), 200);
+  assert.equal(await status({ Authorization, Origin: 'http://otra-web.example' }), 403);
+});
+
+test('el token de un agente no reemplaza el control de origen de la API', async (t) => {
+  const { app, host, addAgent } = await setUp(t);
+  const response = await app.inject({
+    method: 'POST',
+    url: '/api/rooms',
+    headers: { host, authorization: `Bearer ${addAgent('Claude').token}` },
+    payload: { name: 'x' },
+  });
+  assert.equal(response.statusCode, 403);
+});
+
+test('un agente entra, lee y responde con su propia identidad', async (t) => {
+  const { rooms, room, addAgent, say } = await setUp(t);
+  const claude = addAgent('Claude');
+  assert.match((await claude.call('read')).error, /room_join/);
+  say('hola @claude, ¿estás?');
+
+  const joined = await claude.call('room_join', { room: 'pruebas' });
+  assert.equal(joined.room.id, room.id);
+  assert.equal(joined.you, 'Claude');
+  assert.deepEqual(joined.participants, [
+    { name: 'Nico', kind: 'user' },
+    { name: 'Claude', kind: 'agent' },
+  ]);
+  await claude.call('room_join');
+  assert.equal(rooms.eventsSince(room.id, 0).filter((event) => event.type === 'join').length, 2);
+
+  assert.deepEqual(bodies(await claude.call('read')), ['hola @claude, ¿estás?']);
+  assert.deepEqual((await claude.call('read')).events, []);
+
+  const sent = await claude.call('send', { body: 'acá estoy @Nico' });
+  const event = rooms.eventsSince(room.id, 0).at(-1)!;
+  assert.deepEqual([event.seq, event.author, event.mentions], [sent.seq, claude.id, ['human']]);
+});
+
+test('una sala inexistente o repetida devuelve las opciones', async (t) => {
+  const { rooms, room, addAgent } = await setUp(t);
+  const claude = addAgent('Claude');
+  assert.match((await claude.call('room_join', { room: 'nada' })).error, new RegExp(room.id));
+  const twin = rooms.create('Pruebas');
+  const { error } = await claude.call('room_join', { room: 'Pruebas' });
+  assert.match(error, /varias/);
+  assert.ok(error.includes(room.id) && error.includes(twin.id));
+});
+
+test('una respuesta perdida se recupera con since sin mover el cursor', async (t) => {
+  const { addAgent, say } = await setUp(t);
+  const claude = addAgent('Claude');
+  await claude.call('room_join');
+  const { next_cursor: received } = await claude.call('read');
+  say('uno');
+  say('dos');
+  await claude.call('read');
+
+  assert.deepEqual(bodies(await claude.call('read', { since: received })), ['uno', 'dos']);
+  assert.deepEqual((await claude.call('read')).events, []);
+  const future = await claude.call('read', { since: 999_999 });
+  assert.deepEqual(future.events, []);
+  say('tres');
+  assert.deepEqual(bodies(await claude.call('read')), ['tres']);
+});
+
+test('lee por partes, sin trabarse con un mensaje enorme', async (t) => {
+  const { addAgent, say } = await setUp(t);
+  const claude = addAgent('Claude');
+  await claude.call('room_join');
+  await claude.call('read');
+  const sent = ['a', 'b'.repeat(100_000), 'c', 'd'.repeat(30_000), 'e'.repeat(30_000)];
+  sent.forEach(say);
+
+  const received: string[] = [];
+  let pages = 0;
+  for (let more = true; more; pages++) {
+    const page = await claude.call('read');
+    received.push(...bodies(page));
+    more = page.has_more;
+  }
+  assert.deepEqual(received, sent);
+  assert.equal(pages, 4);
+});
+
+test('wait devuelve enseguida lo que ya estaba pendiente', async (t) => {
+  const { addAgent, say } = await setUp(t);
+  const claude = addAgent('Claude');
+  await claude.call('room_join');
+  say('antes de esperar');
+  await claude.call('send', { body: 'algo mío después' });
+  assert.deepEqual(bodies(await claude.call('wait')), ['antes de esperar', 'algo mío después']);
+});
+
+test('wait ignora lo propio, despierta con lo ajeno y vence vacío', async (t) => {
+  const { addAgent, say } = await setUp(t);
+  const claude = addAgent('Claude');
+  await claude.call('room_join');
+  await claude.call('read');
+
+  let finished = false;
+  const waiting = claude.call('wait', { timeout: 5 }).finally(() => (finished = true));
+  await claude.call('send', { body: 'propio' });
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  assert.equal(finished, false);
+  say('ajeno');
+  assert.deepEqual(bodies(await waiting), ['propio', 'ajeno']);
+  assert.deepEqual((await claude.call('wait', { timeout: 0.05 })).events, []);
+});
+
+test('dos esperas del mismo agente no repiten ni pierden mensajes', async (t) => {
+  const { addAgent, say } = await setUp(t);
+  const claude = addAgent('Claude');
+  await claude.call('room_join');
+  await claude.call('read');
+  const waits = [claude.call('wait', { timeout: 5 }), claude.call('wait', { timeout: 5 })];
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  say('uno');
+  await Promise.race(waits);
+  say('dos');
+  assert.deepEqual((await Promise.all(waits)).flatMap(bodies).sort(), ['dos', 'uno']);
+});
+
+test('cancelar una espera no marca nada como leído', async (t) => {
+  const { rooms, room, addAgent, say } = await setUp(t);
+  const claude = addAgent('Claude');
+  await claude.call('room_join');
+  await claude.call('read');
+  const spy = t.mock.method(rooms, 'waitForUnread');
+  const controller = new AbortController();
+  const waiting = claude.call('wait', {}, controller.signal).catch((error: Error) => error.name);
+  await until(() => spy.mock.callCount() === 1);
+  controller.abort();
+  assert.equal(await waiting, 'AbortError');
+  const page = await spy.mock.calls[0]!.result;
+  assert.deepEqual(page!.events, []);
+
+  const { seq } = say('después');
+  assert.ok(rooms.cursor(room.id, claude.id) < seq);
+  assert.deepEqual(bodies(await claude.call('read')), ['después']);
+});
+
+test('reintentar un send con el mismo client_id no duplica', async (t) => {
+  const { rooms, room, addAgent } = await setUp(t);
+  const claude = addAgent('Claude');
+  await claude.call('room_join');
+  const first = await claude.call('send', { body: 'hola', client_id: 'x' });
+  const retry = await claude.call('send', { body: 'hola', client_id: 'x' });
+  assert.equal(first.seq, retry.seq);
+  await claude.call('send', { body: 'hola' });
+  await claude.call('send', { body: 'hola' });
+  assert.equal(rooms.eventsSince(room.id, 0).filter((event) => event.body === 'hola').length, 3);
+});
+
+test('las menciones se resuelven igual desde la web y desde MCP', async (t) => {
+  const { rooms, room, addAgent, say } = await setUp(t);
+  const [jose, gpt] = [addAgent('José'), addAgent('GPT')];
+  await jose.call('room_join');
+  await gpt.call('room_join');
+
+  assert.deepEqual(say('@GPT, seguí vos. Copia a @jose.').mentions, [gpt.id, jose.id]);
+  assert.deepEqual(say(`(@${'José'.normalize('NFD')}) mirá`).mentions, [jose.id]);
+  assert.deepEqual(say('correo x@gpt.com, @GPTs y @nadie').mentions, []);
+
+  await jose.call('send', { body: 'soy @José', mentions: ['@gpt'] });
+  assert.deepEqual(rooms.eventsSince(room.id, 0).at(-1)!.mentions, [gpt.id]);
+  assert.match((await jose.call('send', { body: 'x', mentions: ['Grok'] })).error, /Participantes: Nico, José, GPT/);
+});
+
+test('un token renovado deja de aceptar el anterior', async (t) => {
+  const { origin, agents, addAgent } = await setUp(t);
+  const { token } = addAgent('Claude');
+  agents.renewToken('Claude');
+  const response = await post(origin, { Authorization: `Bearer ${token}` }, { method: 'tools/list' });
+  assert.equal(response.status, 401);
+});
+
+test('el servidor cierra aunque haya esperas abiertas', async (t) => {
+  const { app, rooms, addAgent } = await setUp(t);
+  const claude = addAgent('Claude');
+  await claude.call('room_join');
+  await claude.call('read');
+  const spy = t.mock.method(rooms, 'waitForUnread');
+  const waiting = claude.call('wait').catch(() => null);
+  await until(() => spy.mock.callCount() === 1);
+  const start = Date.now();
+  await app.close();
+  await waiting;
+  assert.ok(Date.now() - start < 2000);
+});

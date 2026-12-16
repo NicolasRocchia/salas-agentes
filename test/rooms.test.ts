@@ -3,7 +3,6 @@ import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { openDatabase } from '../src/server/db.ts';
-import { ClientIdConflictError, RoomNotFoundError } from '../src/server/rooms.ts';
 import { onEnd, openRooms, tempDir } from './helpers.ts';
 
 test('el historial sobrevive a un reinicio', (t) => {
@@ -55,7 +54,7 @@ test('reintentar un envío devuelve el evento original', (t) => {
 
   assert.deepEqual(retry, { event: first.event, created: false });
   assert.equal(notices, 1);
-  assert.throws(() => rooms.postMessage({ ...message, body: 'otro' }), ClientIdConflictError);
+  assert.throws(() => rooms.postMessage({ ...message, body: 'otro' }), /ya se usó/);
   assert.equal(rooms.eventsSince(room.id, 0).length, 2);
 });
 
@@ -93,7 +92,7 @@ test('una conexión que falla no impide avisar a las demás', (t) => {
 test('una sala inexistente da error', (t) => {
   const { db, rooms } = openRooms(tempDir(t));
   onEnd(t, () => db.close());
-  assert.throws(() => rooms.eventsSince('nada', 0), RoomNotFoundError);
+  assert.throws(() => rooms.eventsSince('nada', 0), /no existe/);
 });
 
 test('no abre una base de una versión más nueva', (t) => {

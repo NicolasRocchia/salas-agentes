@@ -3,15 +3,26 @@ import fastifyStatic from '@fastify/static';
 import fastifyWebsocket from '@fastify/websocket';
 import Fastify, { type FastifyInstance } from 'fastify';
 import type { ClientMessage, ServerMessage } from '../shared/types.ts';
+import type { Agents } from './agents.ts';
 import { HUMAN_ID } from './db.ts';
-import { ClientIdConflictError, RoomNotFoundError, type Rooms } from './rooms.ts';
+import { RequestError } from './errors.ts';
+import { createMcpEndpoint } from './mcp.ts';
+import type { Rooms } from './rooms.ts';
+
+declare module 'fastify' {
+  interface FastifyRequest {
+    agentId: string;
+  }
+}
 
 interface AppOptions {
+  agents: Agents;
   rooms: Rooms;
   allowedHosts: string[];
   webDir?: string;
 }
 
+const MCP_PATH = '/mcp';
 const READ_METHODS = new Set(['GET', 'HEAD']);
 
 function parseClientMessage(raw: string): ClientMessage | null {
@@ -28,7 +39,8 @@ function parseClientMessage(raw: string): ClientMessage | null {
   }
 }
 
-export async function createApp({ rooms, allowedHosts, webDir }: AppOptions): Promise<FastifyInstance> {
+export async function createApp(options: AppOptions): Promise<FastifyInstance> {
+  const { agents, rooms, allowedHosts, webDir } = options;
   const app = Fastify({ forceCloseConnections: true });
   const hosts = new Set(allowedHosts);
   const origins = new Set(allowedHosts.map((host) => `http://${host}`));
@@ -38,7 +50,8 @@ export async function createApp({ rooms, allowedHosts, webDir }: AppOptions): Pr
 
   app.addHook('onRequest', async (request, reply) => {
     const { host, origin, upgrade } = request.headers;
-    const needsOrigin = !READ_METHODS.has(request.method) || upgrade !== undefined;
+    const isMcp = request.routeOptions.url === MCP_PATH;
+    const needsOrigin = !isMcp && (!READ_METHODS.has(request.method) || upgrade !== undefined);
     const originAllowed = origin === undefined ? !needsOrigin : origins.has(origin);
     if (!host || !hosts.has(host) || !originAllowed) {
       return reply.code(403).send({ message: 'Origen no permitido.' });
@@ -46,8 +59,6 @@ export async function createApp({ rooms, allowedHosts, webDir }: AppOptions): Pr
   });
 
   app.setErrorHandler((error: Error & { statusCode?: number }, _request, reply) => {
-    if (error instanceof RoomNotFoundError) return reply.code(404).send({ message: error.message });
-    if (error instanceof ClientIdConflictError) return reply.code(409).send({ message: error.message });
     if (error.statusCode && error.statusCode < 500) {
       return reply.code(error.statusCode).send({ message: error.message });
     }
@@ -116,15 +127,39 @@ export async function createApp({ rooms, allowedHosts, webDir }: AppOptions): Pr
         subscribedRoom = message.roomId;
         send({ type: 'events', roomId: message.roomId, events });
       } catch (error) {
-        if (!(error instanceof RoomNotFoundError)) console.error(error);
+        const expected = error instanceof RequestError;
+        if (!expected) console.error(error);
         send({
           type: 'error',
-          message: error instanceof RoomNotFoundError ? error.message : 'No se pudo leer la sala.',
+          message: expected ? error.message : 'No se pudo leer la sala.',
         });
       }
     });
     socket.on('error', (error) => console.error('Error de WebSocket:', error));
     socket.on('close', unsubscribe);
+  });
+
+  const mcp = createMcpEndpoint(rooms);
+  app.addHook('preClose', () => mcp.close());
+  app.decorateRequest('agentId', '');
+  app.route({
+    method: ['GET', 'POST', 'DELETE'],
+    url: MCP_PATH,
+    onRequest: async (request, reply) => {
+      const token = /^Bearer (\S+)$/i.exec(request.headers.authorization ?? '')?.[1];
+      const agentId = token && agents.idByToken(token);
+      if (!agentId) return reply.code(401).send({ message: 'Token no válido.' });
+      request.agentId = agentId;
+    },
+    handler: async (request, reply) => {
+      reply.hijack();
+      try {
+        await mcp.handle(request.raw, reply.raw, request.agentId, request.body);
+      } catch (error) {
+        console.error('Falló un pedido MCP:', error);
+        reply.raw.destroy();
+      }
+    },
   });
 
   if (webDir && existsSync(webDir)) await app.register(fastifyStatic, { root: webDir });

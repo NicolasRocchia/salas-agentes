@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { TestContext } from 'node:test';
 import type { RoomEvent, ServerMessage } from '../src/shared/types.ts';
+import { Agents } from '../src/server/agents.ts';
 import { createApp } from '../src/server/app.ts';
 import { openDatabase } from '../src/server/db.ts';
 import { Rooms } from '../src/server/rooms.ts';
@@ -37,7 +38,7 @@ export function tempDir(t: TestContext): string {
 
 export function openRooms(dir: string) {
   const db = openDatabase(join(dir, 'salas.db'));
-  return { db, rooms: new Rooms(db, join(dir, 'salas')) };
+  return { db, agents: new Agents(db), rooms: new Rooms(db, join(dir, 'salas')) };
 }
 
 export async function freePort(): Promise<number> {
@@ -51,16 +52,16 @@ export async function freePort(): Promise<number> {
 
 export async function startApp(t: TestContext, extraHosts: string[] = []) {
   const dir = tempDir(t);
-  const { db, rooms } = openRooms(dir);
+  const { db, agents, rooms } = openRooms(dir);
   const port = await freePort();
   const host = `127.0.0.1:${port}`;
-  const app = await createApp({ rooms, allowedHosts: [host, ...extraHosts] });
+  const app = await createApp({ agents, rooms, allowedHosts: [host, ...extraHosts] });
   await app.listen({ host: '127.0.0.1', port });
   onEnd(t, async () => {
     await app.close();
     db.close();
   });
-  return { app, rooms, port, host, origin: `http://${host}` };
+  return { app, agents, rooms, port, host, origin: `http://${host}` };
 }
 
 export function upgradeStatus(url: string, headers: Record<string, string>): Promise<number> {

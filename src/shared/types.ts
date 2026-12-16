@@ -11,10 +11,17 @@ export type EventType =
   | 'doc_patch'
   | 'error';
 
+export interface Participant {
+  id: string;
+  name: string;
+  adapter: string;
+}
+
 export interface Room {
   id: string;
   name: string;
   status: RoomStatus;
+  participants: Participant[];
   createdAt: string;
 }
 
@@ -24,7 +31,9 @@ export interface RoomEvent {
   type: EventType;
   author: string;
   authorName: string;
+  authorColor: string | null;
   body: string | null;
+  mentions: string[];
   createdAt: string;
 }
 

@@ -1,18 +1,19 @@
 import { mkdirSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
 import { DEV_WEB_PORT, HOST, PORT } from '../shared/network.ts';
+import { Agents } from './agents.ts';
 import { createApp } from './app.ts';
 import { openDatabase } from './db.ts';
+import { dataDir, databasePath, projectRoot } from './paths.ts';
 import { Rooms } from './rooms.ts';
 
-const projectRoot = resolve(import.meta.dirname, '../..');
-const dataDir = join(projectRoot, 'salas-data');
 const isDev = process.argv.includes('--dev');
 const ports = isDev ? [PORT, DEV_WEB_PORT] : [PORT];
 
 mkdirSync(dataDir, { recursive: true });
-const db = openDatabase(join(dataDir, 'salas.db'));
+const db = openDatabase(databasePath);
 const app = await createApp({
+  agents: new Agents(db),
   rooms: new Rooms(db, join(dataDir, 'salas')),
   allowedHosts: ports.flatMap((port) => [`${HOST}:${port}`, `localhost:${port}`]),
   webDir: join(projectRoot, 'dist/web'),
