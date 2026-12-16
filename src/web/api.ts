@@ -63,6 +63,9 @@ export const retryTurn = (roomId: string, turnId: string) =>
 export const setMuted = (roomId: string, agentId: string, muted: boolean) =>
   request<Room>(`/api/rooms/${roomId}/agents/${agentId}`, { muted }, 'PATCH');
 
+export const setRole = (roomId: string, agentId: string, role: string | null) =>
+  request<Room>(`/api/rooms/${roomId}/agents/${agentId}`, { role }, 'PATCH');
+
 export const setRules = (roomId: string, rules: Partial<RoomRules>) =>
   request<Room>(`/api/rooms/${roomId}/rules`, rules, 'PATCH');
 

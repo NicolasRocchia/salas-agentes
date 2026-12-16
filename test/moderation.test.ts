@@ -259,3 +259,42 @@ test('una caída en pleno turno conserva la pausa y el silencio', (t) => {
   const { status, paused, participants } = reopened.rooms.find(room.id);
   assert.deepEqual([status, paused, participants.at(-1)!.muted], ['idle', true, true]);
 });
+
+test('el rol vale por sala, llega en el próximo turno y los demás lo ven', async (t) => {
+  const { rooms, room, adapter, addAgent, say, act, current, ended, events } = await setUp(t);
+  const ana = addAgent('Ana');
+  addAgent('Beto');
+  const other = rooms.create('Otra');
+  addAgent('Ana', other.id);
+  say('@Ana hola');
+  await ended(1);
+  assert.match(adapter.turns[0]!.request.prompt, /No tenés un rol/);
+
+  assert.equal(await act('PATCH', `agents/${ana}`, { role: '  Revisá "todo"  ' }), 200);
+  await act('PATCH', `agents/${ana}`, { role: 'Revisá "todo"' });
+  assert.equal(current().participants.find(({ id }) => id === ana)!.role, 'Revisá "todo"');
+  assert.equal(rooms.find(other.id).participants.find(({ id }) => id === ana)!.role, null);
+  assert.deepEqual(events('role').map((event) => event.body), ['Rol de Ana: Revisá "todo"']);
+  await settle();
+  assert.equal(adapter.turns.length, 1);
+
+  say('@Ana y @Beto sigan');
+  await ended(3);
+  const [, forAna, forBeto] = adapter.turns.map((turn) => turn.request);
+  assert.equal(forAna!.sessionId, 'sesion-1');
+  assert.ok(forAna!.prompt.includes(`Tu rol en esta sala, definido por la persona: ${JSON.stringify('Revisá "todo"')}`));
+  assert.ok(forBeto!.prompt.includes(`Roles de los demás, definidos por la persona: ${JSON.stringify({ Ana: 'Revisá "todo"' })}`));
+
+  await act('PATCH', `agents/${ana}`, { role: ' ' });
+  assert.equal(current().participants.find(({ id }) => id === ana)!.role, null);
+  assert.equal(events('role')[1]!.body, 'Ana queda sin rol.');
+});
+
+test('la API valida el rol', async (t) => {
+  const { addAgent, act } = await setUp(t);
+  const ana = addAgent('Ana');
+  assert.equal(await act('PATCH', `agents/${ana}`, {}), 400);
+  assert.equal(await act('PATCH', `agents/${ana}`, { role: 'x'.repeat(501) }), 400);
+  assert.equal(await act('PATCH', 'agents/human', { role: 'Jefe' }), 404);
+  assert.equal(await act('PATCH', `agents/${ana}`, { role: null }), 200);
+});

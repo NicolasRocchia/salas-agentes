@@ -455,6 +455,20 @@ export class Rooms {
     });
   }
 
+  setRole(roomId: string, agentId: string, role: string | null): void {
+    this.change(roomId, ({ participants }) => {
+      const agent = participants.find(({ id, adapter }) => id === agentId && adapter !== 'human');
+      if (!agent) throw new RequestError(404, 'Ese agente no está en la sala.');
+      if (agent.role === role) return null;
+      this.#db.prepare('UPDATE room_agents SET role = ? WHERE room_id = ? AND agent_id = ?').run(role, roomId, agentId);
+      return {
+        type: 'role',
+        author: HUMAN_ID,
+        body: role ? `Rol de ${agent.name}: ${role}` : `${agent.name} queda sin rol.`,
+      };
+    });
+  }
+
   setRules(roomId: string, changes: Partial<RoomRules>): void {
     this.change(roomId, ({ rules }) => {
       const updated = { ...rules, ...changes };
@@ -637,7 +651,7 @@ export class Rooms {
     const room = row as Pick<Room, 'id' | 'name' | 'status' | 'repo' | 'createdAt'> & { paused: number; rules: string };
     const participants = this.#db
       .prepare(
-        `SELECT a.id, a.name, a.adapter, a.model, a.color, ra.muted FROM room_agents ra JOIN agents a ON a.id = ra.agent_id
+        `SELECT a.id, a.name, a.adapter, a.model, a.color, ra.muted, ra.role FROM room_agents ra JOIN agents a ON a.id = ra.agent_id
          WHERE ra.room_id = ? ORDER BY ra.rowid`,
       )
       .all(room.id) as unknown as (Omit<Participant, 'muted'> & { muted: number })[];

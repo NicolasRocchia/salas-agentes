@@ -1,6 +1,7 @@
 export type RoomStatus = 'idle' | 'running' | 'limit' | 'stopped';
 
 export const MAX_MESSAGES_PER_ROUND = 30;
+export const MAX_ROLE_CHARS = 500;
 
 export interface RoomRules {
   responders: 'mentioned' | 'all';
@@ -21,6 +22,7 @@ export type EventType =
   | 'unmute'
   | 'rules'
   | 'repo'
+  | 'role'
   | 'notice'
   | 'doc_patch'
   | 'error';
@@ -32,6 +34,7 @@ export interface Participant {
   model: string | null;
   color: string | null;
   muted: boolean;
+  role: string | null;
 }
 
 export interface ActiveTurn {

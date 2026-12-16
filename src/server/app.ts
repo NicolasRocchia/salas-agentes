@@ -5,6 +5,7 @@ import Fastify, { type FastifyInstance } from 'fastify';
 import { ADAPTER_IDS, modelsOf, type AdapterId } from '../shared/adapters.ts';
 import {
   MAX_MESSAGES_PER_ROUND,
+  MAX_ROLE_CHARS,
   type ClientMessage,
   type RoomRules,
   type ServerMessage,
@@ -177,16 +178,26 @@ export async function createApp(options: AppOptions): Promise<FastifyInstance> {
     return rooms.find(id);
   });
 
-  app.patch<{ Params: { id: string; agentId: string }; Body: { muted: boolean } }>(
+  app.patch<{ Params: { id: string; agentId: string }; Body: { muted?: boolean; role?: string | null } }>(
     '/api/rooms/:id/agents/:agentId',
     {
       schema: {
-        body: { type: 'object', required: ['muted'], properties: { muted: { type: 'boolean' } } },
+        body: {
+          type: 'object',
+          anyOf: [{ required: ['muted'] }, { required: ['role'] }],
+          properties: {
+            muted: { type: 'boolean' },
+            role: { type: ['string', 'null'], maxLength: MAX_ROLE_CHARS },
+          },
+        },
       },
     },
     async (request) => {
       const { id } = rooms.find(request.params.id);
-      moderator.setMuted(id, request.params.agentId, request.body.muted);
+      const { agentId } = request.params;
+      const { muted, role } = request.body;
+      if (role !== undefined) rooms.setRole(id, agentId, role?.trim() || null);
+      if (muted !== undefined) moderator.setMuted(id, agentId, muted);
       return rooms.find(id);
     },
   );

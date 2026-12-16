@@ -144,6 +144,8 @@ label { font-size: 12px; color: var(--muted); }
 .agent-info { display: flex; flex: 1; flex-direction: column; min-width: 0; }
 .agent-name { font-weight: 600; overflow-wrap: anywhere; }
 .agent-state { color: var(--accent); font-size: 12px; }
+.agent-role { flex-basis: 100%; white-space: pre-wrap; overflow-wrap: anywhere; }
+.role-text { resize: vertical; }
 .agent-actions { display: flex; flex-direction: column; gap: 6px; }
 .rules { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
 

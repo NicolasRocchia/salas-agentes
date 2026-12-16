@@ -210,6 +210,7 @@ export function createMcpEndpoint(rooms: Rooms, documents: Documents, repos: Rep
             participants: joined.participants.map((participant) => ({
               name: participant.name,
               kind: kindOf(participant),
+              ...(participant.role && { role: participant.role }),
             })),
             rules: {
               responders: joined.rules.responders,

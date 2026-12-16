@@ -98,6 +98,9 @@ const MIGRATIONS = [
   `
   ALTER TABLE rooms ADD COLUMN repo TEXT;
   `,
+  `
+  ALTER TABLE room_agents ADD COLUMN role TEXT;
+  `,
 ];
 
 // work es síncrono: con una promesa, el COMMIT llegaría antes de que termine.

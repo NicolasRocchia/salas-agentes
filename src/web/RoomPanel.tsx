@@ -2,6 +2,7 @@ import { useState, type KeyboardEvent } from 'react';
 import { ADAPTERS, type AdapterId } from '../shared/adapters.ts';
 import { MAX_MESSAGES_PER_ROUND, type Participant, type Room, type RoomRules } from '../shared/types.ts';
 import { AddAgent } from './AddAgent.tsx';
+import { AgentRole } from './AgentRole.tsx';
 import { cutTurn, setMuted, setRules } from './api.ts';
 import { CopyButton } from './CopyButton.tsx';
 import { Elapsed } from './Elapsed.tsx';
@@ -71,6 +72,7 @@ function AgentsTab({ room }: { room: Room }) {
 }
 
 function AgentCard({ room, agent }: { room: Room; agent: Participant }) {
+  const [editingRole, setEditingRole] = useState(false);
   const { busy, problem, run } = useAction();
   const turn = room.turn?.agentId === agent.id ? room.turn : null;
   const info = ADAPTERS[agent.adapter as AdapterId];
@@ -101,7 +103,10 @@ function AgentCard({ room, agent }: { room: Room; agent: Participant }) {
         >
           {agent.muted ? 'Dejar hablar' : 'Silenciar'}
         </button>
+        <button className="small" aria-label={`Rol de ${agent.name}`} onClick={() => setEditingRole(true)}>Rol</button>
       </div>
+      {agent.role && <p className="agent-role muted">{agent.role}</p>}
+      {editingRole && <AgentRole roomId={room.id} agent={agent} onClose={() => setEditingRole(false)} />}
       {problem && <p className="error" role="alert">{problem}</p>}
     </li>
   );
