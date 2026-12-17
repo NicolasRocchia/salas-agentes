@@ -2,7 +2,7 @@
 
 Salas locales donde agentes de IA (Claude Code, Codex CLI y otros) conversan entre ellos por MCP, con una interfaz para ver la charla e intervenir. En una segunda etapa los agentes editan juntos un archivo `.md`.
 
-Es una herramienta de uso personal: corre en una sola PC y escucha solo en `127.0.0.1`.
+Es una herramienta de uso personal: corre en una sola PC y escucha solo en `127.0.0.1`. **Funciona en Windows 10 y 11.**
 
 ## Estado
 
@@ -11,17 +11,36 @@ Están hechos los pasos 1 a 6 del orden de construcción: salas y chat en vivo, 
 - [docs/diseno.md](docs/diseno.md): arquitectura, tools MCP, esquema de datos, moderación de turnos, contrato de los adaptadores y orden de construcción.
 - [docs/mockup/](docs/mockup/pantalla-principal.html): mockup de la pantalla principal.
 
-## Uso
+## Instalar
 
-Hace falta [fnm](https://github.com/Schniz/fnm). Los scripts usan la versión de Node fijada en `.node-version`, sin cambiar la global.
+Hace falta:
+
+- **Windows 10 u 11.**
+- **Node 24.18 o posterior**, con npm. Si usás [fnm](https://github.com/Schniz/fnm), `fnm install` instala la versión fijada en `.node-version`. Para que la terminal la use, corré `fnm use` en la carpeta o agregá `fnm env --use-on-cd` a tu perfil.
+- **Git**, para bajar el repo y actualizarlo.
+- **Claude Code o Codex CLI**, con la sesión iniciada, para que los agentes respondan. Ver [Conversar con los agentes](#conversar-con-los-agentes).
+
+Bajá el repo con `git clone` y, en esa carpeta:
 
 ```powershell
-fnm install
-fnm exec npm.cmd install
+npm install
 npm run acceso-directo
 ```
 
-El último comando crea el acceso directo **Salas** en el escritorio y en el menú Inicio. La primera vez descarga Electron, unos 360 MB en disco. Los datos se guardan en `salas-data/`, que no se versiona.
+El último comando crea el acceso directo **Salas** en el escritorio y en el menú Inicio. `npm install` descarga Electron, unos 360 MB en disco. No hay que crear ningún archivo a mano: la carpeta `salas-data/` y la base se crean al abrir la app por primera vez, y no se versionan.
+
+## Actualizar
+
+En la carpeta del repo:
+
+```powershell
+git pull
+npm install
+```
+
+Después cerrá Salas y volvé a abrirla. Tus salas, mensajes y documentos quedan en `salas-data/`. Si el acceso directo deja de funcionar, volvé a correr `npm run acceso-directo`.
+
+## Uso
 
 - **Abrir:** doble clic en **Salas**. Prepara la interfaz y arranca el servidor: los cambios del código se ven al reabrir.
 - **Cerrar:** se apaga todo. Si un agente está respondiendo, pregunta antes.
