@@ -14,6 +14,7 @@ import { openDatabase } from './db.ts';
 import { Documents } from './documents.ts';
 import { Moderator } from './moderator.ts';
 import { projectRoot } from './paths.ts';
+import { createRemoteApp, type RemoteOptions } from './remote.ts';
 import { Rooms } from './rooms.ts';
 import { Runs } from './runs.ts';
 
@@ -27,9 +28,12 @@ const runsDir = (dataDir: string) =>
 interface ServerOptions {
   dataDir: string;
   port: number;
+  remotePort?: number;
   extraPorts?: number[];
   pickFolder?: PickFolder;
 }
+
+const hostsOf = (port: number) => [`${HOST}:${port}`, `localhost:${port}`];
 
 async function requireFreePort(port: number): Promise<void> {
   const server = createServer().listen(port, HOST);
@@ -38,7 +42,18 @@ async function requireFreePort(port: number): Promise<void> {
   await once(server, 'close');
 }
 
-export async function startServer({ dataDir, port, extraPorts = [], pickFolder }: ServerOptions) {
+// Si falla, la app abre igual: solo la necesitan los agentes de otra PC.
+async function openRemote(shared: Omit<RemoteOptions, 'allowedHosts'>, port: number) {
+  const remote = createRemoteApp({ ...shared, allowedHosts: hostsOf(port) });
+  try {
+    await remote.listen({ host: HOST, port });
+  } catch (error) {
+    console.error(`No se pudo abrir la entrada para agentes remotos en el puerto ${port}:`, error);
+  }
+  return remote;
+}
+
+export async function startServer({ dataDir, port, remotePort, extraPorts = [], pickFolder }: ServerOptions) {
   // Antes de abrir la base: migrarla rompería otra copia de la app, más vieja, que siga abierta.
   await requireFreePort(port);
   mkdirSync(dataDir, { recursive: true });
@@ -55,14 +70,11 @@ export async function startServer({ dataDir, port, extraPorts = [], pickFolder }
     adapters: [new ClaudeCodeAdapter(), new CodexAdapter()],
     mcpUrl: `http://${HOST}:${port}/mcp`,
   });
+  const shared = { agents: new Agents(db), rooms, documents, changes, runs };
   const app = await createApp({
-    agents: new Agents(db),
-    rooms,
-    documents,
-    changes,
-    runs,
+    ...shared,
     moderator,
-    allowedHosts: [port, ...extraPorts].flatMap((each) => [`${HOST}:${each}`, `localhost:${each}`]),
+    allowedHosts: [port, ...extraPorts].flatMap(hostsOf),
     webDir: join(projectRoot, 'dist/web'),
     ...(pickFolder && { pickFolder }),
   });
@@ -75,10 +87,12 @@ export async function startServer({ dataDir, port, extraPorts = [], pickFolder }
     db.close();
     throw error;
   }
+  const remote = remotePort === undefined ? null : await openRemote(shared, remotePort);
 
   return {
     rooms,
     close: async () => {
+      await remote?.close();
       await app.close();
       db.close();
     },

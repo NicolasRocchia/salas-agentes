@@ -11,6 +11,7 @@ import { readWindowState, saveWindowState } from './window-state.ts';
 interface DesktopOptions {
   dataDir: string;
   port: number;
+  remotePort: number;
 }
 
 type Server = Awaited<ReturnType<typeof startServer>>;
@@ -18,7 +19,7 @@ type Server = Awaited<ReturnType<typeof startServer>>;
 const BACKGROUND = '#101214';
 const listFormat = new Intl.ListFormat('es-AR', { type: 'conjunction' });
 
-export function openDesktop({ dataDir, port }: DesktopOptions): void {
+export function openDesktop({ dataDir, port, remotePort }: DesktopOptions): void {
   const profileDir = join(dataDir, 'ventana');
   mkdirSync(profileDir, { recursive: true });
   app.setPath('userData', profileDir);
@@ -36,7 +37,7 @@ export function openDesktop({ dataDir, port }: DesktopOptions): void {
     window = opened;
     try {
       await buildWeb();
-      const server = await startServer({ dataDir, port, pickFolder: () => pickFolder(opened) });
+      const server = await startServer({ dataDir, port, remotePort, pickFolder: () => pickFolder(opened) });
       await connect(opened, server, `http://${HOST}:${port}`, join(profileDir, 'ventana.json'));
     } catch (error) {
       console.error(error);

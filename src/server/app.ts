@@ -15,19 +15,14 @@ import type { Changes } from './changes.ts';
 import { HUMAN_ID } from './db.ts';
 import type { Documents } from './documents.ts';
 import { RequestError } from './errors.ts';
-import { createMcpEndpoint, type Caller } from './mcp.ts';
+import { createMcpEndpoint } from './mcp.ts';
+import { bearerToken, MCP_PATH, routeMcp } from './mcp-route.ts';
 import { requireGitFolder } from './git.ts';
 import type { Moderator } from './moderator.ts';
 import { RepoEditor } from './repo-edit.ts';
 import { Repos } from './repo.ts';
 import type { Rooms } from './rooms.ts';
 import type { Runs } from './runs.ts';
-
-declare module 'fastify' {
-  interface FastifyRequest {
-    caller: Caller | null;
-  }
-}
 
 export type PickFolder = () => Promise<string | null>;
 
@@ -43,7 +38,6 @@ interface AppOptions {
   pickFolder?: PickFolder;
 }
 
-const MCP_PATH = '/mcp';
 const READ_METHODS = new Set(['GET', 'HEAD']);
 
 function parseClientMessage(raw: string): ClientMessage | null {
@@ -475,28 +469,13 @@ export async function createApp(options: AppOptions): Promise<FastifyInstance> {
     await mcp.close();
     documents.close();
   });
-  app.decorateRequest('caller', null);
-  app.route({
-    method: ['GET', 'POST', 'DELETE'],
-    url: MCP_PATH,
-    onRequest: async (request, reply) => {
-      const { authorization } = request.headers;
-      const token = /^Bearer (\S+)$/i.exec(authorization ?? '')?.[1];
-      const turn = token && moderator.turnByToken(token);
-      if (turn) request.caller = { turn };
-      else if (authorization === undefined) request.caller = { token: null };
-      else if (token && agents.idByToken(token)) request.caller = { token };
-      else return reply.code(401).send({ message: 'Token no válido.' });
-    },
-    handler: async (request, reply) => {
-      reply.hijack();
-      try {
-        await mcp.handle(request.raw, reply.raw, request.caller!, request.body);
-      } catch (error) {
-        console.error('Falló un pedido MCP:', error);
-        reply.raw.destroy();
-      }
-    },
+  routeMcp(app, mcp, (authorization) => {
+    if (authorization === undefined) return { token: null };
+    const token = bearerToken(authorization);
+    if (!token) return null;
+    const turn = moderator.turnByToken(token);
+    if (turn) return { turn };
+    return agents.idByToken(token) ? { token } : null;
   });
 
   if (webDir && existsSync(webDir)) await app.register(fastifyStatic, { root: webDir });

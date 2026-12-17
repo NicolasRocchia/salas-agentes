@@ -1,11 +1,11 @@
-import { DEV_WEB_PORT, HOST, PORT } from '../shared/network.ts';
+import { DEV_WEB_PORT, HOST, PORT, REMOTE_PORT } from '../shared/network.ts';
 import { dataDir } from './paths.ts';
 import { isPortInUse, startServer } from './server.ts';
 
 const isDev = process.argv.includes('--dev');
 
 try {
-  const server = await startServer({ dataDir, port: PORT, extraPorts: isDev ? [DEV_WEB_PORT] : [] });
+  const server = await startServer({ dataDir, port: PORT, remotePort: REMOTE_PORT, extraPorts: isDev ? [DEV_WEB_PORT] : [] });
   const shutDown = async () => {
     await server.close();
     process.exit(0);

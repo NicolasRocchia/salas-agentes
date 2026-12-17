@@ -1,0 +1,110 @@
+import assert from 'node:assert/strict';
+import { test, type TestContext } from 'node:test';
+import { createRemoteApp } from '../src/server/remote.ts';
+import { startServer } from '../src/server/server.ts';
+import { freePort, onEnd, tempDir, upgradeStatus } from './helpers.ts';
+import { setUp } from './moderator-setup.ts';
+
+async function callMcp(origin: string, headers: Record<string, string>, name = 'rooms_list', args: object = {}) {
+  const response = await fetch(`${origin}/mcp`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'application/json, text/event-stream',
+      'MCP-Protocol-Version': '2025-11-25',
+      ...headers,
+    },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }),
+  });
+  return { status: response.status, text: await response.text() };
+}
+
+const bearer = (token: string) => ({ Authorization: `Bearer ${token}` });
+
+async function setUpRemote(t: TestContext) {
+  const local = await setUp(t);
+  const port = await freePort();
+  const { agents, rooms, documents, changes, runs } = local;
+  const app = createRemoteApp({ agents, rooms, documents, changes, runs, allowedHosts: [`127.0.0.1:${port}`] });
+  onEnd(t, () => app.close());
+  await app.listen({ host: '127.0.0.1', port });
+  return { ...local, remote: `http://127.0.0.1:${port}` };
+}
+
+test('la entrada remota no sirve la API, el WebSocket ni la interfaz', async (t) => {
+  const { remote, agents } = await setUpRemote(t);
+  const headers = bearer(agents.create('Grok', true).token);
+  for (const path of ['/', '/api/rooms', '/ws']) {
+    assert.equal((await fetch(`${remote}${path}`, { headers })).status, 404, path);
+  }
+  assert.equal(await upgradeStatus(`${remote}/ws`, headers), 404);
+});
+
+test('la entrada remota exige el token de un agente', async (t) => {
+  const { remote, origin, agents } = await setUpRemote(t);
+  const { token } = agents.create('Grok', true);
+  const status = async (headers: Record<string, string>) => (await callMcp(remote, headers)).status;
+
+  assert.equal(await status({}), 401);
+  assert.equal(await status({ Authorization: 'Basic abc' }), 401);
+  assert.equal(await status(bearer('otro')), 401);
+  assert.equal(await status(bearer(token)), 200);
+  assert.equal(await status({ ...bearer(token), Origin: 'http://otra-web.example' }), 403);
+  const renewed = agents.renewToken('Grok', true).token;
+  assert.equal(await status(bearer(token)), 401);
+  assert.equal(await status(bearer(renewed)), 200);
+
+  assert.equal((await callMcp(origin, {})).status, 200);
+});
+
+test('una clave que no autorizó la persona no sirve en la entrada remota', async (t) => {
+  const { remote, origin, agents, rooms, room } = await setUpRemote(t);
+  const status = async (entrance: string, token: string) => (await callMcp(entrance, bearer(token))).status;
+
+  const { text } = await callMcp(origin, {}, 'room_join', { room: room.id, name: 'Anonimo' });
+  const key = /salas_[\w-]+/.exec(text)![0];
+  assert.deepEqual([await status(origin, key), await status(remote, key)], [200, 401]);
+  rooms.leave(room.id, agents.idByToken(key)!, 'human');
+  assert.equal(await status(remote, key), 401);
+
+  agents.create('Grok', true);
+  const local = agents.renewToken('Grok').token;
+  assert.deepEqual([await status(origin, local), await status(remote, local)], [200, 401]);
+});
+
+test('con su token, un agente remoto entra a la sala', async (t) => {
+  const { remote, agents, rooms, room } = await setUpRemote(t);
+  const { id, token } = agents.create('Grok', true);
+  const { status } = await callMcp(remote, bearer(token), 'room_join', { room: room.id });
+  assert.equal(status, 200);
+  assert.ok(rooms.find(room.id).participants.some((participant) => participant.id === id));
+});
+
+test('el token de un turno no sirve en la entrada remota', async (t) => {
+  const { remote, origin, adapter, addAgent, say, ended } = await setUpRemote(t);
+  addAgent('Claude');
+  const statuses: number[] = [];
+  adapter.scripts.push(async (turn) => {
+    const headers = bearer(turn.request.token);
+    for (const entrance of [origin, remote]) statuses.push((await callMcp(entrance, headers, 'read', { since: 0 })).status);
+    await turn.say('listo');
+  });
+  say('@Claude hola');
+  await ended(1);
+  assert.deepEqual(statuses, [200, 401]);
+});
+
+test('el servidor abre las dos entradas, y la local abre aunque falle la remota', async (t) => {
+  const [port, remotePort] = [await freePort(), await freePort()];
+  const first = await startServer({ dataDir: tempDir(t), port, remotePort });
+  onEnd(t, () => first.close());
+  assert.equal((await fetch(`http://127.0.0.1:${port}/api/rooms`)).status, 200);
+  assert.equal((await callMcp(`http://127.0.0.1:${remotePort}`, {})).status, 401);
+
+  const logged = t.mock.method(console, 'error', () => {});
+  const otherPort = await freePort();
+  const second = await startServer({ dataDir: tempDir(t), port: otherPort, remotePort });
+  onEnd(t, () => second.close());
+  assert.equal((await fetch(`http://127.0.0.1:${otherPort}/api/rooms`)).status, 200);
+  assert.equal(logged.mock.callCount(), 1);
+});

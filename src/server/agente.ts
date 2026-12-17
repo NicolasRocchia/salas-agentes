@@ -9,15 +9,18 @@ import { dataDir } from './paths.ts';
 
 const USAGE = `Uso:
   npm run agente -- Claude                  crea el agente
-  npm run agente -- Claude --nuevo-token    reemplaza su token`;
+  npm run agente -- Claude --nuevo-token    reemplaza su token
+Con --remoto, el token también sirve para conectarse desde otra PC.`;
 
 function readArguments() {
   try {
     const { values, positionals } = parseArgs({
       allowPositionals: true,
-      options: { 'nuevo-token': { type: 'boolean', default: false } },
+      options: { 'nuevo-token': { type: 'boolean', default: false }, remoto: { type: 'boolean', default: false } },
     });
-    return positionals.length === 1 ? { name: positionals[0]!, renew: values['nuevo-token'] } : null;
+    return positionals.length === 1
+      ? { name: positionals[0]!, renew: values['nuevo-token'], remote: values.remoto }
+      : null;
   } catch {
     return null;
   }
@@ -33,12 +36,21 @@ mkdirSync(dataDir, { recursive: true });
 const db = openDatabase(join(dataDir, 'salas.db'));
 try {
   const agents = new Agents(db);
-  const { name, token } = options.renew ? agents.renewToken(options.name) : agents.create(options.name);
+  const { name, token } = options.renew
+    ? agents.renewToken(options.name, options.remote)
+    : agents.create(options.name, options.remote);
+  const steps = options.remote
+    ? `Cargá este token en la configuración del agente remoto, sin pegarlo en un chat:
+
+  ${token}
+
+Tiene que mandarlo en el encabezado "Authorization: Bearer <token>". Los demás pasos están en el README.`
+    : `Conectalo desde la carpeta donde abrís Claude Code:
+${options.renew ? '\n  claude mcp remove salas' : ''}
+  claude mcp add --transport http salas http://${HOST}:${PORT}/mcp --header "Authorization: Bearer ${token}"`;
   console.log(`${options.renew ? 'Token nuevo para' : 'Agente creado:'} ${name}
 
-Conectalo desde la carpeta donde abrís Claude Code:
-${options.renew ? '\n  claude mcp remove salas' : ''}
-  claude mcp add --transport http salas http://${HOST}:${PORT}/mcp --header "Authorization: Bearer ${token}"
+${steps}
 
 El token no se vuelve a mostrar. Usá un agente distinto por cada sesión.`);
 } catch (error) {

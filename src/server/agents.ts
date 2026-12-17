@@ -9,7 +9,11 @@ const VALID_NAME = new RegExp(`^[\\p{L}\\p{N}_-]{1,${MAX_NAME_CHARS}}$`, 'u');
 const COLORS = ['#e89468', '#5fd0ae', '#8fb4ff', '#d79bf0', '#e6d36a', '#f08fae'];
 
 const hashToken = (token: string) => createHash('sha256').update(token).digest('hex');
-export const newToken = () => `salas_${randomBytes(32).toString('base64url')}`;
+// El permiso va en el token: las key que reparte room_join, sin que la persona intervenga, nunca lo llevan.
+const REMOTE_PREFIX = 'salas_remoto_';
+export const newToken = (remote = false) =>
+  `${remote ? REMOTE_PREFIX : 'salas_'}${randomBytes(32).toString('base64url')}`;
+export const isRemoteToken = (token: string) => token.startsWith(REMOTE_PREFIX);
 
 interface NewAgent {
   id: string;
@@ -38,18 +42,18 @@ export class Agents {
     this.#db = db;
   }
 
-  create(rawName: string): NewAgent {
-    return transaction(this.#db, () => this.insertExternal(rawName));
+  create(rawName: string, remote = false): NewAgent {
+    return transaction(this.#db, () => this.insertExternal(rawName, remote));
   }
 
   // Sin transacción propia: quien la llama ya abrió una.
-  insertExternal(rawName: string): NewAgent {
+  insertExternal(rawName: string, remote = false): NewAgent {
     const name = validName(rawName);
     const taken = this.#byName(name);
     if (taken) {
       throw new RequestError(409, `Ya existe "${taken.name}". Elegí otro nombre, por ejemplo "${this.#freeName(name)}".`);
     }
-    const token = newToken();
+    const token = newToken(remote);
     const id = this.#insert({ name, adapter: 'external', tokenHash: hashToken(token), model: null });
     return { id, name, token };
   }
@@ -67,8 +71,8 @@ export class Agents {
     });
   }
 
-  renewToken(rawName: string): { name: string; token: string } {
-    const token = newToken();
+  renewToken(rawName: string, remote = false): { name: string; token: string } {
+    const token = newToken(remote);
     const name = transaction(this.#db, () => {
       const agent = this.#byName(rawName);
       if (agent?.adapter !== 'external') {
