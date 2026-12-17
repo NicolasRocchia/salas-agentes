@@ -167,8 +167,10 @@ export function commandOf(events: AdapterEvent[]): string {
   return launched.command;
 }
 
+const UNTIL_MS = 15_000;
+
 export async function until(condition: () => boolean): Promise<void> {
-  const deadline = Date.now() + 3000;
+  const deadline = Date.now() + UNTIL_MS;
   while (!condition()) {
     if (Date.now() > deadline) throw new Error('La condición no se cumplió a tiempo.');
     await new Promise((resolve) => setTimeout(resolve, 5));

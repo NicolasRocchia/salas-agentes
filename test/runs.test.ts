@@ -7,7 +7,7 @@ import type { Run } from '../src/shared/types.ts';
 import { buildEnv, runCommand } from '../src/server/command.ts';
 import { Runs } from '../src/server/runs.ts';
 import { startServer } from '../src/server/server.ts';
-import { onEnd, openRooms, tempDir } from './helpers.ts';
+import { onEnd, openRooms, tempDir, until } from './helpers.ts';
 import { setUp as setUpRoom, type FakeTurn, type Json } from './moderator-setup.ts';
 
 const script = (name: string) => `"${process.execPath}" ${name}`;
@@ -22,14 +22,6 @@ const isAlive = (pid: number) => {
     return false;
   }
 };
-
-async function eventually(condition: () => boolean): Promise<void> {
-  const deadline = Date.now() + 15_000;
-  while (!condition()) {
-    if (Date.now() > deadline) throw new Error('La condición no se cumplió a tiempo.');
-    await new Promise((resolve) => setTimeout(resolve, 20));
-  }
-}
 
 async function setUp(t: TestContext, files: Record<string, string>) {
   const started = await setUpRoom(t);
@@ -82,10 +74,10 @@ async function setUp(t: TestContext, files: Record<string, string>) {
     );
     for (const command of commands) insert.run(crypto.randomUUID(), room.id, root, command, agents.Ana);
   };
-  const finished = () => eventually(() => !['pending', 'running'].includes(run().state));
+  const finished = () => until(() => !['pending', 'running'].includes(run().state));
   const pids = async () => {
     const file = join(dir, 'pids.txt');
-    await eventually(() => existsSync(file) && / \d+$/.test(readFileSync(file, 'utf8')));
+    await until(() => existsSync(file) && / \d+$/.test(readFileSync(file, 'utf8')));
     const found = readFileSync(file, 'utf8').split(' ').map(Number);
     rmSync(file);
     return found;
@@ -161,7 +153,7 @@ test('el editor pide una corrida, la persona acepta y el resultado le da otro tu
   assert.equal(readFileSync(join(root, 'node_modules/dep/index.js'), 'utf8'), 'dep\n');
   assert.equal(readFileSync(join(root, 'paquetes/interno/index.js'), 'utf8'), 'original\n');
   assert.deepEqual([existsSync(join(root, 'basura.txt')), existsSync(join(root, 'viejo.txt'))], [false, true]);
-  await eventually(() => readdirSync(join(dir, 'corridas')).length === 0);
+  await until(() => readdirSync(join(dir, 'corridas')).length === 0);
   assert.equal(rooms.find(room.id).pendingChanges, 3);
 });
 
@@ -262,7 +254,7 @@ test('cortar termina con todo lo que lanzó la corrida, no despierta a nadie y d
   await answer('cut');
   await finished();
   assert.equal(run().state, 'cut');
-  await eventually(() => !first.some(isAlive));
+  await until(() => !first.some(isAlive));
   await new Promise((resolve) => setTimeout(resolve, 100));
   assert.equal(events('turn_start').length, 1);
 
@@ -276,7 +268,7 @@ test('cortar termina con todo lo que lanzó la corrida, no despierta a nadie y d
   moderator.stop(room.id);
   await finished();
   assert.equal(run().state, 'cut');
-  await eventually(() => !second.some(isAlive));
+  await until(() => !second.some(isAlive));
 });
 
 test('una corrida que no termina se corta sola, y si la app se cierra queda registrada', async (t) => {
@@ -286,15 +278,15 @@ test('una corrida que no termina se corta sola, y si la app se cierra queda regi
   const state = () => rooms.find(room.id).run!.state;
   runs.startOwn(room.id, SLOW, token());
   const started = await pids();
-  await eventually(() => state() === 'timeout');
-  await eventually(() => !started.some(isAlive));
+  await until(() => state() === 'timeout');
+  await until(() => !started.some(isAlive));
 
   const patient = new Runs({ db, rooms, changes, dir: join(realpathSync.native(dir), 'otras') });
   patient.startOwn(room.id, SLOW, token());
   const closing = await pids();
   await patient.close();
   assert.equal(state(), 'lost');
-  await eventually(() => !closing.some(isAlive));
+  await until(() => !closing.some(isAlive));
   assert.deepEqual(readdirSync(join(dir, 'otras')), []);
 
   db.prepare(`UPDATE repo_runs SET state = 'running' WHERE id = ?`).run(rooms.find(room.id).run!.id);
@@ -317,7 +309,7 @@ test('cambiar el repo corta la corrida, retira el pedido y olvida los comandos a
   await request('PUT', 'repo', { path: null });
   await finished();
   assert.equal(run().state, 'cut');
-  await eventually(() => !running.some(isAlive));
+  await until(() => !running.some(isAlive));
 
   const { editor } = (await request('PUT', 'repo', { path: root })).body;
   assert.equal(editor, null);
