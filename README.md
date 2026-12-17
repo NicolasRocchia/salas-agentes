@@ -38,7 +38,7 @@ git pull
 npm install
 ```
 
-Después cerrá Salas y volvé a abrirla. Tus salas, mensajes y documentos quedan en `salas-data/`. Si el acceso directo deja de funcionar, volvé a correr `npm run acceso-directo`.
+Después cerrá Salas y volvé a abrirla. Tus salas, mensajes y documentos quedan en `salas-data/`. Si la versión nueva cambia la base, la app la actualiza sola al abrir, y antes deja una copia en `salas-data/respaldos/`. Si algo sale mal, el error dice cómo volver. Si el acceso directo deja de funcionar, volvé a correr `npm run acceso-directo`.
 
 ## Uso
 

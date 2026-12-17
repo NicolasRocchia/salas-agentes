@@ -1,3 +1,5 @@
+import { mkdirSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
 export const HUMAN_ID = 'human';
@@ -201,13 +203,51 @@ export function openDatabase(path: string): DatabaseSync {
     PRAGMA recursive_triggers = ON;
   `);
 
-  if (schemaVersion(db) > MIGRATIONS.length) {
+  const backups = join(dirname(path), 'respaldos');
+  const current = schemaVersion(db);
+  if (current > MIGRATIONS.length) {
     db.close();
-    throw new Error('La base fue creada por una versión más nueva de salas-agentes.');
+    throw new Error(
+      `La base fue creada por una versión más nueva de salas-agentes. Actualizá con git pull y npm install, o usá un respaldo de ${backups}.`,
+    );
   }
-  for (const [index, sql] of MIGRATIONS.entries()) {
-    if (index < schemaVersion(db)) continue;
-    transaction(db, () => db.exec(`${sql}; PRAGMA user_version = ${index + 1};`));
+  if (current === MIGRATIONS.length) return db;
+
+  let saved: string | undefined;
+  if (current > 0) {
+    try {
+      saved = backUp(db, backups, current);
+    } catch (error) {
+      db.close();
+      throw new Error(`No se pudo respaldar la base antes de actualizarla, así que quedó como estaba: ${messageOf(error)}`, {
+        cause: error,
+      });
+    }
+  }
+  try {
+    for (const [index, sql] of MIGRATIONS.entries()) {
+      if (index < schemaVersion(db)) continue;
+      transaction(db, () => db.exec(`${sql}; PRAGMA user_version = ${index + 1};`));
+    }
+  } catch (error) {
+    db.close();
+    if (!saved) throw error;
+    throw new Error(
+      `No se pudo actualizar la base: ${messageOf(error)}. Quedó un respaldo de antes en ${saved}. Para volver: cerrá Salas, volvé a la versión anterior del código, reemplazá ${path} por el respaldo y borrá los archivos -wal y -shm que estén al lado.`,
+      { cause: error },
+    );
   }
   return db;
+}
+
+function backUp(db: DatabaseSync, dir: string, version: number): string {
+  mkdirSync(dir, { recursive: true });
+  const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+  const file = join(dir, `salas-v${version}-${stamp}.db`);
+  db.prepare('VACUUM INTO ?').run(file);
+  return file;
+}
+
+function messageOf(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
 }
