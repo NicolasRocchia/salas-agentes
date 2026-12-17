@@ -90,6 +90,7 @@ const DEFAULT_RULES: RoomRules = {
 };
 
 const MAX_ACCEPTED_COMMANDS = 3;
+const MAX_EXTERNALS = 10;
 
 const SELECT_ROOM = `
   SELECT id, name, status, paused, rules, repo, editor, repo_version AS repoVersion,
@@ -229,10 +230,14 @@ export class Rooms {
     return room;
   }
 
-  join(roomId: string, agentId: string): void {
+  // Con createAgent, el alta y el ingreso se guardan juntos: si algo falla, no queda un agente suelto.
+  join(roomId: string, agent: string | { createAgent: () => string }): void {
     const event = transaction(this.#db, () => {
-      this.#requireRoom(roomId);
-      return this.#isMember(roomId, agentId) ? null : this.#addParticipant(roomId, agentId);
+      const room = this.#requireRoom(roomId);
+      const agentId = typeof agent === 'string' ? agent : agent.createAgent();
+      if (this.#isMember(roomId, agentId)) return null;
+      this.#requireRoomFor(room, agentId);
+      return this.#addParticipant(roomId, agentId);
     });
     this.#publishRoom(roomId);
     if (event) this.#publish({ type: 'event', event });
@@ -939,6 +944,14 @@ export class Rooms {
         .prepare('SELECT 1 FROM room_agents WHERE room_id = ? AND agent_id = ? AND present = 1')
         .get(roomId, agentId) !== undefined
     );
+  }
+
+  #requireRoomFor({ participants }: Room, agentId: string): void {
+    const agent = this.#db.prepare('SELECT adapter FROM agents WHERE id = ?').get(agentId);
+    const externals = participants.filter(({ adapter }) => adapter === 'external').length;
+    if (agent?.adapter === 'external' && externals >= MAX_EXTERNALS) {
+      throw new RequestError(409, `La sala ya tiene ${MAX_EXTERNALS} agentes conectados por su cuenta. La persona puede quitar alguno.`);
+    }
   }
 
   #addParticipant(roomId: string, agentId: string): RoomEvent {

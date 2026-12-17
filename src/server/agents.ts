@@ -4,11 +4,18 @@ import { transaction } from './db.ts';
 import { RequestError } from './errors.ts';
 import { nameKey } from './names.ts';
 
-const VALID_NAME = /^[\p{L}\p{N}_-]{1,32}$/u;
+export const MAX_NAME_CHARS = 32;
+const VALID_NAME = new RegExp(`^[\\p{L}\\p{N}_-]{1,${MAX_NAME_CHARS}}$`, 'u');
 const COLORS = ['#e89468', '#5fd0ae', '#8fb4ff', '#d79bf0', '#e6d36a', '#f08fae'];
 
 const hashToken = (token: string) => createHash('sha256').update(token).digest('hex');
 export const newToken = () => `salas_${randomBytes(32).toString('base64url')}`;
+
+interface NewAgent {
+  id: string;
+  name: string;
+  token: string;
+}
 
 interface AgentRow {
   id: string;
@@ -19,7 +26,7 @@ interface AgentRow {
 function validName(rawName: string): string {
   const name = rawName.trim().normalize('NFC');
   if (!VALID_NAME.test(name)) {
-    throw new RequestError(400, 'El nombre lleva hasta 32 letras, números o guiones, sin espacios.');
+    throw new RequestError(400, `El nombre lleva hasta ${MAX_NAME_CHARS} letras, números o guiones, sin espacios.`);
   }
   return name;
 }
@@ -31,15 +38,20 @@ export class Agents {
     this.#db = db;
   }
 
-  create(rawName: string): { name: string; token: string } {
+  create(rawName: string): NewAgent {
+    return transaction(this.#db, () => this.insertExternal(rawName));
+  }
+
+  // Sin transacción propia: quien la llama ya abrió una.
+  insertExternal(rawName: string): NewAgent {
     const name = validName(rawName);
+    const taken = this.#byName(name);
+    if (taken) {
+      throw new RequestError(409, `Ya existe "${taken.name}". Elegí otro nombre, por ejemplo "${this.#freeName(name)}".`);
+    }
     const token = newToken();
-    transaction(this.#db, () => {
-      const taken = this.#byName(name);
-      if (taken) throw new RequestError(409, `Ya existe "${taken.name}". Elegí otro nombre.`);
-      this.#insert({ name, adapter: 'external', tokenHash: hashToken(token), model: null });
-    });
-    return { name, token };
+    const id = this.#insert({ name, adapter: 'external', tokenHash: hashToken(token), model: null });
+    return { id, name, token };
   }
 
   ensureManaged(rawName: string, adapter: string, model: string): string {
@@ -71,6 +83,18 @@ export class Agents {
   idByToken(token: string): string | undefined {
     const agent = this.#db.prepare('SELECT id FROM agents WHERE token_hash = ?').get(hashToken(token));
     return agent?.id as string | undefined;
+  }
+
+  nameOf(id: string): string {
+    return this.#db.prepare('SELECT name FROM agents WHERE id = ?').get(id)!.name as string;
+  }
+
+  #freeName(name: string): string {
+    for (let number = 2; ; number++) {
+      const suffix = `-${number}`;
+      const candidate = [...name].slice(0, MAX_NAME_CHARS - suffix.length).join('') + suffix;
+      if (!this.#byName(candidate)) return candidate;
+    }
   }
 
   #insert(agent: { name: string; adapter: string; tokenHash: string | null; model: string | null }): string {

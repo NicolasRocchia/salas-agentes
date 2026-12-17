@@ -468,7 +468,7 @@ export async function createApp(options: AppOptions): Promise<FastifyInstance> {
   });
 
   const repos = new Repos(rooms, changes);
-  const mcp = createMcpEndpoint({ rooms, documents, repos, editor: new RepoEditor(repos, changes), runs });
+  const mcp = createMcpEndpoint({ agents, rooms, documents, repos, editor: new RepoEditor(repos, changes), runs });
   app.addHook('preClose', async () => {
     await moderator.close();
     await runs.close();
@@ -480,11 +480,12 @@ export async function createApp(options: AppOptions): Promise<FastifyInstance> {
     method: ['GET', 'POST', 'DELETE'],
     url: MCP_PATH,
     onRequest: async (request, reply) => {
-      const token = /^Bearer (\S+)$/i.exec(request.headers.authorization ?? '')?.[1];
+      const { authorization } = request.headers;
+      const token = /^Bearer (\S+)$/i.exec(authorization ?? '')?.[1];
       const turn = token && moderator.turnByToken(token);
-      const agentId = token && agents.idByToken(token);
       if (turn) request.caller = { turn };
-      else if (agentId) request.caller = { agentId };
+      else if (authorization === undefined) request.caller = { token: null };
+      else if (token && agents.idByToken(token)) request.caller = { token };
       else return reply.code(401).send({ message: 'Token no válido.' });
     },
     handler: async (request, reply) => {

@@ -48,14 +48,16 @@ async function setUp(t: TestContext) {
 
 const bodies = (page: Json) => page.events.map((event: Json) => event.body).filter(Boolean);
 
-test('exige token, admite que falte Origin y rechaza uno ajeno', async (t) => {
+test('rechaza un token inválido, admite que falte Origin y rechaza uno ajeno', async (t) => {
   const { origin, addAgent } = await setUp(t);
   const { token } = addAgent('Claude');
   const status = async (headers: Record<string, string>) =>
     (await post(origin, headers, { method: 'tools/list' })).status;
   const Authorization = `Bearer ${token}`;
 
-  assert.equal(await status({}), 401);
+  assert.equal(await status({}), 200);
+  assert.equal(await status({ Origin: 'http://otra-web.example' }), 403);
+  assert.equal(await status({ Authorization: 'Basic abc' }), 401);
   assert.equal(await status({ Authorization: 'Bearer otro' }), 401);
   assert.equal(await status({ Authorization }), 200);
   assert.equal(await status({ Authorization, Origin: origin }), 200);
