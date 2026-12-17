@@ -564,6 +564,20 @@ export class Rooms {
     return event;
   }
 
+  wasMentioned({ roomId, agentId, frontier }: Turn): boolean {
+    return (
+      this.#db
+        .prepare(
+          `SELECT 1 FROM events e, json_each(e.meta, '$.mentions') AS m
+           WHERE e.room_id = :room AND e.type = 'message' AND e.seq <= :frontier AND m.value = :agent
+             AND e.seq >= (SELECT COALESCE(MAX(seq), 0) FROM events
+                           WHERE room_id = :room AND type = 'message' AND author = :human AND seq <= :frontier)
+           LIMIT 1`,
+        )
+        .get({ room: roomId, frontier, agent: agentId, human: HUMAN_ID }) !== undefined
+    );
+  }
+
   passTurn(turn: Turn): void {
     requireOpen(turn);
     if (turn.answered) throw new RequestError(409, 'Ya respondiste en este turno. Terminá sin agregar nada.');

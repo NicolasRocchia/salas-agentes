@@ -354,7 +354,9 @@ export class Moderator {
     };
     const name = turn.agentName;
     if (turn.answered || cut === 'stopped') return end;
-    if (turn.passed) return { ...end, note: `${name} pasó: no tiene nada que agregar.` };
+    if (turn.passed) {
+      return this.#rooms.wasMentioned(turn) ? { ...end, note: `${name} pasó: no tiene nada que agregar.` } : end;
+    }
     const edited = turn.edits > 0 || turn.repoEdits > 0;
     const kept = edited ? ' Lo que ya había editado quedó guardado.' : '';
     if (cut === 'skipped') return { ...end, note: `Cortaste el turno de ${name}.${kept}` };

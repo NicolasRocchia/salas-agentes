@@ -402,6 +402,30 @@ test('un agente puede pasar: no publica nada, no gasta la ronda y no vuelve a re
   assert.match(results[4]!.error, /Ya respondiste/);
 });
 
+test('pasar sin haber sido mencionado no deja aviso en la sala', async (t) => {
+  const { rooms, room, adapter, addAgent, say, events, ended } = await setUp(t);
+  addAgent('Ana');
+  addAgent('Beto');
+  rooms.setRules(room.id, { responders: 'all' });
+  adapter.scripts.push(async (turn) => void (await turn.say('listo')));
+  adapter.scripts.push(async (turn) => void (await turn.call('pass', {})));
+  say('@Ana hola');
+  await ended(2);
+  assert.deepEqual(events('turn_end').slice(0, 2).map((event) => event.body), [null, null]);
+});
+
+test('si la persona escribe mientras piensa, el mencionado que pasa igual deja el aviso', async (t) => {
+  const { adapter, addAgent, say, events, ended } = await setUp(t);
+  addAgent('Beto');
+  adapter.scripts.push(async (turn) => {
+    say('otra cosa');
+    await turn.call('pass', {});
+  });
+  say('@Beto hola');
+  await ended(1);
+  assert.equal(events('turn_end')[0]!.body, 'Beto pasó: no tiene nada que agregar.');
+});
+
 test('cada turno informa la ronda y que se puede pasar, también en una sesión ya empezada', async (t) => {
   const { adapter, addAgent, say, ended } = await setUp(t);
   addAgent('Ana');
