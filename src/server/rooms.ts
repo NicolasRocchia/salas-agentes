@@ -291,13 +291,13 @@ export class Rooms {
   }
 
   leave(roomId: string, agentId: string, by: string): void {
-    this.change(roomId, ({ participants }) => {
+    const save = ({ participants }: Room): Omit<NewEvent, 'roomId'> => {
       const agent = participants.find(({ id }) => id === agentId);
       if (!agent) throw new RequestError(404, 'Ese agente no está en la sala.');
-      if (agent.adapter !== 'external') {
-        throw new RequestError(409, 'Solo se puede quitar a un agente que se conectó por su cuenta.');
-      }
-      this.#db.prepare('UPDATE room_agents SET present = 0, reads_repo = 0 WHERE room_id = ? AND agent_id = ?').run(roomId, agentId);
+      if (agent.adapter === 'human') throw new RequestError(409, 'No podés quitarte de la sala.');
+      this.#db
+        .prepare('UPDATE room_agents SET present = 0, reads_repo = 0, session_id = NULL WHERE room_id = ? AND agent_id = ?')
+        .run(roomId, agentId);
       this.#db.prepare('UPDATE rooms SET editor = NULL WHERE id = ? AND editor = ?').run(roomId, agentId);
       this.#db
         .prepare(`UPDATE repo_runs SET state = 'withdrawn' WHERE room_id = ? AND requested_by = ? AND state = 'pending'`)
@@ -308,6 +308,12 @@ export class Rooms {
         body: by === agentId ? `${agent.name} salió de la sala.` : `${agent.name} queda fuera de la sala.`,
         details: { agent: agentId },
       };
+    };
+    this.change(roomId, save, () => {
+      this.queue(roomId).delete(agentId);
+      const agents = this.#blindRounds.get(roomId)?.agents;
+      const state = agents?.get(agentId);
+      if (state === 'pending' || state === 'failed') agents!.set(agentId, 'skipped');
     });
     this.#external.forget(roomId, agentId);
   }
@@ -420,8 +426,9 @@ export class Rooms {
   }
 
   #insertBlindEnd({ id, participants }: Room, { agents }: BlindRound): RoomEvent {
+    const left = this.everyone(id).filter((person) => !participants.some(({ id }) => id === person.id));
     const namesOf = (answered: boolean) =>
-      participants
+      [...participants, ...left]
         .filter((participant) => agents.has(participant.id) && (agents.get(participant.id) === 'answered') === answered)
         .map(({ name }) => name);
     const answered = namesOf(true);
@@ -588,8 +595,8 @@ export class Rooms {
   finishTurn(turn: Turn, end: TurnEnd): void {
     turn.open = false;
     if (turn.blind) {
-      const muted = this.find(turn.roomId).participants.find(({ id }) => id === turn.agentId)?.muted;
-      const unanswered = end.error && !muted ? 'failed' : 'skipped';
+      const agent = this.find(turn.roomId).participants.find(({ id }) => id === turn.agentId);
+      const unanswered = end.error && agent && !agent.muted ? 'failed' : 'skipped';
       turn.blind.agents.set(turn.agentId, turn.answered ? 'answered' : unanswered);
     }
     const events = transaction(this.#db, () => {

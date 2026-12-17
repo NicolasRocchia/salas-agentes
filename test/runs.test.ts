@@ -46,7 +46,7 @@ async function setUp(t: TestContext, files: Record<string, string>) {
   moderator.setRepo(room.id, root);
   moderator.setEditor(room.id, agents.Ana);
 
-  const request = async (method: 'GET' | 'POST' | 'PUT', path: string, payload?: object) => {
+  const request = async (method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, payload?: object) => {
     const url = `/api/rooms/${room.id}/${path}`;
     const response = await app.inject({ method, url, headers: { host, origin }, ...(payload && { payload }) });
     return { status: response.statusCode, body: response.json() as Json };
@@ -269,6 +269,30 @@ test('cortar termina con todo lo que lanzó la corrida, no despierta a nadie y d
   await finished();
   assert.equal(run().state, 'cut');
   await until(() => !second.some(isAlive));
+});
+
+test('quitar al editor corta su corrida, y el resultado tardío no lo convoca aunque vuelva a editar', async (t) => {
+  const { inTurn, answer, run, pids, finished, events, agents, request, addAgent } = await setUp(t, { 'prueba.cjs': '' });
+  await inTurn((turn) => ask(turn, SLOW));
+  assert.equal((await answer('approve')).body.run.state, 'running');
+  const running = await pids();
+  assert.equal((await request('DELETE', `agents/${agents.Ana}`)).status, 200);
+  addAgent('Ana');
+  assert.equal((await request('PUT', 'repo/editor', { agentId: agents.Ana })).status, 200);
+  await finished();
+  assert.equal(run().state, 'cut');
+  await until(() => !running.some(isAlive));
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  assert.equal(events('turn_start').length, 1);
+});
+
+test('quitar a otro agente no corta la corrida del editor', async (t) => {
+  const { inTurn, answer, run, finished, agents, request } = await setUp(t, { 'prueba.cjs': 'setTimeout(() => {}, 300)' });
+  await inTurn((turn) => ask(turn));
+  assert.equal((await answer('approve')).body.run.state, 'running');
+  assert.equal((await request('DELETE', `agents/${agents.Beto}`)).status, 200);
+  await finished();
+  assert.equal(run().state, 'passed');
 });
 
 test('una corrida que no termina se corta sola, y si la app se cierra queda registrada', async (t) => {

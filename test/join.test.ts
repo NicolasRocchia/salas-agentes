@@ -200,12 +200,14 @@ test('salir y volver no levanta el silencio', async (t) => {
   assert.match((await ana.call('send', { body: 'x' })).error, /silencio/);
 });
 
-test('solo se quita a un agente que se conectó por su cuenta', async (t) => {
+test('se quita a cualquier agente, también a uno que lanza la app, pero no a la persona', async (t) => {
   const { manage, remove, names } = await setUp(t);
   const claude = manage('Claude');
-  assert.equal((await remove(claude)).statusCode, 409);
   assert.equal((await remove('human')).statusCode, 409);
   assert.equal((await remove('nadie')).statusCode, 404);
+  assert.equal((await remove(claude)).statusCode, 200);
+  assert.deepEqual(names(), ['Nico']);
+  manage('Claude');
   assert.deepEqual(names(), ['Nico', 'Claude']);
 });
 

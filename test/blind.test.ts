@@ -313,6 +313,41 @@ test('la pausa conserva la ronda, y silenciar al último pendiente la termina au
   assert.equal(current().blind, null);
 });
 
+test('quitar a un convocado que espera lo saca de la ronda, que cierra cuando termina el que piensa', async (t) => {
+  const { room, moderator, adapter, ask, hold, ended, endings, current, beto } = await setUp(t);
+  const held = hold();
+  await ask('opinen');
+  await until(() => adapter.turns.length === 1);
+  moderator.removeAgent(room.id, beto);
+  held.release();
+  await ended(1);
+  await settle();
+  assert.equal(adapter.turns.length, 1);
+  assert.deepEqual(endings(), ['Fin de la ronda a ciegas. Respondió Ana. Sin respuesta: Beto.']);
+  assert.equal(current().blind, null);
+});
+
+test('si el que piensa falla al quitarlo, la ronda cierra igual y nombra a los que ya salieron', async (t) => {
+  t.mock.method(console, 'error', () => {});
+  const { room, moderator, adapter, ask, ended, endings, current, events, ana, beto } = await setUp(t);
+  adapter.scripts.push(
+    async (turn) => void (await turn.say('secreto de Ana')),
+    async (turn) => {
+      await turn.aborted();
+      throw new Error('el proceso no cerró bien');
+    },
+  );
+  await ask('opinen');
+  await until(() => adapter.turns.length === 2);
+  moderator.removeAgent(room.id, ana);
+  moderator.removeAgent(room.id, beto);
+  await ended(2);
+  await settle();
+  assert.deepEqual(events('error'), []);
+  assert.deepEqual(endings(), ['Fin de la ronda a ciegas. Respondió Ana. Sin respuesta: Beto.']);
+  assert.equal(current().blind, null);
+});
+
 test('detener cancela la ronda, y el turno cortado no afecta a la siguiente', async (t) => {
   const { adapter, room, moderator, ask, ended, endings, current } = await setUp(t);
   let finish = () => {};

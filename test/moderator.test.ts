@@ -426,6 +426,83 @@ test('si la persona escribe mientras piensa, el mencionado que pasa igual deja e
   assert.equal(events('turn_end')[0]!.body, 'Beto pasó: no tiene nada que agregar.');
 });
 
+test('quitar a un agente de la app corta su turno, sigue la cola y al volver empieza de cero', async (t) => {
+  const { app, host, origin, rooms, room, adapter, addAgent, say, ended, events, replies } = await setUp(t);
+  const ana = addAgent('Ana');
+  addAgent('Beto');
+  let late: Json = {};
+  adapter.scripts.push(async (turn) => {
+    await turn.aborted();
+    late = await turn.say('tarde');
+    return { ok: false, exitCode: null };
+  });
+  say('@Ana y @Beto hola');
+  await until(() => adapter.turns.length === 1);
+  rooms.saveSession(room.id, ana, 'vieja');
+  const url = `/api/rooms/${room.id}/agents/${ana}`;
+  assert.equal((await app.inject({ method: 'DELETE', url, headers: { host, origin } })).statusCode, 200);
+  await ended(2);
+  assert.ok(late.error ?? late.status);
+  assert.ok(!replies().includes('tarde'));
+  assert.deepEqual(rooms.find(room.id).participants.map(({ name }) => name), ['Nico', 'Beto']);
+  assert.deepEqual([events('turn_end')[0]!.body, events('error').length], [null, 0]);
+  assert.equal(rooms.session(room.id, ana), null);
+  assert.ok(!rooms.find(room.id).queue.includes(ana));
+
+  addAgent('Ana');
+  say('@Ana volviste');
+  await ended(3);
+  assert.equal(adapter.turns.at(-1)!.request.sessionId, null);
+});
+
+test('si vuelve mientras el proceso anterior sigue vivo, ese proceso no publica ni le deja su sesión', async (t) => {
+  const { rooms, room, moderator, adapter, addAgent, say, ended, replies } = await setUp(t);
+  const ana = addAgent('Ana');
+  let release = () => {};
+  let late: Json = {};
+  adapter.scripts.push(async (turn) => {
+    await turn.aborted();
+    await new Promise<void>((resolve) => (release = resolve));
+    late = await turn.say('tarde');
+  });
+  say('@Ana hola');
+  await until(() => adapter.turns.length === 1);
+  moderator.removeAgent(room.id, ana);
+  addAgent('Ana');
+  say('@Ana volviste');
+  await new Promise((resolve) => setTimeout(resolve, 30));
+  assert.equal(adapter.turns.length, 1);
+  release();
+  await ended(2);
+  assert.ok(late.error ?? late.status);
+  assert.deepEqual(replies(), ['listo']);
+  assert.equal(adapter.turns[1]!.request.sessionId, null);
+  assert.equal(rooms.find(room.id).participants.filter(({ name }) => name === 'Ana').length, 1);
+});
+
+test('quitar a otro agente no corta el turno del que está pensando', async (t) => {
+  const { rooms, room, moderator, adapter, addAgent, say, ended, replies } = await setUp(t);
+  const failures = t.mock.method(console, 'error', () => {});
+  addAgent('Ana');
+  const beto = addAgent('Beto');
+  let finish = () => {};
+  adapter.scripts.push(async (turn) => {
+    await new Promise<void>((resolve) => (finish = resolve));
+    await turn.say('sigo');
+  });
+  say('@Ana y @Beto hola');
+  await until(() => adapter.turns.length === 1);
+  assert.deepEqual(rooms.find(room.id).queue, [beto]);
+  moderator.removeAgent(room.id, beto);
+  assert.deepEqual(rooms.find(room.id).queue, []);
+  finish();
+  await ended(1);
+  await new Promise((resolve) => setTimeout(resolve, 30));
+  assert.deepEqual(replies(), ['sigo']);
+  assert.equal(adapter.turns.length, 1);
+  assert.equal(failures.mock.callCount(), 0);
+});
+
 test('cada turno informa la ronda y que se puede pasar, también en una sesión ya empezada', async (t) => {
   const { adapter, addAgent, say, ended } = await setUp(t);
   addAgent('Ana');

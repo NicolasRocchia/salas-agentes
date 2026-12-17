@@ -10,7 +10,7 @@ import { NEWS_FOR_EDITOR } from './runs.ts';
 import { roundIsFull, type Rooms, type Turn, type TurnEnd } from './rooms.ts';
 import type { Runs } from './runs.ts';
 
-type CutReason = 'stopped' | 'skipped' | 'inactive' | 'closing' | 'repo';
+type CutReason = 'stopped' | 'skipped' | 'inactive' | 'closing' | 'repo' | 'removed';
 
 interface ActiveTurn {
   turn: Turn;
@@ -133,6 +133,15 @@ export class Moderator {
 
   setMuted(roomId: string, agentId: string, muted: boolean): void {
     this.#rooms.setMuted(roomId, agentId, muted);
+    this.#advance(roomId);
+  }
+
+  removeAgent(roomId: string, agentId: string): void {
+    const { run } = this.#rooms.find(roomId);
+    this.#rooms.leave(roomId, agentId, HUMAN_ID);
+    const active = this.#active.get(roomId);
+    if (active?.turn.open && active.turn.agentId === agentId) this.#cut(active, 'removed');
+    if (run?.state === 'running' && run.requestedBy === agentId) this.#runs.cut(roomId, run.id);
     this.#advance(roomId);
   }
 
@@ -266,11 +275,14 @@ export class Moderator {
       end = this.#describeEnd(active, attempt, Math.round(performance.now() - start));
     } catch (error) {
       console.error('Falló un turno:', error);
-      end = {
-        error: `No se pudo completar el turno de ${turn.agentName} por un error interno.`,
-        markRead: false,
-        details: { outcome: 'failed' },
-      };
+      end =
+        active.cut === 'removed'
+          ? { markRead: false, details: { outcome: 'removed' } }
+          : {
+              error: `No se pudo completar el turno de ${turn.agentName} por un error interno.`,
+              markRead: false,
+              details: { outcome: 'failed' },
+            };
     }
 
     turn.open = false;
@@ -353,7 +365,7 @@ export class Moderator {
       },
     };
     const name = turn.agentName;
-    if (turn.answered || cut === 'stopped') return end;
+    if (turn.answered || cut === 'stopped' || cut === 'removed') return end;
     if (turn.passed) {
       return this.#rooms.wasMentioned(turn) ? { ...end, note: `${name} pasó: no tiene nada que agregar.` } : end;
     }

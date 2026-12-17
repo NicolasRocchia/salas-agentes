@@ -101,17 +101,19 @@ function AgentCard({ room, agent }: { room: Room; agent: Participant }) {
           {agent.muted ? 'Dejar hablar' : 'Silenciar'}
         </button>
         <button className="small" aria-label={`Rol de ${agent.name}`} onClick={() => setEditingRole(true)}>Rol</button>
-        {!info && (
-          <button
-            className="small"
-            disabled={busy}
-            aria-label={`Quitar a ${agent.name}`}
-            title="Lo saca de la sala. Puede volver a entrar: para frenarlo, silencialo."
-            onClick={() => run(() => removeAgent(room.id, agent.id))}
-          >
-            Quitar
-          </button>
-        )}
+        <button
+          className="small"
+          disabled={busy}
+          aria-label={`Quitar a ${agent.name}`}
+          title={
+            info
+              ? 'Lo saca de la sala y corta su turno. Si lo volvés a agregar, empieza una conversación nueva.'
+              : 'Lo saca de la sala. Puede volver a entrar: para frenarlo, silencialo.'
+          }
+          onClick={() => run(() => removeAgent(room.id, agent.id))}
+        >
+          Quitar
+        </button>
       </div>
       {agent.role && <p className="agent-role muted">{agent.role}</p>}
       {editingRole && <AgentRole roomId={room.id} agent={agent} onClose={() => setEditingRole(false)} />}
