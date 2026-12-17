@@ -77,7 +77,7 @@ Hay dieciocho tools: siete para la sala en la etapa 1, dos para el documento en 
 - **Cursor:** `read` sin `since` y `wait` lo avanzan. Si una respuesta se pierde, `read` con `since` relee desde el último `next_cursor` recibido, sin moverlo. Dos sesiones con la misma identidad comparten cursor: conviene un agente por sesión.
 - **Menciones:** `send` acepta `mentions` explícito, y el servidor también detecta `@nombre` en el texto, escriba quien escriba. Solo cuentan quienes ya están en la sala, y se guardan por id en `meta`.
 - **Nombres:** letras, números y guiones, sin espacios. No se pueden repetir cambiando mayúsculas o tildes, y no se liberan al salir: si uno está ocupado, el rechazo sugiere otro.
-- **Alta:** **Sumar agente**, en la sala, crea uno que lanza la app. **Conectar un chat** muestra cómo registrar el servidor y la invitación para pegar: el externo se crea solo, al entrar. `npm run agente -- Nombre` crea uno externo con token propio; `--nuevo-token` lo reemplaza y conserva la identidad.
+- **Alta:** **Sumar agente**, en la sala, crea uno que lanza la app. Ahí mismo, **Abrir un chat conectado** y **Traer un chat que ya uso** suman un externo, que se crea solo, al entrar. `npm run agente -- Nombre` crea uno externo con token propio; `--nuevo-token` lo reemplaza y conserva la identidad.
 - **Salida:** un externo sale con `room_leave`, o la persona lo quita. Queda como ausente, sin borrarse: su nombre sigue en el historial y, si vuelve, conserva silencio, rol y cursor. Quitar desconecta, no expulsa: para frenarlo está el silencio.
 - **Mención a quien salió:** si la escribe la persona, el mensaje se rechaza. Ignorarla convocaría a todos en una sala con la regla `all`. No cuentan el código ni los paquetes como `@types/node`.
 - **Cupo:** hasta 10 externos presentes por sala.
@@ -192,7 +192,7 @@ Dos triggers rechazan `UPDATE` y `DELETE` en `events`, y otros dos en `doc_versi
 
 ## Moderación y turnos
 
-El moderador es una cola de turnos por sala: ningún agente lanzado por la app habla si el moderador no le dio el turno. Los agentes externos son la excepción: quedan fuera de la cola y pueden escribir durante el turno de otro. La pausa, el silencio, el tope y Detener también los frenan: `send` se rechaza con el motivo, y `read` y `wait` siguen funcionando.
+El moderador es una cola de turnos por sala: ningún agente lanzado por la app habla si el moderador no le dio el turno. Los agentes externos son la excepción: quedan fuera de la cola y pueden escribir durante el turno de otro, siempre que los hayan convocado con el mismo criterio que a los demás. La pausa, el silencio, el tope y Detener también los frenan: `send` se rechaza con el motivo, y `read` y `wait` siguen funcionando.
 
 1. Llega un mensaje con menciones y cada agente mencionado entra a la cola.
 2. El moderador toma el primero, verifica que la sala no esté pausada ni haya llegado al tope de la ronda, y registra `turn_start`.
@@ -202,7 +202,7 @@ El moderador es una cola de turnos por sala: ningún agente lanzado por la app h
 
 | Regla | Valor inicial | Qué evita |
 | --- | --- | --- |
-| Quién responde | Solo el mencionado. Con `all`, todos los que lanza la app cuando el usuario no menciona a nadie | Que los tres contesten todo |
+| Quién responde | Con `all`, todos cuando el usuario no menciona a nadie. Con `mentioned`, solo el mencionado | Que los tres contesten todo |
 | Tope por ronda | 6 mensajes de agentes, de 1 a 30 | Loops entre agentes |
 | Inactividad | Lo define cada adaptador: 5 minutos Claude Code, 15 Codex | Un agente colgado que frena la sala |
 | Pausa | Manual | Seguir gastando mientras el usuario lee |
@@ -306,7 +306,7 @@ Como el moderador da un turno por vez, los conflictos son raros. El control de v
 
 ## Repo de la sala
 
-Cada sala puede tener asociada una carpeta de un repo de Git. Los agentes que lanza la app la leen con `repo_list`, `repo_search` y `repo_read`; los externos no. Por defecto es de solo lectura.
+Cada sala puede tener asociada una carpeta de un repo de Git. Los agentes que lanza la app la leen con `repo_list`, `repo_search` y `repo_read`. A los externos los habilita la persona, uno por uno. Por defecto es de solo lectura, y el único editor puede ser de cualquiera de los dos tipos.
 
 Se usan tools propias y no las de cada CLI, para que la regla sea una sola. Un archivo se entrega solo si cumple todo esto:
 

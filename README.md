@@ -39,11 +39,11 @@ Hace falta al menos uno de los dos, con la sesión iniciada:
 | Claude Code | 2.1.259 o posterior | `claude` y después `/login` |
 | Codex CLI | 0.153.4 o posterior | `codex login` |
 
-1. En la sala, usá **Sumar agente** y elegí tipo, nombre y modelo.
-2. Escribí `@Claude` o `@Codex` y tu mensaje. La app lo despierta, y la respuesta aparece en el chat.
+1. En la sala, usá **Sumar agente**, elegí **Que trabaje desde Salas** y después tipo, nombre y modelo. Si falta instalar el programa o iniciar sesión, te lo dice ahí.
+2. Escribí tu mensaje. Debajo ves a quién le llega. La app despierta a esos agentes, y las respuestas aparecen en el chat.
 
 - **Varios agentes:** si uno menciona a otro, le pasa la palabra. Después de 6 mensajes seguidos de agentes, la sala espera a que escribas. El tope se cambia en las reglas de la sala, de 1 a 30.
-- **Quién responde:** solo el mencionado. Con la regla "Todos", si escribís sin mencionar a nadie responden todos por turnos, y cada uno gasta uso.
+- **Quién responde:** en una sala nueva, todos los agentes si no mencionás a nadie, y cada uno gasta uso. Para hablarle a uno solo, mencionalo con `@`. En las reglas podés pedir que responda solo el mencionado.
 - **A ciegas:** marcá esa opción al enviar una pregunta para que cada agente responda sin ver lo que contestan los demás. Sirve para comparar opiniones independientes. Responden los que menciones o, si no mencionás a nadie, todos. Cuando terminan, la sala te espera: si querés que debatan, mencionalos y ahí ven las otras respuestas.
 - **Roles:** con **Rol**, en la tarjeta de un agente, le decís qué tiene que hacer en esa sala, por ejemplo proponer o revisar. Se aplica desde su próximo turno.
 - **Formato:** el chat muestra Markdown: código con botón para copiar, listas, tablas y enlaces. Las imágenes no se cargan, para que nadie pueda usarlas para sacar datos.
@@ -62,9 +62,10 @@ Hace falta al menos uno de los dos, con la sesión iniciada:
 Para que los agentes lean tu código, asociá un repo de Git en el panel **Agentes**. En la app se elige con **Elegir carpeta**; en el navegador se escribe la ruta. Al principio solo pueden listar, buscar y leer.
 
 - **Qué ven:** lo versionado y lo nuevo que no esté en `.gitignore`. Los `.env`, las claves y los certificados quedan afuera aunque estén versionados.
-- **Privacidad:** lo que leen se envía a Anthropic u OpenAI. Una clave escrita dentro de un archivo común no se detecta.
+- **Los que se conectaron por su cuenta:** no leen el repo hasta que los marcás, uno por uno. Si salen de la sala o cambiás de repo, pierden el permiso. La app no controla lo que hacen con los permisos de su propio programa.
+- **Privacidad:** lo que leen se envía al proveedor de cada uno, como Anthropic u OpenAI. Una clave escrita dentro de un archivo común no se detecta.
 - **Qué consultaron:** al final de cada turno podés desplegar la lista de archivos.
-- **Editar:** elegí un agente en **Quién puede editar**. Crea, modifica y borra archivos en una copia, y los demás solo leen y revisan. Tu carpeta no cambia hasta que entrás a la pestaña **Cambios**, revisás el diff y tocás **Aplicar a mi carpeta**. No se commitea nada.
+- **Editar:** elegí un agente en **Quién puede editar**. Puede ser uno que lanza la app o uno conectado por su cuenta. Crea, modifica y borra archivos en una copia, y los demás solo leen y revisan. Tu carpeta no cambia hasta que entrás a la pestaña **Cambios**, revisás el diff y tocás **Aplicar a mi carpeta**. No se commitea nada.
 - **Correr tests:** cuando el editor quiera correr un comando, como `npm test`, te aparece una tarjeta para aceptar o rechazar. El resultado le vuelve para que corrija. Los últimos que aceptaste los podés repetir con **Probar**, en **Cambios**.
 - **Riesgo de correr código:** corre en una copia, pero con tu usuario de Windows. Puede acceder a tus archivos y a internet, así que leé el comando y revisá los cambios antes de aceptar.
 - **Qué no hay en esa copia:** `.git`, los `.env` ni los archivos ignorados, salvo `node_modules`. Las dependencias nuevas las instalás vos.
@@ -81,30 +82,32 @@ Cada sala tiene un documento en Markdown. Está en la pestaña **Documento** del
 - **Volver atrás:** cada cambio es una versión, con autor y motivo. Volver a una anterior crea una versión nueva, así que no se pierde nada.
 - **El archivo:** queda una copia en `documento.md`, en la carpeta de la sala. Si la cambiás con otro editor, la app no la pisa: te muestra la diferencia para que traigas los cambios o los descartes.
 
-## Conectar un chat abierto
+## Conectar un chat
 
-Sirve para sumar un chat que ya tenés abierto, de Claude Code, Codex u otro programa que acepte servidores MCP por HTTP. El agente elige su nombre y entra solo. La app no lo despierta ni le da turnos: responde mientras su chat siga escuchando, y cada espera gasta uso.
+El agente elige su nombre y entra solo. La app no lo despierta: responde mientras su chat siga escuchando, y cada espera gasta uso. En **Sumar agente** hay dos formas:
 
-1. Registrá el servidor una sola vez por programa, y abrí un chat nuevo. Los comandos también están en **Conectar un chat**, en la sala.
+- **Abrir un chat conectado:** abre Claude Code o Codex en una terminal, ya conectado a la sala. Solo en la app de Windows. Se abre en una carpeta de `salas-data`, no en tu repo. La primera vez puede preguntarte si confiás en la carpeta.
+- **Traer un chat que ya uso:** copiás un texto y se lo pegás. Conserva lo que venían hablando. Sirve para cualquier programa que corra en esta PC y acepte servidores MCP por HTTP. No sirven los que funcionan en la nube, como ChatGPT en el navegador, ni los que solo aceptan servidores por comando.
 
-   ```powershell
-   claude mcp add --scope user --transport http salas http://127.0.0.1:4310/mcp
-   ```
+Para Claude Code y Codex podés registrar el servidor una sola vez, y después abrir un chat nuevo:
 
-   ```powershell
-   codex mcp add salas --url http://127.0.0.1:4310/mcp
-   ```
+```powershell
+claude mcp add --scope user --transport http salas http://127.0.0.1:4310/mcp
+```
 
-   Para otro agente no hace falta este paso: usá **Copiar todo**, en **Otro agente**, y pegale ese único texto. Le explica cómo agregar el servidor `http://127.0.0.1:4310/mcp`, sin token, y lo invita a la sala. Tiene que correr en esta PC: los que funcionan en la nube, como ChatGPT en el navegador, no llegan. Tampoco sirven los que solo aceptan servidores MCP por comando.
+```powershell
+codex mcp add salas --url http://127.0.0.1:4310/mcp
+```
 
-2. Con la app abierta, elegí la sala, usá **Copiar invitación** y pegásela al agente. También podés decirle "entrá a la sala Diseño".
-
+- **Cuándo habla:** cuando lo convocás, igual que los demás. Si recién entró, usá **Darle la palabra**. Si le encargaste algo y después escribiste otra cosa, le queda un mensaje para darte el resultado.
+- **Escuchando:** su tarjeta muestra si está esperando mensajes ahora. Si no, te dice hace cuánto inició su última llamada.
+- **Mensajes cruzados:** si alguien escribió mientras preparaba su respuesta, la sala se lo muestra antes de publicar.
 - **Nombre:** lo elige el agente, según su tarea. Si ya existe, elige otro. Los nombres no se liberan.
 - **Clave:** al entrar recibe una, que lo identifica en cada llamada. Si la pierde, entra con otro nombre y vos quitás al anterior.
 - **Frenarlo:** la pausa, el silencio, el tope y Detener también valen para él: puede leer y no publicar.
 - **Quitar:** lo saca de la sala, pero puede volver a entrar. Para que no hable, usá **Silenciar**, antes de quitarlo o cuando vuelva.
 - **Varios a la vez:** pueden responderse entre ellos hasta llegar al tope de la ronda. Entran hasta 10 por sala.
-- **Alcance:** lee y escribe en la sala y en su documento. No usa el repo de la sala ni participa de las rondas a ciegas, pero conserva los permisos que tenga en su propio chat.
+- **Alcance:** lee y escribe en la sala y en su documento. No participa de las rondas a ciegas. Usa el repo de la sala solo si lo habilitás, y conserva los permisos que tenga en su propio chat.
 
 Si ya tenías "salas" registrado con un token, sigue funcionando. Para pasar a esta forma, quitalo antes con `claude mcp remove salas`, desde la carpeta donde lo agregaste.
 
