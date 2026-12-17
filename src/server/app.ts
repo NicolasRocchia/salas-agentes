@@ -9,6 +9,7 @@ import {
   MAX_MESSAGES_PER_ROUND,
   MAX_ROLE_CHARS,
   type ClientMessage,
+  type DocumentBackup,
   type RoomRules,
   type ServerMessage,
   type Via,
@@ -491,20 +492,37 @@ export async function createApp(options: AppOptions): Promise<FastifyInstance> {
     },
   );
 
-  app.post<{ Params: { id: string }; Body: { names?: string[] } }>(
+  app.post<{ Params: { id: string }; Body: { backups: DocumentBackup[] } }>(
     '/api/rooms/:id/document/backups/delete',
     {
       schema: {
         body: {
           type: 'object',
           additionalProperties: false,
-          properties: { names: { type: 'array', maxItems: 1000, items: { type: 'string', maxLength: 200 } } },
+          required: ['backups'],
+          properties: {
+            backups: {
+              type: 'array',
+              minItems: 1,
+              maxItems: 1000,
+              items: {
+                type: 'object',
+                additionalProperties: false,
+                required: ['name', 'bytes', 'modifiedAt'],
+                properties: {
+                  name: { type: 'string', maxLength: 200 },
+                  bytes: { type: 'integer', minimum: 0 },
+                  modifiedAt: { type: 'string', maxLength: 40 },
+                },
+              },
+            },
+          },
         },
       },
     },
     async (request) => {
       const { id } = rooms.find(request.params.id);
-      documents.deleteBackups(id, request.body.names);
+      documents.deleteBackups(id, request.body.backups);
       return documents.view(id);
     },
   );

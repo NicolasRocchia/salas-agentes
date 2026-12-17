@@ -1,7 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto';
 import {
-  constants,
-  copyFileSync,
   existsSync,
   linkSync,
   readdirSync,
@@ -88,19 +86,14 @@ const siblingsOf = (path: string, id: string) => ({
 
 const errorCode = (error: unknown) => (error as NodeJS.ErrnoException).code;
 
-function place(from: string, to: string): 'linked' | 'copied' | 'taken' {
+// Solo con un enlace: aparece entero o no aparece. Copiar dejaría ver un archivo a medias.
+function place(from: string, to: string): 'linked' | 'taken' | 'unsupported' {
   try {
     linkSync(from, to);
     return 'linked';
   } catch (error) {
     if (errorCode(error) === 'EEXIST') return 'taken';
-    if (!['EPERM', 'ENOTSUP', 'ENOSYS'].includes(errorCode(error) ?? '')) throw error;
-  }
-  try {
-    copyFileSync(from, to, constants.COPYFILE_EXCL);
-    return 'copied';
-  } catch (error) {
-    if (errorCode(error) === 'EEXIST') return 'taken';
+    if (['EPERM', 'ENOTSUP', 'ENOSYS'].includes(errorCode(error) ?? '')) return 'unsupported';
     throw error;
   }
 }
@@ -226,13 +219,18 @@ export class Documents {
       .sort((a, b) => b.modifiedAt.localeCompare(a.modifiedAt));
   }
 
-  deleteBackups(roomId: string, names?: string[]): void {
+  // Solo borra lo que la persona vio: un respaldo nuevo o que cambió después queda.
+  deleteBackups(roomId: string, seen: DocumentBackup[]): void {
     const dir = this.#rooms.workdir(roomId);
-    const existing = new Set(this.backups(roomId).map(({ name }) => name));
-    const chosen = names ?? [...existing];
-    const missing = chosen.find((name) => !existing.has(name));
-    if (missing !== undefined) throw new RequestError(404, `No existe el respaldo ${missing}.`);
-    const failed = chosen.filter((name) => {
+    const existing = new Map(this.backups(roomId).map((backup) => [backup.name, backup]));
+    for (const { name, bytes, modifiedAt } of seen) {
+      const current = existing.get(name);
+      if (!current) throw new RequestError(404, `No existe el respaldo ${name}.`);
+      if (current.bytes !== bytes || current.modifiedAt !== modifiedAt) {
+        throw new RequestError(409, `El respaldo ${name} cambió desde que lo viste. No se borró nada: revisalo de nuevo.`);
+      }
+    }
+    const failed = seen.map(({ name }) => name).filter((name) => {
       try {
         rmSync(join(dir, name));
         return false;
@@ -523,7 +521,19 @@ export class Documents {
     const { temporary, aside, kept } = siblingsOf(path, `${Date.now().toString(36)}-${randomBytes(4).toString('hex')}`);
     let setAside = false;
     try {
-      if (content !== null) writeFileSync(temporary, content, { flag: 'wx' });
+      if (content !== null) {
+        writeFileSync(temporary, content, { flag: 'wx' });
+        // Antes de apartar el archivo: sin enlaces no se podría publicar el nuevo, y quedaría sin ninguno.
+        if (place(temporary, kept) === 'unsupported') {
+          renameSync(temporary, kept);
+          this.#rooms.addNotice(
+            roomId,
+            `La carpeta de la sala no permitió crear un enlace, así que Salas no puede actualizar ${FILE_NAME} sin riesgo de dejarlo a medias. La versión de Salas quedó en ${basename(kept)}.`,
+          );
+          return false;
+        }
+        rmSync(kept);
+      }
       if (expected !== null) setAside = moveAside(path, aside);
       if (setAside) {
         this.#hooks.afterSetAside?.(path);
@@ -534,15 +544,28 @@ export class Documents {
         }
       }
       if (content === null) return false;
-      if (place(temporary, path) === 'taken') {
-        renameSync(temporary, kept);
+      const placed = place(temporary, path);
+      if (placed === 'linked') return true;
+      renameSync(temporary, kept);
+      if (placed === 'taken') {
         this.#rooms.addNotice(
           roomId,
           `${FILE_NAME} apareció de nuevo mientras Salas lo actualizaba. No se pisó: la versión de Salas quedó en ${basename(kept)}.`,
         );
         return false;
       }
-      return true;
+      const restored = setAside ? place(aside, path) : 'linked';
+      if (setAside && restored === 'linked') rmSync(aside);
+      setAside = false;
+      this.#rooms.addNotice(
+        roomId,
+        restored === 'linked'
+          ? `La carpeta de la sala no permitió crear un enlace, así que Salas no puede actualizar ${FILE_NAME} sin riesgo de dejarlo a medias. La versión de Salas quedó en ${basename(kept)}.`
+          : restored === 'taken'
+            ? `${FILE_NAME} apareció de nuevo mientras Salas lo actualizaba. No se pisó: lo que tenía quedó en ${basename(aside)} y la versión de Salas en ${basename(kept)}.`
+            : `La carpeta de la sala no permitió crear un enlace y ${FILE_NAME} quedó sin publicar: ahora no está. Lo que tenía quedó en ${basename(aside)} y la versión de Salas en ${basename(kept)}.`,
+      );
+      return false;
     } catch (error) {
       if (setAside && !existsSync(path)) {
         try {
@@ -562,6 +585,12 @@ export class Documents {
       this.#rooms.addNotice(
         roomId,
         `${FILE_NAME} cambió dos veces mientras Salas lo actualizaba. Quedaron las dos versiones: la otra está en ${basename(aside)}.`,
+      );
+    }
+    if (placed === 'unsupported') {
+      this.#rooms.addNotice(
+        roomId,
+        `La carpeta de la sala no permitió crear un enlace y Salas no pudo devolver ${FILE_NAME} a su lugar sin riesgo. Lo que tenía está en ${basename(aside)}.`,
       );
     }
   }

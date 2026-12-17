@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {
+import fs, {
   closeSync,
   existsSync,
   mkdirSync,
@@ -10,7 +10,9 @@ import {
   rmSync,
   writeFileSync,
   writeSync,
+  type PathLike,
 } from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { Documents } from '../src/server/documents.ts';
@@ -371,13 +373,78 @@ test('los respaldos se borran solo cuando la persona lo pide', async (t) => {
   save('tres\n');
   const { backups } = view();
   assert.equal(backups.length, 2);
-  assert.equal((await call('POST', '/backups/delete', { names: ['../documento.md'] })).statusCode, 404);
-  assert.equal((await call('POST', '/backups/delete', { names: [backups[0]!.name] })).statusCode, 200);
+  const remove = async (chosen: unknown) => (await call('POST', '/backups/delete', { backups: chosen })).statusCode;
+  assert.equal((await call('POST', '/backups/delete', {})).statusCode, 400);
+  assert.equal(await remove([]), 400);
+  assert.equal(await remove([{ ...backups[0]!, name: '../documento.md' }]), 404);
+  assert.equal(await remove([{ ...backups[0]!, bytes: backups[0]!.bytes + 1 }]), 409);
+  assert.equal(await remove([backups[0]]), 200);
   assert.deepEqual(view().backups.map(({ name }) => name), [backups[1]!.name]);
-  assert.equal((await call('POST', '/backups/delete', {})).statusCode, 200);
-  assert.deepEqual(view().backups, []);
-  assert.equal(file(), 'tres\n');
+
+  const seen = view().backups;
+  save('cuatro\n');
+  assert.equal(view().backups.length, 2);
+  assert.equal(await remove(seen), 200);
+  assert.equal(view().backups.length, 1);
+  assert.notEqual(view().backups[0]!.name, seen[0]!.name);
+  assert.equal(file(), 'cuatro\n');
   assert.ok(existsSync(view().path));
+});
+
+test('si la carpeta no admite enlaces, no copia encima: deja la versión aparte y avisa', (t) => {
+  const { documents, rooms, room, path } = openDocuments(t);
+  documents.save(room.id, 'uno\n', 0);
+  t.mock.method(fs, 'linkSync', () => {
+    throw Object.assign(new Error('sin enlaces'), { code: 'EPERM' });
+  });
+  syncBuiltinESMExports();
+  try {
+    documents.save(room.id, 'dos\n', 1);
+  } finally {
+    t.mock.restoreAll();
+    syncBuiltinESMExports();
+  }
+  const dir = rooms.workdir(room.id);
+  assert.equal(readFileSync(path, 'utf8'), 'uno\n');
+  assert.deepEqual(siblings(dir, 'nuevo'), ['dos\n']);
+  assert.deepEqual([siblings(dir, 'old'), siblings(dir, 'tmp')], [[], []]);
+  assert.match(lastNotice(rooms, room.id), /no permitió crear un enlace/);
+});
+
+function saveWithFailingLinks(t: TestContext, fails: (call: number) => boolean) {
+  const opened = openDocuments(t);
+  opened.documents.save(opened.room.id, 'uno\n', 0);
+  const link = fs.linkSync;
+  let calls = 0;
+  t.mock.method(fs, 'linkSync', (from: PathLike, to: PathLike) => {
+    if (fails(++calls)) throw Object.assign(new Error('sin enlaces'), { code: 'EPERM' });
+    link(from, to);
+  });
+  syncBuiltinESMExports();
+  try {
+    opened.documents.save(opened.room.id, 'dos\n', 1);
+  } finally {
+    t.mock.restoreAll();
+    syncBuiltinESMExports();
+  }
+  return { ...opened, dir: opened.rooms.workdir(opened.room.id) };
+}
+
+test('si falla el enlace al publicar, devuelve el archivo anterior a su lugar', (t) => {
+  const { rooms, room, path, dir } = saveWithFailingLinks(t, (call) => call === 2);
+  assert.equal(readFileSync(path, 'utf8'), 'uno\n');
+  assert.deepEqual(siblings(dir, 'nuevo'), ['dos\n']);
+  assert.deepEqual([siblings(dir, 'old'), siblings(dir, 'tmp')], [[], []]);
+  assert.match(lastNotice(rooms, room.id), /no permitió crear un enlace/);
+});
+
+test('si tampoco puede devolverlo, avisa que el archivo no está y dónde quedó cada versión', (t) => {
+  const { rooms, room, path, dir } = saveWithFailingLinks(t, (call) => call >= 2);
+  assert.ok(!existsSync(path));
+  assert.deepEqual(siblings(dir, 'old'), ['uno\n']);
+  assert.deepEqual(siblings(dir, 'nuevo'), ['dos\n']);
+  assert.deepEqual(siblings(dir, 'tmp'), []);
+  assert.match(lastNotice(rooms, room.id), /ahora no está/);
 });
 
 test('las versiones no se pueden modificar ni borrar', (t) => {

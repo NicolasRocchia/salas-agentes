@@ -1,5 +1,5 @@
 import type { AdapterId } from '../shared/adapters.ts';
-import type { AdapterStatus, DocumentVersion, DocumentView, PendingChanges, Room, RoomEvent, RoomRules } from '../shared/types.ts';
+import type { AdapterStatus, DocumentBackup, DocumentVersion, DocumentView, PendingChanges, Room, RoomEvent, RoomRules } from '../shared/types.ts';
 
 async function request<T>(url: string, body?: object, method = 'POST'): Promise<T> {
   const response = await fetch(
@@ -41,8 +41,8 @@ export const importFile = (roomId: string, body: { fingerprint: string; baseVers
 export const discardFile = (roomId: string, fingerprint: string) =>
   request<DocumentView>(`${documentUrl(roomId)}/file/discard`, { fingerprint });
 
-export const deleteBackups = (roomId: string, names?: string[]) =>
-  request<DocumentView>(`${documentUrl(roomId)}/backups/delete`, names ? { names } : {});
+export const deleteBackups = (roomId: string, backups: DocumentBackup[]) =>
+  request<DocumentView>(`${documentUrl(roomId)}/backups/delete`, { backups });
 
 export const fetchRooms = () => request<Room[]>('/api/rooms');
 

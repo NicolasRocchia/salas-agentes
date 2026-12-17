@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { DocumentFile, DocumentView, Room } from '../shared/types.ts';
+import type { DocumentBackup, DocumentFile, DocumentView, Room } from '../shared/types.ts';
 import { deleteBackups, discardFile, importFile, restoreVersion } from './api.ts';
 import { CopyButton } from './CopyButton.tsx';
 import { Diff } from './Diff.tsx';
@@ -90,7 +90,11 @@ function Backups({ roomId, view, load }: BackupsProps) {
   const [confirming, setConfirming] = useState(false);
   const { backups } = view;
   if (backups.length === 0) return null;
-  const remove = (names?: string[]) => run(() => load(() => deleteBackups(roomId, names)));
+  const remove = (chosen: DocumentBackup[]) =>
+    run(async () => {
+      setConfirming(false);
+      await load(() => deleteBackups(roomId, chosen));
+    });
   return (
     <>
       <button className="secondary" aria-expanded={shown} onClick={() => setShown(!shown)}>
@@ -103,19 +107,20 @@ function Backups({ roomId, view, load }: BackupsProps) {
             programa seguía escribiendo en el archivo, lo que escribió quedó acá.
           </p>
           <ul className="section-list">
-            {backups.map(({ name, bytes, modifiedAt }) => (
-              <li key={name}>
-                <span className="section-title">{name}</span>
+            {backups.map((backup) => (
+              <li key={backup.name}>
+                <span className="section-title">{backup.name}</span>
                 <span className="muted">
-                  {new Date(modifiedAt).toLocaleString()} · {sizeLabel(bytes)}
+                  {new Date(backup.modifiedAt).toLocaleString()} · {sizeLabel(backup.bytes)}
                 </span>
-                <button className="small" disabled={busy} onClick={() => remove([name])}>
+                <CopyButton text={view.path.slice(0, -'documento.md'.length) + backup.name} label="Copiar ruta" />
+                <button className="small" disabled={busy} onClick={() => remove([backup])}>
                   Borrar
                 </button>
               </li>
             ))}
           </ul>
-          <button className="small" disabled={busy} onClick={() => (confirming ? remove() : setConfirming(true))}>
+          <button className="small" disabled={busy} onClick={() => (confirming ? remove(backups) : setConfirming(true))}>
             {confirming ? `Sí, borrar los ${backups.length}` : 'Borrar todos'}
           </button>
           {problem && <p className="error" role="alert">{problem}</p>}
