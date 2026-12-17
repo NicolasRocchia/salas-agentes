@@ -1,8 +1,10 @@
-import { execFileSync } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import { homedir } from 'node:os';
 import { delimiter, isAbsolute, join } from 'node:path';
+import { promisify } from 'node:util';
 
 const POWERSHELL_TIMEOUT_MS = 5_000;
+const FRESH_MS = 3_000;
 const READ_USER_PATH =
   "[Console]::OutputEncoding = [Text.Encoding]::UTF8; [Environment]::GetEnvironmentVariable('Path', 'User')";
 
@@ -10,26 +12,50 @@ const READ_USER_PATH =
 const splitPath = (path = '') =>
   path.split(delimiter).map((dir) => dir.trim().replace(/^"(.*)"$/, '$1')).filter(isAbsolute);
 
-// El acceso directo puede abrir la app sin el PATH de usuario: se lee el que guardó Windows.
-function savedUserPath(): string {
+async function readUserPath(): Promise<string> {
   if (process.platform !== 'win32') return '';
   try {
     const powershell = join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
-    return execFileSync(powershell, ['-NoProfile', '-NonInteractive', '-Command', READ_USER_PATH], {
+    const { stdout } = await promisify(execFile)(powershell, ['-NoProfile', '-NonInteractive', '-Command', READ_USER_PATH], {
       encoding: 'utf8',
       timeout: POWERSHELL_TIMEOUT_MS,
       windowsHide: true,
-      stdio: ['ignore', 'pipe', 'ignore'],
-    }).replace(/^\uFEFF/, '').trim();
+    });
+    return stdout.replace(/^\uFEFF/, '').trim();
   } catch {
     return '';
   }
 }
 
-// Es un generador para consultar a Windows solo si el programa no apareció antes.
+let userPath = '';
+let readAt = Number.NEGATIVE_INFINITY;
+let reading: Promise<void> | null = null;
+
+// El acceso directo puede abrir la app sin el PATH de usuario, y un programa recién instalado solo figura en el que guardó Windows.
+function refreshUserPath(): Promise<void> {
+  if (Date.now() - readAt < FRESH_MS) return Promise.resolve();
+  reading ??= readUserPath().then((path) => {
+    userPath = path;
+    readAt = Date.now();
+    reading = null;
+  });
+  return reading;
+}
+
 export function* programDirs(): Generator<string> {
   yield* splitPath(process.env.PATH);
   yield join(homedir(), '.local', 'bin');
   if (process.env.APPDATA) yield join(process.env.APPDATA, 'npm');
-  yield* splitPath(savedUserPath());
+}
+
+export async function allProgramDirs(): Promise<string[]> {
+  await refreshUserPath();
+  return [...new Set([...programDirs(), ...splitPath(userPath)])];
+}
+
+export async function locate<T>(find: (dirs: Iterable<string>) => T | null): Promise<T | null> {
+  const found = find(programDirs());
+  if (found) return found;
+  await refreshUserPath();
+  return find(splitPath(userPath));
 }

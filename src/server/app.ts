@@ -221,11 +221,13 @@ export async function createApp(options: AppOptions): Promise<FastifyInstance> {
     },
   );
 
-  app.get('/api/adapters', async () =>
-    Object.fromEntries(
-      await Promise.all(ADAPTER_IDS.map(async (id) => [id, await moderator.describeAdapter(id)] as const)),
-    ),
-  );
+  // sin_modelos: la bienvenida solo necesita saber si está y si tiene sesión, y el catálogo de Codex puede tardar.
+  app.get<{ Querystring: { sin_modelos?: string } }>('/api/adapters', async (request) => {
+    const withModels = request.query.sin_modelos === undefined;
+    return Object.fromEntries(
+      await Promise.all(ADAPTER_IDS.map(async (id) => [id, await moderator.describeAdapter(id, withModels)] as const)),
+    );
+  });
 
   app.post<{ Params: { id: string }; Body: { name: string; adapter: AdapterId; model: string | null } }>(
     '/api/rooms/:id/agents',

@@ -1,5 +1,5 @@
 import type { TestContext } from 'node:test';
-import type { AdapterEvent, AgentAdapter, TurnRequest, TurnResult } from '../src/server/adapters/adapter.ts';
+import type { AdapterEvent, AgentAdapter, Detection, TurnRequest, TurnResult } from '../src/server/adapters/adapter.ts';
 import { startApp, until } from './helpers.ts';
 
 export type Json = Record<string, any>;
@@ -57,8 +57,8 @@ export class FakeAdapter implements AgentAdapter {
     this.id = id;
   }
 
-  async detect() {
-    return { ok: true as const, version: '1' };
+  async detect(): Promise<Detection> {
+    return { ok: true, version: '1' };
   }
 
   async *run(request: TurnRequest, signal: AbortSignal): AsyncGenerator<AdapterEvent> {

@@ -45,14 +45,19 @@ test('abortar corta el proceso, antes o durante el turno', async () => {
   assert.ok(Date.now() - start < 3000);
 });
 
-test('detecta la versión instalada y rechaza una vieja', async (t) => {
+test('detecta la versión instalada y dice por qué no sirve otra', async (t) => {
   assert.deepEqual(await fake.detect(), { ok: true, version: '2.1.348' });
   process.env.FAKE_VERSION = '2.1.200 (Claude Code)';
   onEnd(t, () => delete process.env.FAKE_VERSION);
   const old = await fake.detect();
-  assert.ok(!old.ok && /claude update/.test(old.problem));
+  assert.ok(!old.ok && old.reason === 'outdated' && /la 2\.1\.200 en .+claude update/.test(old.problem));
+  process.env.FAKE_VERSION = 'no es una versión';
+  const unreadable = await fake.detect();
+  assert.ok(!unreadable.ok && unreadable.reason === 'broken' && /no entendí su versión/.test(unreadable.problem));
   const absent = await missing.detect();
-  assert.ok(!absent.ok && /No encontré/.test(absent.problem));
+  assert.ok(!absent.ok && absent.reason === 'missing' && /No encontré/.test(absent.problem));
+  const silent = await broken.detect();
+  assert.ok(!silent.ok && silent.reason === 'broken' && /no respondió/.test(silent.problem));
 });
 
 const broken = new ClaudeCodeAdapter(() => ({ command: join(import.meta.dirname, 'no-existe.exe'), prefix: [] }));

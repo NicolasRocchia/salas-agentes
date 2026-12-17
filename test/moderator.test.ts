@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import type { Detection } from '../src/server/adapters/adapter.ts';
 import { Moderator } from '../src/server/moderator.ts';
 import { connect, onEnd, openRooms, startApp, tempDir, until } from './helpers.ts';
 import { FakeAdapter, setUp, type Json } from './moderator-setup.ts';
@@ -602,4 +603,36 @@ test('no se reintenta con la sala detenida ni a un agente en silencio, y en paus
   assert.deepEqual(rooms.find(room.id).queue, [ana]);
   moderator.resume(room.id);
   await ended(2);
+});
+
+test('la comprobación de un agente no pregunta de más', async (t) => {
+  const asked: string[] = [];
+  class Probe extends FakeAdapter {
+    found = true;
+    override async detect(): Promise<Detection> {
+      asked.push('detect');
+      return this.found ? { ok: true, version: '1' } : { ok: false, reason: 'missing', problem: 'No está.' };
+    }
+    async models() {
+      asked.push('models');
+      return { uno: 'Uno' };
+    }
+    async loggedIn() {
+      asked.push('loggedIn');
+      return null;
+    }
+  }
+  const probe = new Probe();
+  const { origin } = await startApp(t, [], [probe]);
+  const states = async (query = '') => ((await (await fetch(`${origin}/api/adapters${query}`)).json()) as Json)['claude-code'];
+
+  assert.deepEqual(await states(), { ok: true, version: '1', models: { uno: 'Uno' }, loggedIn: null });
+  asked.length = 0;
+  assert.deepEqual(await states('?sin_modelos'), { ok: true, version: '1', models: null, loggedIn: null });
+  assert.deepEqual(asked, ['detect', 'loggedIn']);
+
+  probe.found = false;
+  asked.length = 0;
+  assert.deepEqual(await states(), { ok: false, reason: 'missing', problem: 'No está.' });
+  assert.deepEqual(asked, ['detect']);
 });

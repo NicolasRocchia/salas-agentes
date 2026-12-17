@@ -4,7 +4,7 @@ import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { promisify } from 'node:util';
 import { MODEL_PATTERN } from '../../shared/adapters.ts';
-import type { AdapterEvent, AgentAdapter, TurnRequest, TurnResult } from './adapter.ts';
+import type { AdapterEvent, AgentAdapter, Detection, TurnRequest, TurnResult } from './adapter.ts';
 import {
   askStatus,
   cleanResult,
@@ -15,7 +15,7 @@ import {
   type Message,
   type Program,
 } from './cli-process.ts';
-import { programDirs } from './find-program.ts';
+import { locate, programDirs } from './find-program.ts';
 
 const MIN_VERSION = '0.153.4';
 const NEEDS_LOGIN = /not logged in|codex login|401|unauthorized|authenticat|sign in/i;
@@ -60,8 +60,8 @@ function findNativeCodex(script: string): string | null {
   }
 }
 
-export function findCodex(): Program | null {
-  for (const dir of programDirs()) {
+export function findCodex(dirs: Iterable<string> = programDirs()): Program | null {
+  for (const dir of dirs) {
     const executable = join(dir, 'codex.exe');
     if (existsSync(executable)) return { command: executable, prefix: [] };
     const script = join(dir, 'node_modules', '@openai', 'codex', 'bin', 'codex.js');
@@ -125,14 +125,14 @@ export class CodexAdapter implements AgentAdapter {
   readonly id = 'codex';
   // Codex no emite nada mientras escribe: una respuesta larga pasa minutos en silencio.
   readonly inactivityTimeoutMs = 15 * 60 * 1000;
-  readonly #find: () => Program | null;
+  readonly #find: (dirs: Iterable<string>) => Program | null;
 
-  constructor(find: () => Program | null = findCodex) {
+  constructor(find: (dirs: Iterable<string>) => Program | null = findCodex) {
     this.#find = find;
   }
 
   async models(): Promise<Record<string, string> | null> {
-    const program = this.#find();
+    const program = await locate(this.#find);
     if (!program) return null;
     try {
       const { stdout } = await promisify(execFile)(program.command, [...program.prefix, 'debug', 'models'], {
@@ -147,31 +147,39 @@ export class CodexAdapter implements AgentAdapter {
   }
 
   async loggedIn(): Promise<boolean | null> {
-    const program = this.#find();
+    const program = await locate(this.#find);
     if (!program) return null;
     const { exitCode } = await askStatus(program, ['login', 'status']);
     return exitCode === 0 ? true : exitCode === 1 ? false : null;
   }
 
-  async detect(): ReturnType<AgentAdapter['detect']> {
-    const program = this.#find();
-    if (!program) return { ok: false, problem: NOT_FOUND };
+  async detect(): Promise<Detection> {
+    const program = await locate(this.#find);
+    if (!program) return { ok: false, reason: 'missing', problem: NOT_FOUND };
     let output: string;
     try {
       output = await readVersion(program);
     } catch {
-      return { ok: false, problem: NOT_FOUND };
+      return { ok: false, reason: 'broken', problem: `Encontré Codex CLI en ${program.command}, pero no respondió a --version.` };
     }
     const version = /(\d+\.\d+\.\d+)/.exec(output)?.[1];
-    if (version && isAtLeast(version, MIN_VERSION)) return { ok: true, version };
+    if (!version) {
+      return {
+        ok: false,
+        reason: 'broken',
+        problem: `Encontré Codex CLI en ${program.command}, pero no entendí su versión: "${output.slice(0, 60)}".`,
+      };
+    }
+    if (isAtLeast(version, MIN_VERSION)) return { ok: true, version };
     return {
       ok: false,
-      problem: `Hace falta Codex CLI ${MIN_VERSION} o posterior y encontré "${output.slice(0, 60)}". Corré "codex update".`,
+      reason: 'outdated',
+      problem: `Hace falta Codex CLI ${MIN_VERSION} o posterior y encontré la ${version} en ${program.command}. Corré "codex update".`,
     };
   }
 
   async *run(request: TurnRequest, signal: AbortSignal): AsyncGenerator<AdapterEvent> {
-    const program = this.#find();
+    const program = await locate(this.#find);
     if (!program) {
       yield { type: 'result', result: { ok: false, error: NOT_FOUND, exitCode: null } };
       return;

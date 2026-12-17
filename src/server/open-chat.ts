@@ -5,7 +5,7 @@ import { promisify } from 'node:util';
 import type { AdapterId } from '../shared/adapters.ts';
 import { findClaude } from './adapters/claude-code.ts';
 import { findCodex } from './adapters/codex.ts';
-import { programDirs } from './adapters/find-program.ts';
+import { allProgramDirs, locate } from './adapters/find-program.ts';
 import { RequestError } from './errors.ts';
 
 const UUID = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i;
@@ -70,7 +70,7 @@ export function createChatLauncher(directory: string, mcpUrl: string): OpenChat 
     let launching = false;
     const result = (async (): Promise<{ requested: true }> => {
       if (process.platform !== 'win32') throw new RequestError(409, 'Esta apertura está disponible en Windows.');
-      const program = adapter === 'claude-code' ? findClaude() : findCodex();
+      const program = await locate(adapter === 'claude-code' ? findClaude : findCodex);
       if (!program) throw new RequestError(409, 'No encontré el programa. Instalalo y volvé a intentar.');
       const args = chatArguments(adapter, roomId, requestId, mcpUrl);
       mkdirSync(directory, { recursive: true });
@@ -78,7 +78,7 @@ export function createChatLauncher(directory: string, mcpUrl: string): OpenChat 
       for (const name of Object.keys(env)) {
         if (/^(PATH|SALAS_TOKEN|SALAS_LAUNCH_EXE|SALAS_LAUNCH_ARGS|SALAS_LAUNCH_DIR)$/i.test(name)) delete env[name];
       }
-      env.Path = [...new Set(programDirs())].join(';');
+      env.Path = (await allProgramDirs()).join(';');
       env.SALAS_LAUNCH_EXE = program.command;
       env.SALAS_LAUNCH_ARGS = [...program.prefix, ...args].map(quoteWindowsArg).join(' ');
       env.SALAS_LAUNCH_DIR = directory;

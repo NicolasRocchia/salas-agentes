@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import type { AdapterEvent, AgentAdapter, TurnRequest, TurnResult } from './adapter.ts';
+import type { AdapterEvent, AgentAdapter, Detection, TurnRequest, TurnResult } from './adapter.ts';
 import {
   askStatus,
   cleanResult,
@@ -11,15 +11,15 @@ import {
   type Message,
   type Program,
 } from './cli-process.ts';
-import { programDirs } from './find-program.ts';
+import { locate, programDirs } from './find-program.ts';
 
 const MIN_VERSION = '2.1.259';
 const NOT_FOUND = 'No encontré Claude Code. Instalalo y comprobá que "claude" funcione en una terminal.';
 const NEEDS_LOGIN = /not logged in|\/login|OAuth|authenticat/i;
 
-export function findClaude(): Program | null {
+export function findClaude(dirs: Iterable<string> = programDirs()): Program | null {
   const file = process.platform === 'win32' ? 'claude.exe' : 'claude';
-  for (const dir of programDirs()) {
+  for (const dir of dirs) {
     // npm deja en su carpeta solo un .cmd: el programa está adentro del paquete.
     const paths = [join(dir, file), join(dir, 'node_modules', '@anthropic-ai', 'claude-code', 'bin', file)];
     const command = paths.find(existsSync);
@@ -70,36 +70,44 @@ function buildArguments(request: TurnRequest): string[] {
 export class ClaudeCodeAdapter implements AgentAdapter {
   readonly id = 'claude-code';
   readonly inactivityTimeoutMs = 5 * 60 * 1000;
-  readonly #find: () => Program | null;
+  readonly #find: (dirs: Iterable<string>) => Program | null;
 
-  constructor(find: () => Program | null = findClaude) {
+  constructor(find: (dirs: Iterable<string>) => Program | null = findClaude) {
     this.#find = find;
   }
 
   async loggedIn(): Promise<boolean | null> {
-    const program = this.#find();
+    const program = await locate(this.#find);
     return program && parseLogin((await askStatus(program, ['auth', 'status'])).stdout);
   }
 
-  async detect(): ReturnType<AgentAdapter['detect']> {
-    const program = this.#find();
-    if (!program) return { ok: false, problem: NOT_FOUND };
+  async detect(): Promise<Detection> {
+    const program = await locate(this.#find);
+    if (!program) return { ok: false, reason: 'missing', problem: NOT_FOUND };
     let output: string;
     try {
       output = await readVersion(program);
     } catch {
-      return { ok: false, problem: `Encontré Claude Code en ${program.command}, pero no respondió a --version.` };
+      return { ok: false, reason: 'broken', problem: `Encontré Claude Code en ${program.command}, pero no respondió a --version.` };
     }
     const version = /^(\d+\.\d+\.\d+)/.exec(output)?.[1];
-    if (version && isAtLeast(version, MIN_VERSION)) return { ok: true, version };
+    if (!version) {
+      return {
+        ok: false,
+        reason: 'broken',
+        problem: `Encontré Claude Code en ${program.command}, pero no entendí su versión: "${output.slice(0, 60)}".`,
+      };
+    }
+    if (isAtLeast(version, MIN_VERSION)) return { ok: true, version };
     return {
       ok: false,
-      problem: `Hace falta Claude Code ${MIN_VERSION} o posterior y encontré "${output.slice(0, 60)}". Corré "claude update".`,
+      reason: 'outdated',
+      problem: `Hace falta Claude Code ${MIN_VERSION} o posterior y encontré la ${version} en ${program.command}. Corré "claude update" o, si lo instalaste con WinGet, "winget upgrade Anthropic.ClaudeCode".`,
     };
   }
 
   async *run(request: TurnRequest, signal: AbortSignal): AsyncGenerator<AdapterEvent> {
-    const program = this.#find();
+    const program = await locate(this.#find);
     if (!program) {
       yield { type: 'result', result: { ok: false, error: NOT_FOUND, exitCode: null } };
       return;

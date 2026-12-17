@@ -60,9 +60,15 @@ test('detecta la versión instalada, una vieja y la falta del programa', async (
   process.env.FAKE_VERSION = 'codex-cli 0.130.0';
   onEnd(t, () => delete process.env.FAKE_VERSION);
   const old = await fake.detect();
-  assert.ok(!old.ok && /codex update/.test(old.problem));
+  assert.ok(!old.ok && old.reason === 'outdated' && /la 0\.130\.0 en .+codex update/.test(old.problem));
+  process.env.FAKE_VERSION = 'no es una versión';
+  const unreadable = await fake.detect();
+  assert.ok(!unreadable.ok && unreadable.reason === 'broken' && /no entendí su versión/.test(unreadable.problem));
+  const silent = await new CodexAdapter(() => ({ command: join(import.meta.dirname, 'no-existe.exe'), prefix: [] })).detect();
+  assert.ok(!silent.ok && silent.reason === 'broken' && /no respondió/.test(silent.problem));
   const missing = new CodexAdapter(() => null);
-  assert.equal((await missing.detect()).ok, false);
+  const absent = await missing.detect();
+  assert.ok(!absent.ok && absent.reason === 'missing');
   assert.match((await runAdapter(missing)).result.error!, /No encontré Codex/);
 });
 

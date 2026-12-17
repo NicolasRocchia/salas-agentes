@@ -4,9 +4,16 @@ export const MAX_MESSAGES_PER_ROUND = 30;
 export const MAX_ROLE_CHARS = 500;
 export const MAX_COMMAND_CHARS = 300;
 
+// missing: no apareció. outdated: se leyó la versión y es anterior a la mínima. broken: no respondió o no se entendió.
+export interface AdapterProblem {
+  ok: false;
+  reason: 'missing' | 'outdated' | 'broken';
+  problem: string;
+}
+
 export type AdapterStatus =
   | { ok: true; version: string; models: Record<string, string> | null; loggedIn: boolean | null }
-  | { ok: false; problem: string };
+  | AdapterProblem;
 
 export interface RoomRules {
   responders: 'mentioned' | 'all';

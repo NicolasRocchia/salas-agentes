@@ -1,3 +1,5 @@
+import type { AdapterProblem } from '../../shared/types.ts';
+
 export interface TurnRequest {
   sessionId: string | null;
   system: string;
@@ -22,10 +24,12 @@ export type AdapterEvent =
   | { type: 'activity' }
   | { type: 'result'; result: TurnResult };
 
+export type Detection = { ok: true; version: string } | AdapterProblem;
+
 export interface AgentAdapter {
   readonly id: string;
   readonly inactivityTimeoutMs: number;
-  detect(): Promise<{ ok: true; version: string } | { ok: false; problem: string }>;
+  detect(): Promise<Detection>;
   // null: no se pudo saber.
   models?(): Promise<Record<string, string> | null>;
   loggedIn?(): Promise<boolean | null>;

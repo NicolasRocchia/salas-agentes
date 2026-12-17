@@ -91,15 +91,16 @@ export class Moderator {
     return undefined;
   }
 
-  async describeAdapter(adapterId: string): Promise<AdapterStatus> {
+  async describeAdapter(adapterId: string, withModels = true): Promise<AdapterStatus> {
     const adapter = this.#adapters.get(adapterId);
-    if (!adapter) return { ok: false, problem: 'Ese tipo de agente no está disponible.' };
-    const [found, models, loggedIn] = await Promise.all([
-      adapter.detect(),
-      adapter.models?.() ?? null,
+    if (!adapter) return { ok: false, reason: 'missing', problem: 'Ese tipo de agente no está disponible.' };
+    const found = await adapter.detect();
+    if (!found.ok) return found;
+    const [models, loggedIn] = await Promise.all([
+      withModels ? (adapter.models?.() ?? null) : null,
       adapter.loggedIn?.() ?? null,
     ]);
-    return found.ok ? { ...found, models, loggedIn } : found;
+    return { ...found, models, loggedIn };
   }
 
   async requireAvailable(adapterId: string): Promise<void> {
