@@ -1,5 +1,6 @@
 {
   "name": "salas-agentes",
+  "productName": "Salas",
   "version": "0.1.0",
   "private": true,
   "license": "PolyForm-Noncommercial-1.0.0",
@@ -16,6 +17,7 @@
     "dev:server": "node --watch src/server/main.ts --dev",
     "dev:web": "node node_modules/vite/bin/vite.js",
     "build": "node node_modules/vite/bin/vite.js build",
+    "empaquetar": "npm run build && electron-builder --win nsis --x64 --publish never",
     "typecheck": "node node_modules/typescript/bin/tsc -p . && node node_modules/typescript/bin/tsc -p src/web",
     "test": "node --test \"test/**/*.test.ts\""
   },
@@ -41,5 +43,38 @@
     "electron-builder": "^26.18.0",
     "typescript": "^7.0.2",
     "vite": "^8.4.4"
+  },
+  "build": {
+    "appId": "local.salas-agentes",
+    "productName": "Salas",
+    "asar": false,
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "package.json",
+      "LICENSE",
+      "src/desktop/**/*.ts",
+      "!src/desktop/shortcut.ts",
+      "src/desktop/icono.ico",
+      "src/server/**/*.ts",
+      "src/shared/**/*.ts",
+      "dist/web/index.html",
+      "dist/web/assets/**/*",
+      "!**/salas-data{,/**/*}",
+      "!**/.env{,.*}",
+      "!**/.npmrc",
+      "!**/*.{db,db-journal,db-wal,db-shm,pem,key,pfx,p12}"
+    ],
+    "win": {
+      "target": "nsis",
+      "icon": "src/desktop/icono.ico"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "deleteAppDataOnUninstall": false,
+      "include": "instalador/salas.nsh"
+    }
   }
 }
