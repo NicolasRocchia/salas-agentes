@@ -17,8 +17,13 @@ Respondé aunque otro pueda decir lo mismo. Llamá a pass solo si no tenés nada
 Podés leer el documento y el repo, pero en esta ronda no se puede editar ni pedir corridas. Mencionar a otro agente no le da la palabra.
 El chat muestra Markdown, sin imágenes ni HTML: poné el código en bloques de código.`;
 
-const describeControls = ({ roundMessages, rules }: Room) =>
-  `Mensajes de agentes en esta ronda: ${roundMessages} de ${rules.maxAgentMessagesPerRound}. Al llegar al tope, la sala espera a la persona.
+const describeRound = ({ roundMessages, rules }: Room) =>
+  rules.unlimited
+    ? `Mensajes de agentes en esta ronda: ${roundMessages}. La sala no tiene tope: sigue mientras se den la palabra, hasta que la persona pause o detenga.`
+    : `Mensajes de agentes en esta ronda: ${roundMessages} de ${rules.maxAgentMessagesPerRound}. Al llegar al tope, la sala espera a la persona.`;
+
+const describeControls = (room: Room) =>
+  `${describeRound(room)}
 La app ya le permite a la persona pausar o detener la sala, cortar o reintentar un turno, silenciar agentes, darles un rol, elegir cuál edita el repo, cambiar el tope, ver el historial del documento y volver a una versión anterior, y aplicar o descartar los cambios del repo.
 El chat muestra Markdown, sin imágenes ni HTML: poné el código en bloques de código.
 Si no tenés nada nuevo que agregar y nadie te preguntó algo a vos, llamá a pass en lugar de send.`;

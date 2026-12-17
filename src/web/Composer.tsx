@@ -8,8 +8,8 @@ const MAX_MESSAGE_CHARS = 100_000;
 
 const draftKey = (roomId: string) => `borrador:${roomId}`;
 
-function whyNotBlind({ turn, queue, run, participants }: Room): string | null {
-  if (turn || queue.length > 0) return 'Disponible cuando terminen los turnos.';
+function whyNotBlind({ turn, queue, status, run, participants }: Room): string | null {
+  if (turn || (queue.length > 0 && status !== 'limit')) return 'Disponible cuando terminen los turnos.';
   if (run?.state === 'running') return 'Disponible cuando termine la corrida.';
   const able = participants.filter(({ adapter, muted }) => Object.hasOwn(ADAPTERS, adapter) && !muted);
   return able.length < 2 ? 'Hacen falta dos agentes que lance la app, sin silenciar.' : null;

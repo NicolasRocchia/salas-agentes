@@ -1,4 +1,4 @@
-import type { AdapterStatus, Participant, RoomEvent } from '../shared/types.ts';
+import type { AdapterStatus, Participant, RoomEvent, RoomRules } from '../shared/types.ts';
 import type { AgentAdapter, TurnRequest, TurnResult } from './adapters/adapter.ts';
 import { newToken } from './agents.ts';
 import type { Changes } from './changes.ts';
@@ -7,7 +7,7 @@ import type { Documents } from './documents.ts';
 import { RequestError } from './errors.ts';
 import { buildPrompt, TURN_SYSTEM } from './prompt.ts';
 import { NEWS_FOR_EDITOR } from './runs.ts';
-import type { Rooms, Turn, TurnEnd } from './rooms.ts';
+import { roundIsFull, type Rooms, type Turn, type TurnEnd } from './rooms.ts';
 import type { Runs } from './runs.ts';
 
 type CutReason = 'stopped' | 'skipped' | 'inactive' | 'closing' | 'repo';
@@ -121,13 +121,17 @@ export class Moderator {
     this.#advance(roomId);
   }
 
+  setRules(roomId: string, changes: Partial<RoomRules>): void {
+    this.#rooms.setRules(roomId, changes);
+    this.#advance(roomId);
+  }
+
   cutTurn(roomId: string, turnId: string): void {
     const active = this.#active.get(roomId);
     if (active?.turn.open && active.turn.id === turnId) this.#cut(active, 'skipped');
   }
 
   setMuted(roomId: string, agentId: string, muted: boolean): void {
-    if (muted) this.#rooms.queue(roomId).delete(agentId);
     this.#rooms.setMuted(roomId, agentId, muted);
     this.#advance(roomId);
   }
@@ -224,12 +228,12 @@ export class Moderator {
       return;
     }
     if (queue.size === 0) return;
-    if (status === 'limit' || status === 'stopped') {
+    if (status === 'stopped') {
       queue.clear();
       return;
     }
-    if (roundMessages >= rules.maxAgentMessagesPerRound) {
-      queue.clear();
+    if (status === 'limit') return;
+    if (roundIsFull({ rules, roundMessages })) {
       this.#rooms.reachLimit(roomId);
       return;
     }

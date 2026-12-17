@@ -22,7 +22,7 @@ export function Chat({ room, events, panelOpen, onTogglePanel, onShowChanges }: 
   const scrollRef = useRef<HTMLDivElement>(null);
   const [prepared, setPrepared] = useState<string[]>([]);
   const { busy, problem, run } = useAction();
-  const { responders, maxAgentMessagesPerRound } = room.rules;
+  const { responders, maxAgentMessagesPerRound, unlimited } = room.rules;
 
   return (
     <>
@@ -30,7 +30,7 @@ export function Chat({ room, events, panelOpen, onTogglePanel, onShowChanges }: 
         <div>
           <h1>{room.name}</h1>
           <p className="muted">
-            Mensajes de agentes: {room.roundMessages} de {maxAgentMessagesPerRound} ·{' '}
+            Mensajes de agentes: {room.roundMessages} {unlimited ? '· sin tope' : `de ${maxAgentMessagesPerRound}`} ·{' '}
             {responders === 'all' ? 'responden todos' : 'responde solo el mencionado'}
           </p>
           {problem && <p className="error" role="alert">{problem}</p>}

@@ -268,13 +268,14 @@ export async function createApp(options: AppOptions): Promise<FastifyInstance> {
           properties: {
             responders: { enum: ['mentioned', 'all'] },
             maxAgentMessagesPerRound: { type: 'integer', minimum: 1, maximum: MAX_MESSAGES_PER_ROUND },
+            unlimited: { type: 'boolean' },
           },
         },
       },
     },
     async (request) => {
       const { id } = rooms.find(request.params.id);
-      rooms.setRules(id, request.body);
+      moderator.setRules(id, request.body);
       return rooms.find(id);
     },
   );

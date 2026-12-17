@@ -289,3 +289,10 @@ test('la sala muestra quién escucha, sin eventos nuevos ni despertar a nadie', 
   await beto.call('room_join');
   assert.deepEqual(presence(beto.id), { waiting: false, lastContactAt: null });
 });
+
+test('room_join dice que la sala no tiene tope', async (t) => {
+  const { rooms, room, call } = await setUp(t);
+  assert.equal((await call('room_join', { name: 'Ana' })).rules.max_agent_messages_per_round, 6);
+  rooms.setRules(room.id, { unlimited: true });
+  assert.equal((await call('room_join', { name: 'Beto' })).rules.max_agent_messages_per_round, null);
+});

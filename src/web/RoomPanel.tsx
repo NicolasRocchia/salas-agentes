@@ -136,7 +136,7 @@ function ExternalState({ agent }: { agent: Participant }) {
 }
 
 function Rules({ room }: { room: Room }) {
-  const { responders, maxAgentMessagesPerRound } = room.rules;
+  const { responders, maxAgentMessagesPerRound, unlimited } = room.rules;
   const [limit, setLimit] = useState(String(maxAgentMessagesPerRound));
   const { busy, problem, run } = useAction();
 
@@ -169,10 +169,24 @@ function Rules({ room }: { room: Room }) {
         min={1}
         max={MAX_MESSAGES_PER_ROUND}
         value={limit}
+        disabled={unlimited}
         onChange={(event) => setLimit(event.target.value)}
         onBlur={saveLimit}
         onKeyDown={(event: KeyboardEvent) => event.key === 'Enter' && saveLimit()}
       />
+      <label className="rule-check">
+        <input
+          type="checkbox"
+          checked={unlimited}
+          disabled={busy}
+          aria-describedby="rule-unlimited-help"
+          onChange={(event) => save({ unlimited: event.target.checked })}
+        />
+        Sin tope
+      </label>
+      <p id="rule-unlimited-help" className="muted">
+        Sin tope, los agentes siguen hasta que pauses o detengas, aunque se pasen la palabra en círculo.
+      </p>
       {problem && <p className="error" role="alert">{problem}</p>}
     </section>
   );

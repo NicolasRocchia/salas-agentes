@@ -240,11 +240,12 @@ test('la API valida los controles y las reglas', async (t) => {
     assert.equal(await act('PATCH', 'rules', { maxAgentMessagesPerRound }), 400);
   }
   assert.equal(await act('PATCH', 'rules', { responders: 'nadie' }), 400);
+  assert.equal(await act('PATCH', 'rules', { unlimited: 'sí' }), 400);
   assert.equal(await act('PATCH', 'agents/human', { muted: true }), 404);
   assert.equal(await act('PATCH', 'agents/otro', { muted: true }), 404);
   assert.equal(await act('PATCH', 'rules', { maxAgentMessagesPerRound: 10 }), 200);
   assert.equal(await act('PATCH', 'rules', { maxAgentMessagesPerRound: 10 }), 200);
-  assert.deepEqual(current().rules, { responders: 'mentioned', maxAgentMessagesPerRound: 10 });
+  assert.deepEqual(current().rules, { responders: 'mentioned', maxAgentMessagesPerRound: 10, unlimited: false });
   assert.deepEqual(events('rules').map((event) => event.body), ['El máximo de mensajes de agentes antes de esperarte pasó de 6 a 10.']);
 });
 
@@ -482,4 +483,243 @@ test('una convocatoria de una versión anterior sigue valiendo', async (t) => {
   db.prepare(`INSERT INTO events (room_id, type, author, body, meta, created_at) VALUES (?, 'message', 'human', '@Externo hola', ?, '')`)
     .run(room.id, JSON.stringify({ mentions: [external] }));
   assert.equal(post('acá estoy').body, 'acá estoy');
+});
+
+test('sin tope, los agentes siguen más allá del número y el turno lo sabe', async (t) => {
+  const { adapter, addAgent, say, act, status, ended, replies, events } = await setUp(t);
+  addAgent('Ana');
+  addAgent('Beto');
+  assert.equal(await act('PATCH', 'rules', { maxAgentMessagesPerRound: 1, unlimited: true }), 200);
+  adapter.scripts.push(
+    async (turn) => void (await turn.say('@Beto seguí')),
+    async (turn) => void (await turn.say('@Ana te toca')),
+  );
+  say('@Ana empezá');
+  await ended(3);
+  await settle();
+  assert.deepEqual(replies(), ['@Beto seguí', '@Ana te toca', 'listo']);
+  assert.equal(status(), 'idle');
+  assert.match(adapter.turns[2]!.request.prompt, /Mensajes de agentes en esta ronda: 2\. La sala no tiene tope/);
+  assert.deepEqual(events('rules').map((event) => event.body), [
+    'Sin tope: los agentes pueden seguir sin esperarte hasta que pauses, detengas o vuelvas a poner el tope. El máximo de mensajes de agentes antes de esperarte pasó de 6 a 1, para cuando vuelvas a poner el tope.',
+  ]);
+});
+
+test('volver a poner el tope lo dice con el número que queda', async (t) => {
+  const { act, events } = await setUp(t);
+  await act('PATCH', 'rules', { unlimited: true });
+  await act('PATCH', 'rules', { unlimited: false, maxAgentMessagesPerRound: 1 });
+  assert.equal(events('rules').at(-1)!.body, 'Volvió el tope: la sala te espera después de 1 mensaje de agentes.');
+});
+
+test('volver a poner el tope con la ronda ya pasada avisa que el próximo espera', async (t) => {
+  const { say, post, act, events, current } = await setUp(t);
+  await act('PATCH', 'rules', { unlimited: true, maxAgentMessagesPerRound: 1 });
+  say('@Externo hola');
+  post('uno');
+  post('dos');
+  await act('PATCH', 'rules', { unlimited: false });
+  assert.match(events('rules').at(-1)!.body!, /Esta ronda ya llegó a ese número: el próximo agente espera a que escribas\.$/);
+  assert.throws(() => post('tres'), /tope/);
+  assert.equal(current().status, 'limit');
+});
+
+async function reachLimitWithQueue(t: TestContext) {
+  const started = await setUp(t);
+  const { adapter, addAgent, say, act, current } = started;
+  const ana = addAgent('Ana');
+  const beto = addAgent('Beto');
+  await act('PATCH', 'rules', { maxAgentMessagesPerRound: 1 });
+  adapter.scripts.push(async (turn) => void (await turn.say('@Beto seguí')));
+  say('@Ana empezá');
+  await until(() => current().status === 'limit');
+  await settle();
+  assert.deepEqual(current().queue, [beto]);
+  return { ...started, ana, beto };
+}
+
+for (const [change, rules] of [
+  ['subir el número', { maxAgentMessagesPerRound: 2 }],
+  ['quitar el tope', { unlimited: true }],
+] as const) {
+  test(`al llegar al tope la cola espera, y ${change} la retoma`, async (t) => {
+    const { act, ended, replies, events, current } = await reachLimitWithQueue(t);
+    assert.equal(current().status, 'limit');
+    assert.equal(await act('PATCH', 'rules', rules), 200);
+    await ended(2);
+    await settle();
+    assert.deepEqual(replies(), ['@Beto seguí', 'listo']);
+    assert.match(events('rules').at(-1)!.body!, / La sala ya no espera que escribas\.$/);
+    assert.equal(current().status, 'idle');
+  });
+}
+
+test('si escribís con la sala en el tope, la cola vieja se descarta y convoca tu mensaje', async (t) => {
+  const { ana, say, ended, events, current } = await reachLimitWithQueue(t);
+  say('@Ana de nuevo vos');
+  await ended(2);
+  await settle();
+  assert.deepEqual(events('turn_start').map((event) => event.turn?.agentId), [ana, ana]);
+  assert.deepEqual(current().queue, []);
+  assert.equal(current().status, 'idle');
+});
+
+test('si no se puede guardar el silencio, el agente no sale de la cola que espera en el tope', async (t) => {
+  const { db, room, moderator, beto, current, act, ended } = await reachLimitWithQueue(t);
+  db.exec(`CREATE TRIGGER sin_disco BEFORE INSERT ON events WHEN NEW.type = 'mute'
+           BEGIN SELECT RAISE(ABORT, 'sin disco'); END`);
+  assert.throws(() => moderator.setMuted(room.id, beto, true), /sin disco/);
+  db.exec('DROP TRIGGER sin_disco');
+  assert.deepEqual(current().queue, [beto]);
+  await act('PATCH', 'rules', { unlimited: true });
+  await ended(2);
+});
+
+test('silenciar a quien espera en el tope lo saca de la cola', async (t) => {
+  const { room, moderator, beto, current, act, adapter } = await reachLimitWithQueue(t);
+  moderator.setMuted(room.id, beto, true);
+  assert.deepEqual(current().queue, []);
+  await act('PATCH', 'rules', { unlimited: true });
+  await settle();
+  assert.equal(adapter.turns.length, 1);
+});
+
+test('si la ronda a ciegas se rechaza en el tope, la cola sigue esperando', async (t) => {
+  const { rooms, room, beto, current } = await reachLimitWithQueue(t);
+  const ask = () =>
+    rooms.postMessage({ roomId: room.id, author: 'human', body: '¿Qué opinan?', clientId: crypto.randomUUID(), blind: true });
+  assert.throws(ask, /El tope por ronda es 1/);
+  assert.deepEqual(current().queue, [beto]);
+  assert.equal(current().status, 'limit');
+});
+
+test('si levantás el tope en pausa, la cola sigue recién al reanudar', async (t) => {
+  const { adapter, act, ended, events } = await reachLimitWithQueue(t);
+  await act('POST', 'pause');
+  await act('PATCH', 'rules', { unlimited: true });
+  await settle();
+  assert.equal(adapter.turns.length, 1);
+  assert.match(events('rules').at(-1)!.body!, / Cuando reanudes, la sala sigue\.$/);
+  await act('POST', 'resume');
+  await ended(2);
+});
+
+test('si se levanta el tope mientras alguien piensa, el próximo espera a que termine', async (t) => {
+  const { adapter, addAgent, say, post, act, current, ended, events } = await setUp(t);
+  addAgent('Ana');
+  const beto = addAgent('Beto');
+  await act('PATCH', 'rules', { maxAgentMessagesPerRound: 2 });
+  let finish = () => {};
+  adapter.scripts.push(async (turn) => {
+    await turn.say('@Beto seguí');
+    await new Promise<void>((resolve) => (finish = resolve));
+  });
+  say('@Ana y @Externo hola');
+  await until(() => current().roundMessages === 1);
+  post('uno');
+  assert.throws(() => post('dos'), /tope/);
+  assert.equal(current().status, 'limit');
+  await act('PATCH', 'rules', { unlimited: true });
+  await settle();
+  assert.equal(current().status, 'running');
+  assert.equal(adapter.turns.length, 1);
+  finish();
+  await ended(2);
+  assert.equal(events('turn_start').at(-1)!.turn!.agentId, beto);
+});
+
+test('un externo que espera frenado por el tope se entera una vez cuando lo quitás', async (t) => {
+  const { rooms, room, external, post, say, act } = await setUp(t);
+  await act('PATCH', 'rules', { maxAgentMessagesPerRound: 1 });
+  say('@Externo hola');
+  post('uno');
+  assert.throws(() => post('dos'), /tope/);
+  rooms.readUnread(room.id, external);
+  const waiting = rooms.waitForUnread(room.id, external, 3000, new AbortController().signal);
+  await act('PATCH', 'rules', { unlimited: true });
+  assert.deepEqual((await waiting).events.map((event) => event.type), ['rules']);
+  post('dos');
+  assert.deepEqual((await rooms.waitForUnread(room.id, external, 100, new AbortController().signal)).events, []);
+});
+
+test('si levantás el tope en pausa, el externo se entera recién al reanudar', async (t) => {
+  const { rooms, room, external, post, say, act } = await setUp(t);
+  await act('PATCH', 'rules', { maxAgentMessagesPerRound: 1 });
+  say('@Externo hola');
+  post('uno');
+  assert.throws(() => post('dos'), /tope/);
+  await act('POST', 'pause');
+  await act('PATCH', 'rules', { unlimited: true });
+  rooms.readUnread(room.id, external);
+  const wait = (ms: number) => rooms.waitForUnread(room.id, external, ms, new AbortController().signal);
+  assert.deepEqual((await wait(100)).events, []);
+  const waiting = wait(3000);
+  await act('POST', 'resume');
+  assert.deepEqual((await waiting).events.map((event) => event.type), ['resume']);
+  post('dos');
+});
+
+test('volver a poner el tope en medio de una ronda a ciegas avisa que rige al terminarla', async (t) => {
+  const { adapter, rooms, room, addAgent, act, events, ended } = await setUp(t);
+  addAgent('Ana');
+  addAgent('Beto');
+  await act('PATCH', 'rules', { maxAgentMessagesPerRound: 1, unlimited: true });
+  let finish = () => {};
+  adapter.scripts.push(
+    async (turn) => void (await turn.say('primera')),
+    async (turn) => {
+      await new Promise<void>((resolve) => (finish = resolve));
+      await turn.say('segunda');
+    },
+  );
+  rooms.postMessage({ roomId: room.id, author: 'human', body: '¿Qué opinan?', clientId: crypto.randomUUID(), blind: true });
+  await until(() => adapter.turns.length === 2);
+  await act('PATCH', 'rules', { unlimited: false });
+  assert.match(events('rules').at(-1)!.body!, /Esta ronda ya llegó a ese número: cuando termine la ronda a ciegas, el próximo agente espera a que escribas\.$/);
+  finish();
+  await ended(2);
+});
+
+test('con la cola esperando en el tope, podés empezar una ronda a ciegas', async (t) => {
+  const { adapter, rooms, room, addAgent, say, act, current, events } = await setUp(t);
+  const ana = addAgent('Ana');
+  addAgent('Beto');
+  await act('PATCH', 'rules', { maxAgentMessagesPerRound: 2 });
+  adapter.scripts.push(
+    async (turn) => void (await turn.say('@Beto seguí')),
+    async (turn) => void (await turn.say('@Ana te toca')),
+  );
+  say('@Ana empezá');
+  await until(() => current().status === 'limit');
+  await settle();
+  assert.deepEqual(current().queue, [ana]);
+  rooms.postMessage({ roomId: room.id, author: 'human', body: '¿Qué opinan?', clientId: crypto.randomUUID(), blind: true });
+  await until(() => events('notice').some(({ body }) => body?.startsWith('Fin de la ronda a ciegas.') ?? false));
+  assert.equal(events('turn_start').length, 4);
+});
+
+test('sin tope, la ronda a ciegas no exige que el número alcance para todos', async (t) => {
+  const { rooms, room, addAgent, act, events } = await setUp(t);
+  addAgent('Ana');
+  addAgent('Beto');
+  await act('PATCH', 'rules', { maxAgentMessagesPerRound: 1 });
+  const ask = () =>
+    rooms.postMessage({ roomId: room.id, author: 'human', body: '¿Qué opinan?', clientId: crypto.randomUUID(), blind: true });
+  assert.throws(ask, /El tope por ronda es 1/);
+  await act('PATCH', 'rules', { unlimited: true });
+  ask();
+  await until(() => events('notice').some(({ body }) => body?.startsWith('Fin de la ronda a ciegas.') ?? false));
+});
+
+test('un externo frenado por el tope publica cuando lo quitás', async (t) => {
+  const { post, say, act, current } = await setUp(t);
+  await act('PATCH', 'rules', { maxAgentMessagesPerRound: 1 });
+  say('@Externo hola');
+  post('uno');
+  assert.throws(() => post('dos'), /tope/);
+  assert.equal(current().status, 'limit');
+  await act('PATCH', 'rules', { unlimited: true });
+  assert.equal(current().status, 'idle');
+  post('dos');
+  post('tres');
 });

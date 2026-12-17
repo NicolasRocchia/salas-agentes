@@ -3,12 +3,22 @@ import { Elapsed } from './Elapsed.tsx';
 
 const listFormat = new Intl.ListFormat('es-AR', { type: 'conjunction' });
 
-function describeQueue({ queue, participants }: Room): string | null {
-  if (queue.length === 0) return null;
-  const names = queue.map((id) => participants.find((participant) => participant.id === id)?.name ?? id);
+function queueNames({ queue, participants }: Room): string[] {
+  return queue.map((id) => participants.find((participant) => participant.id === id)?.name ?? id);
+}
+
+function describeQueue(room: Room): string | null {
+  const names = queueNames(room);
+  if (names.length === 0 || room.status === 'limit') return null;
   return `${names.length === 1 ? 'Sigue' : 'Siguen'} ${listFormat.format(names)}.`;
 }
 
+function describeLimit(room: Room): string {
+  const names = queueNames(room);
+  if (names.length === 0) return 'Los agentes llegaron al tope de la ronda. Escribí algo para que sigan.';
+  const waiting = `${names.length === 1 ? 'sigue' : 'siguen'} ${listFormat.format(names)}`;
+  return `Los agentes llegaron al tope de la ronda. Si quitás el tope o lo subís a más de ${room.roundMessages}, ${waiting}. Si escribís algo, empieza otra ronda.`;
+}
 function describeBlind({ blind, turn, participants }: Room): string | null {
   if (!blind) return null;
   const failed = participants.filter(({ id }) => blind[id] === 'failed').map(({ name }) => name);
@@ -17,13 +27,14 @@ function describeBlind({ blind, turn, participants }: Room): string | null {
   return `Ronda a ciegas: falta la respuesta de ${listFormat.format(failed)}. Reintentá el turno, o escribí algo para cerrarla.`;
 }
 
-function describeWait({ paused, status, turn }: Room): string | null {
+function describeWait(room: Room): string | null {
+  const { paused, status, turn } = room;
   if (paused && turn) return 'La pausa empieza cuando termine este turno.';
-  if (paused && status === 'limit') return 'Sala en pausa. Además se llegó al tope: después de reanudar, escribí algo para que sigan.';
+  if (paused && status === 'limit') return 'Sala en pausa. Además se llegó al tope: después de reanudar, escribí algo o subí o quitá el tope para que sigan.';
   if (paused && status === 'stopped') return 'Sala en pausa y detenida: después de reanudar, escribí algo para que sigan.';
   if (paused) return 'Sala en pausa. Podés escribir: los agentes responden cuando la reanudes.';
   if (turn) return null;
-  if (status === 'limit') return 'Los agentes llegaron al tope de la ronda. Escribí algo para que sigan.';
+  if (status === 'limit') return describeLimit(room);
   if (status === 'stopped') return 'Sala detenida. Escribí algo para que sigan.';
   return null;
 }

@@ -11,6 +11,7 @@ export type AdapterStatus =
 export interface RoomRules {
   responders: 'mentioned' | 'all';
   maxAgentMessagesPerRound: number;
+  unlimited: boolean;
 }
 
 export type EventType =
