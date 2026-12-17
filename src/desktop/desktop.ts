@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { app, BrowserWindow, dialog, Menu, Notification, shell } from 'electron';
+import { INSTALLED_HELP, REPO_HELP } from '../server/db.ts';
 import { projectRoot } from '../server/paths.ts';
 import { isPortInUse, startServer } from '../server/server.ts';
 import { HOST, WINDOW_HEADER } from '../shared/network.ts';
@@ -49,6 +50,7 @@ export function openDesktop({ dataDir, port, remotePort }: DesktopOptions): void
         pickFolder: () => pickFolder(opened),
         openLocalChats: process.platform === 'win32',
         windowKey,
+        versionHelp: app.isPackaged ? INSTALLED_HELP : REPO_HELP,
       });
       await connect(opened, server, `http://${HOST}:${port}`, join(profileDir, 'ventana.json'), windowKey);
     } catch (error) {

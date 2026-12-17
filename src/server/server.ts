@@ -10,7 +10,7 @@ import { CodexAdapter } from './adapters/codex.ts';
 import { Agents } from './agents.ts';
 import { createApp, type PickFolder } from './app.ts';
 import { Changes } from './changes.ts';
-import { openDatabase } from './db.ts';
+import { openDatabase, type VersionHelp } from './db.ts';
 import { Documents } from './documents.ts';
 import { Moderator } from './moderator.ts';
 import { createChatLauncher } from './open-chat.ts';
@@ -34,6 +34,7 @@ interface ServerOptions {
   pickFolder?: PickFolder;
   openLocalChats?: boolean;
   windowKey?: string;
+  versionHelp?: VersionHelp;
 }
 
 const hostsOf = (port: number) => [`${HOST}:${port}`, `localhost:${port}`];
@@ -56,11 +57,11 @@ async function openRemote(shared: Omit<RemoteOptions, 'allowedHosts'>, port: num
   return remote;
 }
 
-export async function startServer({ dataDir, port, remotePort, extraPorts = [], pickFolder, openLocalChats = false, windowKey }: ServerOptions) {
+export async function startServer({ dataDir, port, remotePort, extraPorts = [], pickFolder, openLocalChats = false, windowKey, versionHelp }: ServerOptions) {
   // Antes de abrir la base: migrarla rompería otra copia de la app, más vieja, que siga abierta.
   await requireFreePort(port);
   mkdirSync(dataDir, { recursive: true });
-  const db = openDatabase(join(dataDir, 'salas.db'));
+  const db = openDatabase(join(dataDir, 'salas.db'), versionHelp);
   const rooms = new Rooms(db, join(dataDir, 'salas'));
   const documents = new Documents(db, rooms);
   const changes = new Changes(db, rooms);

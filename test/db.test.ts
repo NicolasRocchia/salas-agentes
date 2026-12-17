@@ -3,7 +3,7 @@ import { existsSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
-import { openDatabase } from '../src/server/db.ts';
+import { INSTALLED_HELP, openDatabase } from '../src/server/db.ts';
 import { onEnd, openRooms, tempDir } from './helpers.ts';
 
 function versionOf(path: string): number {
@@ -79,4 +79,24 @@ test('una base más nueva no se abre, y el error dice qué hacer', (t) => {
   db.exec('PRAGMA user_version = 99');
   db.close();
   assert.throws(() => openDatabase(join(dir, 'salas.db')), /más nueva.+git pull y npm install.+respaldos/);
+});
+
+test('instalada, los errores hablan de instalar otra versión y no de git', (t) => {
+  const newer = tempDir(t);
+  const opened = openRooms(newer);
+  opened.db.exec('PRAGMA user_version = 99');
+  opened.db.close();
+  assert.throws(() => openDatabase(join(newer, 'salas.db'), INSTALLED_HELP), (error: Error) => {
+    assert.match(error.message, /Instalá la versión nueva de Salas/);
+    assert.doesNotMatch(error.message, /git pull/);
+    return true;
+  });
+
+  const failing = tempDir(t);
+  oldBase(failing, true);
+  assert.throws(() => openDatabase(join(failing, 'salas.db'), INSTALLED_HELP), (error: Error) => {
+    assert.match(error.message, /instalá la versión anterior de Salas/);
+    assert.doesNotMatch(error.message, /versión anterior del código/);
+    return true;
+  });
 });

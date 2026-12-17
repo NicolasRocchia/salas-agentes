@@ -194,7 +194,22 @@ function schemaVersion(db: DatabaseSync): number {
   return Number(db.prepare('PRAGMA user_version').get()?.user_version);
 }
 
-export function openDatabase(path: string): DatabaseSync {
+export interface VersionHelp {
+  update: string;
+  previous: string;
+}
+
+export const REPO_HELP: VersionHelp = {
+  update: 'Actualizá con git pull y npm install',
+  previous: 'volvé a la versión anterior del código',
+};
+
+export const INSTALLED_HELP: VersionHelp = {
+  update: 'Instalá la versión nueva de Salas',
+  previous: 'instalá la versión anterior de Salas',
+};
+
+export function openDatabase(path: string, help: VersionHelp = REPO_HELP): DatabaseSync {
   const db = new DatabaseSync(path, { timeout: BUSY_TIMEOUT_MS });
   // Sin recursive_triggers, INSERT OR REPLACE borra eventos sin disparar events_no_delete.
   db.exec(`
@@ -208,7 +223,7 @@ export function openDatabase(path: string): DatabaseSync {
   if (current > MIGRATIONS.length) {
     db.close();
     throw new Error(
-      `La base fue creada por una versión más nueva de salas-agentes. Actualizá con git pull y npm install, o usá un respaldo de ${backups}.`,
+      `La base fue creada por una versión más nueva de salas-agentes. ${help.update}, o usá un respaldo de ${backups}.`,
     );
   }
   if (current === MIGRATIONS.length) return db;
@@ -233,7 +248,7 @@ export function openDatabase(path: string): DatabaseSync {
     db.close();
     if (!saved) throw error;
     throw new Error(
-      `No se pudo actualizar la base: ${messageOf(error)}. Quedó un respaldo de antes en ${saved}. Para volver: cerrá Salas, volvé a la versión anterior del código, reemplazá ${path} por el respaldo y borrá los archivos -wal y -shm que estén al lado.`,
+      `No se pudo actualizar la base: ${messageOf(error)}. Quedó un respaldo de antes en ${saved}. Para volver: cerrá Salas, ${help.previous}, reemplazá ${path} por el respaldo y borrá los archivos -wal y -shm que estén al lado.`,
       { cause: error },
     );
   }
