@@ -3,10 +3,10 @@ import { mkdirSync, rmdirSync } from 'node:fs';
 import { join } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import { ADAPTERS } from '../shared/adapters.ts';
-import type { BlindState, EventType, Participant, Room, RoomEvent, RoomRules, RoomStatus, Run } from '../shared/types.ts';
+import type { BlindState, EventType, Participant, Person, Room, RoomEvent, RoomRules, RoomStatus, Run } from '../shared/types.ts';
 import { HUMAN_ID, SYSTEM_ID, transaction } from './db.ts';
 import { RequestError } from './errors.ts';
-import { mentionedKeys, nameKey } from './names.ts';
+import { mentionedKeys, nameKey, withoutCode } from './names.ts';
 import { ENVELOPE_BYTES, MAX_RESPONSE_BYTES, sizeOf } from './response.ts';
 
 export type Notice = { type: 'room'; room: Room } | { type: 'event'; event: RoomEvent };
@@ -47,6 +47,7 @@ export interface TurnEnd {
 export interface TurnContext {
   events: RoomEvent[];
   omittedSince: number | null;
+  people: Person[];
 }
 
 export interface Page {
@@ -237,10 +238,41 @@ export class Rooms {
     if (event) this.#publish({ type: 'event', event });
   }
 
+  leave(roomId: string, agentId: string, by: string): void {
+    this.change(roomId, ({ participants }) => {
+      const agent = participants.find(({ id }) => id === agentId);
+      if (!agent) throw new RequestError(404, 'Ese agente no está en la sala.');
+      if (agent.adapter !== 'external') {
+        throw new RequestError(409, 'Solo se puede quitar a un agente que se conectó por su cuenta.');
+      }
+      this.#db.prepare('UPDATE room_agents SET present = 0 WHERE room_id = ? AND agent_id = ?').run(roomId, agentId);
+      return {
+        type: 'leave',
+        author: by,
+        body: by === agentId ? `${agent.name} salió de la sala.` : `${agent.name} queda fuera de la sala.`,
+        details: { agent: agentId },
+      };
+    });
+  }
+
+  everyone(roomId: string): Person[] {
+    return this.#db
+      .prepare(
+        `SELECT a.id, a.name, a.adapter, a.color FROM room_agents ra JOIN agents a ON a.id = ra.agent_id
+         WHERE ra.room_id = ?`,
+      )
+      .all(roomId) as unknown as Person[];
+  }
+
   requireMember(roomId: string, agentId: string): void {
-    if (!this.#isMember(roomId, agentId)) {
-      throw new RequestError(403, 'Todavía no entraste a esa sala. Usá room_join primero.');
-    }
+    if (this.#isMember(roomId, agentId)) return;
+    const left = this.everyone(roomId).some(({ id }) => id === agentId);
+    throw new RequestError(
+      403,
+      left
+        ? 'Ya no estás en esa sala. Dejá de escuchar y avisale a la persona. Volvé a entrar solo si te lo pide.'
+        : 'Todavía no entraste a esa sala. Usá room_join primero.',
+    );
   }
 
   postMessage(message: NewMessage): PostResult {
@@ -747,7 +779,7 @@ export class Rooms {
       )
       .iterate(turn.roomId, since, turn.frontier, continuing ? turn.agentId : '');
     const { events, hasMore } = takePage(rows, MAX_PROMPT_CHARS, (event) => JSON.stringify(event).length);
-    return { events: events.reverse(), omittedSince: hasMore ? since : null };
+    return { events: events.reverse(), omittedSince: hasMore ? since : null, people: this.everyone(turn.roomId) };
   }
 
   pageForTurn(turn: Turn, since: number): Page {
@@ -812,6 +844,7 @@ export class Rooms {
         );
       const check = () => {
         try {
+          this.requireMember(roomId, agentId);
           // Otra espera del mismo agente pudo haberse llevado los mensajes.
           if (this.unreadFromOthers(roomId, agentId) === 0) return;
           const page = this.readUnread(roomId, agentId);
@@ -844,7 +877,7 @@ export class Rooms {
     const participants = this.#db
       .prepare(
         `SELECT a.id, a.name, a.adapter, a.model, a.color, ra.muted, ra.role FROM room_agents ra JOIN agents a ON a.id = ra.agent_id
-         WHERE ra.room_id = ? ORDER BY ra.rowid`,
+         WHERE ra.room_id = ? AND ra.present = 1 ORDER BY ra.rowid`,
       )
       .all(room.id) as unknown as (Omit<Participant, 'muted'> & { muted: number })[];
     const turn = this.#turns.get(room.id);
@@ -903,13 +936,18 @@ export class Rooms {
   #isMember(roomId: string, agentId: string): boolean {
     return (
       this.#db
-        .prepare('SELECT 1 FROM room_agents WHERE room_id = ? AND agent_id = ?')
+        .prepare('SELECT 1 FROM room_agents WHERE room_id = ? AND agent_id = ? AND present = 1')
         .get(roomId, agentId) !== undefined
     );
   }
 
   #addParticipant(roomId: string, agentId: string): RoomEvent {
-    this.#db.prepare('INSERT INTO room_agents (room_id, agent_id) VALUES (?, ?)').run(roomId, agentId);
+    this.#db
+      .prepare(
+        `INSERT INTO room_agents (room_id, agent_id) VALUES (?, ?)
+         ON CONFLICT (room_id, agent_id) DO UPDATE SET present = 1`,
+      )
+      .run(roomId, agentId);
     return this.#insertEvent({ roomId, type: 'join', author: agentId });
   }
 
@@ -928,8 +966,19 @@ export class Rooms {
       const names = participants.map((participant) => participant.name).join(', ');
       throw new RequestError(400, `"${name}" no está en la sala. Participantes: ${names}.`);
     });
-    const inText = mentionedKeys(message.body).flatMap((key) => byKey.get(key) ?? []);
+    const written = mentionedKeys(message.body);
+    if (message.author === HUMAN_ID) this.#requirePresent(message, byKey);
+    const inText = written.flatMap((key) => byKey.get(key) ?? []);
     return [...new Set([...inText, ...explicit])].filter((id) => id !== message.author);
+  }
+
+  // Ignorar esa mención convocaría a todos, si la sala tiene esa regla.
+  #requirePresent({ roomId, body }: NewMessage, present: Map<string, string>): void {
+    const called = mentionedKeys(withoutCode(body)).filter((key) => !present.has(key));
+    const gone = called.length > 0 && this.everyone(roomId).find(({ name }) => called.includes(nameKey(name)));
+    if (gone) {
+      throw new RequestError(409, `${gone.name} ya no está en la sala. Si querés escribir su nombre, sacale el @.`);
+    }
   }
 
   #insertEvent(event: NewEvent): RoomEvent {

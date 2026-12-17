@@ -415,7 +415,8 @@ test('una sala que estaba en edición conserva sus cambios y queda sin editor', 
   const { db, rooms } = openRooms(dir);
   const { id } = rooms.create('Vieja');
   rooms.saveSession(id, 'human', 'sesion-vieja');
-  db.exec(`DROP TABLE repo_runs;
+  db.exec(`ALTER TABLE room_agents DROP COLUMN present;
+    DROP TABLE repo_runs;
     ALTER TABLE rooms DROP COLUMN editor;
     ALTER TABLE rooms ADD COLUMN repo_mode TEXT NOT NULL DEFAULT 'read';
     UPDATE rooms SET repo = 'C:\\x', repo_mode = 'edit';
@@ -434,7 +435,8 @@ test('actualizar retira los pedidos y no ofrece comandos aceptados quién sabe e
   const dir = tempDir(t);
   const { db, rooms } = openRooms(dir);
   const { id } = rooms.create('Vieja');
-  db.exec(`ALTER TABLE repo_runs DROP COLUMN repo;
+  db.exec(`ALTER TABLE room_agents DROP COLUMN present;
+    ALTER TABLE repo_runs DROP COLUMN repo;
     ALTER TABLE rooms ADD COLUMN commands TEXT NOT NULL DEFAULT '[]';
     UPDATE rooms SET repo = 'C:\\x', commands = '["npm test","npm run build"]';
     INSERT INTO repo_runs (id, room_id, command, state, requested_by, repo_version, created_at)

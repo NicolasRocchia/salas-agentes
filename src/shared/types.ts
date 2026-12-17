@@ -45,6 +45,8 @@ export interface Participant {
   role: string | null;
 }
 
+export type Person = Pick<Participant, 'id' | 'name' | 'adapter' | 'color'>;
+
 export type BlindState = 'pending' | 'thinking' | 'answered' | 'failed' | 'skipped';
 
 export interface ActiveTurn {

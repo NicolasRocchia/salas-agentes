@@ -358,6 +358,7 @@ test('la base de una versión anterior conserva sus salas', (t) => {
     ALTER TABLE rooms DROP COLUMN repo_version;
     ALTER TABLE room_agents DROP COLUMN muted;
     ALTER TABLE room_agents DROP COLUMN role;
+    ALTER TABLE room_agents DROP COLUMN present;
     UPDATE rooms SET status = 'paused', rules = json_set(rules, '$.turnTimeoutMs', 300000);
     PRAGMA user_version = 1;`);
   db.close();

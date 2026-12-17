@@ -83,7 +83,7 @@ export function buildPrompt(
       ? `${participant.name} (vos)`
       : `${participant.name} (${kindOf(participant) === 'user' ? 'persona' : 'agente'}${participant.muted ? ', en silencio' : ''})`,
   );
-  const events = describeEvents(room.participants, turn.agentId, context.events);
+  const events = describeEvents(context.people, turn.agentId, context.events);
   return [
     `Sala: ${JSON.stringify(room.name)}. Participantes: ${participants.join(', ')}.`,
     describeRoles(room, turn.agentId),

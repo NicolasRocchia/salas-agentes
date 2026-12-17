@@ -209,6 +209,12 @@ export async function createApp(options: AppOptions): Promise<FastifyInstance> {
     },
   );
 
+  app.delete<{ Params: { id: string; agentId: string } }>('/api/rooms/:id/agents/:agentId', async (request) => {
+    const { id } = rooms.find(request.params.id);
+    rooms.leave(id, request.params.agentId, HUMAN_ID);
+    return rooms.find(id);
+  });
+
   app.patch<{ Params: { id: string }; Body: Partial<RoomRules> }>(
     '/api/rooms/:id/rules',
     {

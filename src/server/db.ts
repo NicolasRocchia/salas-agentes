@@ -152,6 +152,9 @@ const MIGRATIONS = [
   ALTER TABLE repo_runs ADD COLUMN repo TEXT;
   UPDATE repo_runs SET state = 'withdrawn' WHERE state = 'pending';
   `,
+  `
+  ALTER TABLE room_agents ADD COLUMN present INTEGER NOT NULL DEFAULT 1;
+  `,
 ];
 
 // work es síncrono: con una promesa, el COMMIT llegaría antes de que termine.

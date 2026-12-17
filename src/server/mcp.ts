@@ -2,7 +2,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { toNodeHandler } from '@modelcontextprotocol/node';
 import { createMcpHandler, McpServer } from '@modelcontextprotocol/server';
 import * as z from 'zod/v4';
-import { MAX_COMMAND_CHARS, type Participant } from '../shared/types.ts';
+import { MAX_COMMAND_CHARS } from '../shared/types.ts';
 import { describeEvents, describeRun, kindOf } from './describe.ts';
 import type { Documents } from './documents.ts';
 import { RequestError } from './errors.ts';
@@ -94,8 +94,8 @@ export function createMcpEndpoint({ rooms, documents, repos, editor, runs }: Mcp
     return found;
   };
 
-  const describePage = (participants: Participant[], agentId: string, page: Page) => ({
-    events: describeEvents(participants, agentId, page.events),
+  const describePage = (roomId: string, agentId: string, page: Page) => ({
+    events: describeEvents(rooms.everyone(roomId), agentId, page.events),
     next_cursor: page.nextCursor,
     has_more: page.hasMore,
   });
@@ -141,7 +141,7 @@ export function createMcpEndpoint({ rooms, documents, repos, editor, runs }: Mcp
       ({ since }) =>
         answer(() => {
           const page = rooms.pageForTurn(turn, since);
-          return describePage(rooms.find(turn.roomId).participants, turn.agentId, page);
+          return describePage(turn.roomId, turn.agentId, page);
         }),
     );
 
@@ -348,9 +348,9 @@ export function createMcpEndpoint({ rooms, documents, repos, editor, runs }: Mcp
       },
       ({ room, since }) =>
         answer(() => {
-          const { id, participants } = enter(room, agentId);
+          const { id } = enter(room, agentId);
           const page = since === undefined ? rooms.readUnread(id, agentId) : rooms.pageSince(id, since);
-          return describePage(participants, agentId, page);
+          return describePage(id, agentId, page);
         }),
     );
 
@@ -400,7 +400,7 @@ export function createMcpEndpoint({ rooms, documents, repos, editor, runs }: Mcp
           const { id } = enter(room, agentId);
           const signal = AbortSignal.any([mcpReq.signal, closing.signal]);
           const page = await rooms.waitForUnread(id, agentId, timeout * 1000, signal);
-          return describePage(rooms.find(id).participants, agentId, page);
+          return describePage(id, agentId, page);
         }),
     );
 

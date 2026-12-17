@@ -103,7 +103,7 @@ export class Documents {
 
   view(roomId: string): DocumentView {
     const { version, content, marks } = this.#current(roomId);
-    const people = new Map(this.#rooms.find(roomId).participants.map((participant) => [participant.id, participant]));
+    const people = new Map(this.#rooms.everyone(roomId).map((person) => [person.id, person]));
     return {
       version,
       content,
