@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { ADAPTERS } from '../shared/adapters.ts';
-import { recipientsOf } from '../shared/recipients.ts';
+import { mentionedIds, newMentions, recipientsOf } from '../shared/recipients.ts';
 import type { Room } from '../shared/types.ts';
 import { postMessage } from './api.ts';
 
@@ -34,6 +34,7 @@ export function Composer({ room, prepared, onSend }: ComposerProps) {
   const usedRef = useRef(0);
   const unavailable = whyNotBlind(room);
   const recipients = recipientsOf(room, draft, blind);
+  const mentioned = mentionedIds(room.participants, draft);
 
   const changeDraft = (value: string) => {
     setDraft(value);
@@ -55,6 +56,17 @@ export function Composer({ room, prepared, onSend }: ComposerProps) {
     caretRef.current = inserted.length;
   };
 
+  const mention = (name: string) => {
+    const input = inputRef.current;
+    if (newMentions(draft, [`@${name}`]).length === 0) {
+      // Ya está mencionado: no se repite, solo se vuelve al texto.
+      input?.focus();
+      input?.setSelectionRange(draft.length, draft.length);
+      return;
+    }
+    insertText(`@${name}`, input?.selectionStart ?? draft.length);
+  };
+
   useLayoutEffect(() => {
     if (caretRef.current === null) return;
     inputRef.current?.focus();
@@ -66,7 +78,8 @@ export function Composer({ room, prepared, onSend }: ComposerProps) {
     const pending = prepared.slice(usedRef.current);
     if (sending || pending.length === 0) return;
     usedRef.current = prepared.length;
-    insertText(pending.join(' '), draft.length);
+    const fresh = newMentions(draft, pending);
+    if (fresh.length > 0) insertText(fresh.join(' '), draft.length);
   }, [prepared, sending]);
 
   const send = async () => {
@@ -128,11 +141,12 @@ export function Composer({ room, prepared, onSend }: ComposerProps) {
           <button
             key={id}
             type="button"
-            className={recipients.includes(id) ? 'small chosen' : 'small'}
+            className={mentioned.includes(id) ? 'small chosen' : recipients.includes(id) ? 'small reaches' : 'small'}
             disabled={sending}
-            title={muted ? `${name} está en silencio` : `Mencionar a ${name}`}
+            aria-pressed={mentioned.includes(id)}
+            title={muted ? `${name} está en silencio` : mentioned.includes(id) ? `${name} ya está mencionado` : `Mencionar a ${name}`}
             aria-label={`Mencionar a ${name}${recipients.includes(id) ? ', le llega' : ''}`}
-            onClick={() => insertText(`@${name}`, inputRef.current?.selectionStart ?? draft.length)}
+            onClick={() => mention(name)}
           >
             {name}
           </button>

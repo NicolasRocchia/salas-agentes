@@ -28,6 +28,17 @@ export function blindAgents(participants: Participant[], mentions: string[]): st
     .map(({ id }) => id);
 }
 
+// Para los botones que mencionan: descarta lo que solo repetiría menciones que el texto ya tiene.
+export function newMentions(body: string, texts: string[]): string[] {
+  const seen = new Set(mentionedKeys(body));
+  return texts.filter((text) => {
+    const keys = mentionedKeys(text);
+    if (keys.length > 0 && keys.every((key) => seen.has(key))) return false;
+    for (const key of keys) seen.add(key);
+    return true;
+  });
+}
+
 // Para el compositor: a quiénes les va a llegar lo que la persona está escribiendo.
 export function recipientsOf(room: Audience, body: string, blind: boolean): string[] {
   const author = room.participants.find(({ adapter }) => adapter === 'human')!.id;

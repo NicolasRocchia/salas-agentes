@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
-import { recipientsOf } from '../src/shared/recipients.ts';
+import { newMentions, recipientsOf } from '../src/shared/recipients.ts';
 import { onEnd, openRooms, tempDir } from './helpers.ts';
 
 function setUp(t: TestContext) {
@@ -28,6 +28,15 @@ test('la vista de destinatarios sigue las reglas del servidor', (t) => {
   assert.deepEqual(to('hola @Beto'), []);
   rooms.setRules(room.id, { responders: 'mentioned' });
   assert.deepEqual(to('hola'), []);
+});
+
+test('los botones no repiten una mención que ya está en el texto', () => {
+  assert.deepEqual(newMentions('hola', ['@Probador']), ['@Probador']);
+  assert.deepEqual(newMentions('hola @Probador', ['@Probador']), []);
+  assert.deepEqual(newMentions('hola @probador', ['@Probador']), [], 'sin distinguir mayúsculas');
+  assert.deepEqual(newMentions('@Ana', ['@Ana, retomá mi último mensaje.', '@Beto']), ['@Beto']);
+  assert.deepEqual(newMentions('', ['@Beto', '@Beto, retomá mi último mensaje.']), ['@Beto'], 'tampoco entre sí');
+  assert.deepEqual(newMentions('escribile a @Anabel', ['@Ana']), ['@Ana'], 'un nombre que empieza igual no cuenta');
 });
 
 test('una sala nueva convoca a todos cuando no se menciona a nadie', (t) => {
