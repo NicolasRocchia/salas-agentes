@@ -70,19 +70,31 @@ export async function freePort(): Promise<number> {
   return port;
 }
 
+const PORT_ATTEMPTS = 5;
+
 export async function startApp(t: TestContext, extraHosts: string[] = [], adapters: AgentAdapter[] = []) {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await launchApp(t, extraHosts, adapters);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'EADDRINUSE' || attempt === PORT_ATTEMPTS) throw error;
+    }
+  }
+}
+
+async function launchApp(t: TestContext, extraHosts: string[], adapters: AgentAdapter[]) {
   const dir = tempDir(t);
   const { db, agents, rooms, documents, changes, runs } = openRooms(dir);
   const port = await freePort();
   const host = `127.0.0.1:${port}`;
   const moderator = new Moderator({ rooms, documents, changes, runs, adapters, mcpUrl: `http://${host}/mcp` });
   const app = await createApp({ agents, rooms, documents, changes, runs, moderator, allowedHosts: [host, ...extraHosts] });
-  await app.listen({ host: '127.0.0.1', port });
-  moderator.start();
   onEnd(t, async () => {
     await app.close();
     db.close();
   });
+  await app.listen({ host: '127.0.0.1', port });
+  moderator.start();
   return { app, db, agents, rooms, documents, changes, runs, moderator, dir, port, host, origin: `http://${host}` };
 }
 
