@@ -18,17 +18,28 @@ import { Runs } from '../src/server/runs.ts';
 
 const cleanups = new WeakMap<TestContext, (() => unknown)[]>();
 
-export function onEnd(t: TestContext, cleanup: () => unknown): void {
+function cleanupsOf(t: TestContext): (() => unknown)[] {
   const pending = cleanups.get(t);
-  if (pending) {
-    pending.push(cleanup);
-    return;
-  }
-  const stack = [cleanup];
+  if (pending) return pending;
+  const stack: (() => unknown)[] = [];
   cleanups.set(t, stack);
   t.after(async () => {
-    while (stack.length > 0) await stack.pop()!();
+    const errors: unknown[] = [];
+    while (stack.length > 0) {
+      try {
+        await stack.pop()!();
+      } catch (error) {
+        console.error('Falló un paso de la limpieza:', error);
+        errors.push(error);
+      }
+    }
+    if (errors.length > 0) throw new AggregateError(errors, 'Falló la limpieza del test.');
   });
+  return stack;
+}
+
+export function onEnd(t: TestContext, cleanup: () => unknown): void {
+  cleanupsOf(t).push(cleanup);
 }
 
 export function plain<T>(value: T): T {
@@ -37,7 +48,8 @@ export function plain<T>(value: T): T {
 
 export function tempDir(t: TestContext): string {
   const dir = mkdtempSync(join(tmpdir(), 'salas-'));
-  onEnd(t, () => rmSync(dir, { recursive: true, force: true }));
+  // Va al final: Windows no deja borrar una carpeta que todavía usa la app o un git en marcha.
+  cleanupsOf(t).unshift(() => rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
   return dir;
 }
 
