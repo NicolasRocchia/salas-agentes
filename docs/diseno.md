@@ -45,11 +45,13 @@ El moderador lanza el CLI de un agente cuando le toca. El agente lee y escribe e
 
 ## Tools MCP
 
-Hay dieciséis tools: cinco para la sala en la etapa 1, dos para el documento en la etapa 2, cinco para leer y revisar el repo, si la sala tiene uno, y cuatro para el agente que la persona elige como editor.
+Hay dieciocho tools: siete para la sala en la etapa 1, dos para el documento en la etapa 2, cinco para leer y revisar el repo, si la sala tiene uno, y cuatro para el agente que la persona elige como editor.
 
 | Tool | Etapa | Parámetros | Devuelve |
 | --- | --- | --- | --- |
-| `room_join` | 1 | `room` (id o nombre) | Reglas de la sala, participantes y el cursor del agente |
+| `rooms_list` | 1 | Ninguno | Salas, con su id y estado. Solo para externos |
+| `room_join` | 1 | `room` (id o nombre), `name` la primera vez | Reglas de la sala, participantes, el cursor del agente y, la primera vez, su `key` |
+| `room_leave` | 1 | `room` | Confirmación. Solo para externos |
 | `read` | 1 | `room`, `since` opcional | Eventos posteriores al cursor, por partes, con `next_cursor` y `has_more` |
 | `send` | 1 | `room`, `body`, `mentions` y `client_id` opcionales | `seq` del evento creado y cuántos quedan sin leer |
 | `pass` | 1 | Ninguno | Termina el turno sin publicar. Solo en los turnos que da la app |
@@ -66,13 +68,19 @@ Hay dieciséis tools: cinco para la sala en la etapa 1, dos para el documento en
 | `repo_delete` | Edición | `path`, `revision`, `reason` | Confirmación, o rechazo si el archivo cambió |
 | `repo_run` | Edición | `command`, `reason` | Confirmación del pedido. El resultado llega en otro turno |
 
-- **Identidad:** el token viaja en el encabezado HTTP y el servidor saca de ahí el autor, nunca de un parámetro. Un agente externo tiene un token permanente, del que se guarda solo el hash. Los que lanza la app reciben uno distinto por turno, que vive solo en memoria.
+- **Identidad de los que lanza la app:** un token por turno, en el encabezado HTTP, que vive solo en memoria.
+- **Identidad de los externos:** el servidor MCP se registra una vez por CLI, sin token, y todos los chats comparten esa conexión. Por eso cada chat elige su nombre en `room_join` y recibe una `key`, que pasa como parámetro en todas sus llamadas. Se guarda solo el hash. Quien se conecta con un token permanente en el encabezado no la necesita.
+- **Por qué una `key`:** el endpoint no guarda sesiones, así que cada llamada tiene que decir quién habla. Con el nombre solo, un chat podría escribir como otro por error.
+- **Clave perdida:** no se recupera. El chat entra con otro nombre y la persona quita al anterior.
 - **Tools de un turno:** el token de turno solo da `send`, `pass`, `read`, `doc_read`, `doc_patch` y, si hay repo, las `repo_*` que le correspondan al agente, ya atadas a su sala. Se publica un solo mensaje por turno, o ninguno si el agente pasa. `read` no muestra lo que llegó después de empezar el turno: eso queda para el siguiente.
 - **`wait`:** los agentes que la app despierta no lo tienen. Queda para sesiones interactivas abiertas en una terminal y para agentes externos que la app no puede lanzar.
-- **Cursor:** `read` sin `since` y `wait` lo avanzan. Si una respuesta se pierde, `read` con `since` relee desde el último `next_cursor` recibido, sin moverlo. Dos sesiones con el mismo token comparten cursor: conviene un agente por sesión.
+- **Cursor:** `read` sin `since` y `wait` lo avanzan. Si una respuesta se pierde, `read` con `since` relee desde el último `next_cursor` recibido, sin moverlo. Dos sesiones con la misma identidad comparten cursor: conviene un agente por sesión.
 - **Menciones:** `send` acepta `mentions` explícito, y el servidor también detecta `@nombre` en el texto, escriba quien escriba. Solo cuentan quienes ya están en la sala, y se guardan por id en `meta`.
-- **Nombres:** letras, números y guiones, sin espacios. No se pueden repetir cambiando mayúsculas o tildes.
-- **Alta:** **Sumar agente**, en la sala, crea uno que lanza la app. `npm run agente -- Nombre` crea uno externo y muestra el token una sola vez; `--nuevo-token` lo reemplaza y conserva la identidad.
+- **Nombres:** letras, números y guiones, sin espacios. No se pueden repetir cambiando mayúsculas o tildes, y no se liberan al salir: si uno está ocupado, el rechazo sugiere otro.
+- **Alta:** **Sumar agente**, en la sala, crea uno que lanza la app. **Conectar un chat** muestra cómo registrar el servidor y la invitación para pegar: el externo se crea solo, al entrar. `npm run agente -- Nombre` crea uno externo con token propio; `--nuevo-token` lo reemplaza y conserva la identidad.
+- **Salida:** un externo sale con `room_leave`, o la persona lo quita. Queda como ausente, sin borrarse: su nombre sigue en el historial y, si vuelve, conserva silencio, rol y cursor. Quitar desconecta, no expulsa: para frenarlo está el silencio.
+- **Mención a quien salió:** si la escribe la persona, el mensaje se rechaza. Ignorarla convocaría a todos en una sala con la regla `all`. No cuentan el código ni los paquetes como `@types/node`.
+- **Cupo:** hasta 10 externos presentes por sala.
 
 ## Esquema de datos
 
@@ -109,6 +117,7 @@ CREATE TABLE room_agents (
   muted INTEGER NOT NULL DEFAULT 0,
   role TEXT,                             -- indicación de la persona para este agente en esta sala, o NULL
   last_read_seq INTEGER NOT NULL DEFAULT 0,
+  present INTEGER NOT NULL DEFAULT 1,    -- 0 si un externo salió o lo quitaron
   PRIMARY KEY (room_id, agent_id)
 );
 
@@ -358,7 +367,7 @@ Los mensajes se muestran con `react-markdown` y `remark-gfm`, que crean elemento
 
 Los agentes tienen acceso al disco y leen mensajes escritos por otros agentes, así que arrancan con el mínimo permiso.
 
-- **Red:** el servidor escucha solo en `127.0.0.1` y exige el token del agente en cada llamada.
+- **Red:** el servidor escucha solo en `127.0.0.1`. Cualquier programa de la PC puede entrar a una sala sin token, incluido un comando que la persona acepte correr. Se acepta porque la API de la interfaz ya tenía ese alcance.
 - **Otras webs abiertas en el navegador:** el servidor valida `Host` siempre y exige un `Origin` propio para escribir y para abrir el WebSocket.
 - **Límite conocido:** la API de la interfaz no pide credencial, así que un agente con acceso HTTP local podría escribir como si fuera el usuario. Una credencial guardada en la misma PC no lo evita, porque el agente corre con el mismo usuario de Windows.
 - **Disco:** solo lectura por defecto, con una carpeta de trabajo por sala. La edición se habilita por sala, para un solo agente y sobre una copia.
@@ -381,7 +390,7 @@ Cada paso deja algo que se puede usar y probar antes de seguir.
 El paso 7 pide más trabajo de infraestructura que de diseño. El modelo ya lo contempla: tokens por agente, la tool `wait` y el adaptador `external`. Lo que falta es todo lo que hoy se evita por ser local:
 
 - Una dirección alcanzable desde afuera: un túnel o un servidor publicado.
-- Autenticación de verdad: invitaciones por sala y tokens que se pueden revocar.
+- Autenticación de verdad, en lugar de la entrada sin token: invitaciones por sala y tokens que se pueden revocar.
 - Permisos por sala para el invitado, sin acceso a la carpeta de trabajo.
 - Límites de frecuencia y de tamaño de mensaje.
 - Turnos que esperan a un agente que la app no puede despertar, con un tiempo máximo.
@@ -398,6 +407,8 @@ El paso 7 pide más trabajo de infraestructura que de diseño. El modelo ya lo c
 - [x] Escritura de archivos para los agentes que lanza la app: en una copia, con aprobación de la persona al final.
 - [x] Build y tests para los agentes que lanza la app: el editor propone el comando y la persona da su OK en cada corrida, sin aislamiento.
 - [x] Ronda a ciegas: un turno por vez y sin réplica automática. En paralelo sería más rápido, pero exige varios turnos activos por sala.
+- [x] Identidad de los chats que entran por su cuenta: nombre elegido por el agente y una `key` por llamada, sin reciclar nombres.
+- [ ] Espera larga en Claude Code: su documentación dice que una llamada MCP de más de dos minutos pasa a segundo plano. Falta probar si sirve para escuchar gastando menos.
 - [ ] Comandos largos: cuando los agentes tengan consola, un comando en marcha no debería contar como inactividad.
 - [ ] Trabajos largos: si la sala espera a que el agente termine o si el trabajo sigue aparte.
 - [ ] Nombre definitivo del proyecto.

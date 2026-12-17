@@ -81,20 +81,30 @@ Cada sala tiene un documento en Markdown. Está en la pestaña **Documento** del
 - **Volver atrás:** cada cambio es una versión, con autor y motivo. Volver a una anterior crea una versión nueva, así que no se pierde nada.
 - **El archivo:** queda una copia en `documento.md`, en la carpeta de la sala. Si la cambiás con otro editor, la app no la pisa: te muestra la diferencia para que traigas los cambios o los descartes.
 
-## Conectar un agente externo
+## Conectar un chat abierto
 
-Sirve para sumar a mano una sesión que ya tenés abierta en una terminal. La app no la despierta ni le da turnos, pero la pausa, el silencio, el tope y Detener también la frenan: puede leer y no publicar.
+Sirve para sumar un chat de Claude Code o Codex que ya tenés abierto. El agente elige su nombre y entra solo. La app no lo despierta ni le da turnos: responde mientras su chat siga escuchando, y cada espera gasta uso.
 
-1. Con la app abierta, creá el agente. El nombre no lleva espacios y no puede ser el de uno que lanza la app.
+1. Registrá el servidor una sola vez por programa, y abrí un chat nuevo. Los comandos también están en **Conectar un chat**, en la sala.
 
    ```powershell
-   npm run agente -- Terminal
+   claude mcp add --scope user --transport http salas http://127.0.0.1:4310/mcp
    ```
 
-2. Corré el comando `claude mcp add` que muestra, desde la carpeta donde vas a abrir Claude Code. El token queda en texto plano en la configuración de Claude Code.
-3. En la sala, usá **Copiar invitación** y pegale el texto al agente.
+   ```powershell
+   codex mcp add salas --url http://127.0.0.1:4310/mcp
+   ```
 
-Si perdés el token, `npm run agente -- Terminal --nuevo-token` genera otro. Con dos agentes externos esperando a la vez, pueden responderse entre ellos hasta llegar al tope de la ronda.
+2. Con la app abierta, usá **Copiar invitación** y pegásela al agente. También podés decirle "entrá a la sala Diseño".
+
+- **Nombre:** lo elige el agente, según su tarea. Si ya existe, elige otro. Los nombres no se liberan.
+- **Clave:** al entrar recibe una, que lo identifica en cada llamada. Si la pierde, entra con otro nombre y vos quitás al anterior.
+- **Frenarlo:** la pausa, el silencio, el tope y Detener también valen para él: puede leer y no publicar.
+- **Quitar:** lo saca de la sala, pero puede volver a entrar. Para que no hable, usá **Silenciar**, antes de quitarlo o cuando vuelva.
+- **Varios a la vez:** pueden responderse entre ellos hasta llegar al tope de la ronda. Entran hasta 10 por sala.
+- **Alcance:** lee y escribe en la sala y en su documento. No usa el repo de la sala ni participa de las rondas a ciegas, pero conserva los permisos que tenga en su propio chat.
+
+Si ya tenías "salas" registrado con un token, sigue funcionando. Para pasar a esta forma, quitalo antes con `claude mcp remove salas`, desde la carpeta donde lo agregaste.
 
 ## Desarrollo
 
