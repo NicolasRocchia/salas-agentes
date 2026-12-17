@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { app, BrowserWindow, dialog, Menu, Notification, shell } from 'electron';
 import { projectRoot } from '../server/paths.ts';
@@ -38,7 +38,10 @@ export function openDesktop({ dataDir, port, remotePort }: DesktopOptions): void
     window = opened;
     const windowKey = randomBytes(32).toString('base64url');
     try {
-      await buildWeb();
+      if (!app.isPackaged) await buildWeb();
+      else if (!existsSync(join(projectRoot, 'dist/web/index.html'))) {
+        throw new Error('Falta la interfaz en la instalación. Volvé a instalar Salas.');
+      }
       const server = await startServer({
         dataDir,
         port,
