@@ -1066,6 +1066,16 @@ export class Rooms {
     return this.pageSince(roomId, since, this.#visibleTo(roomId));
   }
 
+  // Las mismas fronteras que leer: un turno ve hasta donde empezó; en una ronda a ciegas, hasta la pregunta.
+  attachmentForTurn(turn: Turn, id: string) {
+    requireOpen(turn);
+    return this.attachments.read(turn.roomId, id, turn.frontier, turn.agentId);
+  }
+
+  attachmentForExternal(roomId: string, agentId: string, id: string) {
+    return this.attachments.read(roomId, id, this.#visibleTo(roomId), agentId);
+  }
+
   postAsExternal(message: NewMessage): PostResult | { missed: Page } {
     const missed = this.#missedBy(message);
     return missed ? { missed } : this.postMessage(message);

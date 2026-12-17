@@ -30,7 +30,8 @@ export class FakeTurn {
     if (response.status !== 200) return { status: response.status };
     const text = await response.text();
     const { content, isError } = JSON.parse(/^data: (\{.*)$/m.exec(text)?.[1] ?? text).result;
-    return isError ? { error: content[0].text } : JSON.parse(content[0].text);
+    if (isError) return { error: content[0].text };
+    return content[0].type === 'image' ? { image: content[0] } : JSON.parse(content[0].text);
   }
 
   say(body: string) {

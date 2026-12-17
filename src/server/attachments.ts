@@ -10,6 +10,8 @@ export const MAX_IMAGE_SIDE = 8000;
 const MAX_FRAMES = 1000;
 const MAX_STORED_BYTES = 1024 ** 3;
 const UNSENT_TTL_MS = 24 * 60 * 60 * 1000;
+export const DOWNLOAD_WINDOW_MS = 10 * 60 * 1000;
+export const MAX_DOWNLOAD_BYTES = 50 * 1024 * 1024;
 
 interface Size {
   width: number;
@@ -232,12 +234,26 @@ export class Attachments {
   }
 
   // upTo: el último evento que puede ver quien pide. Lo que todavía no se envió no lo ve nadie.
-  read(roomId: string, id: string, upTo = Number.MAX_SAFE_INTEGER): { mime: ImageMime; data: Uint8Array } {
-    const row = this.#db
-      .prepare('SELECT mime, data FROM attachments WHERE id = ? AND room_id = ? AND event_seq IS NOT NULL AND event_seq <= ?')
-      .get(id, roomId, upTo) as { mime: ImageMime; data: Uint8Array } | undefined;
-    if (!row) throw new RequestError(404, 'Esa imagen no existe en esta sala.');
-    return row;
+  read(roomId: string, id: string, upTo = Number.MAX_SAFE_INTEGER, reader?: string, now = Date.now()): { mime: ImageMime; data: Uint8Array } {
+    const found = this.#db
+      .prepare('SELECT mime, bytes FROM attachments WHERE id = ? AND room_id = ? AND event_seq IS NOT NULL AND event_seq <= ?')
+      .get(id, roomId, upTo) as { mime: ImageMime; bytes: number } | undefined;
+    if (!found) throw new RequestError(404, 'Esa imagen no existe en esta sala.');
+    if (reader !== undefined) this.#charge(reader, found.bytes, now);
+    const { data } = this.#db.prepare('SELECT data FROM attachments WHERE id = ?').get(id) as { data: Uint8Array };
+    return { mime: found.mime, data };
+  }
+
+  readonly #downloads = new Map<string, { start: number; bytes: number }>();
+
+  #charge(reader: string, bytes: number, now: number): void {
+    const current = this.#downloads.get(reader);
+    const window = current && now - current.start < DOWNLOAD_WINDOW_MS ? current : { start: now, bytes: 0 };
+    if (window.bytes + bytes > MAX_DOWNLOAD_BYTES) {
+      throw new RequestError(429, 'Pediste demasiadas imágenes seguidas. Esperá unos minutos.');
+    }
+    window.bytes += bytes;
+    this.#downloads.set(reader, window);
   }
 
   pruneUnsent(now = Date.now()): void {

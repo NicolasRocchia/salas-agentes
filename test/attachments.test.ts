@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { crc32 } from 'node:zlib';
-import { detectImage, requireImage } from '../src/server/attachments.ts';
-import { onEnd, openRooms, tempDir } from './helpers.ts';
+import { detectImage, DOWNLOAD_WINDOW_MS, MAX_DOWNLOAD_BYTES, requireImage } from '../src/server/attachments.ts';
+import { onEnd, openRooms, tempDir, until } from './helpers.ts';
 import { setUp, type Json } from './moderator-setup.ts';
 
 // Imágenes reales de 1×1. El JPEG es gris, con tablas de Huffman de un solo símbolo: DC 0 y fin de bloque.
@@ -192,6 +192,111 @@ test('una imagen no se envía dos veces, ni en otra sala, ni de a más de cuatro
 
   assert.equal((await post('primera', [ids[0]!])).status, 201);
   assert.equal((await post('de nuevo', [ids[0]!])).status, 409);
+});
+
+test('un agente ve como imagen lo adjuntado hasta donde empezó su turno, y nada de otra sala', async (t) => {
+  const { adapter, addAgent, rooms, upload, post, ended } = await setUpImages(t);
+  addAgent('Ana');
+  const { body: before } = await upload(PNG);
+  const { body: later } = await upload(GIF);
+  const other = rooms.create('Otra');
+  const foreign = rooms.attachments.store(other.id, 'human', WEBP);
+  rooms.postMessage({ roomId: other.id, author: 'human', body: 'otra', attachments: [foreign.id] });
+  const seen: Json[] = [];
+  let finished: { call: (tool: string, args: Json) => Promise<Json> } | undefined;
+  adapter.scripts.push(async (turn) => {
+    finished = turn;
+    await post('después', [later.id]);
+    for (const id of [before.id, later.id, foreign.id, 'nada']) seen.push(await turn.call('attachment_get', { id }));
+    await turn.say('listo');
+  });
+  await post('@Ana mirá', [before.id]);
+  await ended(1);
+
+  assert.deepEqual(seen[0], { image: { type: 'image', data: PNG.toString('base64'), mimeType: 'image/png' } });
+  for (const answer of seen.slice(1)) assert.match(answer.error, /no existe/);
+  assert.deepEqual(await finished!.call('attachment_get', { id: before.id }), { status: 401 });
+  const { prompt } = adapter.turns[0]!.request;
+  assert.ok(prompt.includes(JSON.stringify({ attachments: [{ id: before.id, mime: 'image/png', bytes: PNG.length }] }).slice(1, -1)));
+  assert.match(prompt, /attachment_get/);
+});
+
+async function callExternal(origin: string, tool: string, args: Json, token?: string): Promise<Json> {
+  const response = await fetch(`${origin}/mcp`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'application/json, text/event-stream',
+      'MCP-Protocol-Version': '2025-11-25',
+      ...(token && { Authorization: `Bearer ${token}` }),
+    },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: tool, arguments: args } }),
+  });
+  const text = await response.text();
+  const { content, isError } = JSON.parse(text.startsWith('{') ? text : /^data: (\{.*)$/m.exec(text)![1]!).result;
+  if (isError) return { error: content[0].text };
+  return content[0].type === 'image' ? { image: content[0] } : JSON.parse(content[0].text);
+}
+
+test('un externo con key ve lo enviado hasta la pregunta de una ronda a ciegas, y solo si está en la sala', async (t) => {
+  const { app, host, origin, adapter, addAgent, agents, rooms, room, upload, post, ended } = await setUpImages(t);
+  addAgent('Ana');
+  addAgent('Beto');
+  const call = (tool: string, args: Json, token?: string) => callExternal(origin, tool, { room: room.id, ...args }, token);
+  const { key } = await call('room_join', { name: 'Externo' });
+  const external = agents.idByToken(key)!;
+  const get = (id: string) => call('attachment_get', { key, id });
+
+  const { body: unsent } = await upload(GIF);
+  const { body: before } = await upload(PNG);
+  assert.equal((await post('mirá', [before.id])).status, 201);
+  const other = rooms.create('Otra');
+  const foreign = rooms.attachments.store(other.id, 'human', WEBP);
+  rooms.postMessage({ roomId: other.id, author: 'human', body: 'otra', attachments: [foreign.id] });
+
+  assert.deepEqual(await get(before.id), { image: { type: 'image', data: PNG.toString('base64'), mimeType: 'image/png' } });
+  for (const id of [unsent.id, foreign.id, 'nada']) assert.match((await get(id)).error, /no existe/);
+  const { key: otherKey } = await call('room_join', { name: 'Otro' });
+  assert.equal((await call('attachment_get', { key: otherKey, id: before.id })).image.mimeType, 'image/png');
+  assert.match((await call('attachment_get', { key: `${key}x`, id: before.id })).error, /no es válida/);
+  const intruder = agents.create('Terminal').token;
+  assert.match((await call('attachment_get', { key, id: before.id }, intruder)).error, /es de otro agente/);
+  assert.match((await call('attachment_get', { id: before.id }, intruder)).error, /Todavía no entraste/);
+
+  let release = () => {};
+  adapter.scripts.push(async (turn) => {
+    await new Promise<void>((resolve) => (release = resolve));
+    await turn.say('mi opinión');
+  });
+  const payload = { body: 'opinen', clientId: crypto.randomUUID(), blind: true };
+  await app.inject({ method: 'POST', url: `/api/rooms/${room.id}/messages`, headers: { host, origin }, payload });
+  await until(() => adapter.turns.length === 1);
+  const { body: during } = await upload(JPEG, 'image/jpeg');
+  assert.equal((await post('mirá esto', [during.id])).status, 201);
+  assert.match((await get(during.id)).error, /no existe/);
+  assert.equal((await get(before.id)).image.mimeType, 'image/png');
+  release();
+  await ended(2);
+  await until(() => rooms.find(room.id).blind === null);
+  assert.equal((await get(during.id)).image.mimeType, 'image/jpeg');
+
+  rooms.leave(room.id, external, 'human');
+  assert.match((await get(before.id)).error, /Ya no estás en esa sala/);
+});
+
+test('cada agente tiene un tope de bytes de imágenes por ventana de 10 minutos, y la persona no', (t) => {
+  const { db, rooms } = openRooms(tempDir(t));
+  onEnd(t, () => db.close());
+  const { id } = rooms.create('Pruebas');
+  const image = rooms.attachments.store(id, 'human', pngOf(4 * 1024 * 1024));
+  rooms.postMessage({ roomId: id, author: 'human', body: 'grande', attachments: [image.id] });
+  const read = (reader?: string, now?: number) => rooms.attachments.read(id, image.id, undefined, reader, now);
+
+  for (let index = 0; index < Math.floor(MAX_DOWNLOAD_BYTES / image.bytes); index++) read('ana', 0);
+  assert.throws(() => read('ana', 1000), /Pediste demasiadas imágenes seguidas/);
+  assert.equal(read('beto', 1000).mime, 'image/png');
+  assert.equal(read().mime, 'image/png');
+  assert.equal(read('ana', DOWNLOAD_WINDOW_MS).mime, 'image/png');
 });
 
 test('al abrir se borran las imágenes que nunca se enviaron, y quedan las enviadas', (t) => {
