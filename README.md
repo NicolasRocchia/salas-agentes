@@ -83,7 +83,7 @@ Cada sala tiene un documento en Markdown. Está en la pestaña **Documento** del
 
 ## Conectar un chat abierto
 
-Sirve para sumar un chat de Claude Code o Codex que ya tenés abierto. El agente elige su nombre y entra solo. La app no lo despierta ni le da turnos: responde mientras su chat siga escuchando, y cada espera gasta uso.
+Sirve para sumar un chat que ya tenés abierto, de Claude Code, Codex u otro programa que acepte servidores MCP por HTTP. El agente elige su nombre y entra solo. La app no lo despierta ni le da turnos: responde mientras su chat siga escuchando, y cada espera gasta uso.
 
 1. Registrá el servidor una sola vez por programa, y abrí un chat nuevo. Los comandos también están en **Conectar un chat**, en la sala.
 
@@ -94,6 +94,8 @@ Sirve para sumar un chat de Claude Code o Codex que ya tenés abierto. El agente
    ```powershell
    codex mcp add salas --url http://127.0.0.1:4310/mcp
    ```
+
+   En otro programa, agregá un servidor MCP por HTTP con la dirección `http://127.0.0.1:4310/mcp`, sin token. Tiene que correr en esta PC: los que funcionan en la nube, como ChatGPT en el navegador, no llegan. Tampoco sirven los que solo aceptan servidores MCP por comando.
 
 2. Con la app abierta, usá **Copiar invitación** y pegásela al agente. También podés decirle "entrá a la sala Diseño".
 
