@@ -159,6 +159,13 @@ export interface DocumentView {
   sections: DocumentSection[];
   path: string;
   file: DocumentFile;
+  backups: DocumentBackup[];
+}
+
+export interface DocumentBackup {
+  name: string;
+  bytes: number;
+  modifiedAt: string;
 }
 
 export type ChangeKind = 'created' | 'modified' | 'deleted';

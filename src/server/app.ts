@@ -478,6 +478,24 @@ export async function createApp(options: AppOptions): Promise<FastifyInstance> {
     },
   );
 
+  app.post<{ Params: { id: string }; Body: { names?: string[] } }>(
+    '/api/rooms/:id/document/backups/delete',
+    {
+      schema: {
+        body: {
+          type: 'object',
+          additionalProperties: false,
+          properties: { names: { type: 'array', maxItems: 1000, items: { type: 'string', maxLength: 200 } } },
+        },
+      },
+    },
+    async (request) => {
+      const { id } = rooms.find(request.params.id);
+      documents.deleteBackups(id, request.body.names);
+      return documents.view(id);
+    },
+  );
+
   app.get('/ws', { websocket: true }, (socket) => {
     let subscribedRoom: string | null = null;
     const send = (message: ServerMessage) => socket.send(JSON.stringify(message));

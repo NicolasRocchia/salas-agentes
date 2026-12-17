@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { DocumentFile, DocumentView, Room } from '../shared/types.ts';
-import { discardFile, importFile, restoreVersion } from './api.ts';
+import { deleteBackups, discardFile, importFile, restoreVersion } from './api.ts';
 import { CopyButton } from './CopyButton.tsx';
 import { Diff } from './Diff.tsx';
 import { DocumentEditor } from './DocumentEditor.tsx';
@@ -69,8 +69,58 @@ export function DocumentTab({ room }: { room: Room }) {
         </>
       )}
       <CopyButton text={view.path} label="Copiar ruta del archivo" />
+      <Backups roomId={room.id} view={view} load={load} />
       {open === 'editor' && <DocumentEditor roomId={room.id} view={view} load={load} onClose={close} />}
       {open === 'history' && <DocumentHistory roomId={room.id} view={view} load={load} onClose={close} />}
+    </>
+  );
+}
+
+const sizeLabel = (bytes: number) => (bytes < 1024 ? `${bytes} B` : `${(bytes / 1024).toFixed(1)} KB`);
+
+interface BackupsProps {
+  roomId: string;
+  view: DocumentView;
+  load: (request: () => Promise<DocumentView>) => Promise<void>;
+}
+
+function Backups({ roomId, view, load }: BackupsProps) {
+  const { busy, problem, run } = useAction();
+  const [shown, setShown] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const { backups } = view;
+  if (backups.length === 0) return null;
+  const remove = (names?: string[]) => run(() => load(() => deleteBackups(roomId, names)));
+  return (
+    <>
+      <button className="secondary" aria-expanded={shown} onClick={() => setShown(!shown)}>
+        Respaldos ({backups.length})
+      </button>
+      {shown && (
+        <section aria-label="Respaldos">
+          <p className="muted">
+            Copias de documento.md que Salas apartó al actualizarlo, en la misma carpeta. No las borra sola: si otro
+            programa seguía escribiendo en el archivo, lo que escribió quedó acá.
+          </p>
+          <ul className="section-list">
+            {backups.map(({ name, bytes, modifiedAt }) => (
+              <li key={name}>
+                <span className="section-title">{name}</span>
+                <span className="muted">
+                  {new Date(modifiedAt).toLocaleString()} · {sizeLabel(bytes)}
+                </span>
+                <button className="small" disabled={busy} onClick={() => remove([name])}>
+                  Borrar
+                </button>
+              </li>
+            ))}
+          </ul>
+          <button className="small" disabled={busy} onClick={() => (confirming ? remove() : setConfirming(true))}>
+            {confirming ? `Sí, borrar los ${backups.length}` : 'Borrar todos'}
+          </button>
+          {problem && <p className="error" role="alert">{problem}</p>}
+        </section>
+      )}
     </>
   );
 }

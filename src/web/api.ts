@@ -41,6 +41,9 @@ export const importFile = (roomId: string, body: { fingerprint: string; baseVers
 export const discardFile = (roomId: string, fingerprint: string) =>
   request<DocumentView>(`${documentUrl(roomId)}/file/discard`, { fingerprint });
 
+export const deleteBackups = (roomId: string, names?: string[]) =>
+  request<DocumentView>(`${documentUrl(roomId)}/backups/delete`, names ? { names } : {});
+
 export const fetchRooms = () => request<Room[]>('/api/rooms');
 
 export const fetchMe = () => request<{ name: string }>('/api/me');

@@ -1,5 +1,17 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  closeSync,
+  existsSync,
+  mkdirSync,
+  openSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+  writeSync,
+} from 'node:fs';
+import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { Documents } from '../src/server/documents.ts';
 import { MAX_RESPONSE_BYTES, sizeOf } from '../src/server/response.ts';
@@ -252,6 +264,120 @@ test('si el archivo no se puede escribir, la versión queda y se reintenta al ce
   mkdirSync(workdir);
   documents.close();
   assert.equal(readFileSync(path, 'utf8'), 'dos\n');
+});
+
+function siblings(dir: string, kind: string) {
+  return readdirSync(dir)
+    .filter((name) => name.endsWith(`.${kind}`))
+    .map((name) => readFileSync(join(dir, name), 'utf8'));
+}
+
+const lastNotice = (rooms: ReturnType<typeof openRooms>['rooms'], roomId: string) =>
+  rooms
+    .eventsSince(roomId, 0)
+    .filter((event) => event.type === 'notice')
+    .at(-1)?.body ?? '';
+
+test('un archivo que aparece mientras Salas lo actualiza no se pisa', (t) => {
+  const { db, rooms, room, path } = openDocuments(t);
+  const dir = rooms.workdir(room.id);
+  let during = (_target: string) => {};
+  const documents = new Documents(db, rooms, { afterSetAside: (target) => during(target) });
+  documents.save(room.id, 'uno\n', 0);
+  during = (target) => writeFileSync(target, 'mío\n');
+  documents.save(room.id, 'dos\n', 1);
+  assert.equal(readFileSync(path, 'utf8'), 'mío\n');
+  assert.deepEqual(siblings(dir, 'nuevo'), ['dos\n']);
+  assert.deepEqual(siblings(dir, 'old'), ['uno\n']);
+  assert.deepEqual(siblings(dir, 'tmp'), []);
+  assert.equal(documents.view(room.id).file.state, 'changed');
+  assert.match(lastNotice(rooms, room.id), /No se pisó/);
+});
+
+test('una edición que llega al apartarlo vuelve a su lugar, y si ya hay otro quedan los dos', (t) => {
+  const { db, rooms, room, path } = openDocuments(t);
+  const dir = rooms.workdir(room.id);
+  let known = new Set<string>();
+  const aside = () => join(dir, readdirSync(dir).find((name) => name.endsWith('.old') && !known.has(name))!);
+  let during = (_target: string) => {};
+  const documents = new Documents(db, rooms, { afterSetAside: (target) => during(target) });
+  documents.save(room.id, 'uno\n', 0);
+  during = () => writeFileSync(aside(), 'mío\n');
+  documents.save(room.id, 'dos\n', 1);
+  assert.equal(readFileSync(path, 'utf8'), 'mío\n');
+  assert.deepEqual(readdirSync(dir).filter((name) => name.includes('.salas-')), []);
+  const changed = documents.view(room.id).file as Json;
+  assert.equal(changed.state, 'changed');
+
+  during = () => {};
+  documents.discardFile(room.id, changed.fingerprint);
+  assert.equal(readFileSync(path, 'utf8'), 'dos\n');
+  known = new Set(readdirSync(dir));
+  during = (target) => {
+    writeFileSync(aside(), 'otro mío\n');
+    writeFileSync(target, 'también mío\n');
+  };
+  documents.save(room.id, 'tres\n', 2);
+  assert.equal(readFileSync(path, 'utf8'), 'también mío\n');
+  assert.deepEqual(siblings(dir, 'old').sort(), ['mío\n', 'otro mío\n']);
+  assert.match(lastNotice(rooms, room.id), /Quedaron las dos versiones/);
+});
+
+test('al arrancar termina una actualización cortada sin borrar el apartado', (t) => {
+  const { db, rooms, documents, room, path } = openDocuments(t);
+  const dir = rooms.workdir(room.id);
+  documents.save(room.id, 'uno\n', 0);
+  db.prepare('INSERT INTO doc_versions SELECT room_id, 2, ?, marks, section, author, reason, created_at FROM doc_versions').run('dos\n');
+
+  writeFileSync(`${path}.salas-abc-12ab.tmp`, 'dos\n');
+  renameSync(path, `${path}.salas-abc-12ab.old`);
+  new Documents(db, rooms).start();
+  assert.equal(readFileSync(path, 'utf8'), 'dos\n');
+  assert.deepEqual(siblings(dir, 'tmp'), []);
+  assert.deepEqual(siblings(dir, 'old'), ['uno\n']);
+
+  writeFileSync(`${path}.salas-abd-12ab.tmp`, 'dos\n');
+  writeFileSync(`${path}.salas-abd-12ab.old`, 'uno\n');
+  new Documents(db, rooms).start();
+  assert.deepEqual(siblings(dir, 'tmp'), []);
+  assert.deepEqual(siblings(dir, 'old'), ['uno\n', 'uno\n']);
+
+  writeFileSync(`${path}.salas-abe-12ab.tmp`, 'tres\n');
+  writeFileSync(`${path}.salas-abe-12ab.old`, 'dos\n');
+  new Documents(db, rooms).start();
+  assert.equal(readFileSync(path, 'utf8'), 'dos\n');
+  assert.deepEqual(siblings(dir, 'nuevo'), ['tres\n']);
+  assert.match(lastNotice(rooms, room.id), /No se pisó nada/);
+});
+
+test('lo que otro programa escribe tarde en el archivo apartado queda en el respaldo', (t) => {
+  const { documents, rooms, room, path } = openDocuments(t);
+  documents.save(room.id, 'uno\n', 0);
+  const handle = openSync(path, 'r+');
+  try {
+    documents.save(room.id, 'dos\n', 1);
+    writeSync(handle, 'UNO', 0);
+  } finally {
+    closeSync(handle);
+  }
+  assert.equal(readFileSync(path, 'utf8'), 'dos\n');
+  assert.deepEqual(siblings(rooms.workdir(room.id), 'old'), ['UNO\n']);
+});
+
+test('los respaldos se borran solo cuando la persona lo pide', async (t) => {
+  const { call, save, view, file } = await setUp(t);
+  save('uno\n');
+  save('dos\n');
+  save('tres\n');
+  const { backups } = view();
+  assert.equal(backups.length, 2);
+  assert.equal((await call('POST', '/backups/delete', { names: ['../documento.md'] })).statusCode, 404);
+  assert.equal((await call('POST', '/backups/delete', { names: [backups[0]!.name] })).statusCode, 200);
+  assert.deepEqual(view().backups.map(({ name }) => name), [backups[1]!.name]);
+  assert.equal((await call('POST', '/backups/delete', {})).statusCode, 200);
+  assert.deepEqual(view().backups, []);
+  assert.equal(file(), 'tres\n');
+  assert.ok(existsSync(view().path));
 });
 
 test('las versiones no se pueden modificar ni borrar', (t) => {

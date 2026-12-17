@@ -1,8 +1,19 @@
-import { createHash } from 'node:crypto';
-import { readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { createHash, randomBytes } from 'node:crypto';
+import {
+  constants,
+  copyFileSync,
+  existsSync,
+  linkSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
+import { basename, join } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
-import type { DocumentFile, DocumentView, DocumentVersion } from '../shared/types.ts';
+import type { DocumentBackup, DocumentFile, DocumentView, DocumentVersion } from '../shared/types.ts';
 import { HUMAN_ID } from './db.ts';
 import { RequestError } from './errors.ts';
 import { ENVELOPE_BYTES, fitText, MAX_RESPONSE_BYTES, sizeOf } from './response.ts';
@@ -59,9 +70,82 @@ type FileReading =
   | { kind: 'unreadable' }
   | { kind: 'read'; fingerprint: string; content: string | null; problem: string | null };
 
+export interface DocumentHooks {
+  afterSetAside?: (path: string) => void;
+}
+
 const EMPTY: Snapshot = { version: 0, content: '', marks: [] };
 
+const SIBLING = /^documento\.md\.salas-([a-z0-9]+-[0-9a-f]+)\.(tmp|old|nuevo)$/;
+
 const hash = (data: string | Uint8Array) => createHash('sha256').update(data).digest('hex');
+
+const siblingsOf = (path: string, id: string) => ({
+  temporary: `${path}.salas-${id}.tmp`,
+  aside: `${path}.salas-${id}.old`,
+  kept: `${path}.salas-${id}.nuevo`,
+});
+
+const errorCode = (error: unknown) => (error as NodeJS.ErrnoException).code;
+
+function place(from: string, to: string): 'linked' | 'copied' | 'taken' {
+  try {
+    linkSync(from, to);
+    return 'linked';
+  } catch (error) {
+    if (errorCode(error) === 'EEXIST') return 'taken';
+    if (!['EPERM', 'ENOTSUP', 'ENOSYS'].includes(errorCode(error) ?? '')) throw error;
+  }
+  try {
+    copyFileSync(from, to, constants.COPYFILE_EXCL);
+    return 'copied';
+  } catch (error) {
+    if (errorCode(error) === 'EEXIST') return 'taken';
+    throw error;
+  }
+}
+
+function moveAside(path: string, aside: string): boolean {
+  try {
+    renameSync(path, aside);
+    return true;
+  } catch (error) {
+    if (errorCode(error) === 'ENOENT') return false;
+    throw error;
+  }
+}
+
+function readFileAt(path: string): FileReading {
+  try {
+    const { size, mtimeMs } = statSync(path);
+    if (size > MAX_FILE_BYTES) {
+      const problem = 'El archivo es demasiado grande.';
+      return { kind: 'read', fingerprint: `${size}-${mtimeMs}`, content: null, problem };
+    }
+    const bytes = readFileSync(path);
+    let content: string;
+    try {
+      content = normalizeText(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
+    } catch {
+      return { kind: 'read', fingerprint: hash(bytes), content: null, problem: 'El archivo no está guardado como UTF-8.' };
+    }
+    // Sobre el texto normalizado: un editor puede guardar lo mismo con BOM o CRLF.
+    const fingerprint = hash(content);
+    try {
+      validateDocument(content);
+    } catch (error) {
+      return { kind: 'read', fingerprint, content: null, problem: (error as Error).message };
+    }
+    return { kind: 'read', fingerprint, content, problem: null };
+  } catch (error) {
+    return { kind: errorCode(error) === 'ENOENT' ? 'missing' : 'unreadable' };
+  }
+}
+
+const fingerprintAt = (path: string) => {
+  const reading = readFileAt(path);
+  return reading.kind === 'read' ? reading.fingerprint : null;
+};
 
 // Solo se obtiene leyendo la sección: así un agente no puede reemplazar un texto que no vio.
 const revisionOf = (roomId: string, { title, version }: SectionMark) =>
@@ -83,16 +167,21 @@ export class Documents {
   readonly #db: DatabaseSync;
   readonly #rooms: Rooms;
   readonly #pending = new Set<string>();
+  readonly #hooks: DocumentHooks;
   #retry: NodeJS.Timeout | undefined;
 
-  constructor(db: DatabaseSync, rooms: Rooms) {
+  constructor(db: DatabaseSync, rooms: Rooms, hooks: DocumentHooks = {}) {
     this.#db = db;
     this.#rooms = rooms;
+    this.#hooks = hooks;
   }
 
   start(): void {
     const rows = this.#db.prepare('SELECT DISTINCT room_id AS id FROM doc_versions').all();
-    for (const { id } of rows) this.#export(id as string);
+    for (const { id } of rows) {
+      this.#recover(id as string);
+      this.#export(id as string);
+    }
   }
 
   close(): void {
@@ -118,7 +207,42 @@ export class Documents {
       })),
       path: this.#path(roomId),
       file: this.#describeFile(roomId),
+      backups: this.backups(roomId),
     };
+  }
+
+  backups(roomId: string): DocumentBackup[] {
+    const dir = this.#rooms.workdir(roomId);
+    return this.#siblings(roomId)
+      .flatMap(({ name, kind }) => {
+        if (kind === 'tmp') return [];
+        try {
+          const { size, mtime } = statSync(join(dir, name));
+          return [{ name, bytes: size, modifiedAt: mtime.toISOString() }];
+        } catch {
+          return [];
+        }
+      })
+      .sort((a, b) => b.modifiedAt.localeCompare(a.modifiedAt));
+  }
+
+  deleteBackups(roomId: string, names?: string[]): void {
+    const dir = this.#rooms.workdir(roomId);
+    const existing = new Set(this.backups(roomId).map(({ name }) => name));
+    const chosen = names ?? [...existing];
+    const missing = chosen.find((name) => !existing.has(name));
+    if (missing !== undefined) throw new RequestError(404, `No existe el respaldo ${missing}.`);
+    const failed = chosen.filter((name) => {
+      try {
+        rmSync(join(dir, name));
+        return false;
+      } catch {
+        return true;
+      }
+    });
+    if (failed.length > 0) {
+      throw new RequestError(409, `No se pudo borrar ${failed.join(', ')}. Si otro programa lo tiene abierto, cerralo y probá de nuevo.`);
+    }
   }
 
   history(roomId: string, before = Number.MAX_SAFE_INTEGER): { versions: DocumentVersion[]; hasMore: boolean } {
@@ -315,31 +439,20 @@ export class Documents {
   }
 
   #readFile(roomId: string): FileReading {
-    const path = this.#path(roomId);
+    return readFileAt(this.#path(roomId));
+  }
+
+  #siblings(roomId: string): { name: string; id: string; kind: string }[] {
+    let names: string[];
     try {
-      const { size, mtimeMs } = statSync(path);
-      if (size > MAX_FILE_BYTES) {
-        const problem = 'El archivo es demasiado grande.';
-        return { kind: 'read', fingerprint: `${size}-${mtimeMs}`, content: null, problem };
-      }
-      const bytes = readFileSync(path);
-      let content: string;
-      try {
-        content = normalizeText(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
-      } catch {
-        return { kind: 'read', fingerprint: hash(bytes), content: null, problem: 'El archivo no está guardado como UTF-8.' };
-      }
-      // Sobre el texto normalizado: un editor puede guardar lo mismo con BOM o CRLF.
-      const fingerprint = hash(content);
-      try {
-        validateDocument(content);
-      } catch (error) {
-        return { kind: 'read', fingerprint, content: null, problem: (error as Error).message };
-      }
-      return { kind: 'read', fingerprint, content, problem: null };
-    } catch (error) {
-      return { kind: (error as NodeJS.ErrnoException).code === 'ENOENT' ? 'missing' : 'unreadable' };
+      names = readdirSync(this.#rooms.workdir(roomId));
+    } catch {
+      return [];
     }
+    return names.flatMap((name) => {
+      const match = SIBLING.exec(name);
+      return match ? [{ name, id: match[1]!, kind: match[2]! }] : [];
+    });
   }
 
   #requireSameFile(roomId: string, fingerprint: string) {
@@ -390,19 +503,91 @@ export class Documents {
           return;
         }
         if (reading.fingerprint !== this.#exportedFingerprint(roomId)) return;
-      }
-      if (version === 0) {
-        rmSync(path, { force: true });
+      } else if (version === 0) {
         return;
       }
-      const temporary = `${path}.tmp`;
-      writeFileSync(temporary, content);
-      renameSync(temporary, path);
-      this.#rememberFile(roomId, version, hash(content));
+      const expected = reading.kind === 'read' ? reading.fingerprint : null;
+      if (this.#replace(roomId, version === 0 ? null : content, expected)) {
+        this.#rememberFile(roomId, version, hash(content));
+      }
     } catch (error) {
       if (!this.#pending.size) console.error(`No se pudo actualizar ${path}:`, (error as Error).message);
       this.#pending.add(roomId);
       this.#scheduleRetry();
+    }
+  }
+
+  // Nunca reemplaza un archivo ni borra el apartado: alguien pudo seguir escribiendo en él.
+  #replace(roomId: string, content: string | null, expected: string | null): boolean {
+    const path = this.#path(roomId);
+    const { temporary, aside, kept } = siblingsOf(path, `${Date.now().toString(36)}-${randomBytes(4).toString('hex')}`);
+    let setAside = false;
+    try {
+      if (content !== null) writeFileSync(temporary, content, { flag: 'wx' });
+      if (expected !== null) setAside = moveAside(path, aside);
+      if (setAside) {
+        this.#hooks.afterSetAside?.(path);
+        if (fingerprintAt(aside) !== expected) {
+          setAside = false;
+          this.#putBack(roomId, aside, path);
+          return false;
+        }
+      }
+      if (content === null) return false;
+      if (place(temporary, path) === 'taken') {
+        renameSync(temporary, kept);
+        this.#rooms.addNotice(
+          roomId,
+          `${FILE_NAME} apareció de nuevo mientras Salas lo actualizaba. No se pisó: la versión de Salas quedó en ${basename(kept)}.`,
+        );
+        return false;
+      }
+      return true;
+    } catch (error) {
+      if (setAside && !existsSync(path)) {
+        try {
+          this.#putBack(roomId, aside, path);
+        } catch {}
+      }
+      throw error;
+    } finally {
+      rmSync(temporary, { force: true });
+    }
+  }
+
+  #putBack(roomId: string, aside: string, path: string): void {
+    const placed = place(aside, path);
+    if (placed === 'linked') rmSync(aside);
+    if (placed === 'taken') {
+      this.#rooms.addNotice(
+        roomId,
+        `${FILE_NAME} cambió dos veces mientras Salas lo actualizaba. Quedaron las dos versiones: la otra está en ${basename(aside)}.`,
+      );
+    }
+  }
+
+  #recover(roomId: string): void {
+    const path = this.#path(roomId);
+    for (const { id } of this.#siblings(roomId).filter(({ kind }) => kind === 'tmp')) {
+      const { temporary, aside, kept } = siblingsOf(path, id);
+      try {
+        const published = fingerprintAt(path);
+        const finished = published !== null && published === fingerprintAt(temporary);
+        if (!finished && existsSync(aside)) {
+          if (existsSync(path)) {
+            renameSync(temporary, kept);
+            this.#rooms.addNotice(
+              roomId,
+              `Salas se cerró mientras actualizaba ${FILE_NAME} y encontró otro archivo en su lugar. No se pisó nada: revisá ${basename(aside)} y ${basename(kept)}.`,
+            );
+            continue;
+          }
+          this.#putBack(roomId, aside, path);
+        }
+        rmSync(temporary, { force: true });
+      } catch (error) {
+        console.error(`No se pudo revisar ${temporary}:`, (error as Error).message);
+      }
     }
   }
 
