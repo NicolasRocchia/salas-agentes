@@ -1,10 +1,19 @@
-import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type DragEvent, type FormEvent, type KeyboardEvent } from 'react';
 import { ADAPTERS } from '../shared/adapters.ts';
 import { mentionedIds, newMentions, recipientsOf } from '../shared/recipients.ts';
 import type { Room } from '../shared/types.ts';
-import { postMessage } from './api.ts';
+import { postMessage, uploadImage } from './api.ts';
 
 const MAX_MESSAGE_CHARS = 100_000;
+const MAX_IMAGES = 4;
+const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+const IMAGE_TYPES = 'image/png,image/jpeg,image/webp,image/gif';
+
+interface PendingImage {
+  key: string;
+  preview: string;
+  id: string | null;
+}
 
 const draftKey = (roomId: string) => `borrador:${roomId}`;
 
@@ -28,8 +37,63 @@ export function Composer({ room, prepared, onSend }: ComposerProps) {
   const [sending, setSending] = useState(false);
   const [problem, setProblem] = useState('');
   const [blind, setBlind] = useState(false);
-  const attemptRef = useRef<{ body: string; clientId: string; blind: boolean } | null>(null);
+  const [images, setImages] = useState<PendingImage[]>([]);
+  const attemptRef = useRef<{ body: string; clientId: string; blind: boolean; attachments: string[] } | null>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const imagesRef = useRef(images);
+  imagesRef.current = images;
+  const uploadsRef = useRef(new AbortController());
+  // Al cambiar de sala las imágenes del borrador se descartan. Lo que el servidor ya guardó se borra solo, por no enviarse.
+  useEffect(() => {
+    const uploads = new AbortController();
+    uploadsRef.current = uploads;
+    return () => {
+      uploads.abort();
+      for (const { preview } of imagesRef.current) URL.revokeObjectURL(preview);
+    };
+  }, []);
+  const uploading = images.some(({ id }) => id === null);
+  const canSend = (draft.trim() !== '' || images.length > 0) && !uploading && !sending;
+
+  const addImages = (files: File[]): boolean => {
+    const chosen = files.filter(({ type }) => type.startsWith('image/'));
+    if (chosen.length === 0) return false;
+    const free = MAX_IMAGES - images.length;
+    setProblem(chosen.length > free ? `Hasta ${MAX_IMAGES} imágenes por mensaje.` : '');
+    for (const file of chosen.slice(0, Math.max(0, free))) {
+      if (file.size > MAX_IMAGE_BYTES) {
+        setProblem('Una imagen pasa de 5 MB.');
+        continue;
+      }
+      const key = crypto.randomUUID();
+      const preview = URL.createObjectURL(file);
+      setImages((current) => [...current, { key, preview, id: null }]);
+      const { signal } = uploadsRef.current;
+      uploadImage(roomId, file, signal)
+        .then(({ id }) => setImages((current) => current.map((image) => (image.key === key ? { ...image, id } : image))))
+        .catch((error: unknown) => {
+          URL.revokeObjectURL(preview);
+          if (signal.aborted) return;
+          setImages((current) => current.filter((image) => image.key !== key));
+          setProblem(error instanceof TypeError ? 'No se pudo subir la imagen.' : (error as Error).message);
+        });
+    }
+    return true;
+  };
+
+  const removeImage = (key: string) => {
+    setImages((current) => {
+      const removed = current.find((image) => image.key === key);
+      if (removed) URL.revokeObjectURL(removed.preview);
+      return current.filter((image) => image.key !== key);
+    });
+  };
+
+  const onDrop = (event: DragEvent) => {
+    if (sending || !addImages([...event.dataTransfer.files])) return;
+    event.preventDefault();
+  };
   const caretRef = useRef<number | null>(null);
   const usedRef = useRef(0);
   const unavailable = whyNotBlind(room);
@@ -82,19 +146,23 @@ export function Composer({ room, prepared, onSend }: ComposerProps) {
   }, [prepared, sending]);
 
   const send = async () => {
-    if (!draft.trim() || sending) return;
-    // Un reintento del mismo texto conserva el clientId: el primer envío pudo haberse guardado.
-    if (attemptRef.current?.body !== draft || attemptRef.current.blind !== blind) {
-      attemptRef.current = { body: draft, clientId: crypto.randomUUID(), blind };
+    if (!canSend) return;
+    const attachments = images.map(({ id }) => id!);
+    // Un reintento del mismo mensaje conserva el clientId: el primer envío pudo haberse guardado.
+    const previous = attemptRef.current;
+    if (previous?.body !== draft || previous.blind !== blind || String(previous.attachments) !== String(attachments)) {
+      attemptRef.current = { body: draft, clientId: crypto.randomUUID(), blind, attachments };
     }
     setSending(true);
     setProblem('');
     onSend();
     try {
-      await postMessage(roomId, attemptRef.current);
+      await postMessage(roomId, attemptRef.current!);
       attemptRef.current = null;
       changeDraft('');
       setBlind(false);
+      for (const { preview } of images) URL.revokeObjectURL(preview);
+      setImages([]);
     } catch (error) {
       setProblem(error instanceof TypeError ? 'No se pudo enviar. Probá de nuevo.' : (error as Error).message);
     } finally {
@@ -115,8 +183,24 @@ export function Composer({ room, prepared, onSend }: ComposerProps) {
         event.preventDefault();
         void send();
       }}
+      onDragOver={(event) => {
+        if (event.dataTransfer.types.includes('Files')) event.preventDefault();
+      }}
+      onDrop={onDrop}
     >
-      <label htmlFor="message">Tu mensaje. Usá @ para darle el turno a un agente. Enter envía, Shift+Enter agrega una línea.</label>
+      <label htmlFor="message">Tu mensaje. Usá @ para darle el turno a un agente. Enter envía, Shift+Enter agrega una línea. Podés pegar o arrastrar imágenes.</label>
+      {images.length > 0 && (
+        <ul className="composer-images" aria-label="Imágenes para enviar">
+          {images.map(({ key, preview, id }) => (
+            <li key={key} className={id === null ? 'uploading' : undefined}>
+              <img src={preview} alt={id === null ? 'Subiendo imagen' : 'Imagen para enviar'} />
+              <button type="button" className="small" disabled={sending} aria-label="Quitar imagen" onClick={() => removeImage(key)}>
+                ×
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
       <div className="row">
         <textarea
           id="message"
@@ -129,8 +213,33 @@ export function Composer({ room, prepared, onSend }: ComposerProps) {
           readOnly={sending}
           onChange={(event) => changeDraft(event.target.value)}
           onKeyDown={onKeyDown}
+          onPaste={(event) => {
+            if (!sending && addImages([...event.clipboardData.files])) event.preventDefault();
+          }}
         />
-        <button type="submit" className="primary" disabled={!draft.trim() || sending}>Enviar</button>
+        <input
+          ref={fileRef}
+          type="file"
+          accept={IMAGE_TYPES}
+          multiple
+          hidden
+          onChange={(event) => {
+            addImages([...(event.target.files ?? [])]);
+            event.target.value = '';
+          }}
+        />
+        <button
+          type="button"
+          className="secondary"
+          disabled={sending || images.length >= MAX_IMAGES}
+          title={`Adjuntar imágenes PNG, JPEG, WEBP o GIF, hasta ${MAX_IMAGES} de 5 MB`}
+          onClick={() => fileRef.current?.click()}
+        >
+          Imagen
+        </button>
+        <button type="submit" className="primary" disabled={!canSend} title={uploading ? 'Esperá a que terminen de subir las imágenes' : undefined}>
+          Enviar
+        </button>
       </div>
       <div className="audience">
         <span className="muted" role="status">

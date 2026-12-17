@@ -219,6 +219,16 @@ label { font-size: 12px; color: var(--muted); }
 .entry-options .muted { font-weight: 400; }
 .back { align-self: flex-start; }
 .blind-mark, .via-mark { padding: 0 6px; border: 1px solid var(--line-strong); border-radius: 4px; color: var(--muted); font-size: 11px; font-weight: 500; }
+.composer-images { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.composer-images li { position: relative; }
+.composer-images img { display: block; width: 72px; height: 72px; object-fit: cover; border: 1px solid var(--line); border-radius: 6px; }
+.composer-images .uploading img { opacity: 0.4; }
+.composer-images .small { position: absolute; top: 2px; right: 2px; min-height: 22px; padding: 0 6px; background: var(--bg); }
+.message-images { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.attached-image { padding: 0; border: 1px solid var(--line); border-radius: 8px; background: transparent; overflow: hidden; cursor: zoom-in; }
+.attached-image img { display: block; max-width: 240px; max-height: 180px; }
+.attached-image.large { cursor: zoom-out; }
+.attached-image.large img { max-width: min(100%, 900px); max-height: 80dvh; }
 
 @media (max-width: 1100px) {
   .layout { grid-template-columns: 260px minmax(0, 1fr); }

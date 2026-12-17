@@ -1,5 +1,5 @@
 import type { AdapterId } from '../shared/adapters.ts';
-import type { AdapterStatus, DocumentBackup, DocumentVersion, DocumentView, PendingChanges, Room, RoomEvent, RoomRules } from '../shared/types.ts';
+import type { AdapterStatus, Attachment, DocumentBackup, DocumentVersion, DocumentView, PendingChanges, Room, RoomEvent, RoomRules } from '../shared/types.ts';
 
 async function request<T>(url: string, body?: object, method = 'POST'): Promise<T> {
   const response = await fetch(
@@ -126,5 +126,23 @@ export const discardChanges = (roomId: string, token: string, path?: string) =>
 
 export const pickFolder = () => request<{ path: string | null }>('/api/pick-folder', {});
 
-export const postMessage = (roomId: string, message: { body: string; clientId: string; blind: boolean }) =>
-  request<RoomEvent>(`/api/rooms/${roomId}/messages`, message);
+export const postMessage = (
+  roomId: string,
+  message: { body: string; clientId: string; blind: boolean; attachments: string[] },
+) => request<RoomEvent>(`/api/rooms/${roomId}/messages`, message);
+
+export const attachmentUrl = (roomId: string, id: string) => `/api/rooms/${roomId}/attachments/${id}`;
+
+export async function uploadImage(roomId: string, file: Blob, signal: AbortSignal): Promise<Attachment> {
+  const response = await fetch(`/api/rooms/${roomId}/attachments`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/octet-stream' },
+    body: file,
+    signal,
+  });
+  if (!response.ok) {
+    const problem = await response.json().catch(() => null);
+    throw new Error(problem?.message ?? `El servidor respondió ${response.status}.`);
+  }
+  return response.json();
+}

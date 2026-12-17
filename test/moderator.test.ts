@@ -350,6 +350,7 @@ test('la base de una versión anterior conserva sus salas', (t) => {
   const { db, rooms } = openRooms(dir);
   const room = rooms.create('Vieja');
   db.exec(`ALTER TABLE agents DROP COLUMN model;
+    DROP TABLE attachments;
     DROP TABLE doc_versions;
     DROP TABLE doc_files;
     ALTER TABLE rooms DROP COLUMN paused;

@@ -431,7 +431,8 @@ test('una sala que estaba en edición conserva sus cambios y queda sin editor', 
   const { db, rooms } = openRooms(dir);
   const { id } = rooms.create('Vieja');
   rooms.saveSession(id, 'human', 'sesion-vieja');
-  db.exec(`ALTER TABLE room_agents DROP COLUMN present;
+  db.exec(`DROP TABLE attachments;
+    ALTER TABLE room_agents DROP COLUMN present;
     ALTER TABLE room_agents DROP COLUMN reads_repo;
     DROP TABLE repo_runs;
     ALTER TABLE rooms DROP COLUMN editor;
@@ -452,7 +453,8 @@ test('actualizar retira los pedidos y no ofrece comandos aceptados quién sabe e
   const dir = tempDir(t);
   const { db, rooms } = openRooms(dir);
   const { id } = rooms.create('Vieja');
-  db.exec(`ALTER TABLE room_agents DROP COLUMN present;
+  db.exec(`DROP TABLE attachments;
+    ALTER TABLE room_agents DROP COLUMN present;
     ALTER TABLE room_agents DROP COLUMN reads_repo;
     ALTER TABLE repo_runs DROP COLUMN repo;
     ALTER TABLE rooms ADD COLUMN commands TEXT NOT NULL DEFAULT '[]';

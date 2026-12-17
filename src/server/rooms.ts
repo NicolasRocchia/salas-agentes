@@ -1,3 +1,4 @@
+import { Attachments } from './attachments.ts';
 import { ExternalActivity } from './external-activity.ts';
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, rmdirSync } from 'node:fs';
@@ -81,6 +82,7 @@ interface NewMessage {
   clientId?: string;
   mentions?: string[];
   blind?: boolean;
+  attachments?: string[];
 }
 
 type PostResult = { event: RoomEvent; created: boolean };
@@ -131,14 +133,15 @@ const LIMIT_REACHED = 'Los agentes llegaron al tope de la ronda y la sala espera
 // Una pausa o un cambio de regla no justifican que un agente externo gaste un turno en leerlos.
 const WAKES_AGENTS = `e.type IN ('message', 'join')`;
 
-type EventRow = Omit<RoomEvent, 'mentions' | 'document' | 'turn' | 'blind' | 'repoFiles' | 'repoChanged' | 'called' | 'via'> & { meta: string | null };
+type EventRow = Omit<RoomEvent, 'mentions' | 'attachments' | 'document' | 'turn' | 'blind' | 'repoFiles' | 'repoChanged' | 'called' | 'via'> & { meta: string | null };
 
 function toEvent(row: unknown): RoomEvent {
   const { meta, ...event } = row as EventRow;
-  const { mentions = [], version, section, turnId, agent, blind, repoFiles = [], repoChanged = [], called = [], via = null } = JSON.parse(meta ?? '{}');
+  const { mentions = [], attachments = [], version, section, turnId, agent, blind, repoFiles = [], repoChanged = [], called = [], via = null } = JSON.parse(meta ?? '{}');
   return {
     ...event,
     mentions,
+    attachments,
     document: event.type === 'doc_patch' ? { version, section } : null,
     turn: turnId && agent ? { id: turnId, agentId: agent } : null,
     blind: Boolean(blind),
@@ -227,9 +230,13 @@ export class Rooms {
   readonly #queues = new Map<string, Set<string>>();
   readonly #blindRounds = new Map<string, BlindRound>();
 
+  readonly attachments: Attachments;
+
   constructor(db: DatabaseSync, workdirRoot: string) {
     this.#db = db;
     this.#workdirRoot = workdirRoot;
+    this.attachments = new Attachments(db);
+    this.attachments.pruneUnsent();
   }
 
   list(): Room[] {
@@ -355,13 +362,16 @@ export class Rooms {
       const room = this.#requireRoom(message.roomId);
       const previous = message.clientId && this.#findByClientId(message, message.clientId);
       if (previous) {
-        if (previous.body !== message.body || previous.blind !== Boolean(message.blind)) {
+        const sameImages = String(previous.attachments.map(({ id }) => id)) === String(message.attachments ?? []);
+        if (previous.body !== message.body || previous.blind !== Boolean(message.blind) || !sameImages) {
           throw new RequestError(409, 'Ese client_id ya se usó con otro mensaje.');
         }
         return { event: previous, created: false };
       }
       const rejection = message.author !== HUMAN_ID && this.#rejectAgent(room, message.author);
       if (rejection) return rejection;
+      const ids = message.attachments ?? [];
+      const attached = this.attachments.claim(room.id, message.author, ids);
       const mentions = this.#resolveMentions(room.participants, message);
       if (message.author === HUMAN_ID && (room.status === 'limit' || room.status === 'stopped')) {
         this.#setStatus(room.id, room.turn ? 'running' : 'idle');
@@ -375,8 +385,9 @@ export class Rooms {
         ...message,
         mentions,
         type: 'message',
-        details: { ...(convened && { blind: true }), called },
+        details: { ...(convened && { blind: true }), called, ...(attached.length > 0 && { attachments: attached }) },
       });
+      this.attachments.attach(ids, event.seq);
       if (convened) {
         const agents = new Map(convened.map((id): [string, BlindState] => [id, 'pending']));
         started.blind = { question: event.seq, agents, dismissed: false };

@@ -15,6 +15,7 @@ import {
   type Via,
 } from '../shared/types.ts';
 import type { Agents } from './agents.ts';
+import { MAX_ATTACHMENTS, MAX_IMAGE_BYTES } from './attachments.ts';
 import type { Changes } from './changes.ts';
 import { HUMAN_ID } from './db.ts';
 import type { Documents } from './documents.ts';
@@ -131,7 +132,7 @@ export async function createApp(options: AppOptions): Promise<FastifyInstance> {
     async (request, reply) => reply.code(201).send(rooms.create(request.body.name.trim())),
   );
 
-  app.post<{ Params: { id: string }; Body: { body: string; clientId: string; blind?: boolean } }>(
+  app.post<{ Params: { id: string }; Body: { body: string; clientId: string; blind?: boolean; attachments?: string[] } }>(
     '/api/rooms/:id/messages',
     {
       schema: {
@@ -139,22 +140,63 @@ export async function createApp(options: AppOptions): Promise<FastifyInstance> {
           type: 'object',
           required: ['body', 'clientId'],
           properties: {
-            body: { type: 'string', maxLength: 100_000, pattern: '\\S' },
+            body: { type: 'string', maxLength: 100_000 },
             clientId: { type: 'string', minLength: 1, maxLength: 64 },
             blind: { type: 'boolean' },
+            attachments: { type: 'array', maxItems: MAX_ATTACHMENTS, items: { type: 'string', maxLength: 64 } },
           },
         },
       },
     },
     async (request, reply) => {
+      const { body, clientId, blind, attachments = [] } = request.body;
+      if (!/\S/.test(body) && attachments.length === 0) throw new RequestError(400, 'Escribí algo o adjuntá una imagen.');
       const { event, created } = rooms.postMessage({
         roomId: request.params.id,
         author: HUMAN_ID,
-        body: request.body.body,
-        clientId: request.body.clientId,
-        ...(request.body.blind && { blind: true }),
+        body,
+        clientId,
+        ...(blind && { blind: true }),
+        ...(attachments.length > 0 && { attachments }),
       });
       return reply.code(created ? 201 : 200).send(event);
+    },
+  );
+
+  // En un contexto propio: el cuerpo binario de 5 MB vale solo para subir imágenes.
+  await app.register(async (uploads) => {
+    uploads.setErrorHandler((error: Error & { code?: string }, _request, reply) => {
+      if (error.code === 'FST_ERR_CTP_BODY_TOO_LARGE') return reply.code(413).send({ message: 'La imagen pasa de 5 MB.' });
+      throw error;
+    });
+    uploads.addContentTypeParser(
+      ['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'application/octet-stream'],
+      { parseAs: 'buffer', bodyLimit: MAX_IMAGE_BYTES },
+      (_request, body, done) => done(null, body),
+    );
+    uploads.post<{ Params: { id: string }; Body: Buffer }>(
+      '/api/rooms/:id/attachments',
+      { bodyLimit: MAX_IMAGE_BYTES },
+      async (request, reply) => {
+        const { id } = rooms.find(request.params.id);
+        if (!Buffer.isBuffer(request.body)) throw new RequestError(415, 'Mandá la imagen como archivo.');
+        return reply.code(201).send(rooms.attachments.store(id, HUMAN_ID, request.body));
+      },
+    );
+  });
+
+  app.get<{ Params: { id: string; attachmentId: string } }>(
+    '/api/rooms/:id/attachments/:attachmentId',
+    async (request, reply) => {
+      const { id } = rooms.find(request.params.id);
+      const { mime, data } = rooms.attachments.read(id, request.params.attachmentId);
+      return reply
+        .header('Content-Type', mime)
+        .header('X-Content-Type-Options', 'nosniff')
+        .header('Content-Security-Policy', "default-src 'none'")
+        .header('Content-Disposition', 'inline')
+        .header('Cache-Control', 'private, max-age=31536000, immutable')
+        .send(Buffer.from(data));
     },
   );
 

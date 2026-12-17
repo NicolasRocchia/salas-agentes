@@ -158,6 +158,21 @@ const MIGRATIONS = [
   `
   ALTER TABLE room_agents ADD COLUMN reads_repo INTEGER NOT NULL DEFAULT 0;
   `,
+  `
+  CREATE TABLE attachments (
+    id TEXT PRIMARY KEY,
+    room_id TEXT NOT NULL REFERENCES rooms(id),
+    uploaded_by TEXT NOT NULL REFERENCES agents(id),
+    mime TEXT NOT NULL,
+    bytes INTEGER NOT NULL,
+    sha256 TEXT NOT NULL,
+    data BLOB NOT NULL,
+    event_seq INTEGER REFERENCES events(seq),
+    created_at TEXT NOT NULL
+  );
+
+  CREATE INDEX attachments_by_room ON attachments (room_id, event_seq);
+  `,
 ];
 
 // work es síncrono: con una promesa, el COMMIT llegaría antes de que termine.

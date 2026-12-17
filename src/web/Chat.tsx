@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import type { Room, RoomEvent, Via } from '../shared/types.ts';
-import { pauseRoom, resumeRoom, retryTurn, stopRoom } from './api.ts';
+import { attachmentUrl, pauseRoom, resumeRoom, retryTurn, stopRoom } from './api.ts';
 import { Composer } from './Composer.tsx';
 import { Markdown } from './Markdown.tsx';
 import { RunCard } from './RunCard.tsx';
@@ -203,8 +203,28 @@ function EventItem({ event, agentName, onRetry, onAddress }: EventItemProps) {
             {timeFormat.format(sentAt)}
           </time>
         </div>
-        <div className="message-body"><Markdown text={event.body ?? ''} /></div>
+        {event.body?.trim() && <div className="message-body"><Markdown text={event.body} /></div>}
+        {event.attachments.length > 0 && (
+          <div className="message-images">
+            {event.attachments.map(({ id }) => <AttachedImage key={id} url={attachmentUrl(event.roomId, id)} />)}
+          </div>
+        )}
       </div>
     </article>
+  );
+}
+
+function AttachedImage({ url }: { url: string }) {
+  const [large, setLarge] = useState(false);
+  return (
+    <button
+      type="button"
+      className={large ? 'attached-image large' : 'attached-image'}
+      aria-pressed={large}
+      title={large ? 'Achicar' : 'Ver en grande'}
+      onClick={() => setLarge(!large)}
+    >
+      <img src={url} alt="Imagen adjunta" loading="lazy" />
+    </button>
   );
 }

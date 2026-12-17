@@ -115,6 +115,14 @@ export interface Room {
   createdAt: string;
 }
 
+export type ImageMime = 'image/png' | 'image/jpeg' | 'image/webp' | 'image/gif';
+
+export interface Attachment {
+  id: string;
+  mime: ImageMime;
+  bytes: number;
+}
+
 export interface RoomEvent {
   seq: number;
   roomId: string;
@@ -124,6 +132,7 @@ export interface RoomEvent {
   authorColor: string | null;
   body: string | null;
   mentions: string[];
+  attachments: Attachment[];
   document: { version: number; section: string | null } | null;
   turn: { id: string; agentId: string } | null;
   blind: boolean;
