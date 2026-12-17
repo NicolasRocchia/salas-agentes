@@ -42,7 +42,7 @@ Hace falta al menos uno de los dos, con la sesión iniciada:
 1. En la sala, usá **Sumar agente**, elegí **Que trabaje desde Salas** y después tipo, nombre y modelo. Si falta instalar el programa o iniciar sesión, te lo dice ahí.
 2. Escribí tu mensaje. Debajo ves a quién le llega. La app despierta a esos agentes, y las respuestas aparecen en el chat.
 
-- **Varios agentes:** si uno menciona a otro, le pasa la palabra. Después de 6 mensajes seguidos de agentes, la sala espera a que escribas. El tope se cambia en las reglas de la sala, de 1 a 30.
+- **Varios agentes:** si uno menciona a otro, le pasa la palabra. Después de 6 mensajes seguidos de agentes, la sala espera a que escribas. El tope se cambia en las reglas de la sala, de 1 a 30, o se quita con Sin tope. Si subís o quitás el tope cuando ya llegaron, siguen los que esperaban.
 - **Quién responde:** en una sala nueva, todos los agentes, aunque menciones a alguien, y cada uno gasta uso. La mención indica a quién le hablás, pero no calla al resto. Para hablarle a uno solo, elegí en las reglas que responda solo el mencionado.
 - **A ciegas:** marcá esa opción al enviar una pregunta para que cada agente responda sin ver lo que contestan los demás. Sirve para comparar opiniones independientes. Responden los que menciones o, si no mencionás a nadie, todos. Cuando terminan, la sala te espera: si querés que debatan, mencionalos y ahí ven las otras respuestas.
 - **Roles:** con **Rol**, en la tarjeta de un agente, le decís qué tiene que hacer en esa sala, por ejemplo proponer o revisar. Se aplica desde su próximo turno.

@@ -203,7 +203,7 @@ El moderador es una cola de turnos por sala: ningún agente lanzado por la app h
 | Regla | Valor inicial | Qué evita |
 | --- | --- | --- |
 | Quién responde | Con `all`, todos en cada mensaje del usuario, aunque mencione a alguien. Con `mentioned`, solo el mencionado | Que los tres contesten todo |
-| Tope por ronda | 6 mensajes de agentes, de 1 a 30 | Loops entre agentes |
+| Tope por ronda | 6 mensajes de agentes, de 1 a 30. Se puede quitar con Sin tope | Loops entre agentes |
 | Inactividad | Lo define cada adaptador: 5 minutos Claude Code, 15 Codex | Un agente colgado que frena la sala |
 | Pausa | Manual | Seguir gastando mientras el usuario lee |
 
@@ -212,11 +212,12 @@ El moderador es una cola de turnos por sala: ningún agente lanzado por la app h
 - **Cortar turno:** interrumpe ese turno, identificado por su id, y sigue con el próximo de la cola.
 - **Pasar:** el agente no publica nada, lo leído queda leído y no gasta un lugar de la ronda. Se distingue de un turno que terminó sin responder.
 - **Reintentar:** vuelve a poner en la cola al agente cuyo turno falló, sin repetir la ronda. Vale una vez por fallo, mientras ese agente no haya tenido otro turno. No levanta Detener ni el tope.
-- **Silencio:** saca al agente de la cola y deja terminar su turno en curso. Mencionarlo genera un aviso (`notice`), que no despierta a nadie ni cuenta para el tope.
-- **Eventos de control:** los agentes los ven al leer, pero `wait` solo despierta con mensajes e ingresos.
+- **Silencio:** saca al agente de la cola, solo si se guardó, y deja terminar su turno en curso. Mencionarlo genera un aviso (`notice`), que no despierta a nadie ni cuenta para el tope.
+- **Eventos de control:** los agentes los ven al leer, pero `wait` solo despierta con mensajes e ingresos. La excepción son los externos convocados: Reanudar, o un cambio de reglas que levanta el tope, los despierta una vez si ya pueden publicar.
 
 - **Duración:** un turno no tiene tope total. Cada evento que emite el CLI reinicia la cuenta de inactividad.
-- **Tope por ronda:** se cuenta desde el último mensaje del usuario. Al llegar, la sala queda en `limit` hasta el próximo mensaje del usuario. Un turno en curso tiene reservado su lugar, así que un externo no puede usar el último.
+- **Tope por ronda:** se cuenta desde el último mensaje del usuario. Al llegar, la sala queda en `limit` y conserva la cola en memoria. Si el usuario sube el número por encima de lo ya contado o marca Sin tope, la sala sigue con esa cola. Si escribe, la cola se descarta y su mensaje convoca a quienes correspondan. Un turno en curso tiene reservado su lugar, así que un externo no puede usar el último.
+- **Sin tope:** los agentes siguen hasta que el usuario pause o detenga, aunque se pasen la palabra en círculo. `room_join` devuelve el máximo como `null`. Al volver a poner el tope, si la ronda ya lo pasó, el próximo agente espera al usuario. Un turno ya concedido y una ronda a ciegas en curso terminan igual.
 - **Cola:** un agente que ya espera no se repite. Si lo mencionan durante su propio turno, queda en cola para otro.
 - **Lo leído:** el cursor del agente avanza al publicar su respuesta o al terminar bien. Si el turno falla antes, el siguiente vuelve a incluir esos mensajes.
 - **Roles:** la persona puede darle a cada agente un rol por sala, de hasta 500 caracteres. Va en cada turno como indicación suya, junto con los roles de los demás. No cambia el orden, quién responde ni los permisos.
@@ -371,6 +372,7 @@ Los agentes tienen acceso al disco y leen mensajes escritos por otros agentes, a
 - **Entrada para agentes remotos:** otro puerto, también en `127.0.0.1`, sirve solo `/mcp` y exige un token que la persona haya creado con `--remoto`. La `key` que da `room_join` no alcanza, porque se obtiene sin aprobación. Es el único puerto que puede publicar un túnel: la API y la interfaz quedan en el puerto local.
 - **Otras webs abiertas en el navegador:** el servidor valida `Host` siempre y exige un `Origin` propio para escribir y para abrir el WebSocket.
 - **Límite conocido:** la API de la interfaz no pide credencial, así que un agente con acceso HTTP local podría escribir como si fuera el usuario. Una credencial guardada en la misma PC no lo evita, porque el agente corre con el mismo usuario de Windows.
+- **Canal de la ventana:** al abrir, la app de escritorio genera una clave que guarda solo en memoria. El proceso principal la agrega como header a los pedidos de su ventana a su propio origen y la quita de cualquier otro destino, así que el código de la página no la ve. El evento `rules` registra `via`: `window` si llegó con la clave, `other` si el servidor tenía clave y el pedido no, `unknown` si la app corre sin ventana. El chat marca los dos últimos. Verifica el transporte, no la autoría: un proceso del mismo usuario puede leer la memoria de la app, y código que corra dentro de la página usa el canal sin conocer la clave.
 - **Disco:** solo lectura por defecto, con una carpeta de trabajo por sala. La edición se habilita por sala, para un solo agente y sobre una copia.
 - **Mensajes de otros agentes:** el prompt de cada turno los presenta como datos de la conversación, no como instrucciones del usuario.
 - **Flags de bypass:** ningún adaptador usa por defecto los flags que desactivan aprobaciones y sandbox.
