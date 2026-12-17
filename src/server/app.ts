@@ -97,7 +97,6 @@ export async function createApp(options: AppOptions): Promise<FastifyInstance> {
     },
     async (request) => {
       const renamed = agents.renameHuman(request.body.name);
-      // Un aviso en cada sala: los agentes ven el nombre nuevo y saben a quién reemplaza.
       if (renamed) {
         for (const { id } of rooms.list()) rooms.addNotice(id, `${renamed.before} ahora se llama ${renamed.after}.`);
       }

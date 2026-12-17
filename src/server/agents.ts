@@ -84,7 +84,6 @@ export class Agents {
     return { name, token };
   }
 
-  // El nombre de la persona: lo elige ella y no puede repetir el de un agente ni el del sistema.
   renameHuman(rawName: string): { before: string; after: string } | null {
     const name = validName(rawName);
     return transaction(this.#db, () => {

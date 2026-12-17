@@ -59,7 +59,6 @@ export function Composer({ room, prepared, onSend }: ComposerProps) {
   const mention = (name: string) => {
     const input = inputRef.current;
     if (newMentions(draft, [`@${name}`]).length === 0) {
-      // Ya está mencionado: no se repite, solo se vuelve al texto.
       input?.focus();
       input?.setSelectionRange(draft.length, draft.length);
       return;

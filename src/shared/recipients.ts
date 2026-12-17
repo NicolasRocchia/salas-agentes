@@ -28,7 +28,6 @@ export function blindAgents(participants: Participant[], mentions: string[]): st
     .map(({ id }) => id);
 }
 
-// Para los botones que mencionan: descarta lo que solo repetiría menciones que el texto ya tiene.
 export function newMentions(body: string, texts: string[]): string[] {
   const seen = new Set(mentionedKeys(body));
   return texts.filter((text) => {
