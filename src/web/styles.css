@@ -196,7 +196,6 @@ label { font-size: 12px; color: var(--muted); }
 .dialog-form { display: flex; flex-direction: column; gap: 8px; }
 .dialog-form .row { margin-top: 8px; }
 .dialog h3 { margin: 8px 0 0; font-size: 14px; }
-.dialog h4 { margin: 8px 0 0; font-size: 13px; }
 .setup-command { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; align-items: center; }
 .setup-command .command-text { grid-column: 1; }
 .setup-command .small { grid-area: 1 / 2 / span 2; }

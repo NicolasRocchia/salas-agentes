@@ -4,11 +4,12 @@ import { RoomList } from './RoomList.tsx';
 import { RoomPanel, type PanelTab } from './RoomPanel.tsx';
 import { useLiveRooms } from './useLiveRooms.ts';
 
+const LAST_ROOM = 'ultima-sala';
 const readHash = () => location.hash.slice(1);
 
 export function App() {
   const { rooms, eventsByRoom, connected, addRooms, subscribe } = useLiveRooms();
-  const [selectedId, setSelectedId] = useState(readHash);
+  const [selectedId, setSelectedId] = useState(() => readHash() || localStorage.getItem(LAST_ROOM));
   const [panelOpen, setPanelOpen] = useState(false);
   const [panelTab, setPanelTab] = useState<PanelTab>('agents');
   const activeRoom = rooms?.find((room) => room.id === selectedId) ?? rooms?.[0];
@@ -19,6 +20,10 @@ export function App() {
     window.addEventListener('hashchange', onHashChange);
     return () => window.removeEventListener('hashchange', onHashChange);
   }, []);
+
+  useEffect(() => {
+    if (activeId) localStorage.setItem(LAST_ROOM, activeId);
+  }, [activeId]);
 
   useEffect(() => {
     if (connected && activeId) subscribe(activeId);
