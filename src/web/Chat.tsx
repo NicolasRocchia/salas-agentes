@@ -1,5 +1,7 @@
 import { useRef, useState } from 'react';
 import type { Room, RoomEvent, Via } from '../shared/types.ts';
+import { AddAgent } from './AddAgent.tsx';
+import { AgentSetup } from './AgentSetup.tsx';
 import { attachmentUrl, pauseRoom, resumeRoom, retryTurn, stopRoom } from './api.ts';
 import { Composer } from './Composer.tsx';
 import { Markdown } from './Markdown.tsx';
@@ -60,6 +62,14 @@ export function Chat({ room, events, panelOpen, onTogglePanel, onShowChanges }: 
           </button>
         </div>
       </header>
+      {room.participants.every(({ adapter }) => adapter === 'human') && (
+        <section className="no-agents" aria-labelledby="no-agents-title">
+          <h2 id="no-agents-title">Esta sala todavía no tiene agentes</h2>
+          <p className="muted">Sumá uno para que te responda. Lo despierta la app cuando le escribís.</p>
+          {!events?.some(({ type }) => type === 'message') && <AgentSetup />}
+          <AddAgent room={room} start="managed" primary />
+        </section>
+      )}
       <div className="messages" ref={scrollRef} role="log" aria-label="Mensajes" tabIndex={0}>
         <div className="message-list">
           {events?.map((event) => (

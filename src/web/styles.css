@@ -81,7 +81,26 @@ label { font-size: 12px; color: var(--muted); }
 
 .main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .offline { padding: 8px 24px; background: var(--selected); color: var(--accent); font-size: 12px; }
-.empty { margin: auto; padding: 24px; color: var(--muted); }
+.welcome { width: 100%; max-width: 640px; margin: 0 auto; padding: 32px 24px; overflow-y: auto; }
+.welcome h1 { margin: 0 0 8px; font-size: 22px; font-weight: 600; }
+.welcome h2 { margin: 28px 0 8px; font-size: 15px; font-weight: 600; }
+.welcome p { margin: 0 0 8px; }
+.welcome-form { display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px; }
+.welcome-form .primary { flex: none; }
+.setup { display: flex; flex-direction: column; gap: 10px; }
+.setup p { margin: 0; }
+.setup-list { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.setup-card { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
+.setup-card a { color: var(--accent); }
+.setup-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.setup-state { color: var(--danger); font-size: 12px; font-weight: 600; }
+.setup-state.ready { color: var(--accent); }
+.install-command { display: flex; align-items: center; gap: 8px; }
+.install-command code { flex: 1; min-width: 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); font: 12.5px/1.5 'JetBrains Mono', Consolas, monospace; overflow-wrap: anywhere; user-select: all; }
+.no-agents { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; min-height: 0; padding: 16px 24px; overflow-y: auto; border-bottom: 1px solid var(--line); }
+.no-agents .setup { width: 100%; max-width: 640px; }
+.no-agents h2 { margin: 0; font-size: 15px; font-weight: 600; }
+.no-agents > p { margin: 0; }
 .chat-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 24px; border-bottom: 1px solid var(--line); }
 .chat-header h1 { margin: 0; font-size: 18px; font-weight: 600; overflow-wrap: anywhere; }
 .chat-header p { margin: 0; }

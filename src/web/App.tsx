@@ -3,6 +3,7 @@ import { Chat } from './Chat.tsx';
 import { RoomList } from './RoomList.tsx';
 import { RoomPanel, type PanelTab } from './RoomPanel.tsx';
 import { useLiveRooms } from './useLiveRooms.ts';
+import { Welcome } from './Welcome.tsx';
 
 const LAST_ROOM = 'ultima-sala';
 const readHash = () => location.hash.slice(1);
@@ -61,7 +62,14 @@ export function App() {
             }}
           />
         ) : (
-          rooms && <p className="empty">Todavía no hay salas. Creá la primera para empezar.</p>
+          rooms && (
+            <Welcome
+              onCreated={(room) => {
+                addRooms([room]);
+                location.hash = room.id;
+              }}
+            />
+          )
         )}
       </main>
       {activeRoom && (

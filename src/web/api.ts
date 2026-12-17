@@ -64,6 +64,8 @@ export const openLocalChat = (roomId: string, adapter: AdapterId, clientId: stri
 
 export const fetchAdapters = () => request<Record<AdapterId, AdapterStatus>>('/api/adapters');
 
+export const fetchAdapterStates = () => request<Record<AdapterId, AdapterStatus>>('/api/adapters?sin_modelos');
+
 export const addAgent = (roomId: string, agent: { name: string; adapter: AdapterId; model: string | null }) =>
   request<Room>(`/api/rooms/${roomId}/agents`, agent);
 

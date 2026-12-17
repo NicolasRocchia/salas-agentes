@@ -9,11 +9,6 @@ const DEFAULT_MODEL = '';
 const OTHER_MODEL = '*';
 // El predeterminado de Claude Code puede ser el modelo que más uso gasta.
 const INITIAL_MODEL: Record<AdapterId, string> = { 'claude-code': 'sonnet', codex: DEFAULT_MODEL };
-const LOGIN: Record<AdapterId, string> = {
-  'claude-code': 'abrí una terminal, corré "claude" y usá /login',
-  codex: 'abrí una terminal y corré "codex login"',
-};
-
 function suggestName(room: Room, adapter: AdapterId): string {
   const { agentName } = ADAPTERS[adapter];
   return room.participants.some((participant) => participant.name === agentName) ? '' : agentName;
@@ -21,14 +16,20 @@ function suggestName(room: Room, adapter: AdapterId): string {
 
 type Mode = 'menu' | 'managed' | 'new' | 'existing';
 
-export function AddAgent({ room }: { room: Room }) {
+interface AddAgentProps {
+  room: Room;
+  start?: Mode;
+  primary?: boolean;
+}
+
+export function AddAgent({ room, start = 'menu', primary = false }: AddAgentProps) {
   const [mode, setMode] = useState<Mode | null>(null);
   const [busy, setBusy] = useState(false);
   const close = () => setMode(null);
 
   return (
     <>
-      <button className="secondary" onClick={() => setMode('menu')}>Sumar agente</button>
+      <button className={primary ? 'primary' : 'secondary'} onClick={() => setMode(start)}>Sumar agente</button>
       {mode && (
         <Dialog titleId="add-agent-title" onClose={close}>
           <div className="dialog-form">
@@ -132,7 +133,7 @@ function AddAgentForm({ room, busy, setBusy, onDone }: AddAgentFormProps) {
       </select>
       {status && !status.ok && <p className="error" role="alert">{status.problem}</p>}
       {status?.ok && status.loggedIn === false && (
-        <p className="error" role="alert">Falta iniciar sesión: {LOGIN[adapter]}.</p>
+        <p className="error" role="alert">Falta iniciar sesión: {ADAPTERS[adapter].login}.</p>
       )}
       {status && (!status.ok || status.loggedIn === false) && (
         <button type="button" className="small" onClick={check}>Volver a comprobar</button>
