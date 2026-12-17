@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import type { Room, RoomEvent } from '../shared/types.ts';
 import { pauseRoom, resumeRoom, retryTurn, stopRoom } from './api.ts';
 import { Composer } from './Composer.tsx';
@@ -20,6 +20,7 @@ interface ChatProps {
 
 export function Chat({ room, events, panelOpen, onTogglePanel, onShowChanges }: ChatProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
+  const [prepared, setPrepared] = useState<string[]>([]);
   const { busy, problem, run } = useAction();
   const { responders, maxAgentMessagesPerRound } = room.rules;
 
@@ -29,7 +30,7 @@ export function Chat({ room, events, panelOpen, onTogglePanel, onShowChanges }: 
         <div>
           <h1>{room.name}</h1>
           <p className="muted">
-            Ronda {room.roundMessages} de {maxAgentMessagesPerRound} ·{' '}
+            Mensajes de agentes: {room.roundMessages} de {maxAgentMessagesPerRound} ·{' '}
             {responders === 'all' ? 'responden todos si no mencionás a nadie' : 'responde solo el mencionado'}
           </p>
           {problem && <p className="error" role="alert">{problem}</p>}
@@ -67,16 +68,35 @@ export function Chat({ room, events, panelOpen, onTogglePanel, onShowChanges }: 
               event={event}
               agentName={room.participants.find(({ id }) => id === event.turn?.agentId)?.name}
               onRetry={canRetry(room, events, event) ? () => retryTurn(room.id, event.turn!.id) : null}
+              onAddress={
+                isNewcomer(room, events, event)
+                  ? () => setPrepared((before) => [...before, greetingFor(event, events)])
+                  : null
+              }
             />
           ))}
         </div>
       </div>
       <RunCard room={room} onShowChanges={onShowChanges} />
       <StatusBar room={room} />
-      <Composer room={room} onSend={() => scrollRef.current?.scrollTo({ top: 0 })} />
+      <Composer room={room} prepared={prepared} onSend={() => scrollRef.current?.scrollTo({ top: 0 })} />
     </>
   );
 }
+
+// Entró y todavía no habló: nadie lo convocó, así que está esperando que la persona lo llame.
+function isNewcomer({ participants }: Room, events: RoomEvent[], { type, seq, author }: RoomEvent): boolean {
+  return (
+    type === 'join' &&
+    participants.some(({ id, adapter }) => id === author && adapter !== 'human') &&
+    !events.some((event) => event.seq > seq && event.author === author)
+  );
+}
+
+const greetingFor = ({ authorName }: RoomEvent, events: RoomEvent[]) =>
+  events.some(({ type, author }) => type === 'message' && author === 'human')
+    ? `@${authorName}, retomá mi último mensaje.`
+    : `@${authorName}`;
 
 function canRetry(
   { status, participants, queue, blind: round }: Room,
@@ -126,9 +146,10 @@ interface EventItemProps {
   event: RoomEvent;
   agentName: string | undefined;
   onRetry: (() => Promise<unknown>) | null;
+  onAddress: (() => void) | null;
 }
 
-function EventItem({ event, agentName, onRetry }: EventItemProps) {
+function EventItem({ event, agentName, onRetry, onAddress }: EventItemProps) {
   const sentAt = new Date(event.createdAt);
   const color = event.authorColor ?? undefined;
   if (event.type !== 'message') {
@@ -139,7 +160,12 @@ function EventItem({ event, agentName, onRetry }: EventItemProps) {
       <>
         {event.repoFiles.length > 0 && <RepoFiles title={`${agentName} consultó`} files={event.repoFiles} />}
         {event.repoChanged.length > 0 && <RepoFiles title={`${agentName} cambió en la copia`} files={event.repoChanged} />}
-        {text && <div className="notice"><span>{text}</span></div>}
+        {text && (
+          <div className="notice">
+            <span>{text}</span>
+            {onAddress && <button className="small" onClick={onAddress}>Darle la palabra</button>}
+          </div>
+        )}
       </>
     );
   }

@@ -1,7 +1,6 @@
 import { useState, type FormEvent } from 'react';
-import { ADAPTERS } from '../shared/adapters.ts';
 import type { Room } from '../shared/types.ts';
-import { pickFolder, setEditor, setRepo } from './api.ts';
+import { pickFolder, setEditor, setReadsRepo, setRepo } from './api.ts';
 import { useAction } from './useAction.ts';
 
 const isDesktop = navigator.userAgent.includes('Electron');
@@ -9,6 +8,9 @@ const isDesktop = navigator.userAgent.includes('Electron');
 export function Repo({ room }: { room: Room }) {
   const [path, setPath] = useState('');
   const { busy, problem, run } = useAction();
+
+  const externals = room.participants.filter(({ adapter }) => adapter === 'external');
+  const editor = externals.find(({ id }) => id === room.editor);
 
   const choose = () =>
     run(async () => {
@@ -31,7 +33,7 @@ export function Repo({ room }: { room: Room }) {
         <>
           <p className="repo-path mono">{room.repo}</p>
           <p className="muted">
-            Lo que los agentes leen se envía a Anthropic u OpenAI.
+            Lo que los agentes leen se envía al proveedor de cada uno.
             {room.turn && ' Si cambiás algo de acá ahora, se corta el turno en curso.'}
           </p>
           <label htmlFor="repo-editor">Quién puede editar</label>
@@ -43,7 +45,7 @@ export function Repo({ room }: { room: Room }) {
           >
             <option value="">Nadie: solo lectura</option>
             {room.participants
-              .filter(({ adapter }) => Object.hasOwn(ADAPTERS, adapter))
+              .filter(({ adapter }) => adapter !== 'human')
               .map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
           </select>
           {room.editor && (
@@ -52,13 +54,35 @@ export function Repo({ room }: { room: Room }) {
               tests u otro comando, te pide permiso cada vez.
             </p>
           )}
+          {editor && (
+            <p className="muted">
+              {editor.name} usa los permisos de su propio programa. Si ahí puede escribir en tu carpeta, la app no lo
+              puede frenar.
+            </p>
+          )}
+          {externals.length > 0 && (
+            <fieldset className="repo-readers" disabled={busy}>
+              <legend>Conectados por su cuenta que pueden leerlo</legend>
+              {externals.map(({ id, name, readsRepo = false }) => (
+                <label key={id}>
+                  <input
+                    type="checkbox"
+                    checked={readsRepo}
+                    disabled={id === room.editor}
+                    onChange={() => run(() => setReadsRepo(room.id, id, !readsRepo))}
+                  />
+                  {name}
+                </label>
+              ))}
+            </fieldset>
+          )}
           {room.pendingChanges > 0 && (
             <p className="muted">Para cambiar el repo, primero aplicá o descartá los cambios pendientes.</p>
           )}
         </>
       ) : (
         <p className="muted">
-          Elegí un repo de Git para que los agentes lo lean. Lo que lean se envía a Anthropic u OpenAI.
+          Elegí un repo de Git para que los agentes lo lean. Lo que lean se envía al proveedor de cada uno.
         </p>
       )}
       {!isDesktop && !room.repo && (

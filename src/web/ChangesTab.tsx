@@ -11,11 +11,15 @@ const KINDS: Record<ChangeKind, string> = { created: 'Nuevo', modified: 'Modific
 
 const countFiles = (total: number) => (total === 1 ? '1 archivo' : `${total} archivos`);
 
+// El token no cambia cuando el conflicto aparece o se resuelve en la carpeta de la persona.
+const conflictsOf = ({ files }: PendingChanges) => JSON.stringify(files.map(({ path, conflict }) => [path, conflict]));
+
 const joinNames = new Intl.ListFormat('es-AR', { type: 'conjunction' });
 
 export function ChangesTab({ room }: { room: Room }) {
   const { view, setView, failed } = useChanges(room);
-  const [reviewing, setReviewing] = useState(false);
+  // Lo que la persona está mirando: si los cambios se actualizan, no se reemplaza hasta que lo pida.
+  const [reviewed, setReviewed] = useState<PendingChanges | null>(null);
   const editor = room.participants.find(({ id }) => id === room.editor)?.name;
 
   if (!view) return <p className="muted" role="status">{failed ? 'No se pudieron leer los cambios.' : 'Cargando…'}</p>;
@@ -41,11 +45,23 @@ export function ChangesTab({ room }: { room: Room }) {
               </li>
             ))}
           </ul>
-          <button className="primary" onClick={() => setReviewing(true)}>Revisar y aplicar</button>
+          <button className="primary" onClick={() => setReviewed(view)}>Revisar y aplicar</button>
         </>
       )}
       <LastRun room={room} token={view.token} />
-      {reviewing && <Review room={room} view={view} onView={setView} onClose={() => setReviewing(false)} />}
+      {reviewed && (
+        <Review
+          room={room}
+          view={reviewed}
+          outdated={view.token !== reviewed.token || conflictsOf(view) !== conflictsOf(reviewed)}
+          onView={(updated) => {
+            setView(updated);
+            setReviewed(updated);
+          }}
+          onRefresh={() => setReviewed(view)}
+          onClose={() => setReviewed(null)}
+        />
+      )}
     </>
   );
 }
@@ -63,16 +79,18 @@ function ChangeSummary({ file }: { file: PendingChange }) {
 interface ReviewProps {
   room: Room;
   view: PendingChanges;
+  outdated: boolean;
   onView: (view: PendingChanges) => void;
+  onRefresh: () => void;
   onClose: () => void;
 }
 
-function Review({ room, view, onView, onClose }: ReviewProps) {
+function Review({ room, view, outdated, onView, onRefresh, onClose }: ReviewProps) {
   const { busy, problem, run } = useAction();
   const [confirming, setConfirming] = useState<string | null>(null);
   const { token, files } = view;
   const conflicts = files.filter(({ conflict }) => conflict).length;
-  const blocked = busy || room.turn !== null;
+  const blocked = busy || outdated || room.turn !== null;
 
   const finish = (updated: PendingChanges) => {
     onView(updated);
@@ -122,6 +140,12 @@ function Review({ room, view, onView, onClose }: ReviewProps) {
           Aplicar escribe en tu carpeta, sin commitear. Si tenés un proceso que la vigila, como un servidor de
           desarrollo, va a ejecutar el código nuevo enseguida.
         </p>
+        {outdated && (
+          <p className="error" role="alert">
+            Los cambios se modificaron mientras los revisabas.{' '}
+            <button type="button" className="small" onClick={onRefresh}>Ver los nuevos</button>
+          </p>
+        )}
         {room.turn && <p role="status">Hay un turno en curso: esperá a que termine, o cortalo.</p>}
         {conflicts > 0 && (
           <p className="error">

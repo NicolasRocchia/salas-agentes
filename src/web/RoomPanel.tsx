@@ -5,7 +5,6 @@ import { AddAgent } from './AddAgent.tsx';
 import { AgentRole } from './AgentRole.tsx';
 import { cutTurn, removeAgent, setMuted, setRules } from './api.ts';
 import { ChangesTab } from './ChangesTab.tsx';
-import { ConnectChat } from './ConnectChat.tsx';
 import { Elapsed } from './Elapsed.tsx';
 import { DocumentTab } from './DocumentTab.tsx';
 import { Repo } from './Repo.tsx';
@@ -63,7 +62,6 @@ function AgentsTab({ room }: { room: Room }) {
         {agents.map((agent) => <AgentCard key={agent.id} room={room} agent={agent} />)}
       </ul>
       <AddAgent room={room} />
-      <ConnectChat room={room} />
       <Repo room={room} />
       <Rules key={room.rules.maxAgentMessagesPerRound} room={room} />
     </>
@@ -85,7 +83,7 @@ function AgentCard({ room, agent }: { room: Room; agent: Participant }) {
         <span className="agent-name" style={{ color: agent.color ?? undefined }}>{agent.name}</span>
         <span className="muted">{info ? info.label : 'Externo'}{room.editor === agent.id && ' · Edita el repo'}</span>
         <span className={turn ? 'agent-state' : 'muted'}>
-          {turn ? <>Pensando · <Elapsed since={turn.startedAt} /></> : agent.muted ? 'En silencio' : info ? waiting : 'Conectado por su cuenta'}
+          {turn ? <>Pensando · <Elapsed since={turn.startedAt} /></> : agent.muted ? 'En silencio' : info ? waiting : <ExternalState agent={agent} />}
         </span>
       </div>
       <div className="agent-actions">
@@ -122,6 +120,21 @@ function AgentCard({ room, agent }: { room: Room; agent: Participant }) {
   );
 }
 
+function ExternalState({ agent }: { agent: Participant }) {
+  const presence = agent.presence;
+  if (presence?.waiting) {
+    return <span title="Hay una llamada de espera pendiente en el servidor.">Escuchando</span>;
+  }
+  return (
+    <span>
+      En la sala · sin espera activa
+      {presence?.lastContactAt && (
+        <> · Última llamada iniciada hace <Elapsed since={presence.lastContactAt} /></>
+      )}
+    </span>
+  );
+}
+
 function Rules({ room }: { room: Room }) {
   const { responders, maxAgentMessagesPerRound } = room.rules;
   const [limit, setLimit] = useState(String(maxAgentMessagesPerRound));
@@ -149,7 +162,7 @@ function Rules({ room }: { room: Room }) {
         <option value="mentioned">Solo el mencionado</option>
         <option value="all">Todos, si no menciono a nadie</option>
       </select>
-      <label htmlFor="rule-limit">Tope de mensajes de agentes por ronda (1 a {MAX_MESSAGES_PER_ROUND})</label>
+      <label htmlFor="rule-limit">Máximo de mensajes entre todos los agentes antes de esperarte (1 a {MAX_MESSAGES_PER_ROUND})</label>
       <input
         id="rule-limit"
         type="number"

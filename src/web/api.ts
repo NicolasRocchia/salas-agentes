@@ -1,5 +1,5 @@
 import type { AdapterId } from '../shared/adapters.ts';
-import type { DocumentVersion, DocumentView, PendingChanges, Room, RoomEvent, RoomRules } from '../shared/types.ts';
+import type { AdapterStatus, DocumentVersion, DocumentView, PendingChanges, Room, RoomEvent, RoomRules } from '../shared/types.ts';
 
 async function request<T>(url: string, body?: object, method = 'POST'): Promise<T> {
   const response = await fetch(
@@ -45,8 +45,23 @@ export const fetchRooms = () => request<Room[]>('/api/rooms');
 
 export const createRoom = (name: string) => request<Room>('/api/rooms', { name });
 
-export const addAgent = (roomId: string, agent: { name: string; adapter: AdapterId; model: string }) =>
+export interface ChatOptions {
+  canLaunch: boolean;
+  mcpUrl: string | null;
+}
+
+export const fetchChatOptions = () => request<ChatOptions>('/api/chats/options');
+
+export const openLocalChat = (roomId: string, adapter: AdapterId, clientId: string) =>
+  request<{ requested: true }>(`/api/rooms/${roomId}/chats`, { adapter, clientId });
+
+export const fetchAdapters = () => request<Record<AdapterId, AdapterStatus>>('/api/adapters');
+
+export const addAgent = (roomId: string, agent: { name: string; adapter: AdapterId; model: string | null }) =>
   request<Room>(`/api/rooms/${roomId}/agents`, agent);
+
+export const setReadsRepo = (roomId: string, agentId: string, readsRepo: boolean) =>
+  request<Room>(`/api/rooms/${roomId}/agents/${agentId}`, { readsRepo }, 'PATCH');
 
 export const stopRoom = (roomId: string) => request<Room>(`/api/rooms/${roomId}/stop`, {});
 
