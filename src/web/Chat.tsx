@@ -31,7 +31,7 @@ export function Chat({ room, events, panelOpen, onTogglePanel, onShowChanges }: 
           <h1>{room.name}</h1>
           <p className="muted">
             Mensajes de agentes: {room.roundMessages} de {maxAgentMessagesPerRound} ·{' '}
-            {responders === 'all' ? 'responden todos si no mencionás a nadie' : 'responde solo el mencionado'}
+            {responders === 'all' ? 'responden todos' : 'responde solo el mencionado'}
           </p>
           {problem && <p className="error" role="alert">{problem}</p>}
         </div>

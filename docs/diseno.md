@@ -202,7 +202,7 @@ El moderador es una cola de turnos por sala: ningún agente lanzado por la app h
 
 | Regla | Valor inicial | Qué evita |
 | --- | --- | --- |
-| Quién responde | Con `all`, todos cuando el usuario no menciona a nadie. Con `mentioned`, solo el mencionado | Que los tres contesten todo |
+| Quién responde | Con `all`, todos en cada mensaje del usuario, aunque mencione a alguien. Con `mentioned`, solo el mencionado | Que los tres contesten todo |
 | Tope por ronda | 6 mensajes de agentes, de 1 a 30 | Loops entre agentes |
 | Inactividad | Lo define cada adaptador: 5 minutos Claude Code, 15 Codex | Un agente colgado que frena la sala |
 | Pausa | Manual | Seguir gastando mientras el usuario lee |

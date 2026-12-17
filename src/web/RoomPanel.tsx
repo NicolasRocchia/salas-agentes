@@ -160,7 +160,7 @@ function Rules({ room }: { room: Room }) {
         onChange={(event) => save({ responders: event.target.value as RoomRules['responders'] })}
       >
         <option value="mentioned">Solo el mencionado</option>
-        <option value="all">Todos, si no menciono a nadie</option>
+        <option value="all">Todos, aunque mencione a alguien</option>
       </select>
       <label htmlFor="rule-limit">Máximo de mensajes entre todos los agentes antes de esperarte (1 a {MAX_MESSAGES_PER_ROUND})</label>
       <input

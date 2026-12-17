@@ -22,10 +22,10 @@ test('la vista de destinatarios sigue las reglas del servidor', (t) => {
   rooms.setRules(room.id, { responders: 'all' });
   assert.deepEqual(to('hola'), [ana, beto]);
   assert.deepEqual(to('hola @Nico'), [ana, beto]);
-  assert.deepEqual(to('hola @beto'), [beto]);
+  assert.deepEqual(to('hola @beto'), [ana, beto]);
   assert.deepEqual(to('hola', true), []);
   rooms.setMuted(room.id, beto, true);
-  assert.deepEqual(to('hola @Beto'), []);
+  assert.deepEqual(to('hola @Beto'), [ana]);
   rooms.setRules(room.id, { responders: 'mentioned' });
   assert.deepEqual(to('hola'), []);
 });

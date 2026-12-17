@@ -149,8 +149,8 @@ test('silenciar saca de la cola y deja terminar el turno en curso', async (t) =>
   assert.ok(current().participants.find(({ id }) => id === ana)!.muted);
 });
 
-test('con la regla "todos", un mensaje tuyo sin menciones despierta a cada uno', async (t) => {
-  const { adapter, addAgent, say, act, ended, replies } = await setUp(t);
+test('con la regla "todos", un mensaje tuyo despierta a cada uno, y el mencionado responde primero', async (t) => {
+  const { adapter, addAgent, say, act, ended, events } = await setUp(t);
   addAgent('Ana');
   addAgent('Beto');
   const carla = addAgent('Carla');
@@ -160,10 +160,11 @@ test('con la regla "todos", un mensaje tuyo sin menciones despierta a cada uno',
   await ended(2);
   await settle();
   assert.equal(adapter.turns.length, 2);
-  say('@Beto solo vos');
-  await ended(3);
+  say('@Beto vos primero');
+  await ended(4);
   await settle();
-  assert.equal(replies().length, 3);
+  const answers = events('message').filter(({ author }) => author !== 'human').map(({ authorName }) => authorName);
+  assert.deepEqual(answers.slice(2), ['Beto', 'Ana'], 'el mencionado responde primero');
 });
 
 test('un externo se frena en pausa, en silencio y en el tope, y puede seguir leyendo', async (t) => {

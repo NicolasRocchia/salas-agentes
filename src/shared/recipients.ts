@@ -15,7 +15,7 @@ export function mentionedIds(participants: Participant[], body: string): string[
 export function calledBy({ participants, rules }: Audience, { author, mentions, blind }: Summons): string[] {
   if (blind) return [];
   const fromPerson = participants.some(({ id, adapter }) => id === author && adapter === 'human');
-  const forEveryone = fromPerson && rules.responders === 'all' && mentions.length === 0;
+  const forEveryone = fromPerson && rules.responders === 'all';
   return participants
     .filter(({ id, adapter, muted }) => adapter !== 'human' && id !== author && !muted && (forEveryone || mentions.includes(id)))
     .map(({ id }) => id);

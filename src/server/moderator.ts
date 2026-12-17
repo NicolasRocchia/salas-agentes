@@ -187,7 +187,10 @@ export class Moderator {
   #receive(event: RoomEvent): void {
     if (event.blind && event.author !== HUMAN_ID) return;
     const { participants, blind } = this.#rooms.find(event.roomId);
-    const called = participants.filter(({ id, adapter }) => event.called.includes(id) && this.#adapters.has(adapter));
+    const mentionedFirst = ({ id }: Participant) => (event.mentions.includes(id) ? 0 : 1);
+    const called = participants
+      .filter(({ id, adapter }) => event.called.includes(id) && this.#adapters.has(adapter))
+      .sort((a, b) => mentionedFirst(a) - mentionedFirst(b));
     const muted = participants.filter(({ id, muted }) => muted && event.mentions.includes(id));
     if (called.length === 0 && muted.length === 0 && !blind) return;
     this.#enqueue(event.roomId, called.map(({ id }) => id), muted);

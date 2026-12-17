@@ -179,7 +179,7 @@ function describeRules(before: RoomRules, after: RoomRules): string {
   if (before.responders !== after.responders) {
     changes.push(
       after.responders === 'all'
-        ? 'Si escribís sin mencionar a nadie, responden todos por turnos.'
+        ? 'Cada mensaje tuyo convoca a todos por turnos, aunque menciones a alguien.'
         : 'Responde solo el mencionado.',
     );
   }
