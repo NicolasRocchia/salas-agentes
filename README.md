@@ -150,3 +150,9 @@ La app abre una segunda entrada, `http://127.0.0.1:4311/mcp`, que sirve solo `/m
 | `npm run dev:web` | Interfaz con recarga en vivo en http://127.0.0.1:5173 (en otra terminal) |
 | `npm test` | Tests |
 | `npm run typecheck` | Revisión de tipos |
+
+## Licencia
+
+Copyright 2026 Nicolas Rocchia. Se publica bajo la [PolyForm Noncommercial License 1.0.0](LICENSE): podés usarlo, estudiarlo y modificarlo con fines no comerciales. El uso comercial, incluido el uso interno en una empresa, no está permitido sin permiso del titular.
+
+Para proponer cambios, leé [CONTRIBUTING.md](CONTRIBUTING.md).
