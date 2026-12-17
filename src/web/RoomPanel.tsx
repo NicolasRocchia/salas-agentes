@@ -3,9 +3,9 @@ import { ADAPTERS, type AdapterId } from '../shared/adapters.ts';
 import { MAX_MESSAGES_PER_ROUND, type Participant, type Room, type RoomRules } from '../shared/types.ts';
 import { AddAgent } from './AddAgent.tsx';
 import { AgentRole } from './AgentRole.tsx';
-import { cutTurn, setMuted, setRules } from './api.ts';
+import { cutTurn, removeAgent, setMuted, setRules } from './api.ts';
 import { ChangesTab } from './ChangesTab.tsx';
-import { CopyButton } from './CopyButton.tsx';
+import { ConnectChat } from './ConnectChat.tsx';
 import { Elapsed } from './Elapsed.tsx';
 import { DocumentTab } from './DocumentTab.tsx';
 import { Repo } from './Repo.tsx';
@@ -14,10 +14,6 @@ import { useAction } from './useAction.ts';
 export type PanelTab = 'agents' | 'document' | 'changes';
 
 const TABS: Record<PanelTab, string> = { agents: 'Agentes', document: 'Documento', changes: 'Cambios' };
-
-const invitation = (room: Room) =>
-  `Entrá a la sala "${room.name}" con la tool room_join del servidor MCP "salas" (id: ${room.id}). ` +
-  'Leé con read, respondé con send y quedate escuchando con wait hasta que te avise.';
 
 interface RoomPanelProps {
   room: Room;
@@ -67,11 +63,7 @@ function AgentsTab({ room }: { room: Room }) {
         {agents.map((agent) => <AgentCard key={agent.id} room={room} agent={agent} />)}
       </ul>
       <AddAgent room={room} />
-      <CopyButton
-        text={invitation(room)}
-        label="Copiar invitación"
-        title="Copia un mensaje para pegarle a un agente ya conectado"
-      />
+      <ConnectChat room={room} />
       <Repo room={room} />
       <Rules key={room.rules.maxAgentMessagesPerRound} room={room} />
     </>
@@ -111,6 +103,17 @@ function AgentCard({ room, agent }: { room: Room; agent: Participant }) {
           {agent.muted ? 'Dejar hablar' : 'Silenciar'}
         </button>
         <button className="small" aria-label={`Rol de ${agent.name}`} onClick={() => setEditingRole(true)}>Rol</button>
+        {!info && (
+          <button
+            className="small"
+            disabled={busy}
+            aria-label={`Quitar a ${agent.name}`}
+            title="Lo saca de la sala. Puede volver a entrar: para frenarlo, silencialo."
+            onClick={() => run(() => removeAgent(room.id, agent.id))}
+          >
+            Quitar
+          </button>
+        )}
       </div>
       {agent.role && <p className="agent-role muted">{agent.role}</p>}
       {editingRole && <AgentRole roomId={room.id} agent={agent} onClose={() => setEditingRole(false)} />}

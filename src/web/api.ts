@@ -66,6 +66,9 @@ export const setMuted = (roomId: string, agentId: string, muted: boolean) =>
 export const setRole = (roomId: string, agentId: string, role: string | null) =>
   request<Room>(`/api/rooms/${roomId}/agents/${agentId}`, { role }, 'PATCH');
 
+export const removeAgent = (roomId: string, agentId: string) =>
+  request<Room>(`/api/rooms/${roomId}/agents/${agentId}`, {}, 'DELETE');
+
 export const setRules = (roomId: string, rules: Partial<RoomRules>) =>
   request<Room>(`/api/rooms/${roomId}/rules`, rules, 'PATCH');
 
