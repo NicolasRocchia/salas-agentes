@@ -1,6 +1,6 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
-import { transaction } from './db.ts';
+import { HUMAN_ID, transaction } from './db.ts';
 import { RequestError } from './errors.ts';
 import { nameKey } from '../shared/names.ts';
 
@@ -82,6 +82,21 @@ export class Agents {
       return agent.name;
     });
     return { name, token };
+  }
+
+  // El nombre de la persona: lo elige ella y no puede repetir el de un agente ni el del sistema.
+  renameHuman(rawName: string): { before: string; after: string } | null {
+    const name = validName(rawName);
+    return transaction(this.#db, () => {
+      const before = this.nameOf(HUMAN_ID);
+      if (before === name) return null;
+      const taken = this.#byName(name);
+      if (taken && taken.id !== HUMAN_ID) {
+        throw new RequestError(409, `Ya hay un participante llamado "${taken.name}". Elegí otro nombre.`);
+      }
+      this.#db.prepare('UPDATE agents SET name = ? WHERE id = ?').run(name, HUMAN_ID);
+      return { before, after: name };
+    });
   }
 
   idByToken(token: string): string | undefined {

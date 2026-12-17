@@ -41,6 +41,18 @@ test('rechaza nombres no válidos, repetidos o que imitan a otros', (t) => {
   }
 });
 
+test('la persona elige su nombre, sin repetir el de un agente ni el del sistema', (t) => {
+  const { agents } = setUp(t);
+  agents.create('Claude');
+  assert.deepEqual(agents.renameHuman(' Ana '), { before: 'Nico', after: 'Ana' });
+  assert.equal(agents.nameOf('human'), 'Ana');
+  assert.equal(agents.renameHuman('Ana'), null, 'el mismo nombre no cambia nada');
+  for (const name of ['claude', 'Sistema']) assert.throws(() => agents.renameHuman(name), /Ya hay un participante/);
+  assert.throws(() => agents.renameHuman('Ana María'), /sin espacios/);
+  assert.throws(() => agents.create('ana'), /Ya existe/, 'un agente nuevo tampoco puede llamarse como la persona');
+  assert.equal(agents.nameOf('human'), 'Ana');
+});
+
 test('el alta espera si otra conexión está escribiendo', async (t) => {
   const { dir, agents } = setUp(t);
   const worker = new Worker(

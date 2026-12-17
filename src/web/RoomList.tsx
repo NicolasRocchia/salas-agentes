@@ -1,6 +1,6 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import type { Participant, Room } from '../shared/types.ts';
-import { createRoom } from './api.ts';
+import { createRoom, fetchMe, renameMe } from './api.ts';
 
 function describeStatus({ turn, paused, status }: Room): string {
   if (turn) return 'en curso';
@@ -50,7 +50,77 @@ export function RoomList({ rooms, activeId, onSelect, onCreated }: RoomListProps
           </li>
         ))}
       </ul>
+      <YourName />
     </nav>
+  );
+}
+
+function YourName() {
+  const [name, setName] = useState<string | null>(null);
+  const [draft, setDraft] = useState('');
+  const [editing, setEditing] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState('');
+
+  useEffect(() => {
+    fetchMe().then(({ name }) => setName(name)).catch(() => {});
+  }, []);
+
+  if (name === null) return null;
+
+  const close = () => {
+    setEditing(false);
+    setProblem('');
+  };
+
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!draft.trim() || busy) return;
+    setBusy(true);
+    setProblem('');
+    try {
+      setName((await renameMe(draft.trim())).name);
+      close();
+    } catch (error) {
+      setProblem((error as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (!editing) {
+    return (
+      <div className="your-name">
+        <span className="muted">Tu nombre: <strong>{name}</strong></span>
+        <button
+          className="small"
+          onClick={() => {
+            setDraft(name);
+            setEditing(true);
+          }}
+        >
+          Cambiar
+        </button>
+      </div>
+    );
+  }
+  return (
+    <form className="your-name-form" onSubmit={submit}>
+      <label htmlFor="your-name">Tu nombre en las salas. Los agentes te mencionan con @ y este nombre.</label>
+      <input
+        id="your-name"
+        autoFocus
+        maxLength={32}
+        value={draft}
+        onChange={(event) => setDraft(event.target.value)}
+        onKeyDown={(event) => event.key === 'Escape' && close()}
+      />
+      {problem && <p className="error" role="alert">{problem}</p>}
+      <div className="row">
+        <button type="submit" className="primary" disabled={!draft.trim() || busy}>Guardar</button>
+        <button type="button" className="secondary" onClick={close}>Cancelar</button>
+      </div>
+    </form>
   );
 }
 

@@ -86,6 +86,25 @@ export async function createApp(options: AppOptions): Promise<FastifyInstance> {
 
   app.get('/api/rooms', async () => rooms.list());
 
+  app.get('/api/me', async () => ({ name: agents.nameOf(HUMAN_ID) }));
+
+  app.put<{ Body: { name: string } }>(
+    '/api/me',
+    {
+      schema: {
+        body: { type: 'object', required: ['name'], additionalProperties: false, properties: { name: { type: 'string', maxLength: 64 } } },
+      },
+    },
+    async (request) => {
+      const renamed = agents.renameHuman(request.body.name);
+      // Un aviso en cada sala: los agentes ven el nombre nuevo y saben a quién reemplaza.
+      if (renamed) {
+        for (const { id } of rooms.list()) rooms.addNotice(id, `${renamed.before} ahora se llama ${renamed.after}.`);
+      }
+      return { name: agents.nameOf(HUMAN_ID) };
+    },
+  );
+
   app.post<{ Body: { name: string } }>(
     '/api/rooms',
     {

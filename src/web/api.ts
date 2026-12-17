@@ -43,6 +43,10 @@ export const discardFile = (roomId: string, fingerprint: string) =>
 
 export const fetchRooms = () => request<Room[]>('/api/rooms');
 
+export const fetchMe = () => request<{ name: string }>('/api/me');
+
+export const renameMe = (name: string) => request<{ name: string }>('/api/me', { name }, 'PUT');
+
 export const createRoom = (name: string) => request<Room>('/api/rooms', { name });
 
 export interface ChatOptions {
