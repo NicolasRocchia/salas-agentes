@@ -10,6 +10,10 @@ const SETUP = {
   'Claude Code': `claude mcp add --scope user --transport http salas ${MCP_URL}`,
   Codex: `codex mcp add salas --url ${MCP_URL}`,
 };
+const OTHER_SETUP = {
+  Dirección: MCP_URL,
+  'Configuración en JSON': JSON.stringify({ mcpServers: { salas: { url: MCP_URL } } }, null, 2),
+};
 
 const invitation = (room: Room) =>
   `Entrá a la sala "${room.name}" (id: ${room.id}) con la tool room_join del servidor MCP "salas". ` +
@@ -31,13 +35,13 @@ export function ConnectChat({ room }: { room: Room }) {
             </p>
             <h3>1. Una sola vez por programa</h3>
             <p className="muted">Corré el comando en una terminal y abrí un chat nuevo.</p>
-            {Object.entries(SETUP).map(([program, command]) => (
-              <div key={program} className="setup-command">
-                <span>{program}</span>
-                <Command text={command} />
-                <CopyButton text={command} label="Copiar" title={`Copiar el comando de ${program}`} small />
-              </div>
-            ))}
+            <SetupList setup={SETUP} />
+            <h4>Otro programa</h4>
+            <p className="muted">
+              Sirve cualquiera que corra en esta PC y acepte servidores MCP por HTTP. No lleva token. Los nombres de los
+              campos del JSON pueden cambiar según el programa.
+            </p>
+            <SetupList setup={OTHER_SETUP} />
             <h3>2. En cada chat</h3>
             <p className="muted">Pegale esta invitación al agente.</p>
             <div className="row">
@@ -49,4 +53,14 @@ export function ConnectChat({ room }: { room: Room }) {
       )}
     </>
   );
+}
+
+function SetupList({ setup }: { setup: Record<string, string> }) {
+  return Object.entries(setup).map(([name, text]) => (
+    <div key={name} className="setup-command">
+      <span>{name}</span>
+      <Command text={text} />
+      <CopyButton text={text} label="Copiar" title={`Copiar: ${name}`} small />
+    </div>
+  ));
 }
