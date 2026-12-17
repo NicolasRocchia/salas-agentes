@@ -3,6 +3,7 @@ import { toNodeHandler } from '@modelcontextprotocol/node';
 import { createMcpHandler, McpServer } from '@modelcontextprotocol/server';
 import * as z from 'zod/v4';
 import { MAX_COMMAND_CHARS } from '../shared/types.ts';
+import { MAX_ATTACHMENTS } from './attachments.ts';
 import { describeEvents, describeRun, kindOf } from './describe.ts';
 import { MAX_NAME_CHARS, type Agents } from './agents.ts';
 import type { Documents } from './documents.ts';
@@ -141,11 +142,22 @@ export function createMcpEndpoint({ agents, rooms, documents, repos, editor, run
       'send',
       {
         description: 'Publica tu respuesta en la sala. Solo se puede una vez por turno.',
-        inputSchema: z.object({ body, mentions }),
+        inputSchema: z.object({
+          body,
+          mentions,
+          attachments: z
+            .array(z.strictObject({ path: repoPath }))
+            .min(1)
+            .max(MAX_ATTACHMENTS)
+            .optional()
+            .describe(`Imágenes del repo de la sala para adjuntar, hasta ${MAX_ATTACHMENTS}: PNG, JPEG, WEBP o GIF de hasta 5 MB`),
+        }),
       },
-      ({ body, mentions }) =>
-        answer(() => {
-          const { seq } = rooms.answerTurn(turn, { body, ...(mentions && { mentions }) });
+      ({ body, mentions, attachments }) =>
+        answer(async () => {
+          const afford = (bytes: number) => rooms.attachments.requireUpload(turn.agentId, bytes);
+          const images = attachments && (await repos.images(turn, attachments.map(({ path }) => path), afford));
+          const { seq } = rooms.answerTurn(turn, { body, ...(mentions && { mentions }), ...(images && { images }) });
           return { seq, next: 'Respuesta publicada. Terminá tu turno sin agregar nada.' };
         }),
     );

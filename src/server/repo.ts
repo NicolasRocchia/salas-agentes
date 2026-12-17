@@ -1,5 +1,6 @@
-import { open, realpath } from 'node:fs/promises';
+import { open, realpath, stat } from 'node:fs/promises';
 import { join, relative, sep } from 'node:path';
+import { MAX_IMAGE_BYTES, prepareImage, type PreparedImage } from './attachments.ts';
 import { keyOf, revisionOf, type Changes, type Entry } from './changes.ts';
 import { RequestError } from './errors.ts';
 import { listFiles } from './git.ts';
@@ -56,14 +57,32 @@ export function isExcluded(path: string): boolean {
     );
 }
 
-// Exigir la misma ruta descarta enlaces y junctions; el enlace duro solo se nota en nlink.
-export async function openListed(root: string, path: string) {
+async function resolvesTo(root: string, path: string): Promise<string | null> {
   const real = await realpath(join(root, path));
   const actual = relative(root, real).replaceAll(sep, '/');
-  if (actual.toLowerCase() !== path.toLowerCase()) return null;
+  return actual.toLowerCase() === path.toLowerCase() ? real : null;
+}
+
+export const openHooks = { afterOpen: (): Promise<void> | void => {} };
+
+// Exigir la misma ruta descarta enlaces y junctions; el enlace duro solo se nota en nlink.
+// Límite conocido: mirar la ruta antes y después de abrir, y que el archivo sea el mismo, achica la ventana
+// para cambiar una carpeta por una junction, pero no la cierra. Cerrarla pide la ruta real del handle
+// (GetFinalPathNameByHandle), que Node no expone sin código nativo.
+export async function openListed(root: string, path: string) {
+  const real = await resolvesTo(root, path);
+  if (!real) return null;
   const file = await open(real, 'r');
-  const stats = await file.stat();
-  if (stats.isFile() && stats.nlink === 1) return { file, size: stats.size };
+  const same = async () => {
+    const stats = await file.stat({ bigint: true });
+    if (!stats.isFile() || stats.nlink !== 1n || stats.ino === 0n) return null;
+    await openHooks.afterOpen();
+    const again = await resolvesTo(root, path);
+    const named = again && (await stat(again, { bigint: true }));
+    return named && named.dev === stats.dev && named.ino === stats.ino ? stats : null;
+  };
+  const stats = await same().catch(() => null);
+  if (stats) return { file, size: Number(stats.size) };
   await file.close();
   return null;
 }
@@ -84,6 +103,27 @@ async function readListed(root: string, path: string): Promise<FileReading> {
     return { bytes };
   } catch {
     return { problem: NOT_READABLE };
+  } finally {
+    await opened.file.close();
+  }
+}
+
+// El tamaño se mira con el archivo ya abierto, y se lee con tope: si cambió después de verlo, no entra entero.
+async function readImageFile(root: string, path: string, afford: (size: number) => void): Promise<Uint8Array> {
+  const opened = await openListed(root, path).catch(() => null);
+  if (!opened) throw new RequestError(404, NOT_READABLE);
+  try {
+    if (opened.size > MAX_IMAGE_BYTES) throw new RequestError(413, `${path} pasa de 5 MB.`);
+    afford(opened.size);
+    const buffer = Buffer.alloc(MAX_IMAGE_BYTES + 1);
+    let filled = 0;
+    while (filled < buffer.length) {
+      const { bytesRead } = await opened.file.read(buffer, filled, buffer.length - filled, filled);
+      if (bytesRead === 0) break;
+      filled += bytesRead;
+    }
+    if (filled > MAX_IMAGE_BYTES) throw new RequestError(413, `${path} pasa de 5 MB.`);
+    return Uint8Array.prototype.slice.call(buffer, 0, filled);
   } finally {
     await opened.file.close();
   }
@@ -153,6 +193,36 @@ export class Repos {
     const reading = await readCurrent(root, path, entries);
     if ('problem' in reading) throw new RequestError(409, reading.problem);
     return { path, bytes: reading.bytes, entry: entries.get(wanted) };
+  }
+
+  // No suman al tope de lectura del turno: una sola imagen lo agotaría. Las limita el tope de subidas,
+  // que afford mira con lo acumulado antes de leer cada archivo.
+  async images(turn: RepoAccess, requested: string[], afford: (bytes: number) => void): Promise<{ repo: string; images: PreparedImage[] }> {
+    requireOpen(turn);
+    const { repo } = this.#rooms.find(turn.roomId);
+    if (!repo) throw new RequestError(409, 'Esta sala no tiene un repo asociado: no podés adjuntar imágenes.');
+    const wanted = requested.map((path) => keyOf(asRepoPath(path)));
+    if (new Set(wanted).size !== wanted.length) throw new RequestError(400, 'Una imagen está repetida.');
+    const entries = this.#changes.entries(turn.roomId);
+    const paths = await this.#paths(repo, entries);
+    const images: PreparedImage[] = [];
+    let total = 0;
+    for (const key of wanted) {
+      const path = paths.find((listed) => keyOf(listed) === key);
+      if (!path) throw new RequestError(404, NOT_READABLE);
+      const pending = entries.get(key)?.content;
+      if (pending) afford(total + pending.length);
+      const data = pending ?? (await readImageFile(repo, path, (size) => afford(total + size)));
+      total += data.length;
+      try {
+        images.push(prepareImage(data));
+      } catch (error) {
+        if (error instanceof RequestError) throw new RequestError(error.statusCode, `${path}: ${error.message}`);
+        throw error;
+      }
+      turn.repoFiles.add(path);
+    }
+    return { repo, images };
   }
 
   list(turn: RepoAccess, { path: folder, cursor }: Scope) {

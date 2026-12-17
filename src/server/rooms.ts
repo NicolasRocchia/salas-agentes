@@ -1,4 +1,4 @@
-import { Attachments } from './attachments.ts';
+import { Attachments, type PreparedImage } from './attachments.ts';
 import { ExternalActivity } from './external-activity.ts';
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, rmdirSync } from 'node:fs';
@@ -88,7 +88,7 @@ interface NewMessage {
 type PostResult = { event: RoomEvent; created: boolean };
 type Rejection = { rejected: string; limitEvent: RoomEvent | null };
 
-type TurnReply = Pick<NewMessage, 'body' | 'mentions'>;
+type TurnReply = Pick<NewMessage, 'body' | 'mentions'> & { images?: { repo: string; images: PreparedImage[] } };
 
 export interface NewEvent {
   roomId: string;
@@ -563,22 +563,36 @@ export class Rooms {
     const { event, created } = transaction(this.#db, () => {
       requireOpen(turn);
       const message: NewMessage = { ...reply, roomId: turn.roomId, author: turn.agentId, clientId: turn.id };
+      const images = reply.images?.images ?? [];
       const previous = this.#findByClientId(message, turn.id);
       if (previous) {
-        if (previous.body === reply.body) return { event: previous, created: false };
+        const hashes = this.attachments.hashesOf(previous.attachments.map(({ id }) => id));
+        const sameImages = String(hashes) === String(images.map(({ sha256 }) => sha256));
+        if (previous.body === reply.body && sameImages) return { event: previous, created: false };
         throw new RequestError(409, 'Ya respondiste en este turno. Terminá sin agregar nada.');
       }
       if (turn.passed) throw new RequestError(409, 'Ya pasaste en este turno. Terminá sin agregar nada.');
       const room = this.#requireRoom(turn.roomId);
+      // Las imágenes se leyeron antes, con esperas: la persona pudo cambiar el repo o quitar al agente mientras tanto.
+      if (reply.images) {
+        if (room.repo !== reply.images.repo) throw new RequestError(409, 'El repo de la sala cambió mientras leías las imágenes: no se publicó.');
+        if (!this.#isMember(room.id, turn.agentId)) throw new RequestError(409, 'Ya no estás en esa sala: no se publicó.');
+      }
       const mentions = this.#resolveMentions(room.participants, message);
       const called = calledBy(room, { author: turn.agentId, mentions, blind: turn.blind !== null });
-      const details = { turnId: turn.id, blind: turn.blind?.question, called };
+      const attachments = images.map(({ id, mime, bytes }) => ({ id, mime, bytes }));
+      const details = { turnId: turn.id, blind: turn.blind?.question, called, ...(attachments.length > 0 && { attachments }) };
       const event = this.#insertEvent({ ...message, mentions, type: 'message', details });
+      if (images.length > 0) this.attachments.saveSent(room.id, turn.agentId, images, event.seq);
       this.#markRead(turn);
       return { event, created: true };
     });
     turn.answered = true;
-    if (created) this.#publishChange(event);
+    if (created) {
+      const images = reply.images?.images ?? [];
+      if (images.length > 0) this.attachments.chargeUpload(turn.agentId, images.reduce((sum, { bytes }) => sum + bytes, 0));
+      this.#publishChange(event);
+    }
     return event;
   }
 

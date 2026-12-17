@@ -12,6 +12,7 @@ const MAX_STORED_BYTES = 1024 ** 3;
 const UNSENT_TTL_MS = 24 * 60 * 60 * 1000;
 export const DOWNLOAD_WINDOW_MS = 10 * 60 * 1000;
 export const MAX_DOWNLOAD_BYTES = 50 * 1024 * 1024;
+export const MAX_UPLOAD_BYTES = 50 * 1024 * 1024;
 
 interface Size {
   width: number;
@@ -190,6 +191,49 @@ export function requireImage(data: Uint8Array, declared?: string): ImageMime {
   return format.mime;
 }
 
+export interface PreparedImage extends Attachment {
+  sha256: string;
+  data: Uint8Array;
+}
+
+export function prepareImage(data: Uint8Array): PreparedImage {
+  const mime = requireImage(data);
+  const sha256 = createHash('sha256').update(data).digest('hex');
+  return { id: randomUUID(), mime, bytes: data.length, sha256, data };
+}
+
+// Ventana fija por agente, en memoria: al reiniciar la app vuelve a cero.
+class Quota {
+  readonly #windows = new Map<string, { start: number; bytes: number }>();
+  readonly #max: number;
+  readonly #message: string;
+
+  constructor(max: number, message: string) {
+    this.#max = max;
+    this.#message = message;
+  }
+
+  #window(agentId: string, now: number) {
+    for (const [id, { start }] of this.#windows) if (now - start >= DOWNLOAD_WINDOW_MS) this.#windows.delete(id);
+    return this.#windows.get(agentId) ?? { start: now, bytes: 0 };
+  }
+
+  require(agentId: string, bytes: number, now: number): void {
+    if (this.#window(agentId, now).bytes + bytes > this.#max) throw new RequestError(429, this.#message);
+  }
+
+  add(agentId: string, bytes: number, now: number): void {
+    const window = this.#window(agentId, now);
+    window.bytes += bytes;
+    this.#windows.set(agentId, window);
+  }
+
+  charge(agentId: string, bytes: number, now: number): void {
+    this.require(agentId, bytes, now);
+    this.add(agentId, bytes, now);
+  }
+}
+
 export class Attachments {
   readonly #db: DatabaseSync;
 
@@ -239,21 +283,43 @@ export class Attachments {
       .prepare('SELECT mime, bytes FROM attachments WHERE id = ? AND room_id = ? AND event_seq IS NOT NULL AND event_seq <= ?')
       .get(id, roomId, upTo) as { mime: ImageMime; bytes: number } | undefined;
     if (!found) throw new RequestError(404, 'Esa imagen no existe en esta sala.');
-    if (reader !== undefined) this.#charge(reader, found.bytes, now);
+    if (reader !== undefined) this.#downloads.charge(reader, found.bytes, now);
     const { data } = this.#db.prepare('SELECT data FROM attachments WHERE id = ?').get(id) as { data: Uint8Array };
     return { mime: found.mime, data };
   }
 
-  readonly #downloads = new Map<string, { start: number; bytes: number }>();
+  readonly #downloads = new Quota(MAX_DOWNLOAD_BYTES, 'Pediste demasiadas imágenes seguidas. Esperá unos minutos.');
+  readonly #uploads = new Quota(MAX_UPLOAD_BYTES, 'Mandaste demasiadas imágenes seguidas. Esperá unos minutos.');
 
-  #charge(reader: string, bytes: number, now: number): void {
-    const current = this.#downloads.get(reader);
-    const window = current && now - current.start < DOWNLOAD_WINDOW_MS ? current : { start: now, bytes: 0 };
-    if (window.bytes + bytes > MAX_DOWNLOAD_BYTES) {
-      throw new RequestError(429, 'Pediste demasiadas imágenes seguidas. Esperá unos minutos.');
+  requireUpload(agentId: string, bytes: number, now = Date.now()): void {
+    this.#uploads.require(agentId, bytes, now);
+  }
+
+  // Después del COMMIT: el contador está en memoria y un rollback no lo devolvería.
+  chargeUpload(agentId: string, bytes: number, now = Date.now()): void {
+    this.#uploads.add(agentId, bytes, now);
+  }
+
+  // Un agente publica imágenes ya leídas: se guardan con el mensaje, en su misma transacción.
+  saveSent(roomId: string, author: string, images: PreparedImage[], seq: number, now = Date.now()): void {
+    const size = images.reduce((sum, { bytes }) => sum + bytes, 0);
+    this.#uploads.require(author, size, now);
+    this.pruneUnsent(now);
+    const { total } = this.#db.prepare('SELECT COALESCE(SUM(bytes), 0) AS total FROM attachments').get() as { total: number };
+    if (total + size > MAX_STORED_BYTES) {
+      throw new RequestError(409, 'Se llenó el espacio para imágenes de Salas (1 GB). No se publicó.');
     }
-    window.bytes += bytes;
-    this.#downloads.set(reader, window);
+    const insert = this.#db.prepare(
+      `INSERT INTO attachments (id, room_id, uploaded_by, mime, bytes, sha256, data, event_seq, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    );
+    const createdAt = new Date(now).toISOString();
+    for (const { id, mime, bytes, sha256, data } of images) insert.run(id, roomId, author, mime, bytes, sha256, data, seq, createdAt);
+  }
+
+  hashesOf(ids: string[]): string[] {
+    const select = this.#db.prepare('SELECT sha256 FROM attachments WHERE id = ?');
+    return ids.map((id) => (select.get(id)?.sha256 as string | undefined) ?? '');
   }
 
   pruneUnsent(now = Date.now()): void {
