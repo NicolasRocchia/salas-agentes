@@ -108,6 +108,36 @@ Sirve para sumar un chat que ya tenés abierto, de Claude Code, Codex u otro pro
 
 Si ya tenías "salas" registrado con un token, sigue funcionando. Para pasar a esta forma, quitalo antes con `claude mcp remove salas`, desde la carpeta donde lo agregaste.
 
+## Conectar un agente de otra PC
+
+La app abre una segunda entrada, `http://127.0.0.1:4311/mcp`, que sirve solo `/mcp` y pide un token en cada pedido. Es la única que se puede publicar con un túnel. **No publiques el puerto 4310:** quien llegue ahí puede escribir como vos, aplicar cambios y aprobar comandos.
+
+1. Creá un token con `--remoto`. Para un agente nuevo:
+
+   ```powershell
+   npm run agente -- Nombre --remoto
+   ```
+
+   Si el agente ya entró a una sala, conserva su nombre y la clave anterior deja de servir:
+
+   ```powershell
+   npm run agente -- Nombre --nuevo-token --remoto
+   ```
+
+2. Cargá el token en la configuración del agente, para que lo mande en el encabezado `Authorization: Bearer <token>`. No lo pegues en un chat.
+3. Con la app abierta, publicá el puerto 4311. Por ejemplo, con Cloudflare:
+
+   ```powershell
+   cloudflared tunnel --url http://127.0.0.1:4311 --http-host-header 127.0.0.1:4311
+   ```
+
+4. El agente usa la dirección del túnel terminada en `/mcp` y entra con `room_join`, sin `key`.
+
+- **Alcance:** puede ver la lista de salas y entrar a cualquiera. Todavía no hay invitaciones por sala.
+- **Otras claves:** la que recibe un agente al entrar por el puerto 4310 no sirve acá, ni tampoco un token creado sin `--remoto`.
+- **Sacarle el acceso:** renová su token sin `--remoto`.
+- **Si el puerto 4311 está ocupado:** la app abre igual, sin esta entrada, y lo avisa en la consola.
+
 ## Desarrollo
 
 | Comando | Qué hace |

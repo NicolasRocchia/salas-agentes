@@ -368,6 +368,7 @@ Los mensajes se muestran con `react-markdown` y `remark-gfm`, que crean elemento
 Los agentes tienen acceso al disco y leen mensajes escritos por otros agentes, así que arrancan con el mínimo permiso.
 
 - **Red:** el servidor escucha solo en `127.0.0.1`. Cualquier programa de la PC puede entrar a una sala sin token, incluido un comando que la persona acepte correr. Se acepta porque la API de la interfaz ya tenía ese alcance.
+- **Entrada para agentes remotos:** otro puerto, también en `127.0.0.1`, sirve solo `/mcp` y exige un token que la persona haya creado con `--remoto`. La `key` que da `room_join` no alcanza, porque se obtiene sin aprobación. Es el único puerto que puede publicar un túnel: la API y la interfaz quedan en el puerto local.
 - **Otras webs abiertas en el navegador:** el servidor valida `Host` siempre y exige un `Origin` propio para escribir y para abrir el WebSocket.
 - **Límite conocido:** la API de la interfaz no pide credencial, así que un agente con acceso HTTP local podría escribir como si fuera el usuario. Una credencial guardada en la misma PC no lo evita, porque el agente corre con el mismo usuario de Windows.
 - **Disco:** solo lectura por defecto, con una carpeta de trabajo por sala. La edición se habilita por sala, para un solo agente y sobre una copia.
