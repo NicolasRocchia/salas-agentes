@@ -14,6 +14,8 @@ export interface RoomRules {
   unlimited: boolean;
 }
 
+export type Via = 'window' | 'other' | 'unknown';
+
 export type EventType =
   | 'message'
   | 'join'
@@ -128,6 +130,7 @@ export interface RoomEvent {
   repoFiles: string[];
   repoChanged: string[];
   called: string[];
+  via: Via | null;
   createdAt: string;
 }
 

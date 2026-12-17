@@ -72,23 +72,32 @@ export async function freePort(): Promise<number> {
 
 const PORT_ATTEMPTS = 5;
 
-export async function startApp(t: TestContext, extraHosts: string[] = [], adapters: AgentAdapter[] = []) {
+export async function startApp(t: TestContext, extraHosts: string[] = [], adapters: AgentAdapter[] = [], windowKey?: string) {
   for (let attempt = 1; ; attempt++) {
     try {
-      return await launchApp(t, extraHosts, adapters);
+      return await launchApp(t, extraHosts, adapters, windowKey);
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'EADDRINUSE' || attempt === PORT_ATTEMPTS) throw error;
     }
   }
 }
 
-async function launchApp(t: TestContext, extraHosts: string[], adapters: AgentAdapter[]) {
+async function launchApp(t: TestContext, extraHosts: string[], adapters: AgentAdapter[], windowKey: string | undefined) {
   const dir = tempDir(t);
   const { db, agents, rooms, documents, changes, runs } = openRooms(dir);
   const port = await freePort();
   const host = `127.0.0.1:${port}`;
   const moderator = new Moderator({ rooms, documents, changes, runs, adapters, mcpUrl: `http://${host}/mcp` });
-  const app = await createApp({ agents, rooms, documents, changes, runs, moderator, allowedHosts: [host, ...extraHosts] });
+  const app = await createApp({
+    agents,
+    rooms,
+    documents,
+    changes,
+    runs,
+    moderator,
+    allowedHosts: [host, ...extraHosts],
+    ...(windowKey && { windowKey }),
+  });
   onEnd(t, async () => {
     await app.close();
     db.close();

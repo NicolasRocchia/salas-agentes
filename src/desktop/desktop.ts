@@ -1,9 +1,10 @@
+import { randomBytes } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { app, BrowserWindow, dialog, Menu, Notification, shell } from 'electron';
 import { projectRoot } from '../server/paths.ts';
 import { isPortInUse, startServer } from '../server/server.ts';
-import { HOST } from '../shared/network.ts';
+import { HOST, WINDOW_HEADER } from '../shared/network.ts';
 import { watchRooms, type Announcement } from './announcer.ts';
 import { APP_ID, APP_NAME, ICON_PATH } from './identity.ts';
 import { readWindowState, saveWindowState } from './window-state.ts';
@@ -35,6 +36,7 @@ export function openDesktop({ dataDir, port, remotePort }: DesktopOptions): void
     Menu.setApplicationMenu(null);
     const opened = createWindow(join(profileDir, 'ventana.json'));
     window = opened;
+    const windowKey = randomBytes(32).toString('base64url');
     try {
       await buildWeb();
       const server = await startServer({
@@ -43,8 +45,9 @@ export function openDesktop({ dataDir, port, remotePort }: DesktopOptions): void
         remotePort,
         pickFolder: () => pickFolder(opened),
         openLocalChats: process.platform === 'win32',
+        windowKey,
       });
-      await connect(opened, server, `http://${HOST}:${port}`, join(profileDir, 'ventana.json'));
+      await connect(opened, server, `http://${HOST}:${port}`, join(profileDir, 'ventana.json'), windowKey);
     } catch (error) {
       console.error(error);
       dialog.showErrorBox(
@@ -90,8 +93,9 @@ async function buildWeb(): Promise<void> {
   });
 }
 
-async function connect(window: BrowserWindow, server: Server, origin: string, statePath: string): Promise<void> {
+async function connect(window: BrowserWindow, server: Server, origin: string, statePath: string, windowKey: string): Promise<void> {
   protect(window, origin);
+  signRequests(window, origin, windowKey);
   addContextMenu(window);
 
   const announced = new Map<string, Notification>();
@@ -138,6 +142,18 @@ function protect(window: BrowserWindow, origin: string): void {
     if (new URL(event.url).origin === origin) return;
     event.preventDefault();
     openOutside(event.url);
+  });
+}
+
+// La clave viaja en un header que agrega el proceso principal: el código de la página no la ve.
+// Se quita en cualquier otro destino, porque una redirección conserva los headers del pedido original.
+function signRequests({ webContents }: BrowserWindow, origin: string, windowKey: string): void {
+  webContents.session.webRequest.onBeforeSendHeaders(({ url, webContentsId, requestHeaders }, callback) => {
+    const headers = Object.fromEntries(
+      Object.entries(requestHeaders).filter(([name]) => name.toLowerCase() !== WINDOW_HEADER),
+    );
+    const own = webContentsId === webContents.id && new URL(url).origin === origin;
+    callback({ requestHeaders: own ? { ...headers, [WINDOW_HEADER]: windowKey } : headers });
   });
 }
 

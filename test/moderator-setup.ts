@@ -77,10 +77,10 @@ export class FakeAdapter implements AgentAdapter {
   }
 }
 
-export async function setUp(t: TestContext) {
+export async function setUp(t: TestContext, windowKey?: string) {
   const adapter = new FakeAdapter();
   const codex = new FakeAdapter('codex');
-  const started = await startApp(t, [], [adapter, codex]);
+  const started = await startApp(t, [], [adapter, codex], windowKey);
   const { rooms, agents, db } = started;
   const room = rooms.create('Pruebas');
   // Estos tests convocan con menciones; la regla inicial se prueba aparte.

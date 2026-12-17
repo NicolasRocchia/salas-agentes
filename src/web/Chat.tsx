@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import type { Room, RoomEvent } from '../shared/types.ts';
+import type { Room, RoomEvent, Via } from '../shared/types.ts';
 import { pauseRoom, resumeRoom, retryTurn, stopRoom } from './api.ts';
 import { Composer } from './Composer.tsx';
 import { Markdown } from './Markdown.tsx';
@@ -125,6 +125,27 @@ function TurnError({ text, onRetry }: { text: string; onRetry: (() => Promise<un
   );
 }
 
+const VIA_MARKS: Partial<Record<Via, { label: string; title: string }>> = {
+  other: {
+    label: 'sin la clave de la ventana',
+    title: 'Llegó por la API local sin la clave que agrega la ventana de la app: puede haberlo hecho otro programa de la PC, como un agente.',
+  },
+  unknown: {
+    label: 'canal sin verificar',
+    title: 'La app estaba abierta sin su ventana, por ejemplo con npm start: no se pudo verificar desde dónde llegó.',
+  },
+};
+
+function ViaMark({ via }: { via: Via | null }) {
+  const mark = via && VIA_MARKS[via];
+  if (!mark) return null;
+  return (
+    <span className="via-mark" title={mark.title}>
+      {mark.label}
+    </span>
+  );
+}
+
 function describeNotice({ type, authorName, body, document }: RoomEvent): string | null {
   if (type === 'repo_edit') return null;
   if (type === 'join') return `${authorName} entró a la sala`;
@@ -163,6 +184,7 @@ function EventItem({ event, agentName, onRetry, onAddress }: EventItemProps) {
         {text && (
           <div className="notice">
             <span>{text}</span>
+            <ViaMark via={event.via} />
             {onAddress && <button className="small" onClick={onAddress}>Darle la palabra</button>}
           </div>
         )}

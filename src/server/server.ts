@@ -33,6 +33,7 @@ interface ServerOptions {
   extraPorts?: number[];
   pickFolder?: PickFolder;
   openLocalChats?: boolean;
+  windowKey?: string;
 }
 
 const hostsOf = (port: number) => [`${HOST}:${port}`, `localhost:${port}`];
@@ -55,7 +56,7 @@ async function openRemote(shared: Omit<RemoteOptions, 'allowedHosts'>, port: num
   return remote;
 }
 
-export async function startServer({ dataDir, port, remotePort, extraPorts = [], pickFolder, openLocalChats = false }: ServerOptions) {
+export async function startServer({ dataDir, port, remotePort, extraPorts = [], pickFolder, openLocalChats = false, windowKey }: ServerOptions) {
   // Antes de abrir la base: migrarla rompería otra copia de la app, más vieja, que siga abierta.
   await requireFreePort(port);
   mkdirSync(dataDir, { recursive: true });
@@ -82,6 +83,7 @@ export async function startServer({ dataDir, port, remotePort, extraPorts = [], 
     localMcpUrl,
     ...(pickFolder && { pickFolder }),
     ...(openLocalChats && { openChat: createChatLauncher(join(dataDir, 'chats'), localMcpUrl) }),
+    ...(windowKey && { windowKey }),
   });
 
   try {

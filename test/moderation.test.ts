@@ -6,8 +6,8 @@ import { setUp as setUpRoom, type Json } from './moderator-setup.ts';
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 30));
 
-async function setUp(t: TestContext) {
-  const started = await setUpRoom(t);
+async function setUp(t: TestContext, windowKey?: string) {
+  const started = await setUpRoom(t, windowKey);
   const { app, host, origin, agents, rooms, room } = started;
   const { token } = agents.create('Externo');
   const external = agents.idByToken(token)!;
@@ -722,4 +722,22 @@ test('un externo frenado por el tope publica cuando lo quitás', async (t) => {
   assert.equal(current().status, 'idle');
   post('dos');
   post('tres');
+});
+
+test('el cambio de reglas dice si vino desde la ventana de la app', async (t) => {
+  const { app, host, origin, room, events } = await setUp(t, 'clave-de-prueba');
+  const patch = async (payload: Json, key?: string) => {
+    const headers = { host, origin, ...(key && { 'x-salas-ventana': key }) };
+    return (await app.inject({ method: 'PATCH', url: `/api/rooms/${room.id}/rules`, headers, payload })).statusCode;
+  };
+  assert.equal(await patch({ maxAgentMessagesPerRound: 5 }, 'clave-de-prueba'), 200);
+  assert.equal(await patch({ maxAgentMessagesPerRound: 4 }), 200);
+  assert.equal(await patch({ maxAgentMessagesPerRound: 3 }, 'otra-clave'), 200);
+  assert.deepEqual(events('rules').map(({ via }) => via), ['window', 'other', 'other']);
+});
+
+test('sin ventana, el cambio de reglas queda sin canal conocido', async (t) => {
+  const { act, events } = await setUp(t);
+  await act('PATCH', 'rules', { unlimited: true });
+  assert.deepEqual(events('rules').map(({ via }) => via), ['unknown']);
 });

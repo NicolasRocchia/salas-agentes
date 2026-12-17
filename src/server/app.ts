@@ -1,14 +1,17 @@
+import { createHash, timingSafeEqual } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import fastifyStatic from '@fastify/static';
 import fastifyWebsocket from '@fastify/websocket';
-import Fastify, { type FastifyInstance } from 'fastify';
+import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
 import { ADAPTER_IDS, MAX_MODEL_CHARS, MODEL_PATTERN, type AdapterId } from '../shared/adapters.ts';
+import { WINDOW_HEADER } from '../shared/network.ts';
 import {
   MAX_MESSAGES_PER_ROUND,
   MAX_ROLE_CHARS,
   type ClientMessage,
   type RoomRules,
   type ServerMessage,
+  type Via,
 } from '../shared/types.ts';
 import type { Agents } from './agents.ts';
 import type { Changes } from './changes.ts';
@@ -39,9 +42,18 @@ interface AppOptions {
   pickFolder?: PickFolder;
   openChat?: OpenChat;
   localMcpUrl?: string;
+  windowKey?: string;
 }
 
 const READ_METHODS = new Set(['GET', 'HEAD']);
+
+const digest = (value: string) => createHash('sha256').update(value).digest();
+
+function viaOf(request: FastifyRequest, windowKey: string | undefined): Via {
+  if (!windowKey) return 'unknown';
+  const sent = request.headers[WINDOW_HEADER];
+  return typeof sent === 'string' && timingSafeEqual(digest(sent), digest(windowKey)) ? 'window' : 'other';
+}
 
 function parseClientMessage(raw: string): ClientMessage | null {
   try {
@@ -58,7 +70,7 @@ function parseClientMessage(raw: string): ClientMessage | null {
 }
 
 export async function createApp(options: AppOptions): Promise<FastifyInstance> {
-  const { agents, rooms, documents, changes, runs, moderator, allowedHosts, webDir, pickFolder, openChat, localMcpUrl } = options;
+  const { agents, rooms, documents, changes, runs, moderator, allowedHosts, webDir, pickFolder, openChat, localMcpUrl, windowKey } = options;
   const app = Fastify({ forceCloseConnections: true });
   const hosts = new Set(allowedHosts);
   const origins = new Set(allowedHosts.map((host) => `http://${host}`));
@@ -275,7 +287,7 @@ export async function createApp(options: AppOptions): Promise<FastifyInstance> {
     },
     async (request) => {
       const { id } = rooms.find(request.params.id);
-      moderator.setRules(id, request.body);
+      moderator.setRules(id, request.body, viaOf(request, windowKey));
       return rooms.find(id);
     },
   );

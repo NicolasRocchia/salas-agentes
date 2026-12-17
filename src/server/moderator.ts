@@ -1,4 +1,4 @@
-import type { AdapterStatus, Participant, RoomEvent, RoomRules } from '../shared/types.ts';
+import type { AdapterStatus, Participant, RoomEvent, RoomRules, Via } from '../shared/types.ts';
 import type { AgentAdapter, TurnRequest, TurnResult } from './adapters/adapter.ts';
 import { newToken } from './agents.ts';
 import type { Changes } from './changes.ts';
@@ -121,8 +121,8 @@ export class Moderator {
     this.#advance(roomId);
   }
 
-  setRules(roomId: string, changes: Partial<RoomRules>): void {
-    this.#rooms.setRules(roomId, changes);
+  setRules(roomId: string, changes: Partial<RoomRules>, via: Via): void {
+    this.#rooms.setRules(roomId, changes, via);
     this.#advance(roomId);
   }
 

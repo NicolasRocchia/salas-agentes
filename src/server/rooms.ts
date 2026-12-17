@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdirSync, rmdirSync } from 'node:fs';
 import { join } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
-import type { BlindState, EventType, Participant, Person, Room, RoomEvent, RoomRules, RoomStatus, Run } from '../shared/types.ts';
+import type { BlindState, EventType, Participant, Person, Room, RoomEvent, RoomRules, RoomStatus, Run, Via } from '../shared/types.ts';
 import { HUMAN_ID, SYSTEM_ID, transaction } from './db.ts';
 import { RequestError } from './errors.ts';
 import { mentionedKeys, nameKey, withoutCode } from '../shared/names.ts';
@@ -131,11 +131,11 @@ const LIMIT_REACHED = 'Los agentes llegaron al tope de la ronda y la sala espera
 // Una pausa o un cambio de regla no justifican que un agente externo gaste un turno en leerlos.
 const WAKES_AGENTS = `e.type IN ('message', 'join')`;
 
-type EventRow = Omit<RoomEvent, 'mentions' | 'document' | 'turn' | 'blind' | 'repoFiles' | 'repoChanged' | 'called'> & { meta: string | null };
+type EventRow = Omit<RoomEvent, 'mentions' | 'document' | 'turn' | 'blind' | 'repoFiles' | 'repoChanged' | 'called' | 'via'> & { meta: string | null };
 
 function toEvent(row: unknown): RoomEvent {
   const { meta, ...event } = row as EventRow;
-  const { mentions = [], version, section, turnId, agent, blind, repoFiles = [], repoChanged = [], called = [] } = JSON.parse(meta ?? '{}');
+  const { mentions = [], version, section, turnId, agent, blind, repoFiles = [], repoChanged = [], called = [], via = null } = JSON.parse(meta ?? '{}');
   return {
     ...event,
     mentions,
@@ -145,6 +145,7 @@ function toEvent(row: unknown): RoomEvent {
     repoFiles,
     repoChanged,
     called,
+    via,
   };
 }
 
@@ -732,7 +733,7 @@ export class Rooms {
     });
   }
 
-  setRules(roomId: string, changes: Partial<RoomRules>): void {
+  setRules(roomId: string, changes: Partial<RoomRules>, via: Via = 'unknown'): void {
     let lifted = false;
     this.change(
       roomId,
@@ -747,11 +748,11 @@ export class Rooms {
           const capped = roundIsFull({ rules, roundMessages }) && !roundIsFull({ rules: room.rules, roundMessages });
           const after = this.#blindRounds.has(roomId) ? 'cuando termine la ronda a ciegas, el próximo' : 'el próximo';
           const note = capped ? ` Esta ronda ya llegó a ese número: ${after} agente espera a que escribas.` : '';
-          return { type: 'rules', author: HUMAN_ID, body: `${body}${note}` };
+          return { type: 'rules', author: HUMAN_ID, body: `${body}${note}`, details: { via } };
         }
         this.#setStatus(roomId, room.turn ? 'running' : 'idle');
         const next = room.paused ? 'Cuando reanudes, la sala sigue.' : 'La sala ya no espera que escribas.';
-        return { type: 'rules', author: HUMAN_ID, body: `${body} ${next}` };
+        return { type: 'rules', author: HUMAN_ID, body: `${body} ${next}`, details: { via } };
       },
       () => {
         if (lifted) this.#wakeUnblocked(roomId);

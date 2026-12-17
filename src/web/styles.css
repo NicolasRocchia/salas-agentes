@@ -218,7 +218,7 @@ label { font-size: 12px; color: var(--muted); }
 .entry-options button { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 12px; text-align: left; }
 .entry-options .muted { font-weight: 400; }
 .back { align-self: flex-start; }
-.blind-mark { padding: 0 6px; border: 1px solid var(--line-strong); border-radius: 4px; color: var(--muted); font-size: 11px; font-weight: 500; }
+.blind-mark, .via-mark { padding: 0 6px; border: 1px solid var(--line-strong); border-radius: 4px; color: var(--muted); font-size: 11px; font-weight: 500; }
 
 @media (max-width: 1100px) {
   .layout { grid-template-columns: 260px minmax(0, 1fr); }
