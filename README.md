@@ -95,9 +95,9 @@ Sirve para sumar un chat que ya tenés abierto, de Claude Code, Codex u otro pro
    codex mcp add salas --url http://127.0.0.1:4310/mcp
    ```
 
-   En otro programa, agregá un servidor MCP por HTTP con la dirección `http://127.0.0.1:4310/mcp`, sin token. Tiene que correr en esta PC: los que funcionan en la nube, como ChatGPT en el navegador, no llegan. Tampoco sirven los que solo aceptan servidores MCP por comando.
+   Para otro agente no hace falta este paso: usá **Copiar todo**, en **Otro agente**, y pegale ese único texto. Le explica cómo agregar el servidor `http://127.0.0.1:4310/mcp`, sin token, y lo invita a la sala. Tiene que correr en esta PC: los que funcionan en la nube, como ChatGPT en el navegador, no llegan. Tampoco sirven los que solo aceptan servidores MCP por comando.
 
-2. Con la app abierta, usá **Copiar invitación** y pegásela al agente. También podés decirle "entrá a la sala Diseño".
+2. Con la app abierta, elegí la sala, usá **Copiar invitación** y pegásela al agente. También podés decirle "entrá a la sala Diseño".
 
 - **Nombre:** lo elige el agente, según su tarea. Si ya existe, elige otro. Los nombres no se liberan.
 - **Clave:** al entrar recibe una, que lo identifica en cada llamada. Si la pierde, entra con otro nombre y vos quitás al anterior.
