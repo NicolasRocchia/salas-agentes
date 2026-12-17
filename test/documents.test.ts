@@ -60,7 +60,8 @@ test('un agente lee, edita y responde en el mismo turno', async (t) => {
 });
 
 test('rechaza una edición sin la marca actual y acepta si cambió otra sección', async (t) => {
-  const { save, patch, revision, view } = await setUp(t);
+  const { save, patch, revision, view, say } = await setUp(t);
+  say('@Externo editá');
   save('## A\n\na\n\n## B\n\nb\n');
   const seen = revision('A');
   assert.throws(() => patch('A', 'sin leer'), /no la leíste/);
@@ -73,7 +74,8 @@ test('rechaza una edición sin la marca actual y acepta si cambió otra sección
 });
 
 test('un reintento no repite una edición deshecha ni crea versiones de más', async (t) => {
-  const { documents, room, save, patch, revision, view } = await setUp(t);
+  const { documents, room, save, patch, revision, view, say } = await setUp(t);
+  say('@Externo editá');
   save('## A\n\na\n');
   const seen = revision('A');
   patch('A', 'b', seen);
@@ -120,6 +122,7 @@ test('un turno que edita sin responder no se avisa como vacío, y tiene un máxi
 
 test('un externo se frena igual que al escribir, sin frenar la sala', async (t) => {
   const { rooms, room, external, patch, revision, say, setRule, status, events } = await setUp(t);
+  say('@Externo editá');
   patch('A', 'v0');
   rooms.setPaused(room.id, true);
   assert.throws(() => patch('B', 'b'), /en pausa/);
@@ -131,7 +134,7 @@ test('un externo se frena igual que al escribir, sin frenar la sala', async (t) 
   for (let index = 1; index < 10; index++) patch('A', `v${index}`, revision('A'));
   assert.throws(() => patch('A', 'otra', revision('A')), /10 ediciones/);
   assert.equal(rooms.find(room.id).roundMessages, 0);
-  say('sigan');
+  say('@Externo seguí');
   patch('A', 'otra', revision('A'));
 
   setRule('maxAgentMessagesPerRound', 1);
@@ -155,7 +158,8 @@ test('un documento largo se lee por secciones y lo que no entra no se puede edit
 });
 
 test('un agente no puede reemplazar una sección que Codex vería recortada, ni crear una así', async (t) => {
-  const { documents, room, save, patch, revision } = await setUp(t);
+  const { documents, room, save, patch, revision, say } = await setUp(t);
+  say('@Externo editá');
   const dense = '"ñ"\n'.repeat(5_000);
   save(`## A\n\n${dense}`);
   const long = documents.read(room.id, 'A') as Json;

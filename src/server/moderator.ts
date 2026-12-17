@@ -1,4 +1,4 @@
-import type { Participant, RoomEvent, RunState } from '../shared/types.ts';
+import type { AdapterStatus, Participant, RoomEvent } from '../shared/types.ts';
 import type { AgentAdapter, TurnRequest, TurnResult } from './adapters/adapter.ts';
 import { newToken } from './agents.ts';
 import type { Changes } from './changes.ts';
@@ -6,10 +6,9 @@ import { HUMAN_ID } from './db.ts';
 import type { Documents } from './documents.ts';
 import { RequestError } from './errors.ts';
 import { buildPrompt, TURN_SYSTEM } from './prompt.ts';
+import { NEWS_FOR_EDITOR } from './runs.ts';
 import type { Rooms, Turn, TurnEnd } from './rooms.ts';
 import type { Runs } from './runs.ts';
-
-const NEWS_FOR_EDITOR = new Set<RunState>(['passed', 'failed', 'timeout', 'broken']);
 
 type CutReason = 'stopped' | 'skipped' | 'inactive' | 'closing' | 'repo';
 
@@ -92,6 +91,17 @@ export class Moderator {
     return undefined;
   }
 
+  async describeAdapter(adapterId: string): Promise<AdapterStatus> {
+    const adapter = this.#adapters.get(adapterId);
+    if (!adapter) return { ok: false, problem: 'Ese tipo de agente no está disponible.' };
+    const [found, models, loggedIn] = await Promise.all([
+      adapter.detect(),
+      adapter.models?.() ?? null,
+      adapter.loggedIn?.() ?? null,
+    ]);
+    return found.ok ? { ...found, models, loggedIn } : found;
+  }
+
   async requireAvailable(adapterId: string): Promise<void> {
     const found = await this.#adapters.get(adapterId)?.detect();
     if (!found?.ok) throw new RequestError(409, found?.problem ?? 'Ese tipo de agente no está disponible.');
@@ -137,8 +147,8 @@ export class Moderator {
     if (editor === agentId) return;
     this.#rooms.requireNoBlindRound(roomId);
     const agent = participants.find(({ id }) => id === agentId);
-    if (agentId !== null && !this.#adapters.has(agent?.adapter ?? '')) {
-      throw new RequestError(400, 'Solo puede editar un agente de esta sala que lance la app.');
+    if (agentId !== null && agent?.adapter !== 'external' && !this.#adapters.has(agent?.adapter ?? '')) {
+      throw new RequestError(400, 'Solo puede editar un agente de esta sala.');
     }
     if (repo) this.#cutForRepo(roomId);
     this.#rooms.setEditor(roomId, agentId);
@@ -151,7 +161,7 @@ export class Moderator {
   #reportRun(roomId: string): void {
     const { run, editor, participants } = this.#rooms.find(roomId);
     const agent = participants.find(({ id }) => id === editor);
-    if (!run || !agent || agent.muted || run.requestedBy !== agent.id || !NEWS_FOR_EDITOR.has(run.state)) return;
+    if (!run || !agent || agent.muted || agent.adapter === 'external' || run.requestedBy !== agent.id || !NEWS_FOR_EDITOR.has(run.state)) return;
     this.#enqueue(roomId, [agent.id]);
   }
 
@@ -176,16 +186,11 @@ export class Moderator {
 
   #receive(event: RoomEvent): void {
     if (event.blind && event.author !== HUMAN_ID) return;
-    const { participants, rules, blind } = this.#rooms.find(event.roomId);
-    const mentioned = participants.filter(({ id }) => event.mentions.includes(id));
-    const forEveryone = rules.responders === 'all' && event.author === HUMAN_ID && mentioned.length === 0;
-    const called = (forEveryone ? participants : mentioned).filter(
-      ({ muted, adapter }) => !muted && this.#adapters.has(adapter),
-    );
-    const muted = mentioned.filter((participant) => participant.muted);
+    const { participants, blind } = this.#rooms.find(event.roomId);
+    const called = participants.filter(({ id, adapter }) => event.called.includes(id) && this.#adapters.has(adapter));
+    const muted = participants.filter(({ id, muted }) => muted && event.mentions.includes(id));
     if (called.length === 0 && muted.length === 0 && !blind) return;
-
-    this.#enqueue(event.roomId, event.blind ? [] : called.map(({ id }) => id), muted);
+    this.#enqueue(event.roomId, called.map(({ id }) => id), muted);
   }
 
   #enqueue(roomId: string, agentIds: string[], muted: Participant[] = []): void {

@@ -175,6 +175,7 @@ test('durante la ronda nadie edita ni pide corridas, y no se cambia el repo', as
   for (const { error } of results) assert.match(error, /En una ronda a ciegas no se edita/);
   assert.equal(repoStatus, 409);
   for (const message of outside) assert.match(message as string, /Hay una ronda a ciegas en curso/);
+  rooms.postMessage({ roomId: room.id, author: 'human', body: '@Externo ¿y vos?' });
   rooms.postMessage({ roomId: room.id, author: external, body: 'ahora sí' });
 });
 

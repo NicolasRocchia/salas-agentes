@@ -1,8 +1,12 @@
+import { execFile } from 'node:child_process';
 import { existsSync, globSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { delimiter, dirname, join } from 'node:path';
+import { dirname, join } from 'node:path';
+import { promisify } from 'node:util';
+import { MODEL_PATTERN } from '../../shared/adapters.ts';
 import type { AdapterEvent, AgentAdapter, TurnRequest, TurnResult } from './adapter.ts';
 import {
+  askStatus,
   cleanResult,
   CliProcess,
   isAtLeast,
@@ -11,6 +15,7 @@ import {
   type Message,
   type Program,
 } from './cli-process.ts';
+import { programDirs } from './find-program.ts';
 
 const MIN_VERSION = '0.153.4';
 const NEEDS_LOGIN = /not logged in|codex login|401|unauthorized|authenticat|sign in/i;
@@ -55,8 +60,8 @@ function findNativeCodex(script: string): string | null {
   }
 }
 
-function findCodex(): Program | null {
-  for (const dir of (process.env.PATH ?? '').split(delimiter).filter(Boolean)) {
+export function findCodex(): Program | null {
+  for (const dir of programDirs()) {
     const executable = join(dir, 'codex.exe');
     if (existsSync(executable)) return { command: executable, prefix: [] };
     const script = join(dir, 'node_modules', '@openai', 'codex', 'bin', 'codex.js');
@@ -64,6 +69,26 @@ function findCodex(): Program | null {
     if (native) return { command: native, prefix: [] };
   }
   return null;
+}
+
+const MODELS_TIMEOUT_MS = 10_000;
+const MAX_CATALOG_BYTES = 10_000_000;
+const VALID_MODEL = new RegExp(MODEL_PATTERN);
+
+// El comando es de depuración y puede cambiar: ante cualquier duda se usa la lista fija.
+export function parseModels(output: string): Record<string, string> | null {
+  try {
+    const catalog = JSON.parse(output);
+    const entries: unknown = Array.isArray(catalog) ? catalog : catalog?.models;
+    if (!Array.isArray(entries)) return null;
+    const visible = entries.filter(
+      (entry) => entry?.visibility === 'list' && typeof entry.slug === 'string' && VALID_MODEL.test(entry.slug),
+    );
+    const models = visible.map(({ slug, display_name: label }) => [slug, typeof label === 'string' && label ? label : slug]);
+    return models.length > 0 ? Object.fromEntries(models) : null;
+  } catch {
+    return null;
+  }
 }
 
 function buildArguments(request: TurnRequest): string[] {
@@ -104,6 +129,28 @@ export class CodexAdapter implements AgentAdapter {
 
   constructor(find: () => Program | null = findCodex) {
     this.#find = find;
+  }
+
+  async models(): Promise<Record<string, string> | null> {
+    const program = this.#find();
+    if (!program) return null;
+    try {
+      const { stdout } = await promisify(execFile)(program.command, [...program.prefix, 'debug', 'models'], {
+        timeout: MODELS_TIMEOUT_MS,
+        maxBuffer: MAX_CATALOG_BYTES,
+        windowsHide: true,
+      });
+      return parseModels(stdout);
+    } catch {
+      return null;
+    }
+  }
+
+  async loggedIn(): Promise<boolean | null> {
+    const program = this.#find();
+    if (!program) return null;
+    const { exitCode } = await askStatus(program, ['login', 'status']);
+    return exitCode === 0 ? true : exitCode === 1 ? false : null;
   }
 
   async detect(): ReturnType<AgentAdapter['detect']> {
@@ -159,11 +206,9 @@ export class CodexAdapter implements AgentAdapter {
 function readResult(
   completed: Message | undefined,
   failure: string,
-  { exitCode, stderr, failedToStart }: Awaited<ReturnType<CliProcess['exit']>>,
+  { exitCode, stderr, startProblem }: Awaited<ReturnType<CliProcess['exit']>>,
 ): TurnResult {
-  if (failedToStart) {
-    return { ok: false, error: 'No pude iniciar Codex. Comprobá que "codex" funcione en una terminal.', exitCode };
-  }
+  if (startProblem) return { ok: false, error: `No pude iniciar Codex. ${startProblem}.`, exitCode };
   if (completed) {
     const { input_tokens, cached_input_tokens, output_tokens } = completed.usage ?? {};
     return { ok: true, exitCode, usage: { input_tokens, cached_input_tokens, output_tokens } };

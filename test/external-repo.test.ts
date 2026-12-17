@@ -1,0 +1,201 @@
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { test, type TestContext } from 'node:test';
+import { tempDir, until } from './helpers.ts';
+import { setUp as setUpRoom, type Json } from './moderator-setup.ts';
+
+async function setUp(t: TestContext) {
+  const started = await setUpRoom(t);
+  const { agents, rooms, room, origin, app, host, moderator } = started;
+  const root = join(realpathSync.native(tempDir(t)), 'repo');
+  mkdirSync(root);
+  writeFileSync(join(root, 'a.txt'), 'hola\n');
+  writeFileSync(join(root, '.env'), 'CLAVE=1\n');
+  writeFileSync(join(root, 'prueba.cjs'), "console.log(require('node:fs').readFileSync('a.txt', 'utf8'))");
+  execFileSync('git', ['init', '-q', root]);
+
+  const enter = (name: string) => {
+    const { token } = agents.create(name);
+    const id = agents.idByToken(token)!;
+    rooms.join(room.id, id);
+    const call = async (tool: string, args: Json = {}): Promise<Json> => {
+      const response = await fetch(`${origin}/mcp`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json, text/event-stream',
+          'MCP-Protocol-Version': '2025-11-25',
+        },
+        body: JSON.stringify({
+          jsonrpc: '2.0',
+          id: 1,
+          method: 'tools/call',
+          params: { name: tool, arguments: { room: room.id, key: token, ...args } },
+        }),
+      });
+      const text = await response.text();
+      const { content, isError } = JSON.parse(/^data: (\{.*)$/m.exec(text)?.[1] ?? text).result;
+      return isError ? { error: content[0].text } : JSON.parse(content[0].text);
+    };
+    return { id, call };
+  };
+  const request = async (method: 'PUT' | 'PATCH' | 'POST' | 'GET' | 'DELETE', path: string, payload?: object) => {
+    const url = `/api/rooms/${room.id}/${path}`;
+    const response = await app.inject({ method, url, headers: { host, origin }, ...(payload && { payload }) });
+    return { status: response.statusCode, body: response.json() as Json };
+  };
+  const ana = enter('Ana');
+  const beto = enter('Beto');
+  moderator.setRepo(room.id, root);
+  const allow = (id: string, readsRepo = true) => request('PATCH', `agents/${id}`, { readsRepo });
+  return { ...started, root, ana, beto, request, allow };
+}
+
+const reason = 'prueba';
+
+test('un externo lee el repo solo si la persona lo habilitó a él', async (t) => {
+  const { ana, beto, allow, room, rooms, moderator } = await setUp(t);
+  for (const [tool, args] of [['repo_list', {}], ['repo_search', { query: 'hola' }], ['repo_read', { path: 'a.txt' }], ['repo_changes', {}], ['repo_run_result', {}]] as const) {
+    assert.match((await ana.call(tool, args)).error, /no te habilitó a leer/, tool);
+  }
+  assert.equal((await allow(ana.id)).status, 200);
+  assert.deepEqual((await ana.call('repo_list')).files, ['a.txt', 'prueba.cjs']);
+  assert.equal((await ana.call('repo_read', { path: 'a.txt' })).content, 'hola\n');
+  assert.match((await ana.call('repo_read', { path: '.env' })).error, /no se puede leer/);
+  assert.match((await beto.call('repo_list')).error, /no te habilitó/);
+  assert.match((await ana.call('repo_edit', { path: 'a.txt', revision: 'x', old_text: 'hola', new_text: 'chau', reason })).error, /no te eligió/);
+  await allow(ana.id, false);
+  assert.match((await ana.call('repo_list')).error, /no te habilitó/);
+
+  await allow(ana.id);
+  moderator.setRepo(room.id, null);
+  assert.equal(rooms.find(room.id).participants.find(({ id }) => id === ana.id)!.readsRepo, false);
+});
+
+test('salir quita el permiso y deja la sala sin editor, con los cambios a salvo', async (t) => {
+  const { ana, request, room, rooms, say, changes } = await setUp(t);
+  assert.equal((await request('PUT', 'repo/editor', { agentId: ana.id })).status, 200);
+  say('@Ana editá');
+  const { revision } = await ana.call('repo_read', { path: 'a.txt' });
+  await ana.call('repo_edit', { path: 'a.txt', revision, old_text: 'hola', new_text: 'chau', reason });
+  await ana.call('repo_run', { command: 'npm test', reason });
+  const { run } = rooms.find(room.id);
+  await ana.call('room_leave');
+  assert.equal(rooms.find(room.id).editor, null);
+  assert.equal(rooms.find(room.id).run!.state, 'withdrawn');
+  assert.equal((await request('POST', `runs/${run!.id}/approve`, { token: changes.token(room.id) })).status, 409);
+  const { files } = changes.view(room.id);
+  assert.deepEqual(files.map(({ path, authors }) => [path, authors]), [['a.txt', ['Ana']]]);
+  await ana.call('room_join');
+  assert.match((await ana.call('repo_list')).error, /no te habilitó/);
+});
+
+test('un externo edita la copia, con los mismos frenos que al escribir', async (t) => {
+  const { ana, beto, request, root, room, rooms, say, changes } = await setUp(t);
+  await request('PUT', 'repo/editor', { agentId: ana.id });
+  const { revision } = await ana.call('repo_read', { path: 'a.txt' });
+  const edit = { path: 'a.txt', revision, old_text: 'hola', new_text: 'chau', reason };
+  assert.match((await ana.call('repo_edit', edit)).error, /Nadie te convocó/);
+  say('@Ana editá');
+  rooms.setPaused(room.id, true);
+  assert.match((await ana.call('repo_edit', edit)).error, /en pausa/);
+  rooms.setPaused(room.id, false);
+  rooms.setMuted(room.id, ana.id, true);
+  assert.match((await ana.call('repo_create', { path: 'b.txt', content: 'b', reason })).error, /en silencio/);
+  rooms.setMuted(room.id, ana.id, false);
+  say('@Ana y @Beto, sigan');
+  const edited = await ana.call('repo_edit', edit);
+  assert.ok(edited.revision);
+  assert.match((await ana.call('repo_edit', edit)).error, /cambió desde que lo leíste/);
+  assert.match((await beto.call('repo_edit', edit)).error, /no te habilitó/);
+  assert.equal(readFileSync(join(root, 'a.txt'), 'utf8'), 'hola\n');
+
+  const seen = changes.token(room.id);
+  await ana.call('repo_create', { path: 'b.txt', content: 'b', reason });
+  assert.throws(() => changes.apply(room.id, seen), /ya no son|Revisalos/);
+  changes.apply(room.id, changes.token(room.id));
+  assert.equal(readFileSync(join(root, 'a.txt'), 'utf8'), 'chau\n');
+});
+
+test('los topes de un externo suman entre llamadas y vuelven a cero con la persona', async (t) => {
+  const { ana, request, rooms, room, say } = await setUp(t);
+  await request('PUT', 'repo/editor', { agentId: ana.id });
+  say('@Ana editá');
+  await ana.call('repo_read', { path: 'a.txt' });
+  await ana.call('repo_create', { path: 'b.txt', content: 'b', reason });
+  const access = rooms.repoAccess(room.id, ana.id, 'edit');
+  assert.ok(access.repoBytes > 0);
+  assert.equal(access.repoEdits, 1);
+  access.repoEdits = 100;
+  access.repoBytes = 200_000;
+  assert.match((await ana.call('repo_create', { path: 'c.txt', content: 'c', reason })).error, /100 ediciones en esta ronda/);
+  assert.match((await ana.call('repo_read', { path: 'a.txt' })).error, /máximo de lectura del repo en esta ronda/);
+  say('@Ana seguí');
+  assert.ok((await ana.call('repo_create', { path: 'c.txt', content: 'c', reason })).revision);
+});
+
+test('el resultado de una corrida despierta al externo que la pidió, y solo a él', async (t) => {
+  const { ana, beto, request, room, rooms, say, changes, adapter, status } = await setUp(t);
+  await request('PUT', 'repo/editor', { agentId: ana.id });
+  say('@Ana probá');
+  await ana.call('read');
+  await beto.call('read');
+  const asked = await ana.call('repo_run', { command: `"${process.execPath}" prueba.cjs`, reason });
+  assert.match(asked.next, /wait te avisa/);
+  const waiting = ana.call('wait', { timeout: 20 });
+  const other = beto.call('wait', { timeout: 3 });
+  const { run } = rooms.find(room.id);
+  const approved = await request('POST', `runs/${run!.id}/approve`, { token: changes.token(room.id) });
+  assert.equal(approved.status, 200, JSON.stringify(approved.body));
+  const { events } = await waiting;
+  assert.equal(events.at(-1).type, 'run_end');
+  assert.match((await ana.call('repo_run_result')).output, /hola/);
+  assert.ok((await ana.call('send', { body: 'pasó' })).seq);
+  assert.deepEqual((await other).events, []);
+  assert.equal(adapter.turns.length, 0);
+  await until(() => status() === 'idle');
+});
+
+test('la API no habilita a quien no corresponde', async (t) => {
+  const { addAgent, allow, ana, request, moderator, room } = await setUp(t);
+  const managed = addAgent('Claude');
+  assert.equal((await allow(managed)).status, 400);
+  assert.equal((await allow('nadie')).status, 404);
+  assert.equal((await request('PUT', 'repo/editor', { agentId: 'human' })).status, 400);
+  assert.equal((await request('PUT', 'repo/editor', { agentId: 'nadie' })).status, 400);
+  await request('PUT', 'repo/editor', { agentId: ana.id });
+  assert.equal((await allow(ana.id, false)).status, 409);
+  moderator.setRepo(room.id, null);
+  assert.equal((await allow(ana.id)).status, 409);
+});
+
+test('el permiso sobre un repo no muestra lo que se corrió en otro', async (t) => {
+  const { ana, request, rooms, room, say, changes, moderator, allow } = await setUp(t);
+  await request('PUT', 'repo/editor', { agentId: ana.id });
+  say('@Ana probá');
+  await ana.call('repo_run', { command: `"${process.execPath}" prueba.cjs`, reason });
+  const { id } = rooms.find(room.id).run!;
+  await request('POST', `runs/${id}/approve`, { token: changes.token(room.id) });
+  await until(() => rooms.find(room.id).run!.state === 'passed');
+  assert.equal((await ana.call('repo_run_result')).state, 'passed');
+  const other = join(realpathSync.native(tempDir(t)), 'otro');
+  mkdirSync(other);
+  execFileSync('git', ['init', '-q', other]);
+  await request('PUT', 'repo/editor', { agentId: null });
+  moderator.setRepo(room.id, other);
+  await allow(ana.id);
+  assert.match((await ana.call('repo_run_result')).error, /No hay una corrida/);
+  assert.match((await ana.call('repo_run_result', { id })).error, /No hay una corrida/);
+});
+
+test('una edición que empezó antes de que la persona escribiera no se guarda', async (t) => {
+  const { ana, request, rooms, room, say, changes, root } = await setUp(t);
+  await request('PUT', 'repo/editor', { agentId: ana.id });
+  say('@Ana editá');
+  const before = rooms.repoAccess(room.id, ana.id, 'edit');
+  say('@Ana mejor otra cosa');
+  const edit = { root, path: 'b.txt', base: null, seen: null, content: Buffer.from('b'), reason };
+  assert.throws(() => changes.record(before, edit), /escribió mientras tanto/);
+});

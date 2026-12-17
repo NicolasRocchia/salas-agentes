@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { CodexAdapter } from '../src/server/adapters/codex.ts';
+import { CodexAdapter, parseModels } from '../src/server/adapters/codex.ts';
 import { commandOf, onEnd, runAdapter } from './helpers.ts';
 
 const fake = new CodexAdapter(() => ({
@@ -64,4 +64,11 @@ test('detecta la versión instalada, una vieja y la falta del programa', async (
   const missing = new CodexAdapter(() => null);
   assert.equal((await missing.detect()).ok, false);
   assert.match((await runAdapter(missing)).result.error!, /No encontré Codex/);
+});
+
+test('toma los modelos visibles del catálogo y descarta lo que no entiende', () => {
+  const entry = (slug: string, visibility = 'list') => ({ slug, display_name: slug.toUpperCase(), visibility });
+  const models = [entry('gpt-a'), entry('interno', 'hide'), entry('--config')];
+  assert.deepEqual(parseModels(JSON.stringify({ models })), { 'gpt-a': 'GPT-A' });
+  for (const output of ['', 'texto', '{}', '[]', 'null', '{"models":{}}']) assert.equal(parseModels(output), null, output);
 });

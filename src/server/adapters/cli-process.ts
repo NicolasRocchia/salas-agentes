@@ -1,4 +1,5 @@
 import { execFile, spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 import { promisify } from 'node:util';
 import type { TurnRequest, TurnResult } from './adapter.ts';
@@ -16,13 +17,19 @@ export interface Program {
 
 export type Message = Record<string, any>;
 
+function describeStartProblem(error: NodeJS.ErrnoException, command: string, workdir: string): string {
+  if (!existsSync(workdir)) return `Falta la carpeta de trabajo de la sala: ${workdir}`;
+  if (error.code === 'ENOENT') return `No existe el programa ${command}`;
+  return `No se pudo abrir ${command} (${error.code ?? error.message})`;
+}
+
 export class CliProcess {
   readonly #child: ChildProcessWithoutNullStreams;
   readonly #signal: AbortSignal;
   readonly #closed: Promise<number | null>;
   readonly #kill = () => void this.#child.kill();
   #stderr = '';
-  #failedToStart = false;
+  #startProblem: string | null = null;
   #grace: NodeJS.Timeout | undefined;
 
   constructor({ command, prefix }: Program, args: string[], request: TurnRequest, signal: AbortSignal) {
@@ -32,7 +39,10 @@ export class CliProcess {
       windowsHide: true,
     });
     this.#closed = new Promise((resolve) => this.#child.once('close', resolve));
-    this.#child.on('error', () => (this.#failedToStart = true));
+    // 'error' también se emite si falla kill: solo cuenta si el proceso no llegó a existir.
+    this.#child.on('error', (error) => {
+      if (this.#child.pid === undefined) this.#startProblem = describeStartProblem(error, command, request.workdir);
+    });
     this.#child.stdin.on('error', () => {});
     this.#child.stderr.on('data', (chunk) => (this.#stderr = (this.#stderr + chunk).slice(-MAX_ERROR_CHARS)));
     this.#signal = signal;
@@ -60,9 +70,9 @@ export class CliProcess {
     this.#grace ??= setTimeout(this.#kill, EXIT_GRACE_MS);
   }
 
-  async exit(): Promise<{ exitCode: number | null; stderr: string; failedToStart: boolean }> {
+  async exit(): Promise<{ exitCode: number | null; stderr: string; startProblem: string | null }> {
     const exitCode = await this.#closed;
-    return { exitCode, stderr: this.#stderr.trim(), failedToStart: this.#failedToStart };
+    return { exitCode, stderr: this.#stderr.trim(), startProblem: this.#startProblem };
   }
 
   dispose(): void {
@@ -81,6 +91,18 @@ export async function readVersion({ command, prefix }: Program): Promise<string>
   const options = { timeout: DETECT_TIMEOUT_MS, windowsHide: true };
   const { stdout } = await promisify(execFile)(command, [...prefix, '--version'], options);
   return stdout.trim();
+}
+
+// Salir con error es una respuesta válida acá: solo importa el código y lo que imprimió.
+export async function askStatus({ command, prefix }: Program, args: string[]) {
+  const options = { timeout: DETECT_TIMEOUT_MS, windowsHide: true };
+  try {
+    const { stdout } = await promisify(execFile)(command, [...prefix, ...args], options);
+    return { exitCode: 0, stdout };
+  } catch (error) {
+    const { code, stdout } = error as { code?: unknown; stdout?: string };
+    return { exitCode: typeof code === 'number' ? code : null, stdout: stdout ?? '' };
+  }
 }
 
 export function isAtLeast(version: string, minimum: string): boolean {

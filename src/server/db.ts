@@ -155,6 +155,9 @@ const MIGRATIONS = [
   `
   ALTER TABLE room_agents ADD COLUMN present INTEGER NOT NULL DEFAULT 1;
   `,
+  `
+  ALTER TABLE room_agents ADD COLUMN reads_repo INTEGER NOT NULL DEFAULT 0;
+  `,
 ];
 
 // work es síncrono: con una promesa, el COMMIT llegaría antes de que termine.

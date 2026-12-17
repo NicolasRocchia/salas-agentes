@@ -94,6 +94,8 @@ test('un agente entra, lee y responde con su propia identidad', async (t) => {
   assert.deepEqual(bodies(await claude.call('read')), ['hola @claude, ¿estás?']);
   assert.deepEqual((await claude.call('read')).events, []);
 
+  say('@Claude ahora sí');
+  await claude.call('read');
   const sent = await claude.call('send', { body: 'acá estoy @Nico' });
   const event = rooms.eventsSince(room.id, 0).at(-1)!;
   assert.deepEqual([event.seq, event.author, event.mentions], [sent.seq, claude.id, ['human']]);
@@ -166,15 +168,15 @@ test('wait devuelve enseguida lo que ya estaba pendiente', async (t) => {
   const { addAgent, say } = await setUp(t);
   const claude = addAgent('Claude');
   await claude.call('room_join');
-  say('antes de esperar');
-  await claude.call('send', { body: 'algo mío después' });
-  assert.deepEqual(bodies(await claude.call('wait')), ['antes de esperar', 'algo mío después']);
+  say('@Claude antes de esperar');
+  assert.deepEqual(bodies(await claude.call('wait')), ['@Claude antes de esperar']);
 });
 
 test('wait ignora lo propio, despierta con lo ajeno y vence vacío', async (t) => {
   const { addAgent, say } = await setUp(t);
   const claude = addAgent('Claude');
   await claude.call('room_join');
+  say('@Claude hola');
   await claude.call('read');
 
   let finished = false;
@@ -182,8 +184,8 @@ test('wait ignora lo propio, despierta con lo ajeno y vence vacío', async (t) =
   await claude.call('send', { body: 'propio' });
   await new Promise((resolve) => setTimeout(resolve, 50));
   assert.equal(finished, false);
-  say('ajeno');
-  assert.deepEqual(bodies(await waiting), ['propio', 'ajeno']);
+  say('@Claude ajeno');
+  assert.deepEqual(bodies(await waiting), ['propio', '@Claude ajeno']);
   assert.deepEqual((await claude.call('wait', { timeout: 0.05 })).events, []);
 });
 
@@ -194,10 +196,10 @@ test('dos esperas del mismo agente no repiten ni pierden mensajes', async (t) =>
   await claude.call('read');
   const waits = [claude.call('wait', { timeout: 5 }), claude.call('wait', { timeout: 5 })];
   await new Promise((resolve) => setTimeout(resolve, 50));
-  say('uno');
+  say('@Claude uno');
   await Promise.race(waits);
-  say('dos');
-  assert.deepEqual((await Promise.all(waits)).flatMap(bodies).sort(), ['dos', 'uno']);
+  say('@Claude dos');
+  assert.deepEqual((await Promise.all(waits)).flatMap(bodies).sort(), ['@Claude dos', '@Claude uno']);
 });
 
 test('cancelar una espera no marca nada como leído', async (t) => {
@@ -220,9 +222,11 @@ test('cancelar una espera no marca nada como leído', async (t) => {
 });
 
 test('reintentar un send con el mismo client_id no duplica', async (t) => {
-  const { rooms, room, addAgent } = await setUp(t);
+  const { rooms, room, addAgent, say } = await setUp(t);
   const claude = addAgent('Claude');
   await claude.call('room_join');
+  say('@Claude saludá');
+  await claude.call('read');
   const first = await claude.call('send', { body: 'hola', client_id: 'x' });
   const retry = await claude.call('send', { body: 'hola', client_id: 'x' });
   assert.equal(first.seq, retry.seq);
@@ -241,6 +245,8 @@ test('las menciones se resuelven igual desde la web y desde MCP', async (t) => {
   assert.deepEqual(say(`(@${'José'.normalize('NFD')}) mirá`).mentions, [jose.id]);
   assert.deepEqual(say('correo x@gpt.com, @GPTs y @nadie').mentions, []);
 
+  say('@José presentate');
+  await jose.call('read');
   await jose.call('send', { body: 'soy @José', mentions: ['@gpt'] });
   assert.deepEqual(rooms.eventsSince(room.id, 0).at(-1)!.mentions, [gpt.id]);
   assert.match((await jose.call('send', { body: 'x', mentions: ['Grok'] })).error, /Participantes: Nico, José, GPT/);

@@ -37,7 +37,13 @@ export function openDesktop({ dataDir, port, remotePort }: DesktopOptions): void
     window = opened;
     try {
       await buildWeb();
-      const server = await startServer({ dataDir, port, remotePort, pickFolder: () => pickFolder(opened) });
+      const server = await startServer({
+        dataDir,
+        port,
+        remotePort,
+        pickFolder: () => pickFolder(opened),
+        openLocalChats: process.platform === 'win32',
+      });
       await connect(opened, server, `http://${HOST}:${port}`, join(profileDir, 'ventana.json'));
     } catch (error) {
       console.error(error);

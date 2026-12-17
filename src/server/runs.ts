@@ -8,7 +8,7 @@ import type { Changes, Entry } from './changes.ts';
 import { runCommand } from './command.ts';
 import { HUMAN_ID, SYSTEM_ID } from './db.ts';
 import { RequestError } from './errors.ts';
-import { requireNotBlind, requireOpen, SELECT_RUN, type Rooms, type Turn } from './rooms.ts';
+import { requireNotBlind, requireOpen, SELECT_RUN, type Rooms, type RepoAccess } from './rooms.ts';
 import { copyRepo } from './workspace.ts';
 
 const TIMEOUT_MS = 10 * 60_000;
@@ -45,6 +45,8 @@ interface RunsOptions {
 const durationFormat = new Intl.NumberFormat('es-AR', { style: 'unit', unit: 'second', unitDisplay: 'long', maximumFractionDigits: 0 });
 const minutesFormat = new Intl.NumberFormat('es-AR', { style: 'unit', unit: 'minute', unitDisplay: 'long', maximumFractionDigits: 1 });
 
+export const NEWS_FOR_EDITOR = new Set<RunState>(['passed', 'failed', 'timeout', 'broken']);
+
 export class Runs {
   readonly #db: DatabaseSync;
   readonly #rooms: Rooms;
@@ -73,7 +75,7 @@ export class Runs {
     this.#remove(this.#dir);
   }
 
-  request(turn: Turn, proposed: string, reason: string): void {
+  request(turn: RepoAccess, proposed: string, reason: string): void {
     const command = proposed.trim();
     this.#rooms.change(turn.roomId, (room) => {
       requireOpen(turn);
@@ -239,11 +241,14 @@ export class Runs {
   }
 
   #finish(id: string, roomId: string, { state, exitCode, output }: Ending, body: string): void {
-    this.#rooms.change(roomId, () => {
+    this.#rooms.change(roomId, ({ participants, editor }) => {
       this.#db
         .prepare('UPDATE repo_runs SET state = ?, exit_code = ?, output = ?, finished_at = ? WHERE id = ?')
         .run(state, exitCode, output, new Date().toISOString(), id);
-      return { type: 'run_end', author: SYSTEM_ID, body };
+      const { requested_by: requester } = this.#db.prepare('SELECT requested_by FROM repo_runs WHERE id = ?').get(id)!;
+      const agent = participants.find((each) => each.id === requester);
+      const tells = agent?.adapter === 'external' && agent.id === editor && !agent.muted && NEWS_FOR_EDITOR.has(state);
+      return { type: 'run_end', author: SYSTEM_ID, body, ...(tells && { details: { called: [agent.id] } }) };
     });
   }
 

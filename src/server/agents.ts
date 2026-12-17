@@ -2,7 +2,7 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import { transaction } from './db.ts';
 import { RequestError } from './errors.ts';
-import { nameKey } from './names.ts';
+import { nameKey } from '../shared/names.ts';
 
 export const MAX_NAME_CHARS = 32;
 const VALID_NAME = new RegExp(`^[\\p{L}\\p{N}_-]{1,${MAX_NAME_CHARS}}$`, 'u');
@@ -58,7 +58,7 @@ export class Agents {
     return { id, name, token };
   }
 
-  ensureManaged(rawName: string, adapter: string, model: string): string {
+  ensureManaged(rawName: string, adapter: string, model: string | null): string {
     const name = validName(rawName);
     return transaction(this.#db, () => {
       const existing = this.#byName(name);

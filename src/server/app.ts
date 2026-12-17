@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs';
 import fastifyStatic from '@fastify/static';
 import fastifyWebsocket from '@fastify/websocket';
 import Fastify, { type FastifyInstance } from 'fastify';
-import { ADAPTER_IDS, modelsOf, type AdapterId } from '../shared/adapters.ts';
+import { ADAPTER_IDS, MAX_MODEL_CHARS, MODEL_PATTERN, type AdapterId } from '../shared/adapters.ts';
 import {
   MAX_MESSAGES_PER_ROUND,
   MAX_ROLE_CHARS,
@@ -16,6 +16,7 @@ import { HUMAN_ID } from './db.ts';
 import type { Documents } from './documents.ts';
 import { RequestError } from './errors.ts';
 import { createMcpEndpoint } from './mcp.ts';
+import type { OpenChat } from './open-chat.ts';
 import { bearerToken, MCP_PATH, routeMcp } from './mcp-route.ts';
 import { requireGitFolder } from './git.ts';
 import type { Moderator } from './moderator.ts';
@@ -36,6 +37,8 @@ interface AppOptions {
   allowedHosts: string[];
   webDir?: string;
   pickFolder?: PickFolder;
+  openChat?: OpenChat;
+  localMcpUrl?: string;
 }
 
 const READ_METHODS = new Set(['GET', 'HEAD']);
@@ -55,7 +58,7 @@ function parseClientMessage(raw: string): ClientMessage | null {
 }
 
 export async function createApp(options: AppOptions): Promise<FastifyInstance> {
-  const { agents, rooms, documents, changes, runs, moderator, allowedHosts, webDir, pickFolder } = options;
+  const { agents, rooms, documents, changes, runs, moderator, allowedHosts, webDir, pickFolder, openChat, localMcpUrl } = options;
   const app = Fastify({ forceCloseConnections: true });
   const hosts = new Set(allowedHosts);
   const origins = new Set(allowedHosts.map((host) => `http://${host}`));
@@ -124,7 +127,34 @@ export async function createApp(options: AppOptions): Promise<FastifyInstance> {
     },
   );
 
-  app.post<{ Params: { id: string }; Body: { name: string; adapter: AdapterId; model: string } }>(
+  app.get('/api/chats/options', async () => ({
+    canLaunch: openChat !== undefined,
+    mcpUrl: localMcpUrl ?? null,
+  }));
+
+  app.post<{ Params: { id: string }; Body: { adapter: AdapterId; clientId: string } }>(
+    '/api/rooms/:id/chats',
+    { schema: { body: {
+      type: 'object', additionalProperties: false, required: ['adapter', 'clientId'],
+      properties: {
+        adapter: { enum: ADAPTER_IDS },
+        clientId: { type: 'string', pattern: '^[a-fA-F0-9]{8}-(?:[a-fA-F0-9]{4}-){3}[a-fA-F0-9]{12}$' },
+      },
+    } } },
+    async (request, reply) => {
+      if (!openChat) throw new RequestError(409, 'Abrí Salas en la app de Windows para iniciar un chat.');
+      const { id } = rooms.find(request.params.id);
+      return reply.code(202).send(await openChat(request.body.adapter, id, request.body.clientId));
+    },
+  );
+
+  app.get('/api/adapters', async () =>
+    Object.fromEntries(
+      await Promise.all(ADAPTER_IDS.map(async (id) => [id, await moderator.describeAdapter(id)] as const)),
+    ),
+  );
+
+  app.post<{ Params: { id: string }; Body: { name: string; adapter: AdapterId; model: string | null } }>(
     '/api/rooms/:id/agents',
     {
       schema: {
@@ -134,7 +164,7 @@ export async function createApp(options: AppOptions): Promise<FastifyInstance> {
           properties: {
             name: { type: 'string' },
             adapter: { enum: ADAPTER_IDS },
-            model: { type: 'string' },
+            model: { type: ['string', 'null'], maxLength: MAX_MODEL_CHARS, pattern: MODEL_PATTERN },
           },
         },
       },
@@ -142,7 +172,6 @@ export async function createApp(options: AppOptions): Promise<FastifyInstance> {
     async (request) => {
       const { id } = rooms.find(request.params.id);
       const { name, adapter, model } = request.body;
-      if (!Object.hasOwn(modelsOf(adapter), model)) throw new RequestError(400, 'Ese modelo no está disponible.');
       await moderator.requireAvailable(adapter);
       rooms.join(id, agents.ensureManaged(name, adapter, model));
       return rooms.find(id);
@@ -179,15 +208,16 @@ export async function createApp(options: AppOptions): Promise<FastifyInstance> {
     return rooms.find(id);
   });
 
-  app.patch<{ Params: { id: string; agentId: string }; Body: { muted?: boolean; role?: string | null } }>(
+  app.patch<{ Params: { id: string; agentId: string }; Body: { muted?: boolean; role?: string | null; readsRepo?: boolean } }>(
     '/api/rooms/:id/agents/:agentId',
     {
       schema: {
         body: {
           type: 'object',
-          anyOf: [{ required: ['muted'] }, { required: ['role'] }],
+          anyOf: [{ required: ['muted'] }, { required: ['role'] }, { required: ['readsRepo'] }],
           properties: {
             muted: { type: 'boolean' },
+            readsRepo: { type: 'boolean' },
             role: { type: ['string', 'null'], maxLength: MAX_ROLE_CHARS },
           },
         },
@@ -196,9 +226,10 @@ export async function createApp(options: AppOptions): Promise<FastifyInstance> {
     async (request) => {
       const { id } = rooms.find(request.params.id);
       const { agentId } = request.params;
-      const { muted, role } = request.body;
+      const { muted, role, readsRepo } = request.body;
       if (role !== undefined) rooms.setRole(id, agentId, role?.trim() || null);
       if (muted !== undefined) moderator.setMuted(id, agentId, muted);
+      if (readsRepo !== undefined) rooms.setReadsRepo(id, agentId, readsRepo);
       return rooms.find(id);
     },
   );

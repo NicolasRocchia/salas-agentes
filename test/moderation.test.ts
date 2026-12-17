@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
 import { connect, onEnd, openRooms, tempDir, until } from './helpers.ts';
+import type { Rooms } from '../src/server/rooms.ts';
 import { setUp as setUpRoom, type Json } from './moderator-setup.ts';
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 30));
@@ -53,6 +54,7 @@ test('reanudar no salta el tope, que sigue esperando un mensaje', async (t) => {
   const { adapter, addAgent, say, post, act, status, setRule, events } = await setUp(t);
   addAgent('Ana');
   setRule('maxAgentMessagesPerRound', 1);
+  say('@Externo hola');
   post('uno');
   assert.throws(() => post('dos'), /tope/);
   await act('POST', 'pause');
@@ -77,6 +79,7 @@ test('detener en pausa borra la cola y frena también una sala sin turnos', asyn
   await settle();
   assert.equal(status(), 'idle');
   assert.equal(adapter.turns.length, 0);
+  say('@Externo hola');
   post('ahora sí');
 });
 
@@ -165,6 +168,7 @@ test('con la regla "todos", un mensaje tuyo sin menciones despierta a cada uno',
 
 test('un externo se frena en pausa, en silencio y en el tope, y puede seguir leyendo', async (t) => {
   const { rooms, room, external, post, say, act, current, setRule, events } = await setUp(t);
+  say('@Externo hola');
   const first = post('publicado', 'a');
   await act('POST', 'pause');
   assert.throws(() => post('en pausa', 'b'), /en pausa/);
@@ -183,7 +187,7 @@ test('un externo se frena en pausa, en silencio y en el tope, y puede seguir ley
   assert.equal(current().status, 'limit');
   assert.equal(events('pause').filter((event) => event.author === 'system').length, 1);
   assert.ok(rooms.readUnread(room.id, external).events.length > 0);
-  say('sigan');
+  say('@Externo seguí');
   post('cuarto');
 });
 
@@ -196,7 +200,7 @@ test('el agente que está pensando tiene reservado el último lugar de la ronda'
     await new Promise<void>((resolve) => (finish = resolve));
     await turn.say('mi respuesta');
   });
-  say('@Ana hola');
+  say('@Ana y @Externo hola');
   await until(() => adapter.turns.length === 1);
   post('uno');
   assert.throws(() => post('dos'), /último lugar/);
@@ -213,12 +217,13 @@ test('los controles no despiertan a un externo que espera, pero los ve al leer',
   await act('POST', 'pause');
   await act('PATCH', 'rules', { maxAgentMessagesPerRound: 8 });
   await settle();
-  say('hola');
+  say('@Externo hola');
   assert.deepEqual((await wait).events.map((event) => event.type), ['pause', 'rules', 'message']);
 });
 
 test('la interfaz recibe la ronda actualizada con cada mensaje', async (t) => {
   const { app, host, post, say } = await setUp(t);
+  say('@Externo hola');
   const tab = await connect(t, app, host);
   post('uno');
   post('dos');
@@ -239,7 +244,7 @@ test('la API valida los controles y las reglas', async (t) => {
   assert.equal(await act('PATCH', 'rules', { maxAgentMessagesPerRound: 10 }), 200);
   assert.equal(await act('PATCH', 'rules', { maxAgentMessagesPerRound: 10 }), 200);
   assert.deepEqual(current().rules, { responders: 'mentioned', maxAgentMessagesPerRound: 10 });
-  assert.deepEqual(events('rules').map((event) => event.body), ['El tope por ronda pasó de 6 a 10.']);
+  assert.deepEqual(events('rules').map((event) => event.body), ['El máximo de mensajes de agentes antes de esperarte pasó de 6 a 10.']);
 });
 
 test('una caída en pleno turno conserva la pausa y el silencio', (t) => {
@@ -297,4 +302,183 @@ test('la API valida el rol', async (t) => {
   assert.equal(await act('PATCH', `agents/${ana}`, { role: 'x'.repeat(501) }), 400);
   assert.equal(await act('PATCH', 'agents/human', { role: 'Jefe' }), 404);
   assert.equal(await act('PATCH', `agents/${ana}`, { role: null }), 200);
+});
+
+const rule = (rooms: Rooms, id: string, responders: 'mentioned' | 'all') => rooms.setRules(id, { responders });
+
+test('sin mensajes de la persona, "todos" no habilita a un externo', async (t) => {
+  const { rooms, room, post } = await setUp(t);
+  rule(rooms, room.id, 'all');
+  assert.throws(() => post('hola'), /Nadie te convocó/);
+});
+
+test('cambiar la regla no convoca ni revoca por mensajes anteriores', async (t) => {
+  const { rooms, room, post, say } = await setUp(t);
+  rule(rooms, room.id, 'mentioned');
+  say('general');
+  rule(rooms, room.id, 'all');
+  assert.throws(() => post('me meto'), /Nadie te convocó/);
+  say('ahora sí, todos');
+  rule(rooms, room.id, 'mentioned');
+  post('acá estoy');
+});
+
+test('una mención vale hasta el próximo mensaje de la persona, y wait no despierta por una vencida', async (t) => {
+  const { rooms, room, external, post, say } = await setUp(t);
+  rule(rooms, room.id, 'mentioned');
+  say('@Externo mirá');
+  rooms.readUnread(room.id, external);
+  post('empiezo');
+  post('terminé');
+  say('@Externo otra');
+  say('dejalo');
+  const signal = new AbortController().signal;
+  assert.deepEqual((await rooms.waitForUnread(room.id, external, 50, signal)).events, []);
+  say('@Externo ahora');
+  const { events } = await rooms.waitForUnread(room.id, external, 1000, signal);
+  assert.equal(events.at(-1)!.body, '@Externo ahora');
+});
+
+test('quien estaba en silencio al ser convocado no queda habilitado al volver', async (t) => {
+  const { rooms, room, external, post, say } = await setUp(t);
+  rooms.setMuted(room.id, external, true);
+  say('@Externo hola');
+  rooms.setMuted(room.id, external, false);
+  assert.throws(() => post('hola'), /Nadie te convocó/);
+});
+
+test('retiene una respuesta escrita sobre una historia vieja, sin perder nada', async (t) => {
+  const { rooms, room, external, agents, current, say } = await setUp(t);
+  const other = agents.idByToken(agents.create('Otro').token)!;
+  rooms.join(room.id, other);
+  say('@Externo y @Otro, ¿qué opinan?');
+  rooms.readUnread(room.id, external);
+  rooms.readUnread(room.id, other);
+  const send = (author: string, body: string, clientId?: string) =>
+    rooms.postAsExternal({ roomId: room.id, author, body, ...(clientId && { clientId }) });
+  const isHeld = (result: ReturnType<typeof send>) => 'missed' in result;
+
+  assert.equal(isHeld(send(other, 'que sí')), false);
+  const before = rooms.cursor(room.id, external);
+  const first = send(external, 'que sí', 'b');
+  assert.ok('missed' in first);
+  assert.deepEqual(first.missed.events.map(({ body }) => body), ['que sí']);
+  assert.equal(rooms.cursor(room.id, external), before);
+  assert.equal(current().roundMessages, 1);
+
+  // El cliente reintenta solo: mismo aviso, sin publicar.
+  assert.ok(isHeld(send(external, 'que sí', 'b')));
+
+  const published = send(external, 'además, esto', 'b');
+  assert.ok('event' in published);
+  const retried = send(external, 'además, esto', 'b');
+  assert.ok('event' in retried && !retried.created && retried.event.seq === published.event.seq);
+});
+
+test('después de leer, el mismo texto y client_id se publica', async (t) => {
+  const { rooms, room, external, agents, say } = await setUp(t);
+  const other = agents.idByToken(agents.create('Otro').token)!;
+  rooms.join(room.id, other);
+  say('@Externo y @Otro hola');
+  rooms.readUnread(room.id, external);
+  rooms.postMessage({ roomId: room.id, author: other, body: 'hola' });
+  const message = { roomId: room.id, author: external, body: 'hola', clientId: 'x' };
+  assert.ok('missed' in rooms.postAsExternal(message));
+  rooms.readUnread(room.id, external);
+  assert.ok('event' in rooms.postAsExternal(message));
+});
+
+test('un encargo de la persona admite un solo mensaje después de que ella escriba otra cosa', async (t) => {
+  const { rooms, room, post, say } = await setUp(t);
+  rooms.setRules(room.id, { responders: 'mentioned' });
+  say('@Externo investigá esto');
+  post('empiezo');
+  say('mientras tanto, otra cosa');
+  say('y otra más');
+  post('terminé');
+  assert.throws(() => post('algo más'), /Nadie te convocó/);
+});
+
+test('silenciar, quitar o detener cancela el encargo, y una mención de otro agente no lo crea', async (t) => {
+  const { rooms, room, external, agents, post, say, act } = await setUp(t);
+  rooms.setRules(room.id, { responders: 'mentioned' });
+  const pending = () => {
+    say('@Externo investigá');
+    say('otra cosa');
+  };
+  pending();
+  rooms.setMuted(room.id, external, true);
+  rooms.setMuted(room.id, external, false);
+  assert.throws(() => post('tarde'), /Nadie te convocó/);
+
+  pending();
+  rooms.leave(room.id, external, 'human');
+  rooms.join(room.id, external);
+  assert.throws(() => post('tarde'), /Nadie te convocó/);
+
+  pending();
+  await act('POST', 'stop');
+  say('sigamos');
+  assert.throws(() => post('tarde'), /Nadie te convocó/);
+
+  const other = agents.idByToken(agents.create('Otro').token)!;
+  rooms.join(room.id, other);
+  say('@Otro hola');
+  rooms.postMessage({ roomId: room.id, author: other, body: '@Externo ¿y vos?' });
+  say('otra cosa');
+  assert.throws(() => post('tarde'), /Nadie te convocó/);
+});
+
+test('repetir el mismo texto sin leer no se publica, con cualquier client_id', async (t) => {
+  const { rooms, room, external, agents, say } = await setUp(t);
+  const other = agents.idByToken(agents.create('Otro').token)!;
+  rooms.join(room.id, other);
+  say('@Externo y @Otro, ¿qué opinan?');
+  rooms.readUnread(room.id, external);
+  rooms.postMessage({ roomId: room.id, author: other, body: 'yo primero' });
+  const send = (clientId?: string) =>
+    rooms.postAsExternal({ roomId: room.id, author: external, body: 'que sí', ...(clientId && { clientId }) });
+  assert.ok('missed' in send());
+  assert.ok('missed' in send());
+  assert.ok('missed' in send('nuevo'));
+  assert.ok('missed' in send('otro'));
+  rooms.readUnread(room.id, external);
+  assert.ok('event' in send());
+});
+
+test('wait entrega todas las páginas de lo que despertó al agente', async (t) => {
+  const { rooms, room, external, agents, say } = await setUp(t);
+  const other = agents.idByToken(agents.create('Otro').token)!;
+  rooms.join(room.id, other);
+  say('@Externo y @Otro, lean');
+  const long = 'x'.repeat(15_000);
+  for (const part of ['1', '2', '3']) rooms.postMessage({ roomId: room.id, author: other, body: part + long });
+  const seen: string[] = [];
+  for (;;) {
+    const page = await rooms.waitForUnread(room.id, external, 50, new AbortController().signal);
+    if (page.events.length === 0) break;
+    seen.push(...page.events.filter(({ type }) => type === 'message').map(({ body }) => body![0]!));
+  }
+  assert.deepEqual(seen, ['@', '1', '2', '3']);
+});
+
+test('wait vuelve a esperar aunque lo último sea un evento que no se entrega', async (t) => {
+  const { db, rooms, room, external, agents, say } = await setUp(t);
+  const other = agents.idByToken(agents.create('Otro').token)!;
+  rooms.join(room.id, other);
+  say('@Externo y @Otro, lean');
+  for (const part of ['1', '2', '3']) rooms.postMessage({ roomId: room.id, author: other, body: part.repeat(15_000) });
+  db.prepare(`INSERT INTO events (room_id, type, author, created_at) VALUES (?, 'turn_end', 'system', '')`).run(room.id);
+  const wait = () => rooms.waitForUnread(room.id, external, 100, new AbortController().signal);
+  while ((await wait()).hasMore);
+  const startedAt = performance.now();
+  assert.deepEqual((await wait()).events, []);
+  assert.ok(performance.now() - startedAt >= 80);
+});
+
+test('una convocatoria de una versión anterior sigue valiendo', async (t) => {
+  const { db, room, external, post } = await setUp(t);
+  db.prepare(`INSERT INTO events (room_id, type, author, body, meta, created_at) VALUES (?, 'message', 'human', '@Externo hola', ?, '')`)
+    .run(room.id, JSON.stringify({ mentions: [external] }));
+  assert.equal(post('acá estoy').body, 'acá estoy');
 });

@@ -5,7 +5,7 @@ import { RequestError } from './errors.ts';
 import { listFiles } from './git.ts';
 import { LEFTOVER } from './publish.ts';
 import { ENVELOPE_BYTES, fitText, MAX_RESPONSE_BYTES, sizeOf } from './response.ts';
-import { requireNotBlind, requireOpen, type Rooms, type Turn } from './rooms.ts';
+import { requireNotBlind, requireOpen, type Rooms, type RepoAccess } from './rooms.ts';
 
 export const MAX_FILE_BYTES = 1_000_000;
 const MAX_TURN_BYTES = 200_000;
@@ -132,7 +132,7 @@ export class Repos {
     this.#changes = changes;
   }
 
-  requireEditable(turn: Turn): string {
+  requireEditable(turn: RepoAccess): string {
     requireOpen(turn);
     requireNotBlind(turn);
     const { repo, editor } = this.#rooms.find(turn.roomId);
@@ -140,12 +140,12 @@ export class Repos {
     return repo;
   }
 
-  requireReadable(turn: Turn): void {
+  requireReadable(turn: RepoAccess): void {
     requireOpen(turn);
     if (!this.#rooms.find(turn.roomId).repo) throw new RequestError(409, 'Esta sala no tiene un repo asociado.');
   }
 
-  async open(turn: Turn, root: string, requested: string) {
+  async open(turn: RepoAccess, root: string, requested: string) {
     const entries = this.#changes.entries(turn.roomId);
     const wanted = keyOf(asRepoPath(requested));
     const path = (await this.#paths(root, entries)).find((listed) => keyOf(listed) === wanted);
@@ -155,7 +155,7 @@ export class Repos {
     return { path, bytes: reading.bytes, entry: entries.get(wanted) };
   }
 
-  list(turn: Turn, { path: folder, cursor }: Scope) {
+  list(turn: RepoAccess, { path: folder, cursor }: Scope) {
     return this.#deliver(turn, async (root, check) => {
       const entries = this.#changes.entries(turn.roomId);
       const paths = within(await this.#paths(root, entries), folder);
@@ -178,7 +178,7 @@ export class Repos {
     });
   }
 
-  read(turn: Turn, { path: requested, from_line: from = 1 }: Range) {
+  read(turn: RepoAccess, { path: requested, from_line: from = 1 }: Range) {
     return this.#deliver(turn, async (root) => {
       const { path, bytes } = await this.open(turn, root, requested);
       const { editor } = this.#rooms.find(turn.roomId);
@@ -213,7 +213,7 @@ export class Repos {
     });
   }
 
-  search(turn: Turn, { query, path: folder, cursor }: Scope & { query: string }) {
+  search(turn: RepoAccess, { query, path: folder, cursor }: Scope & { query: string }) {
     return this.#deliver(turn, async (root, check) => {
       const from = parseSearchCursor(cursor);
       const entries = this.#changes.entries(turn.roomId);
@@ -268,18 +268,18 @@ export class Repos {
     return own.length === 0 ? listed : [...listed, ...own].sort();
   }
 
-  #authorize(turn: Turn): string {
+  #authorize(turn: RepoAccess): string {
     requireOpen(turn);
     const { repo } = this.#rooms.find(turn.roomId);
     if (!repo) throw new RequestError(409, 'Esta sala no tiene un repo asociado.');
     if (turn.repoBytes >= MAX_TURN_BYTES) {
-      throw new RequestError(409, 'Llegaste al máximo de lectura del repo en este turno. Respondé con lo que ya leíste.');
+      throw new RequestError(409, `Llegaste al máximo de lectura del repo en ${turn.id ? 'este turno' : 'esta ronda'}. Respondé con lo que ya leíste.`);
     }
     return repo;
   }
 
   // El permiso se revisa también después de leer: la persona pudo quitar el repo mientras tanto.
-  async #deliver<T>(turn: Turn, work: (root: string, check: () => void) => Promise<T>): Promise<T> {
+  async #deliver<T>(turn: RepoAccess, work: (root: string, check: () => void) => Promise<T>): Promise<T> {
     const root = this.#authorize(turn);
     const check = () => {
       if (this.#authorize(turn) !== root) throw new RequestError(409, 'El repo de la sala cambió.');

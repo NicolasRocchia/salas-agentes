@@ -4,7 +4,7 @@ import type { ChangeKind, PendingChange, PendingChanges } from '../shared/types.
 import { HUMAN_ID } from './db.ts';
 import { RequestError } from './errors.ts';
 import { cleanUp, hash, inspect, missingFolders, publish, rollBack, type Publication, type Step } from './publish.ts';
-import { requireOpen, type Rooms, type Turn } from './rooms.ts';
+import { requireOpen, type Rooms, type RepoAccess } from './rooms.ts';
 
 const MAX_EDITS = 100;
 const MAX_FILES = 200;
@@ -108,7 +108,7 @@ export class Changes {
   }
 
   // Todo lo que decide va después del último await: en el medio pudo cambiar el turno, el repo o el archivo.
-  record(turn: Turn, edit: Edit): void {
+  record(turn: RepoAccess, edit: Edit): void {
     this.#rooms.change(turn.roomId, (room) => {
       requireOpen(turn);
       if (turn.answered || turn.passed) {
@@ -118,7 +118,7 @@ export class Changes {
         throw new RequestError(409, 'La persona cambió el acceso al repo: no se guardó.');
       }
       if (turn.repoEdits >= MAX_EDITS) {
-        throw new RequestError(409, `Llegaste a ${MAX_EDITS} ediciones en este turno. Respondé con send.`);
+        throw new RequestError(409, `Llegaste a ${MAX_EDITS} ediciones en ${turn.id ? 'este turno' : 'esta ronda'}. Respondé con send.`);
       }
       const rows = this.#rows(turn.roomId);
       const previous = rows.find(({ path }) => keyOf(path) === keyOf(edit.path));
@@ -273,7 +273,7 @@ export class Changes {
   }
 
   #names(roomId: string): Map<string, string> {
-    return new Map(this.#rooms.find(roomId).participants.map(({ id, name }) => [id, name]));
+    return new Map(this.#rooms.everyone(roomId).map(({ id, name }) => [id, name]));
   }
 
   #remove(roomId: string, path: string): void {

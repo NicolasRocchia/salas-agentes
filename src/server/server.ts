@@ -13,6 +13,7 @@ import { Changes } from './changes.ts';
 import { openDatabase } from './db.ts';
 import { Documents } from './documents.ts';
 import { Moderator } from './moderator.ts';
+import { createChatLauncher } from './open-chat.ts';
 import { projectRoot } from './paths.ts';
 import { createRemoteApp, type RemoteOptions } from './remote.ts';
 import { Rooms } from './rooms.ts';
@@ -31,6 +32,7 @@ interface ServerOptions {
   remotePort?: number;
   extraPorts?: number[];
   pickFolder?: PickFolder;
+  openLocalChats?: boolean;
 }
 
 const hostsOf = (port: number) => [`${HOST}:${port}`, `localhost:${port}`];
@@ -53,7 +55,7 @@ async function openRemote(shared: Omit<RemoteOptions, 'allowedHosts'>, port: num
   return remote;
 }
 
-export async function startServer({ dataDir, port, remotePort, extraPorts = [], pickFolder }: ServerOptions) {
+export async function startServer({ dataDir, port, remotePort, extraPorts = [], pickFolder, openLocalChats = false }: ServerOptions) {
   // Antes de abrir la base: migrarla rompería otra copia de la app, más vieja, que siga abierta.
   await requireFreePort(port);
   mkdirSync(dataDir, { recursive: true });
@@ -62,13 +64,14 @@ export async function startServer({ dataDir, port, remotePort, extraPorts = [], 
   const documents = new Documents(db, rooms);
   const changes = new Changes(db, rooms);
   const runs = new Runs({ db, rooms, changes, dir: runsDir(dataDir) });
+  const localMcpUrl = `http://${HOST}:${port}/mcp`;
   const moderator = new Moderator({
     rooms,
     documents,
     changes,
     runs,
     adapters: [new ClaudeCodeAdapter(), new CodexAdapter()],
-    mcpUrl: `http://${HOST}:${port}/mcp`,
+    mcpUrl: localMcpUrl,
   });
   const shared = { agents: new Agents(db), rooms, documents, changes, runs };
   const app = await createApp({
@@ -76,7 +79,9 @@ export async function startServer({ dataDir, port, remotePort, extraPorts = [], 
     moderator,
     allowedHosts: [port, ...extraPorts].flatMap(hostsOf),
     webDir: join(projectRoot, 'dist/web'),
+    localMcpUrl,
     ...(pickFolder && { pickFolder }),
+    ...(openLocalChats && { openChat: createChatLauncher(join(dataDir, 'chats'), localMcpUrl) }),
   });
 
   try {

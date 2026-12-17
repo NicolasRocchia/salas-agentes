@@ -333,13 +333,16 @@ test('la API suma un agente, lo reutiliza y rechaza datos no válidos', async (t
     { name: 'Claude', adapter: 'codex', model: 'gpt-6-astra' },
     { name: 'Externo', adapter: 'claude-code', model: 'opus' },
     { name: 'Con espacio', adapter: 'claude-code', model: 'opus' },
-    { name: 'Otro', adapter: 'codex', model: 'opus' },
-    { name: 'Otro', adapter: 'claude-code', model: 'toString' },
+    { name: 'Otro', adapter: 'codex', model: null },
+    { name: 'Otro', adapter: 'codex', model: 'gpt-7' },
+    { name: 'Otro', adapter: 'codex', model: '--resume' },
+    { name: 'Otro', adapter: 'codex', model: 'con espacio' },
+    { name: 'Otro', adapter: 'codex', model: '' },
     { name: 'Otro', adapter: 'external', model: 'opus' },
   ]) {
     statuses.push((await add(payload)).statusCode);
   }
-  assert.deepEqual(statuses, [200, 409, 409, 400, 400, 400, 400]);
+  assert.deepEqual(statuses, [200, 409, 409, 400, 200, 200, 400, 400, 400, 400]);
 });
 
 test('la base de una versión anterior conserva sus salas', (t) => {
@@ -359,6 +362,7 @@ test('la base de una versión anterior conserva sus salas', (t) => {
     ALTER TABLE room_agents DROP COLUMN muted;
     ALTER TABLE room_agents DROP COLUMN role;
     ALTER TABLE room_agents DROP COLUMN present;
+    ALTER TABLE room_agents DROP COLUMN reads_repo;
     UPDATE rooms SET status = 'paused', rules = json_set(rules, '$.turnTimeoutMs', 300000);
     PRAGMA user_version = 1;`);
   db.close();

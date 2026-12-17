@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
-import { startApp, until } from './helpers.ts';
+import { connect, startApp, until } from './helpers.ts';
 import { setUp as setUpTurns } from './moderator-setup.ts';
 
 type Json = Record<string, any>;
@@ -52,11 +52,13 @@ async function setUp(t: TestContext) {
 }
 
 test('dos chats entran sin token, cada uno con su nombre, y no se mezclan', async (t) => {
-  const { room, call, enter } = await setUp(t);
+  const { room, call, enter, say } = await setUp(t);
   assert.deepEqual((await call('rooms_list')).rooms.map(({ id }: Json) => id), [room.id]);
   const ana = await enter('Revisora');
   const beto = await enter('Tester');
   assert.notEqual(ana.key, beto.key);
+  say('@Revisora saludá');
+  await ana.call('read');
   await beto.call('read');
   await ana.call('send', { body: 'Hola @Tester' });
   const { events } = await beto.call('wait', { timeout: 5 });
@@ -133,11 +135,13 @@ test('sin una key válida no se lee ni se publica', async (t) => {
 });
 
 test('un agente con token propio sigue entrando sin key y conserva su nombre', async (t) => {
-  const { call, agents } = await setUp(t);
+  const { call, agents, say } = await setUp(t);
   const { token } = agents.create('Terminal');
   assert.match((await call('room_join', { name: 'Terminal' })).error, /Ya existe/);
   const joined = await call('room_join', {}, token);
   assert.deepEqual([joined.you, joined.key], ['Terminal', undefined]);
+  say('@Terminal hola');
+  await call('read', {}, token);
   assert.ok((await call('send', { body: 'Hola' }, token)).seq);
 });
 
@@ -181,7 +185,7 @@ test('volver enseguida no revive la espera anterior ni pierde mensajes', async (
   await until(() => spy.mock.callCount() === 1);
   rooms.leave(room.id, ana.id, 'human');
   rooms.join(room.id, ana.id);
-  say('Para la espera nueva');
+  say('@Ana para la espera nueva');
   assert.match((await old).error, /Ya no estás en esa sala/);
   const { events } = await ana.call('wait', { timeout: 5 });
   assert.deepEqual(events.map(({ type }: Json) => type), ['leave', 'join', 'message']);
@@ -238,6 +242,7 @@ test('solo frena una mención real a quien ya salió', async (t) => {
     assert.throws(() => say(body), /Types ya no está/, body);
   }
   assert.deepEqual(say('@Beto/@Nadie').mentions, [beto.id]);
+  await beto.call('read');
   assert.ok((await beto.call('send', { body: 'Coincido con @Types' })).seq);
 });
 
@@ -245,10 +250,42 @@ test('el historial y el documento conservan el nombre de quien salió', async (t
   const { documents, room, enter, say, remove } = await setUp(t);
   const ana = await enter('Ana');
   const beto = await enter('Beto');
+  say('@Ana anotá los riesgos');
   await ana.call('doc_patch', { section: 'Riesgos', content: 'Uno', reason: 'Primera versión' });
   say('Hola @Ana');
   await remove(ana.id);
   assert.equal(documents.view(room.id).sections[0]!.authorName, 'Ana');
   const { events } = await beto.call('read', { since: 0 });
   assert.deepEqual(events.find((event: Json) => event.mentions).mentions, ['Ana']);
+});
+
+test('la sala muestra quién escucha, sin eventos nuevos ni despertar a nadie', async (t) => {
+  const { app, host, rooms, room, enter, remove } = await setUp(t);
+  const ana = await enter('Ana');
+  const beto = await enter('Beto');
+  const presence = (id: string) => rooms.find(room.id).participants.find((each) => each.id === id)!.presence!;
+  assert.deepEqual(presence(ana.id), { waiting: false, lastContactAt: null });
+  await ana.call('read');
+  assert.equal(presence(ana.id).waiting, false);
+  assert.ok(presence(ana.id).lastContactAt);
+
+  const tab = await connect(t, app, host);
+  const before = rooms.eventsSince(room.id, 0).length;
+  const first = ana.call('wait', { timeout: 0.3 });
+  const second = ana.call('wait', { timeout: 0.9 });
+  await until(() => presence(ana.id).waiting);
+  await first;
+  assert.equal(presence(ana.id).waiting, true);
+  await second;
+  assert.equal(presence(ana.id).waiting, false);
+  assert.equal(rooms.eventsSince(room.id, 0).length, before);
+  const published = tab.received.filter((message) => message.type === 'room').length;
+  t.diagnostic(`salas publicadas por dos esperas: ${published}`);
+
+  const waiting = beto.call('wait');
+  await until(() => presence(beto.id).waiting);
+  await remove(beto.id);
+  assert.match((await waiting).error, /Ya no estás/);
+  await beto.call('room_join');
+  assert.deepEqual(presence(beto.id), { waiting: false, lastContactAt: null });
 });

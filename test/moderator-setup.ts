@@ -83,6 +83,8 @@ export async function setUp(t: TestContext) {
   const started = await startApp(t, [], [adapter, codex]);
   const { rooms, agents, db } = started;
   const room = rooms.create('Pruebas');
+  // Estos tests convocan con menciones; la regla inicial se prueba aparte.
+  db.prepare('UPDATE rooms SET rules = ? WHERE id = ?').run(JSON.stringify({ ...room.rules, responders: 'mentioned' }), room.id);
   const addAgent = (name: string, roomId = room.id, adapterId = 'claude-code') => {
     const id = agents.ensureManaged(name, adapterId, 'haiku');
     rooms.join(roomId, id);

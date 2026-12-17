@@ -4,6 +4,10 @@ export const MAX_MESSAGES_PER_ROUND = 30;
 export const MAX_ROLE_CHARS = 500;
 export const MAX_COMMAND_CHARS = 300;
 
+export type AdapterStatus =
+  | { ok: true; version: string; models: Record<string, string> | null; loggedIn: boolean | null }
+  | { ok: false; problem: string };
+
 export interface RoomRules {
   responders: 'mentioned' | 'all';
   maxAgentMessagesPerRound: number;
@@ -35,6 +39,11 @@ export type EventType =
   | 'doc_patch'
   | 'error';
 
+export interface ExternalPresence {
+  waiting: boolean;
+  lastContactAt: string | null;
+}
+
 export interface Participant {
   id: string;
   name: string;
@@ -43,6 +52,8 @@ export interface Participant {
   color: string | null;
   muted: boolean;
   role: string | null;
+  presence?: ExternalPresence;
+  readsRepo?: boolean;
 }
 
 export type Person = Pick<Participant, 'id' | 'name' | 'adapter' | 'color'>;
@@ -69,6 +80,7 @@ export type RunState =
 
 export interface Run {
   id: string;
+  repo: string | null;
   command: string;
   state: RunState;
   requestedBy: string;
@@ -114,6 +126,7 @@ export interface RoomEvent {
   blind: boolean;
   repoFiles: string[];
   repoChanged: string[];
+  called: string[];
   createdAt: string;
 }
 

@@ -1,5 +1,5 @@
 import { RequestError } from './errors.ts';
-import { nameKey } from './names.ts';
+import { nameKey } from '../shared/names.ts';
 
 export const MAX_DOCUMENT_CHARS = 100_000;
 const MAX_TITLE_CHARS = 120;

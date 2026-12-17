@@ -1,5 +1,8 @@
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 import type { AdapterEvent, AgentAdapter, TurnRequest, TurnResult } from './adapter.ts';
 import {
+  askStatus,
   cleanResult,
   CliProcess,
   isAtLeast,
@@ -8,9 +11,32 @@ import {
   type Message,
   type Program,
 } from './cli-process.ts';
+import { programDirs } from './find-program.ts';
 
 const MIN_VERSION = '2.1.259';
+const NOT_FOUND = 'No encontré Claude Code. Instalalo y comprobá que "claude" funcione en una terminal.';
 const NEEDS_LOGIN = /not logged in|\/login|OAuth|authenticat/i;
+
+export function findClaude(): Program | null {
+  const file = process.platform === 'win32' ? 'claude.exe' : 'claude';
+  for (const dir of programDirs()) {
+    // npm deja en su carpeta solo un .cmd: el programa está adentro del paquete.
+    const paths = [join(dir, file), join(dir, 'node_modules', '@anthropic-ai', 'claude-code', 'bin', file)];
+    const command = paths.find(existsSync);
+    if (command) return { command, prefix: [] };
+  }
+  return null;
+}
+
+// La respuesta trae también el correo y la organización: se lee solo loggedIn, y nada se guarda ni se registra.
+export function parseLogin(output: string): boolean | null {
+  try {
+    const { loggedIn } = JSON.parse(output);
+    return typeof loggedIn === 'boolean' ? loggedIn : null;
+  } catch {
+    return null;
+  }
+}
 
 function buildArguments(request: TurnRequest): string[] {
   const mcp = {
@@ -44,18 +70,25 @@ function buildArguments(request: TurnRequest): string[] {
 export class ClaudeCodeAdapter implements AgentAdapter {
   readonly id = 'claude-code';
   readonly inactivityTimeoutMs = 5 * 60 * 1000;
-  readonly #program: Program;
+  readonly #find: () => Program | null;
 
-  constructor(program: Program = { command: 'claude', prefix: [] }) {
-    this.#program = program;
+  constructor(find: () => Program | null = findClaude) {
+    this.#find = find;
+  }
+
+  async loggedIn(): Promise<boolean | null> {
+    const program = this.#find();
+    return program && parseLogin((await askStatus(program, ['auth', 'status'])).stdout);
   }
 
   async detect(): ReturnType<AgentAdapter['detect']> {
+    const program = this.#find();
+    if (!program) return { ok: false, problem: NOT_FOUND };
     let output: string;
     try {
-      output = await readVersion(this.#program);
+      output = await readVersion(program);
     } catch {
-      return { ok: false, problem: 'No encontré Claude Code. Instalalo y comprobá que "claude" funcione en una terminal.' };
+      return { ok: false, problem: `Encontré Claude Code en ${program.command}, pero no respondió a --version.` };
     }
     const version = /^(\d+\.\d+\.\d+)/.exec(output)?.[1];
     if (version && isAtLeast(version, MIN_VERSION)) return { ok: true, version };
@@ -66,8 +99,13 @@ export class ClaudeCodeAdapter implements AgentAdapter {
   }
 
   async *run(request: TurnRequest, signal: AbortSignal): AsyncGenerator<AdapterEvent> {
+    const program = this.#find();
+    if (!program) {
+      yield { type: 'result', result: { ok: false, error: NOT_FOUND, exitCode: null } };
+      return;
+    }
     const args = buildArguments(request);
-    const cli = new CliProcess(this.#program, args, request, signal);
+    const cli = new CliProcess(program, args, request, signal);
     let final: Message | undefined;
     try {
       const content = { type: 'user', message: { role: 'user', content: request.prompt } };
@@ -91,10 +129,8 @@ export class ClaudeCodeAdapter implements AgentAdapter {
 }
 
 function readResult(final: Message | undefined, exit: Awaited<ReturnType<CliProcess['exit']>>): TurnResult {
-  const { exitCode, stderr, failedToStart } = exit;
-  if (failedToStart) {
-    return { ok: false, error: 'No pude iniciar Claude Code. Comprobá que "claude" funcione en una terminal.', exitCode };
-  }
+  const { exitCode, stderr, startProblem } = exit;
+  if (startProblem) return { ok: false, error: `No pude iniciar Claude Code. ${startProblem}.`, exitCode };
   if (!final) {
     const reason = stderr || `código de salida ${exitCode}`;
     return { ok: false, error: `Claude Code terminó sin dar un resultado: ${reason}`, exitCode };

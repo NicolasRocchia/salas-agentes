@@ -1,15 +1,16 @@
 import assert from 'node:assert/strict';
-import { join } from 'node:path';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { test } from 'node:test';
-import { ClaudeCodeAdapter } from '../src/server/adapters/claude-code.ts';
-import { commandOf, onEnd, runAdapter } from './helpers.ts';
+import { ClaudeCodeAdapter, findClaude, parseLogin } from '../src/server/adapters/claude-code.ts';
+import { commandOf, onEnd, runAdapter, tempDir } from './helpers.ts';
 
-const fake = new ClaudeCodeAdapter({
+const fake = new ClaudeCodeAdapter(() => ({
   command: process.execPath,
   prefix: [join(import.meta.dirname, 'fake-claude.mjs')],
-});
+}));
 
-const missing = new ClaudeCodeAdapter({ command: 'no-existe-este-programa', prefix: [] });
+const missing = new ClaudeCodeAdapter(() => null);
 
 test('informa la sesión y el resultado, y el comando no lleva el token', async () => {
   const { events, result } = await runAdapter(fake, { prompt: 'línea 1\nlínea "2" áé', sessionId: 'abc', model: 'sonnet' });
@@ -33,7 +34,7 @@ test('si el proceso se cae, informa el motivo sin el token', async () => {
 
 test('si el programa no existe, termina con un error', async () => {
   const { result } = await runAdapter(missing);
-  assert.match(result.error!, /No pude iniciar/);
+  assert.match(result.error!, /No encontré Claude Code/);
 });
 
 test('abortar corta el proceso, antes o durante el turno', async () => {
@@ -52,4 +53,31 @@ test('detecta la versión instalada y rechaza una vieja', async (t) => {
   assert.ok(!old.ok && /claude update/.test(old.problem));
   const absent = await missing.detect();
   assert.ok(!absent.ok && /No encontré/.test(absent.problem));
+});
+
+const broken = new ClaudeCodeAdapter(() => ({ command: join(import.meta.dirname, 'no-existe.exe'), prefix: [] }));
+
+test('distingue un programa que falta de una carpeta de trabajo que falta', async () => {
+  assert.match((await runAdapter(missing)).result.error!, /No encontré Claude Code/);
+  assert.match((await runAdapter(broken)).result.error!, /No existe el programa/);
+  const workdir = join(import.meta.dirname, 'no-existe');
+  assert.match((await runAdapter(fake, { workdir })).result.error!, /Falta la carpeta de trabajo/);
+});
+
+test('lee solo si hay sesión, y ante la duda no afirma nada', () => {
+  assert.equal(parseLogin('{"loggedIn":true,"email":"a@b.c"}'), true);
+  assert.equal(parseLogin('{"loggedIn":false}'), false);
+  for (const output of ['', 'unknown command', 'null', '{}', '{"loggedIn":"no"}']) assert.equal(parseLogin(output), null, output);
+});
+
+test('encuentra Claude Code instalado con npm, que en su carpeta solo deja un .cmd', (t) => {
+  const dir = tempDir(t);
+  const file = process.platform === 'win32' ? 'claude.exe' : 'claude';
+  const executable = join(dir, 'node_modules', '@anthropic-ai', 'claude-code', 'bin', file);
+  mkdirSync(dirname(executable), { recursive: true });
+  writeFileSync(executable, '');
+  const before = process.env.PATH;
+  onEnd(t, () => (process.env.PATH = before));
+  process.env.PATH = dir;
+  assert.equal(findClaude()?.command, executable);
 });

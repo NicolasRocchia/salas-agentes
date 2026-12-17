@@ -8,7 +8,7 @@ import { isIgnored, isLink } from './git.ts';
 import { LEFTOVER, resolveFolder } from './publish.ts';
 import { asRepoPath, isExcluded, MAX_FILE_BYTES, type Repos } from './repo.ts';
 import { ENVELOPE_BYTES, fitText, MAX_RESPONSE_BYTES } from './response.ts';
-import type { Turn } from './rooms.ts';
+import type { RepoAccess } from './rooms.ts';
 
 const MAX_PATH_CHARS = 240;
 const RESERVED = /^(con|prn|aux|nul|com[0-9¹²³]|lpt[0-9¹²³]|conin\$|conout\$)\s*(\.|$)/i;
@@ -63,7 +63,7 @@ export class RepoEditor {
     this.#changes = changes;
   }
 
-  async edit(turn: Turn, change: Change & { revision: string; old_text: string; new_text: string }) {
+  async edit(turn: RepoAccess, change: Change & { revision: string; old_text: string; new_text: string }) {
     const found = await this.#open(turn, change.path, change.revision);
     const content = encode(replaceOnce(decode(found.bytes), change.old_text, change.new_text));
     if (Buffer.compare(content, found.bytes) === 0) throw refuse('el texto nuevo es igual al anterior.');
@@ -71,14 +71,14 @@ export class RepoEditor {
     return { path: found.path, revision: revisionOf(content) };
   }
 
-  async remove(turn: Turn, change: Change & { revision: string }) {
+  async remove(turn: RepoAccess, change: Change & { revision: string }) {
     const found = await this.#open(turn, change.path, change.revision);
     decode(found.bytes);
     this.#changes.record(turn, { ...found, content: null, reason: change.reason });
     return { path: found.path, deleted: true };
   }
 
-  async create(turn: Turn, change: Change & { content: string }) {
+  async create(turn: RepoAccess, change: Change & { content: string }) {
     const root = this.#repos.requireEditable(turn);
     const requested = change.path.replaceAll('\\', '/').replace(/^(\.\/)+/, '');
     const segments = requested.split('/');
@@ -115,7 +115,7 @@ export class RepoEditor {
     return { path, revision: revisionOf(content) };
   }
 
-  review(turn: Turn, requested?: string) {
+  review(turn: RepoAccess, requested?: string) {
     this.#repos.requireReadable(turn);
     if (requested === undefined) return this.#changes.summary(turn.roomId);
     const entry = this.#changes.entries(turn.roomId).get(keyOf(asRepoPath(requested)));
@@ -133,7 +133,7 @@ export class RepoEditor {
     };
   }
 
-  async #open(turn: Turn, requested: string, revision: string) {
+  async #open(turn: RepoAccess, requested: string, revision: string) {
     const root = this.#repos.requireEditable(turn);
     const { path, bytes, entry } = await this.#repos.open(turn, root, requested);
     if (revisionOf(bytes) !== revision) {
