@@ -45,7 +45,7 @@ El moderador lanza el CLI de un agente cuando le toca. El agente lee y escribe e
 
 ## Tools MCP
 
-Hay dieciocho tools: siete para la sala en la etapa 1, dos para el documento en la etapa 2, cinco para leer y revisar el repo, si la sala tiene uno, y cuatro para el agente que la persona elige como editor.
+Hay diecinueve tools: siete para la sala en la etapa 1, dos para el documento en la etapa 2, cinco para leer y revisar el repo, si la sala tiene uno, y cinco para el agente que la persona elige como editor.
 
 | Tool | Etapa | Parámetros | Devuelve |
 | --- | --- | --- | --- |
@@ -67,6 +67,7 @@ Hay dieciocho tools: siete para la sala en la etapa 1, dos para el documento en 
 | `repo_create` | Edición | `path`, `content`, `reason` | `revision`, o rechazo si ya existe |
 | `repo_delete` | Edición | `path`, `revision`, `reason` | Confirmación, o rechazo si el archivo cambió |
 | `repo_run` | Edición | `command`, `reason` | Confirmación del pedido. El resultado llega en otro turno |
+| `repo_commit` | Edición | `message` | Confirmación de la propuesta. No commitea: decide la persona |
 
 - **Identidad de los que lanza la app:** un token por turno, en el encabezado HTTP, que vive solo en memoria.
 - **Identidad de los externos:** el servidor MCP se registra una vez por CLI, sin token, y todos los chats comparten esa conexión. Por eso cada chat elige su nombre en `room_join` y recibe una `key`, que pasa como parámetro en todas sus llamadas. Se guarda solo el hash. Quien se conecta con un token permanente en el encabezado no la necesita.
@@ -97,6 +98,9 @@ CREATE TABLE rooms (
   repo TEXT,                             -- carpeta que los agentes pueden leer, o NULL
   editor TEXT REFERENCES agents(id),     -- el único agente que puede editar el repo, o NULL
   repo_version INTEGER NOT NULL DEFAULT 0, -- sube con cada cambio pendiente, para refrescar la interfaz
+  commit_message TEXT,                   -- mensaje de commit que propuso el editor, o NULL
+  commit_by TEXT REFERENCES agents(id),  -- quién lo propuso
+  commit_version INTEGER,                -- el repo_version para el que vale la propuesta
   created_at TEXT NOT NULL
 );
 
@@ -124,7 +128,7 @@ CREATE TABLE room_agents (
 CREATE TABLE events (
   seq INTEGER PRIMARY KEY AUTOINCREMENT,
   room_id TEXT NOT NULL REFERENCES rooms(id),
-  type TEXT NOT NULL,                    -- message | join | leave | turn_start | turn_end | pause | resume | stop | retry | mute | unmute | rules | repo | repo_edit | repo_apply | repo_discard | run_request | run_reject | run_start | run_end | role | notice | doc_patch | error
+  type TEXT NOT NULL,                    -- message | join | leave | turn_start | turn_end | pause | resume | stop | retry | mute | unmute | rules | repo | repo_edit | repo_apply | repo_discard | commit_request | repo_commit | run_request | run_reject | run_start | run_end | role | notice | doc_patch | error
   author TEXT NOT NULL REFERENCES agents(id),
   body TEXT,
   meta TEXT,                             -- JSON: menciones, turno, ronda a ciegas, comando, código de salida, duración, costo
@@ -167,6 +171,14 @@ CREATE TABLE repo_publications (         -- aplicaciones sin terminar, para recu
   room_id TEXT NOT NULL REFERENCES rooms(id),
   state TEXT NOT NULL,                   -- applying | applied
   plan TEXT NOT NULL                     -- JSON: archivos con su huella anterior y posterior
+);
+
+CREATE TABLE repo_commits (              -- commits sin terminar, para saber qué pasó después de una caída
+  id TEXT PRIMARY KEY,
+  room_id TEXT NOT NULL REFERENCES rooms(id),
+  repo TEXT NOT NULL,
+  head TEXT NOT NULL,                    -- el commit en el que estaba la rama antes de empezar
+  message TEXT NOT NULL
 );
 
 CREATE TABLE repo_runs (
@@ -334,11 +346,28 @@ Se descartó clonar el repo y usar `git apply`. El clon se desincroniza cuando l
 - **Conflictos entre agentes:** cada archivo tiene una `revision` que se obtiene leyéndolo, y `old_text` tiene que ser único.
 - **Límites:** 100 ediciones por turno, y 200 archivos y 10 MB pendientes por sala.
 - **Lo que ve cada agente:** todos los turnos traen la lista de cambios pendientes. Las ediciones no van una por una en los mensajes nuevos.
-- **Aplicar:** solo sin un turno en curso, y solo si los cambios son los que la persona estaba viendo. Si algún archivo cambió en la carpeta desde que se editó, no se aplica nada. No se commitea.
+- **Aplicar:** solo sin un turno en curso, y solo si los cambios son los que la persona estaba viendo. Si algún archivo cambió en la carpeta desde que se editó, no se aplica nada. No se commitea, salvo que la persona elija **Aplicar y commitear**.
 - **Cómo se escribe:** cada archivo se aparta con un cambio de nombre, se compara con lo esperado y recién entonces se pone el nuevo, sin pisar nada que haya aparecido. Es síncrono, así que no se cruza con otra sala ni con una edición.
 - **Si algo falla:** se deshace solo lo que hizo la app. Si otro programa guardó una versión en el medio, quedan las dos y se avisa. Si la app se cae en el medio, se deshace al reabrirla y los cambios siguen pendientes.
 - **Cambios pendientes:** impiden cambiar el repo. Primero se aplican o se descartan.
 - **Límite conocido:** aplicar puede ejecutar código enseguida si un proceso vigila la carpeta, como `npm run dev`. La pestaña lo avisa y destaca los archivos que otras herramientas ejecutan u obedecen, pero cualquier archivo de código puede hacerlo.
+
+### Commits
+
+El editor no commitea: propone el mensaje con `repo_commit` y la persona decide. **Aplicar y commitear** aplica los cambios como siempre y después commitea solo esos archivos, en la rama actual, con el usuario de Git de la persona. La app no hace push ni agrega nada al mensaje.
+
+Se descartó que el agente commitee por su cuenta: nada llega a la carpeta sin que la persona lo revise. También se descartó armar el commit con un index aparte, porque saltea los hooks y la firma, y deja el index real desfasado.
+
+- **Propuesta:** una por sala, con el mensaje y quién lo propuso. Vale para los cambios que había en ese momento: cualquier edición, aplicación o descarte la borra. La persona puede cambiar el mensaje, o escribir uno sin que nadie lo proponga.
+- **Mensaje:** hasta 2.000 caracteres, sin caracteres invisibles ni espacios especiales. Se limpia igual que lo haría Git, para poder reconocer el commit después.
+- **Antes de escribir nada** se rechaza si el repo tiene un merge, rebase, cherry-pick, revert o bisect a medias, conflictos sin resolver, un `index.lock`, sparse checkout, HEAD suelto o ningún commit. También si alguno de esos archivos ya tiene cambios preparados (staged), porque el commit los pisaría, o si la rama se movió desde que la persona abrió la revisión. Tampoco se commitea con una ronda a ciegas abierta.
+- **Qué entra:** las rutas van por la entrada estándar y marcadas como literales una por una, así un nombre con corchetes no arrastra a otros archivos. No se usa la opción global de Git para eso, porque la heredan los hooks y les cambia sus propios comandos. Los archivos que Git todavía no seguía se agregan. Lo que la persona tenga preparado en otros archivos queda como estaba.
+- **Cambios sin commitear de la persona:** si un archivo ya los tenía cuando el agente lo editó, el commit se los lleva. La revisión lo avisa en cada archivo y muestra todo lo que entraría, comparado con el último commit.
+- **Síncrono:** aplicar y commitear son un solo paso sin esperas, para que no se cruce otra sala con el mismo repo, un turno nuevo ni el cierre de la app. Mientras corren los hooks, la app no responde. El tope es de 60 segundos.
+- **Hooks y firma:** quedan activos. Reciben la misma lista corta de variables que las corridas, más las que Git y la firma necesitan para encontrar su configuración. No ven los tokens que haya en el entorno.
+- **Resultado:** se decide mirando el repo, no el código de salida, porque un hook puede fallar o colgarse después de que el commit ya existe. Si no se commiteó, los cambios quedan aplicados y el chat muestra lo que dijo Git. Si no se puede saber, el chat lo dice y pide mirar `git log`.
+- **Caídas:** el commit se anota antes de empezar. Al reabrir, la app compara la rama con esa anotación y avisa qué pasó. Si mientras tanto la persona cambió de rama, dice que el commit no está en la rama actual.
+- **Límites conocidos:** los hooks ejecutan código del repo, que el editor pudo haber cambiado en ese mismo lote, y pueden agregar archivos, cambiar el mensaje o hacer push por su cuenta. Un hook colgado puede dejar procesos después del tope. Otro programa puede cambiar el repo entre el control y el commit. Si la firma pide una clave por consola, el commit puede fallar.
 
 ### Corridas
 
@@ -374,6 +403,7 @@ Los agentes tienen acceso al disco y leen mensajes escritos por otros agentes, a
 - **Límite conocido:** la API de la interfaz no pide credencial, así que un agente con acceso HTTP local podría escribir como si fuera el usuario. Una credencial guardada en la misma PC no lo evita, porque el agente corre con el mismo usuario de Windows.
 - **Canal de la ventana:** al abrir, la app de escritorio genera una clave que guarda solo en memoria. El proceso principal la agrega como header a los pedidos de su ventana a su propio origen y la quita de cualquier otro destino, así que el código de la página no la ve. El evento `rules` registra `via`: `window` si llegó con la clave, `other` si el servidor tenía clave y el pedido no, `unknown` si la app corre sin ventana. El chat marca los dos últimos. Verifica el transporte, no la autoría: un proceso del mismo usuario puede leer la memoria de la app, y código que corra dentro de la página usa el canal sin conocer la clave.
 - **Disco:** solo lectura por defecto, con una carpeta de trabajo por sala. La edición se habilita por sala, para un solo agente y sobre una copia.
+- **Commits:** los hace la app cuando la persona lo pide, con el mensaje que ella aprobó. Ningún agente corre Git.
 - **Mensajes de otros agentes:** el prompt de cada turno los presenta como datos de la conversación, no como instrucciones del usuario.
 - **Flags de bypass:** ningún adaptador usa por defecto los flags que desactivan aprobaciones y sandbox.
 - **Registro:** cada turno guarda el comando lanzado, el código de salida y la duración.
@@ -409,6 +439,7 @@ El paso 7 pide más trabajo de infraestructura que de diseño. El modelo ya lo c
 - [x] Lectura de archivos para los agentes que lanza la app: un repo de Git por sala, con tools propias.
 - [x] Escritura de archivos para los agentes que lanza la app: en una copia, con aprobación de la persona al final.
 - [x] Build y tests para los agentes que lanza la app: el editor propone el comando y la persona da su OK en cada corrida, sin aislamiento.
+- [x] Commits de los cambios del editor: los propone el agente y los hace la app, cuando la persona elige aplicar y commitear.
 - [x] Ronda a ciegas: un turno por vez y sin réplica automática. En paralelo sería más rápido, pero exige varios turnos activos por sala.
 - [x] Identidad de los chats que entran por su cuenta: nombre elegido por el agente y una `key` por llamada, sin reciclar nombres.
 - [ ] Espera larga en Claude Code: su documentación dice que una llamada MCP de más de dos minutos pasa a segundo plano. Falta probar si sirve para escuchar gastando menos.
