@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode, type SyntheticEvent } from 'react';
 
 interface DialogProps {
   titleId: string;
@@ -18,8 +18,13 @@ export function Dialog({ titleId, describedBy, wide, medium, onClose, children }
     ref.current?.querySelector<HTMLElement>('[data-initial-focus]')?.focus();
   }, []);
 
+  // React hace subir el close de un diálogo hasta el que lo contiene, aunque en el DOM no suba.
+  const closeOwn = (event: SyntheticEvent) => {
+    if (event.target === event.currentTarget) onClose();
+  };
+
   return (
-    <dialog ref={ref} className={wide ? 'dialog wide' : medium ? 'dialog medium' : 'dialog'} aria-labelledby={titleId} aria-describedby={describedBy} onClose={onClose}>
+    <dialog ref={ref} className={wide ? 'dialog wide' : medium ? 'dialog medium' : 'dialog'} aria-labelledby={titleId} aria-describedby={describedBy} onClose={closeOwn}>
       {children}
     </dialog>
   );
