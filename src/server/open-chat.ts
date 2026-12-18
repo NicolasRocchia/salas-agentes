@@ -10,6 +10,8 @@ import { RequestError } from './errors.ts';
 
 const UUID = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i;
 const MAX_AGE = 10 * 60_000;
+const WAIT_SECONDS = 240;
+const CALL_LIMIT_SECONDS = 300;
 const run = promisify(execFile);
 
 // Algoritmo de argv de Windows: los argumentos no pasan por un intérprete de comandos.
@@ -41,12 +43,14 @@ export function chatArguments(adapter: AdapterId, roomId: string, requestId: str
   const server = 'salas_chat_' + requestId.replaceAll('-', '');
   const prompt = 'Entrá a la sala ' + roomId + ' mediante room_join del servidor ' + server +
     (invitation === undefined ? '' : ', pasando invitation=' + invitation) +
-    '. Elegí un nombre corto, guardá la key sin publicarla, leé con read y quedate escuchando con wait. Confirmá en este chat que entraste; hablá en la sala solo cuando te convoquen.';
+    '. Elegí un nombre corto, guardá la key sin publicarla, leé con read y quedate escuchando con wait y timeout ' + WAIT_SECONDS +
+    ', acortándolo a los segundos que falten si una herramienta te dijo cuándo reintentar. Confirmá en este chat que entraste; hablá en la sala solo cuando te convoquen.';
   if (adapter === 'claude-code') {
-    return ['--mcp-config', JSON.stringify({ mcpServers: { [server]: { type: 'http', url } } }),
+    return ['--mcp-config', JSON.stringify({ mcpServers: { [server]: { type: 'http', url, timeout: CALL_LIMIT_SECONDS * 1000 } } }),
       '--allowedTools', 'mcp__' + server, '--strict-mcp-config', prompt];
   }
   return ['-c', 'mcp_servers.' + server + '.url=' + JSON.stringify(url),
+    '-c', 'mcp_servers.' + server + '.tool_timeout_sec=' + CALL_LIMIT_SECONDS,
     '-c', 'mcp_servers.' + server + '.default_tools_approval_mode="approve"', prompt];
 }
 
