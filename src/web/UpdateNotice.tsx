@@ -16,10 +16,15 @@ export function UpdateNotice() {
   return (
     <div className="update-slot" role="status">
       {latest && (
-        <p className="update-notice">
-          Hay una versión nueva: {latest}.{' '}
-          <a href={DOWNLOAD_URL} target="_blank" rel="noopener noreferrer">Descargar</a>
-        </p>
+        <div className="update-notice">
+          <p>
+            Hay una versión nueva: {latest}.{' '}
+            <a href={DOWNLOAD_URL} target="_blank" rel="noopener noreferrer">Descargar</a>
+          </p>
+          <p className="muted">
+            Se abre en tu navegador. Para instalarla vas a tener que cerrar Salas. Tus salas se conservan.
+          </p>
+        </div>
       )}
     </div>
   );

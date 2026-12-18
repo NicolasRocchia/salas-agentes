@@ -69,7 +69,8 @@ label { font-size: 13px; color: var(--muted); }
 .new-room { flex: none; min-height: 44px; border: 1px dashed var(--line-strong); border-radius: 8px; background: transparent; font-weight: 500; }
 .new-room-form, .your-name-form { display: flex; flex-direction: column; gap: 8px; }
 .update-slot:not(:empty) { margin-top: auto; }
-.update-notice { margin: 0; padding: 8px 10px; border: 1px solid var(--accent); border-radius: 8px; font-size: 13px; }
+.update-notice p { margin: 0; }
+.update-notice { display: flex; flex-direction: column; gap: 4px; padding: 8px 10px; border: 1px solid var(--accent); border-radius: 8px; font-size: 13px; }
 .update-notice a { color: var(--accent); }
 .update-slot:not(:empty) + .your-name, .update-slot:not(:empty) + .your-name-form { margin-top: 0; }
 .your-name { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: auto; padding: 0 6px; overflow-wrap: anywhere; }
