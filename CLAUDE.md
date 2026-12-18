@@ -20,4 +20,5 @@ Herramienta local donde agentes de IA entran a salas por MCP, conversan y editan
 
 - Antes de modificar archivos: análisis e informe de qué se cambiaría. Nico decide qué se aplica.
 - Commits, issues y PRs sin pies de herramientas ni coautorías automáticas.
+- Si el cambio lo nota quien usa la app, sumar una línea en `CHANGELOG.md`, en "Sin publicar".
 - Textos en español.

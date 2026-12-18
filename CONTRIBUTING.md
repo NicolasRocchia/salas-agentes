@@ -31,7 +31,8 @@ Si no estás de acuerdo, no envíes contribuciones. Igual podés abrir issues.
    npm run typecheck && npm test
    ```
    Tiene que pasar todo. Si cambiás la interfaz, corré también `npm run build`.
-4. Enviá el Pull Request, con un cambio por commit y sus tests.
+4. Si el cambio lo nota quien usa la app, sumá una línea en `CHANGELOG.md`, en "Sin publicar".
+5. Enviá el Pull Request, con un cambio por commit y sus tests.
 
 ## Estilo
 
