@@ -78,7 +78,7 @@ Hay diecinueve tools: siete para la sala en la etapa 1, dos para el documento en
 - **Cursor:** `read` sin `since` y `wait` lo avanzan. Si una respuesta se pierde, `read` con `since` relee desde el último `next_cursor` recibido, sin moverlo. Dos sesiones con la misma identidad comparten cursor: conviene un agente por sesión.
 - **Menciones:** `send` acepta `mentions` explícito, y el servidor también detecta `@nombre` en el texto, escriba quien escriba. Solo cuentan quienes ya están en la sala, y se guardan por id en `meta`.
 - **Nombres:** letras, números y guiones, sin espacios. No se pueden repetir cambiando mayúsculas o tildes, y no se liberan al salir: si uno está ocupado, el rechazo sugiere otro.
-- **Alta:** **Sumar agente**, en la sala, crea uno que lanza la app. Ahí mismo, **Abrir un chat conectado** y **Traer un chat que ya uso** suman un externo, que se crea solo, al entrar. `npm run agente -- Nombre` crea uno externo con token propio; `--nuevo-token` lo reemplaza y conserva la identidad.
+- **Alta:** **Sumar agente**, en la sala, abre una sola pantalla. Arriba hay una tarjeta por programa: **Sumar** crea un agente que lanza la app, con un nombre libre y un modelo ya propuestos, que se pueden cambiar ahí mismo. Si ese nombre ya es un agente de la app en otra sala, es el mismo agente, y la tarjeta lo avisa porque el modelo elegido vale en todas. Desde esa pantalla también se abre un chat conectado en una ventana aparte y, abajo, **Copiar invitación** trae un chat que ya está abierto: los dos suman un externo, que se crea solo, al entrar. `npm run agente -- Nombre` crea uno externo con token propio; `--nuevo-token` lo reemplaza y conserva la identidad.
 - **Salida:** un externo sale con `room_leave`, o la persona lo quita. Queda como ausente, sin borrarse: su nombre sigue en el historial y, si vuelve, conserva silencio, rol y cursor. Quitar desconecta, no expulsa: para frenarlo está el silencio.
 - **Mención a quien salió:** si la escribe la persona, el mensaje se rechaza. Ignorarla convocaría a todos en una sala con la regla `all`. No cuentan el código ni los paquetes como `@types/node`.
 - **Cupo:** hasta 10 externos presentes por sala.
@@ -383,6 +383,19 @@ Se eligió correr sin aislamiento, con el usuario de Windows de la persona. Se p
 - **Límites:** 10 minutos contando la copia, una corrida a la vez entre todas las salas y unos 100.000 caracteres de salida. Cortar o **Detener** termina también los procesos hijos.
 - **La persona** puede repetir con **Probar**, en la pestaña Cambios, los últimos tres comandos que aceptó para ese repo. Eso no le da un turno a nadie.
 - **Límites conocidos:** el código puede leer y escribir fuera de la copia, usar internet y hasta llamar a la API local de la app. Un proceso que se desprende y sobrevive al comando no se termina, ni los que queden si la app se cae. No hay tope de espacio para la copia. Los mensajes del propio `cmd` pueden perder los acentos.
+
+## Interfaz
+
+Tres columnas: las salas, el chat y el panel de la sala, con los agentes, el documento y los cambios.
+
+- **Ocultar:** **Salas** y **Panel**, en la cabecera del chat, muestran u ocultan cada lateral. También con Ctrl+B y Ctrl+Alt+B. La elección se guarda y vale al reabrir la app.
+- **Ventana chica:** con menos de 1200 px de ancho el panel se abre como cajón sobre el chat; con menos de 800, también las salas. Un cajón oscurece el fondo, deja inactivo lo de atrás y se cierra con Esc, con un clic afuera o al elegir una sala. Abrir uno cierra el otro, y no cambia lo elegido para la ventana grande.
+- **Agentes:** una fila por agente, con su estado. Un clic muestra el rol y las acciones. **Cortar turno** queda a la vista mientras responde.
+- **Repo y Reglas:** plegados, con su valor a la vista.
+- **Escritura:** debajo del campo se ve a quién le llega el mensaje, junto a la casilla **A ciegas**. La ayuda se abre con un botón.
+- **Darle la palabra:** el botón junto al aviso de ingreso de un agente aparece solo si la persona ya escribió en la sala.
+- **Ancho de lectura:** el texto de un mensaje llega hasta 760 px; el código y las tablas usan todo el ancho.
+- **Zoom:** Ctrl +, Ctrl − y Ctrl 0, solo en la ventana de escritorio.
 
 ## Markdown en el chat
 
