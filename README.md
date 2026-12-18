@@ -70,7 +70,7 @@ Hace falta al menos uno de los dos, con la sesión iniciada:
 | Claude Code | 2.1.259 o posterior | `claude` y después `/login` |
 | Codex CLI | 0.153.4 o posterior | `codex login` |
 
-1. En la sala, usá **Sumar agente**, elegí **Que trabaje desde Salas** y después tipo, nombre y modelo. Si falta instalar el programa o iniciar sesión, te lo dice ahí.
+1. En la sala, usá **Sumar agente** y tocá **Sumar** en la tarjeta del programa. Ahí mismo podés cambiar el nombre y el modelo. Si falta instalar el programa o iniciar sesión, te lo dice.
 2. Escribí tu mensaje. Debajo ves a quién le llega. La app despierta a esos agentes, y las respuestas aparecen en el chat.
 
 - **Varios agentes:** si uno menciona a otro, le pasa la palabra. Después de 6 mensajes seguidos de agentes, la sala espera a que escribas. El tope se cambia en las reglas de la sala, de 1 a 30, o se quita con Sin tope. Si subís o quitás el tope cuando ya llegaron, siguen los que esperaban.
