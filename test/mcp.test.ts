@@ -189,6 +189,20 @@ test('wait ignora lo propio, despierta con lo ajeno y vence vacío', async (t) =
   assert.deepEqual((await claude.call('wait', { timeout: 0.05 })).events, []);
 });
 
+test('wait espera 50 segundos si no se pide otra cosa, y hasta 10 minutos si se pide', async (t) => {
+  const { rooms, addAgent, say } = await setUp(t);
+  const claude = addAgent('Claude');
+  await claude.call('room_join');
+  const spy = t.mock.method(rooms, 'waitForUnread');
+  say('@Claude uno');
+  await claude.call('wait');
+  say('@Claude dos');
+  await claude.call('wait', { timeout: 600 });
+  assert.deepEqual(spy.mock.calls.map((call) => call.arguments[2]), [50_000, 600_000]);
+  assert.match((await claude.call('wait', { timeout: 601 })).error, /timeout/);
+  assert.equal(spy.mock.callCount(), 2);
+});
+
 test('dos esperas del mismo agente no repiten ni pierden mensajes', async (t) => {
   const { addAgent, say } = await setUp(t);
   const claude = addAgent('Claude');

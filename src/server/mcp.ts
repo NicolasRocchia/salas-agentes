@@ -18,7 +18,10 @@ import { MAX_DOCUMENT_CHARS } from './sections.ts';
 import { requireOpen, type Page, type RepoAccess, type Rooms, type Turn } from './rooms.ts';
 import type { Runs } from './runs.ts';
 
-const MAX_WAIT_SECONDS = 50;
+const DEFAULT_WAIT_SECONDS = 50;
+const MAX_WAIT_SECONDS = 600;
+const WAIT_TIMEOUT =
+  'En segundos. Tu programa o la conexión pueden cortar la llamada antes: pedí más solo si sabés que aguantan. Si una espera larga termina en error, volvé al valor por defecto y leé lo que falte con read y since';
 // Claude Code guarda en un archivo las respuestas largas, y en un turno no tiene con qué abrirlo.
 const LONG_RESULT = { 'anthropic/maxResultSizeChars': 500_000 };
 
@@ -569,11 +572,11 @@ export function createMcpEndpoint({ agents, rooms, documents, repos, editor, run
     server.registerTool(
       'wait',
       {
-        description: `Espera hasta que te convoquen y devuelve todo lo que no leíste, o una lista vacía si vence el tiempo (hasta ${MAX_WAIT_SECONDS} segundos).`,
+        description: `Espera hasta que te convoquen y devuelve todo lo que no leíste, o una lista vacía si vence el tiempo (${DEFAULT_WAIT_SECONDS} segundos, o los que pidas en timeout, hasta ${MAX_WAIT_SECONDS}).`,
         inputSchema: z.object({
           room,
           key,
-          timeout: z.number().min(0).max(MAX_WAIT_SECONDS).default(MAX_WAIT_SECONDS).describe('En segundos'),
+          timeout: z.number().min(0).max(MAX_WAIT_SECONDS).default(DEFAULT_WAIT_SECONDS).describe(WAIT_TIMEOUT),
         }),
         _meta: LONG_RESULT,
       },
