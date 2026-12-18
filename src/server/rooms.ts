@@ -292,6 +292,18 @@ export class Rooms {
     return created.room;
   }
 
+  rename(roomId: string, name: string): void {
+    this.change(roomId, (room) => {
+      if (room.name === name) return null;
+      this.#db.prepare('UPDATE rooms SET name = ? WHERE id = ?').run(name, roomId);
+      return {
+        type: 'notice',
+        author: HUMAN_ID,
+        body: `La sala «${room.name}» ahora se llama «${name}».`,
+      };
+    });
+  }
+
   // Con createAgent, el alta y el ingreso se guardan juntos: si algo falla, no queda un agente suelto.
   join(roomId: string, agent: string | { createAgent: () => string }): void {
     const event = transaction(this.#db, () => {

@@ -67,14 +67,14 @@ label { font-size: 13px; color: var(--muted); }
 }
 .sidebar-title { display: flex; align-items: center; justify-content: space-between; padding: 0 6px; font-size: 16px; font-weight: 600; }
 .new-room { flex: none; min-height: 44px; border: 1px dashed var(--line-strong); border-radius: 8px; background: transparent; font-weight: 500; }
-.new-room-form, .your-name-form { display: flex; flex-direction: column; gap: 8px; }
+.new-room-form, .name-form { display: flex; flex-direction: column; gap: 8px; }
 .update-slot:not(:empty) { margin-top: auto; }
 .update-notice p { margin: 0; }
 .update-notice { display: flex; flex-direction: column; gap: 4px; padding: 8px 10px; border: 1px solid var(--accent); border-radius: 8px; font-size: 13px; }
 .update-notice a { color: var(--accent); }
-.update-slot:not(:empty) + .your-name, .update-slot:not(:empty) + .your-name-form { margin-top: 0; }
+.update-slot:not(:empty) + .your-name, .update-slot:not(:empty) + .name-form { margin-top: 0; }
 .your-name { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: auto; padding: 0 6px; overflow-wrap: anywhere; }
-.your-name-form { margin-top: auto; }
+.sidebar > .name-form { margin-top: auto; }
 .room-list { display: flex; flex-direction: column; gap: 6px; min-height: 0; margin: 0 -4px; padding: 4px; overflow-y: auto; list-style: none; }
 .room {
   display: flex;
@@ -87,6 +87,15 @@ label { font-size: 13px; color: var(--muted); }
   background: transparent;
   text-align: left;
 }
+.room-row { position: relative; }
+.room-row .room { padding-right: 44px; }
+.room-more { position: absolute; top: 6px; right: 6px; width: 32px; min-height: 32px; padding: 0; border: 1px solid transparent; border-radius: 6px; background: transparent; opacity: 0; }
+.room-more:hover { border-color: var(--control); }
+.room-row:hover .room-more, .room-row:focus-within .room-more, .room[aria-current] + .room-more, .room-row:has(:popover-open) .room-more { opacity: 1; }
+.room-menu { position: fixed; position-area: bottom span-left; position-try-fallbacks: flip-block; margin: 4px 0; padding: 4px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--bg); color: var(--text); }
+.room-menu:popover-open { display: flex; flex-direction: column; min-width: 160px; }
+.room-menu button { min-height: 36px; padding: 0 12px; border: 0; border-radius: 6px; background: transparent; text-align: left; }
+.room-menu button:hover { background: var(--selected); }
 .room:hover { background: var(--selected); }
 .room[aria-current] { border-color: var(--line-strong); background: var(--selected); box-shadow: inset 3px 0 var(--accent); }
 .room-heading { display: flex; justify-content: space-between; gap: 8px; }

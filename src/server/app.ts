@@ -152,6 +152,24 @@ export async function createApp(options: AppOptions): Promise<FastifyInstance> {
     async (request, reply) => reply.code(201).send(rooms.create(request.body.name.trim())),
   );
 
+  app.put<{ Params: { id: string }; Body: { name: string } }>(
+    '/api/rooms/:id/name',
+    {
+      schema: {
+        body: {
+          type: 'object',
+          required: ['name'],
+          properties: { name: { type: 'string', maxLength: 80, pattern: '\\S' } },
+        },
+      },
+    },
+    async (request) => {
+      const { id } = rooms.find(request.params.id);
+      rooms.rename(id, request.body.name.trim());
+      return rooms.find(id);
+    },
+  );
+
   const firstRoom = createFirstRoom(agents, rooms, moderator);
   app.post<{ Body: { clientId: string; name: string; adapter: AdapterId } }>(
     '/api/first-room',

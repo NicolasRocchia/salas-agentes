@@ -58,6 +58,21 @@ async function setUp(t: TestContext) {
     advance: (ms: number) => { now += ms; }, prepareOpening: (work: (() => Promise<void>) | null) => { prepareOpening = work; } };
 }
 
+test('una invitación pendiente sigue identificando la sala después de renombrarla', async (t) => {
+  const { app, room, invite, status, call, host, origin } = await setUp(t);
+  const invitation = await invite();
+  const renamed = await app.inject({
+    method: 'PUT', url: `/api/rooms/${room.id}/name`, headers: { host, origin },
+    payload: { name: 'Sala renombrada' },
+  });
+  assert.equal(renamed.statusCode, 200);
+  assert.equal((await status(invitation.clientId)).state, 'pending');
+  const joined = await call({ name: 'Lector', invitation: invitation.code });
+  assert.equal(joined.room.id, room.id);
+  assert.equal(joined.room.name, 'Sala renombrada');
+  assert.equal((await status(invitation.clientId)).state, 'joined');
+});
+
 test('dos invitaciones se vinculan por separado; un ingreso sin código no confirma ninguna', async (t) => {
   const { invite, call, status, agents, room, rooms } = await setUp(t);
   const a = await invite();

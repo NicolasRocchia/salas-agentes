@@ -114,7 +114,7 @@ export function App() {
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (document.querySelector('dialog[open]')) return;
+      if (document.querySelector('dialog[open], :popover-open')) return;
       if (event.key === 'Escape') {
         if (!(event.target instanceof Element && event.target.closest('form'))) shortcutsRef.current.closeDrawers();
         return;

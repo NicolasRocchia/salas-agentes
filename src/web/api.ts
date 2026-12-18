@@ -67,6 +67,8 @@ export const fetchUpdate = () => request<{ latest: string | null }>('/api/update
 
 export const createRoom = (name: string) => request<Room>('/api/rooms', { name });
 
+export const renameRoom = (roomId: string, name: string) => request<Room>(`/api/rooms/${roomId}/name`, { name }, 'PUT');
+
 export const createFirstRoom = (attempt: { clientId: string; name: string; adapter: AdapterId }) =>
   request<FirstRoom>('/api/first-room', attempt, 'POST', AbortSignal.timeout(45_000));
 
