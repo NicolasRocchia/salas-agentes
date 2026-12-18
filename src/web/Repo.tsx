@@ -1,35 +1,51 @@
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import type { Room } from '../shared/types.ts';
+import { Dialog } from './Dialog.tsx';
 import { Fold } from './Fold.tsx';
 import { pickFolder, setEditor, setReadsRepo, setRepo } from './api.ts';
 import { useAction } from './useAction.ts';
 
 const isDesktop = navigator.userAgent.includes('Electron');
+const listFormat = new Intl.ListFormat('es-AR', { type: 'conjunction' });
+const folderOf = (path: string) => path.split(/[\\/]/).filter(Boolean).pop() ?? path;
 
 export function Repo({ room }: { room: Room }) {
   const [path, setPath] = useState('');
+  const [asked, setAsked] = useState<string | null>(null);
   const { busy, problem, run } = useAction();
 
   const externals = room.participants.filter(({ adapter }) => adapter === 'external');
   const editor = externals.find(({ id }) => id === room.editor);
 
+  const agents = room.participants.filter(({ adapter }) => adapter !== 'human');
+  const readers = agents.filter(({ adapter, readsRepo }) => adapter !== 'external' || readsRepo);
+  const nextReaders = agents.filter(({ adapter, repoAllowed }) => adapter !== 'external' || repoAllowed).map(({ name }) => name);
+  const willRead = useRef(0);
+  willRead.current = nextReaders.length + room.absentReaders.length;
+  const editorName = room.participants.find(({ id }) => id === room.editor)?.name;
+
+  const use = (repo: string) =>
+    run(async () => {
+      await setRepo(room.id, repo);
+      setPath('');
+      setAsked(null);
+    });
   const choose = () =>
     run(async () => {
       const picked = await pickFolder();
-      if (picked.path) await setRepo(room.id, picked.path);
+      if (!picked.path || picked.path === room.repo) return;
+      if (willRead.current > 0) setAsked(picked.path);
+      else await setRepo(room.id, picked.path);
     });
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    void run(async () => {
-      await setRepo(room.id, path);
-      setPath('');
-    });
+    if (willRead.current > 0) setAsked(path.trim());
+    else void use(path.trim());
   };
 
-  const editorName = room.participants.find(({ id }) => id === room.editor)?.name;
   const summary = room.repo
-    ? `${room.repo.split(/[\\/]/).filter(Boolean).pop()} · ${editorName ? `edita ${editorName}` : 'solo lectura'}`
+    ? `${folderOf(room.repo)} · ${editorName ? `edita ${editorName}` : 'solo lectura'} · ${readers.length === 1 ? 'lee 1' : `leen ${readers.length}`}`
     : 'Sin repo';
 
   return (
@@ -49,9 +65,7 @@ export function Repo({ room }: { room: Room }) {
             onChange={(event) => run(() => setEditor(room.id, event.target.value || null))}
           >
             <option value="">Nadie: solo lectura</option>
-            {room.participants
-              .filter(({ adapter }) => adapter !== 'human')
-              .map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
+            {agents.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
           </select>
           {room.editor && (
             <p className="muted">
@@ -116,7 +130,27 @@ export function Repo({ room }: { room: Room }) {
           </button>
         )}
       </div>
-      {problem && <p className="error" role="alert">{problem}</p>}
+      {problem && !asked && <p className="error" role="alert">{problem}</p>}
+      {asked && (
+        <Dialog titleId="repo-ask-title" describedBy="repo-ask-readers" onClose={() => setAsked(null)}>
+          <div className="dialog-form">
+            <h2 id="repo-ask-title">¿Usar <span className="mono">{folderOf(asked)}</span> en esta sala?</h2>
+            <p className="repo-path mono">{asked}</p>
+            <div id="repo-ask-readers">
+              {nextReaders.length > 0 && (
+                <p>Van a poder leerlo: {listFormat.format(nextReaders)}. Lo que lean se envía al proveedor de cada uno.</p>
+              )}
+              {room.absentReaders.length > 0 && <p className="muted">Si vuelven a la sala, {nextReaders.length > 0 ? 'también' : 'van a poder leerlo'}: {listFormat.format(room.absentReaders)}.</p>}
+              {editorName && <p className="muted">{editorName} deja de editar.</p>}
+            </div>
+            {problem && <p className="error" role="alert">{problem}</p>}
+            <div className="row">
+              <button type="button" className="primary" disabled={busy} onClick={() => use(asked)}>Usar este repo</button>
+              <button type="button" className="secondary" data-initial-focus onClick={() => setAsked(null)}>Cancelar</button>
+            </div>
+          </div>
+        </Dialog>
+      )}
     </Fold>
   );
 }

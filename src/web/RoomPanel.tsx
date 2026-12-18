@@ -4,7 +4,7 @@ import { MAX_MESSAGES_PER_ROUND, type Participant, type Room, type RoomRules } f
 import { AddAgent } from './AddAgent.tsx';
 import { Fold } from './Fold.tsx';
 import { AgentRole } from './AgentRole.tsx';
-import { cutTurn, removeAgent, setMuted, setRules } from './api.ts';
+import { cutTurn, removeAgent, setMuted, setReadsRepo, setRules } from './api.ts';
 import { ChangesTab } from './ChangesTab.tsx';
 import { Elapsed } from './Elapsed.tsx';
 import { DocumentTab } from './DocumentTab.tsx';
@@ -115,6 +115,17 @@ function AgentCard({ room, agent, open, onToggle }: AgentCardProps) {
         <div id={`agent-detail-${agent.id}`} className="agent-detail">
           {!info && <p className="muted"><ExternalState agent={agent} /></p>}
           {agent.role && <p className="agent-role muted">{agent.role}</p>}
+          {!info && room.repo && (
+            <label className="rule-check">
+              <input
+                type="checkbox"
+                checked={agent.readsRepo ?? false}
+                disabled={busy || room.editor === agent.id}
+                onChange={() => run(() => setReadsRepo(room.id, agent.id, !agent.readsRepo))}
+              />
+              {room.editor === agent.id ? 'Lee porque edita el repo' : 'Puede leer el repo'}
+            </label>
+          )}
           <div className="agent-actions">
             <button
               className="small"
