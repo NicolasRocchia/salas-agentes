@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ClientMessage, Room, RoomEvent, ServerMessage } from '../shared/types.ts';
 import { fetchRooms } from './api.ts';
+import { mergeRoomSnapshot } from './roomSnapshot.ts';
 
 const RECONNECT_MS = 1000;
 
@@ -37,21 +38,28 @@ export function useLiveRooms() {
     const connect = () => {
       const socket = new WebSocket(`ws://${location.host}/ws`);
       socketRef.current = socket;
+      let loadingSnapshot = true;
+      const liveWhileLoading = new Map<string, Room>();
 
       socket.onopen = async () => {
         try {
           const loaded = await fetchRooms();
-          if (disposed || socket.readyState !== WebSocket.OPEN) return;
-          addRooms(loaded);
+          if (disposed || socket !== socketRef.current || socket.readyState !== WebSocket.OPEN) return;
+          addRooms(mergeRoomSnapshot(loaded, liveWhileLoading));
+          loadingSnapshot = false;
+          liveWhileLoading.clear();
           setConnected(true);
         } catch {
           socket.close();
         }
       };
       socket.onmessage = ({ data }) => {
-        if (disposed) return;
+        if (disposed || socket !== socketRef.current) return;
         const message: ServerMessage = JSON.parse(data);
-        if (message.type === 'room') addRooms([message.room]);
+        if (message.type === 'room') {
+          if (loadingSnapshot) liveWhileLoading.set(message.room.id, message.room);
+          addRooms([message.room]);
+        }
         else if (message.type === 'events') receiveEvents(message.roomId, message.events);
         else console.error(message.message);
       };
