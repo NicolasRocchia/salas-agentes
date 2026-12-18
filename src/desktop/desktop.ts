@@ -103,6 +103,7 @@ async function connect(window: BrowserWindow, server: Server, origin: string, st
   protect(window, origin);
   signRequests(window, origin, windowKey);
   addContextMenu(window);
+  addZoom(window);
 
   const announced = new Map<string, Notification>();
   const stopWatching = watchRooms(server.rooms, (announcement) => {
@@ -165,6 +166,21 @@ function signRequests({ webContents }: BrowserWindow, origin: string, windowKey:
 
 function openOutside(url: string): void {
   if (/^https?:/i.test(url)) void shell.openExternal(url);
+}
+
+const ZOOM_STEP = 0.5;
+const MIN_ZOOM = -2;
+const MAX_ZOOM = 3;
+
+function addZoom({ webContents }: BrowserWindow): void {
+  webContents.on('before-input-event', (event, { type, control, alt, key }) => {
+    if (type !== 'keyDown' || !control || alt) return;
+    const change = key === '+' || key === '=' ? ZOOM_STEP : key === '-' ? -ZOOM_STEP : key === '0' ? 0 : null;
+    if (change === null) return;
+    event.preventDefault();
+    const level = change === 0 ? 0 : webContents.getZoomLevel() + change;
+    webContents.setZoomLevel(Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, level)));
+  });
 }
 
 function addContextMenu({ webContents }: BrowserWindow): void {
