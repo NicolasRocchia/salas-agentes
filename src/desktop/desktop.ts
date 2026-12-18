@@ -51,6 +51,7 @@ export function openDesktop({ dataDir, port, remotePort }: DesktopOptions): void
         openLocalChats: process.platform === 'win32',
         windowKey,
         versionHelp: app.isPackaged ? INSTALLED_HELP : REPO_HELP,
+        ...(app.isPackaged && { appVersion: app.getVersion() }),
       });
       await connect(opened, server, `http://${HOST}:${port}`, join(profileDir, 'ventana.json'), windowKey);
     } catch (error) {

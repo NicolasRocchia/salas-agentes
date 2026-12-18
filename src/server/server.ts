@@ -18,6 +18,7 @@ import { projectRoot } from './paths.ts';
 import { createRemoteApp, type RemoteOptions } from './remote.ts';
 import { Rooms } from './rooms.ts';
 import { Runs } from './runs.ts';
+import { createUpdateCheck } from './update.ts';
 
 // Fuera de salas-data: ahí, los módulos que le falten al repo se tomarían del node_modules de esta app.
 const runsDir = (dataDir: string) =>
@@ -35,6 +36,7 @@ interface ServerOptions {
   openLocalChats?: boolean;
   windowKey?: string;
   versionHelp?: VersionHelp;
+  appVersion?: string;
 }
 
 const hostsOf = (port: number) => [`${HOST}:${port}`, `localhost:${port}`];
@@ -57,7 +59,7 @@ async function openRemote(shared: Omit<RemoteOptions, 'allowedHosts'>, port: num
   return remote;
 }
 
-export async function startServer({ dataDir, port, remotePort, extraPorts = [], pickFolder, openLocalChats = false, windowKey, versionHelp }: ServerOptions) {
+export async function startServer({ dataDir, port, remotePort, extraPorts = [], pickFolder, openLocalChats = false, windowKey, versionHelp, appVersion }: ServerOptions) {
   // Antes de abrir la base: migrarla rompería otra copia de la app, más vieja, que siga abierta.
   await requireFreePort(port);
   mkdirSync(dataDir, { recursive: true });
@@ -85,6 +87,7 @@ export async function startServer({ dataDir, port, remotePort, extraPorts = [], 
     ...(pickFolder && { pickFolder }),
     ...(openLocalChats && { openChat: createChatLauncher(join(dataDir, 'chats'), localMcpUrl) }),
     ...(windowKey && { windowKey }),
+    ...(appVersion && process.env.SALAS_SIN_ACTUALIZACIONES !== '1' && { updateCheck: createUpdateCheck(appVersion) }),
   });
 
   try {

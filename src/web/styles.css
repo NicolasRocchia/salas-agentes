@@ -58,6 +58,10 @@ label { font-size: 12px; color: var(--muted); }
 .sidebar-title { display: flex; align-items: center; justify-content: space-between; padding: 0 6px; font-size: 16px; font-weight: 600; }
 .new-room { flex: none; min-height: 44px; border: 1px dashed var(--line-strong); border-radius: 8px; background: transparent; font-weight: 500; }
 .new-room-form, .your-name-form { display: flex; flex-direction: column; gap: 8px; }
+.update-slot:not(:empty) { margin-top: auto; }
+.update-notice { margin: 0; padding: 8px 10px; border: 1px solid var(--accent); border-radius: 8px; font-size: 13px; }
+.update-notice a { color: var(--accent); }
+.update-slot:not(:empty) + .your-name, .update-slot:not(:empty) + .your-name-form { margin-top: 0; }
 .your-name { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: auto; padding: 0 6px; overflow-wrap: anywhere; }
 .your-name-form { margin-top: auto; }
 .room-list { display: flex; flex-direction: column; gap: 6px; min-height: 0; margin: 0 -4px; padding: 4px; overflow-y: auto; list-style: none; }

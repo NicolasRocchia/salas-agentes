@@ -30,6 +30,7 @@ import { RepoEditor } from './repo-edit.ts';
 import { Repos } from './repo.ts';
 import type { Rooms } from './rooms.ts';
 import type { Runs } from './runs.ts';
+import type { UpdateCheck } from './update.ts';
 
 export type PickFolder = () => Promise<string | null>;
 
@@ -46,6 +47,7 @@ interface AppOptions {
   openChat?: OpenChat;
   localMcpUrl?: string;
   windowKey?: string;
+  updateCheck?: UpdateCheck;
 }
 
 const READ_METHODS = new Set(['GET', 'HEAD']);
@@ -73,7 +75,7 @@ function parseClientMessage(raw: string): ClientMessage | null {
 }
 
 export async function createApp(options: AppOptions): Promise<FastifyInstance> {
-  const { agents, rooms, documents, changes, runs, moderator, allowedHosts, webDir, pickFolder, openChat, localMcpUrl, windowKey } = options;
+  const { agents, rooms, documents, changes, runs, moderator, allowedHosts, webDir, pickFolder, openChat, localMcpUrl, windowKey, updateCheck } = options;
   const app = Fastify({ forceCloseConnections: true });
   const hosts = new Set(allowedHosts);
   const origins = new Set(allowedHosts.map((host) => `http://${host}`));
@@ -100,6 +102,8 @@ export async function createApp(options: AppOptions): Promise<FastifyInstance> {
   });
 
   app.get('/api/rooms', async () => rooms.list());
+
+  app.get('/api/update', async () => ({ latest: (await updateCheck?.()) ?? null }));
 
   app.get('/api/me', async () => ({ name: agents.nameOf(HUMAN_ID) }));
 

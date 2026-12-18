@@ -73,6 +73,7 @@
       "icon": "src/desktop/icono.ico"
     },
     "nsis": {
+      "artifactName": "Salas-Setup-${version}.${ext}",
       "oneClick": true,
       "perMachine": false,
       "deleteAppDataOnUninstall": false,

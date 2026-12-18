@@ -54,6 +54,8 @@ export const fetchMe = () => request<{ name: string }>('/api/me');
 
 export const renameMe = (name: string) => request<{ name: string }>('/api/me', { name }, 'PUT');
 
+export const fetchUpdate = () => request<{ latest: string | null }>('/api/update');
+
 export const createRoom = (name: string) => request<Room>('/api/rooms', { name });
 
 export const createFirstRoom = (attempt: { clientId: string; name: string; adapter: AdapterId }) =>

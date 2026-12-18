@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import type { Participant, Room } from '../shared/types.ts';
 import { createRoom, fetchMe, renameMe } from './api.ts';
+import { UpdateNotice } from './UpdateNotice.tsx';
 
 function describeStatus({ turn, paused, status }: Room): string {
   if (turn) return 'en curso';
@@ -52,6 +53,7 @@ export function RoomList({ rooms, activeId, disabled, onSelect, onCreated }: Roo
           </li>
         ))}
       </ul>
+      <UpdateNotice />
       <YourName />
     </nav>
   );
