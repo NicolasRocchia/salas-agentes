@@ -11,3 +11,17 @@ export const withoutCode = (text: string) => text.replace(CODE, ' ');
 export function mentionedKeys(text: string): string[] {
   return [...text.normalize('NFC').matchAll(MENTION)].map((match) => nameKey(match[1]!));
 }
+
+export function mentionParts(text: string): { text: string; key?: string }[] {
+  if (!text.includes('@')) return [{ text }];
+  const whole = text.normalize('NFC');
+  const parts: { text: string; key?: string }[] = [];
+  let from = 0;
+  for (const match of whole.matchAll(MENTION)) {
+    if (match.index > from) parts.push({ text: whole.slice(from, match.index) });
+    parts.push({ text: match[0], key: nameKey(match[1]!) });
+    from = match.index + match[0].length;
+  }
+  if (from < whole.length) parts.push({ text: whole.slice(from) });
+  return parts;
+}

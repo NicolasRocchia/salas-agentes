@@ -35,3 +35,25 @@ test('solo los enlaces http y https se pueden abrir, y muestran su dirección', 
   assert.equal(links.length, 2);
   for (const link of links) assert.match(link, /title="https:\/\/[^"]+" target="_blank" rel="noopener noreferrer"/);
 });
+
+test('pinta las menciones a quienes están en la sala, con la regla del servidor', async () => {
+  const { mentionable } = (await vite.ssrLoadModule('/mentions.ts')) as typeof import('../src/web/mentions.ts');
+  const people = mentionable([
+    { name: 'Nico', adapter: 'human', color: null },
+    { name: 'Claude', adapter: 'claude-code', color: '#f4a261' },
+    { name: 'Claude-Code', adapter: 'external', color: '#8ab4f8' },
+  ]);
+  const paint = (text: string) => renderToStaticMarkup(createElement(Markdown as ComponentType<{ text: string; people: unknown }>, { text, people }));
+  const claude = '<span class="mention" style="color:#f4a261">';
+  const code = '<span class="mention" style="color:#8ab4f8">';
+  assert.equal(paint('hola @Claude.'), `<p>hola ${claude}@Claude</span>.</p>`);
+  assert.equal(paint('@Claude-Code y @claude, @CLAUDE'), `<p>${code}@Claude-Code</span> y ${claude}@claude</span>, ${claude}@CLAUDE</span></p>`);
+  assert.equal(paint('**@Claude** y @Nico'), `<p><strong>${claude}@Claude</span></strong> y <span class="mention you">@Nico</span></p>`);
+  for (const plain of ['`@Claude`', '@types/node', '@Vigia no está', 'yo@Claude.test', '[@Claude](https://ejemplo.test)']) {
+    assert.doesNotMatch(paint(plain), /class="mention/, plain);
+  }
+  assert.match(paint('```\n@Claude\n```'), /<code>@Claude\n<\/code>/);
+  assert.doesNotMatch(render('@Claude'), /mention/);
+  const odd = mentionable([{ name: 'Raro', adapter: 'external', color: 'red; background: url(https://malo.test)' }]);
+  assert.equal(renderToStaticMarkup(createElement(Markdown as ComponentType<{ text: string; people: unknown }>, { text: '@Raro', people: odd })), '<p><span class="mention">@Raro</span></p>');
+});

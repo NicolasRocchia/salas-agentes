@@ -1,7 +1,8 @@
-import { isValidElement, memo, type ReactNode } from 'react';
+import { isValidElement, memo, useMemo, type ReactNode } from 'react';
 import ReactMarkdown, { type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { CopyButton } from './CopyButton.tsx';
+import { colorMentions, type Mentionable } from './mentions.ts';
 
 const plugins = [remarkGfm];
 
@@ -27,6 +28,13 @@ const components: Components = {
   table: ({ children }) => <div className="table-scroll" tabIndex={0}><table>{children}</table></div>,
 };
 
-export const Markdown = memo(function Markdown({ text }: { text: string }) {
-  return <ReactMarkdown remarkPlugins={plugins} components={components}>{text}</ReactMarkdown>;
+const NOBODY: Mentionable = new Map();
+
+export const Markdown = memo(function Markdown({ text, people = NOBODY }: { text: string; people?: Mentionable }) {
+  const rehypePlugins = useMemo(() => [() => colorMentions(people)], [people]);
+  return (
+    <ReactMarkdown remarkPlugins={plugins} rehypePlugins={rehypePlugins} components={components}>
+      {text}
+    </ReactMarkdown>
+  );
 });
