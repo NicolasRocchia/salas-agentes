@@ -17,6 +17,7 @@ import {
 import type { Agents } from './agents.ts';
 import { MAX_ATTACHMENTS, MAX_IMAGE_BYTES } from './attachments.ts';
 import type { Changes } from './changes.ts';
+import type { Connections } from './connections.ts';
 import { HUMAN_ID } from './db.ts';
 import type { Documents } from './documents.ts';
 import { RequestError } from './errors.ts';
@@ -51,6 +52,7 @@ interface AppOptions {
   windowKey?: string;
   updateCheck?: UpdateCheck;
   invitations?: Invitations;
+  connections?: Connections;
 }
 
 const READ_METHODS = new Set(['GET', 'HEAD']);
@@ -78,7 +80,7 @@ function parseClientMessage(raw: string): ClientMessage | null {
 }
 
 export async function createApp(options: AppOptions): Promise<FastifyInstance> {
-  const { agents, rooms, documents, changes, runs, moderator, allowedHosts, webDir, pickFolder, openChat, localMcpUrl, windowKey, updateCheck } = options;
+  const { agents, rooms, documents, changes, runs, moderator, allowedHosts, webDir, pickFolder, openChat, localMcpUrl, windowKey, updateCheck, connections } = options;
   const app = Fastify({ forceCloseConnections: true });
   const invitations = options.invitations ?? new Invitations();
   const hosts = new Set(allowedHosts);
@@ -238,10 +240,47 @@ export async function createApp(options: AppOptions): Promise<FastifyInstance> {
     },
   );
 
-  app.get('/api/chats/options', async () => ({
+  app.get('/api/chats/options', async (request) => ({
     canLaunch: openChat !== undefined,
+    canConnect: connections !== undefined && viaOf(request, windowKey) === 'window',
     mcpUrl: localMcpUrl ?? null,
   }));
+
+  // Cualquier programa de la PC puede imitar un pedido de la interfaz: la configuración ajena solo se toca desde la ventana.
+  const requireConnections = (request: FastifyRequest): Connections => {
+    if (!connections || viaOf(request, windowKey) !== 'window') {
+      throw new RequestError(403, 'Para conectar con un botón, usá la app de Salas.');
+    }
+    return connections;
+  };
+
+  const adapterParams = { type: 'object', required: ['adapter'], properties: { adapter: { enum: ADAPTER_IDS } } };
+
+  // De a un programa por pedido: si uno se cuelga, el otro se sigue pudiendo consultar.
+  app.get<{ Params: { adapter: AdapterId } }>('/api/connections/:adapter', { schema: { params: adapterParams } }, async (request, reply) =>
+    reply.header('Cache-Control', 'no-store').send(await requireConnections(request).read(request.params.adapter)),
+  );
+
+  app.post<{ Params: { adapter: AdapterId }; Body: { action: 'connect' | 'remove'; seen?: string } }>(
+    '/api/connections/:adapter',
+    {
+      schema: {
+        params: adapterParams,
+        body: {
+          type: 'object',
+          additionalProperties: false,
+          required: ['action'],
+          properties: { action: { enum: ['connect', 'remove'] }, seen: { type: 'string', pattern: '^[a-f0-9]{64}$' } },
+        },
+      },
+    },
+    async (request, reply) => {
+      const service = requireConnections(request);
+      const { action, seen } = request.body;
+      const state = await (action === 'connect' ? service.connect(request.params.adapter, seen) : service.remove(request.params.adapter));
+      return reply.header('Cache-Control', 'no-store').send(state);
+    },
+  );
 
   app.post<{ Params: { id: string }; Body: { clientId: string } }>(
     '/api/rooms/:id/invitations',
@@ -700,6 +739,7 @@ export async function createApp(options: AppOptions): Promise<FastifyInstance> {
   const repos = new Repos(rooms, changes);
   const mcp = createMcpEndpoint({ agents, rooms, documents, repos, editor: new RepoEditor(repos, changes), runs, invitations });
   app.addHook('preClose', async () => {
+    await connections?.close();
     await moderator.close();
     await runs.close();
     await mcp.close();

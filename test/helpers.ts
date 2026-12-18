@@ -10,6 +10,7 @@ import { Agents } from '../src/server/agents.ts';
 import { createApp } from '../src/server/app.ts';
 import type { AdapterEvent, AgentAdapter, TurnRequest } from '../src/server/adapters/adapter.ts';
 import { Changes } from '../src/server/changes.ts';
+import type { Connections } from '../src/server/connections.ts';
 import { openDatabase } from '../src/server/db.ts';
 import { Documents } from '../src/server/documents.ts';
 import { Moderator } from '../src/server/moderator.ts';
@@ -72,17 +73,17 @@ export async function freePort(): Promise<number> {
 
 const PORT_ATTEMPTS = 5;
 
-export async function startApp(t: TestContext, extraHosts: string[] = [], adapters: AgentAdapter[] = [], windowKey?: string) {
+export async function startApp(t: TestContext, extraHosts: string[] = [], adapters: AgentAdapter[] = [], windowKey?: string, connections?: Connections) {
   for (let attempt = 1; ; attempt++) {
     try {
-      return await launchApp(t, extraHosts, adapters, windowKey);
+      return await launchApp(t, extraHosts, adapters, windowKey, connections);
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'EADDRINUSE' || attempt === PORT_ATTEMPTS) throw error;
     }
   }
 }
 
-async function launchApp(t: TestContext, extraHosts: string[], adapters: AgentAdapter[], windowKey: string | undefined) {
+async function launchApp(t: TestContext, extraHosts: string[], adapters: AgentAdapter[], windowKey: string | undefined, connections: Connections | undefined) {
   const dir = tempDir(t);
   const { db, agents, rooms, documents, changes, runs } = openRooms(dir);
   const port = await freePort();
@@ -97,6 +98,7 @@ async function launchApp(t: TestContext, extraHosts: string[], adapters: AgentAd
     moderator,
     allowedHosts: [host, ...extraHosts],
     ...(windowKey && { windowKey }),
+    ...(connections && { connections }),
   });
   onEnd(t, async () => {
     await app.close();

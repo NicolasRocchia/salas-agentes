@@ -4,7 +4,7 @@ import { mkdirSync, realpathSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { HOST } from '../shared/network.ts';
+import { HOST, MCP_SERVER_NAME } from '../shared/network.ts';
 import { ClaudeCodeAdapter } from './adapters/claude-code.ts';
 import { CodexAdapter } from './adapters/codex.ts';
 import { Agents } from './agents.ts';
@@ -14,6 +14,7 @@ import { openDatabase, type VersionHelp } from './db.ts';
 import { Documents } from './documents.ts';
 import { Invitations } from './invitations.ts';
 import { Moderator } from './moderator.ts';
+import { Connections, nativeConnectionsIO } from './connections.ts';
 import { createChatLauncher } from './open-chat.ts';
 import { projectRoot } from './paths.ts';
 import { createRemoteApp, type RemoteOptions } from './remote.ts';
@@ -87,7 +88,7 @@ export async function startServer({ dataDir, port, remotePort, extraPorts = [], 
     localMcpUrl,
     ...(pickFolder && { pickFolder }),
     ...(openLocalChats && { openChat: createChatLauncher(join(dataDir, 'chats'), localMcpUrl) }),
-    ...(windowKey && { windowKey }),
+    ...(windowKey && { windowKey, connections: new Connections({ name: MCP_SERVER_NAME, url: localMcpUrl }, nativeConnectionsIO(join(dataDir, 'conexiones'))) }),
     ...(appVersion && process.env.SALAS_SIN_ACTUALIZACIONES !== '1' && { updateCheck: createUpdateCheck(appVersion) }),
   });
 
