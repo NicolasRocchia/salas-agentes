@@ -4,6 +4,8 @@ Qué cambió en cada versión de Salas, escrito para quien la usa. La más nueva
 
 ## Sin publicar
 
+## 0.2.0 - 2026-12-18
+
 ### Agregado
 
 - "Sumar agente" es una sola pantalla, con una tarjeta por programa: un clic en "Sumar" y entra a la sala.
