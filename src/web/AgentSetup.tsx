@@ -67,17 +67,25 @@ export function AgentSetup({ onStates }: { onStates?: (states: AdapterStates | n
 }
 
 function AdapterCard({ id, status }: { id: AdapterId; status: AdapterStatus }) {
-  const { label, account, install, otherInstall, guide, login }: AdapterInfo = ADAPTERS[id];
-  const missing = !status.ok && status.reason === 'missing';
-
   return (
     <li className="setup-card">
       <div className="setup-head">
-        <strong>{label}</strong>
-        <span className={status.ok && status.loggedIn !== false ? 'setup-state ready' : 'setup-state'}>
+        <strong>{ADAPTERS[id].label}</strong>
+        <span className={stateClass(status)}>
           {stateOf(status)}
         </span>
       </div>
+      <AdapterHelp id={id} status={status} />
+    </li>
+  );
+}
+
+export function AdapterHelp({ id, status }: { id: AdapterId; status: AdapterStatus }) {
+  const { account, install, otherInstall, guide, login }: AdapterInfo = ADAPTERS[id];
+  const missing = !status.ok && status.reason === 'missing';
+
+  return (
+    <>
       {status.ok && status.loggedIn === null && (
         <p className="muted">
           Versión {status.version}. No pude confirmar si tiene la sesión iniciada. Si al responder falla, {login}.
@@ -100,8 +108,13 @@ function AdapterCard({ id, status }: { id: AdapterId; status: AdapterStatus }) {
           </p>
         </>
       )}
-    </li>
+    </>
   );
+}
+
+export function stateClass(status: AdapterStatus): string {
+  if (!status.ok || status.loggedIn === false) return 'setup-state problem';
+  return status.loggedIn ? 'setup-state ready' : 'setup-state';
 }
 
 function stateOf(status: AdapterStatus): string {

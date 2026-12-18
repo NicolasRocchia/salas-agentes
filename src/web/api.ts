@@ -1,7 +1,14 @@
 import type { AdapterId } from '../shared/adapters.ts';
 import type { AdapterStatus, Attachment, DocumentBackup, DocumentVersion, DocumentView, FirstRoom, PendingChanges, Room, RoomEvent, RoomRules } from '../shared/types.ts';
 
-export class Refusal extends Error {}
+export class Refusal extends Error {
+  status: number;
+
+  constructor(message: string, status: number) {
+    super(message);
+    this.status = status;
+  }
+}
 
 async function request<T>(url: string, body?: object, method = 'POST', signal?: AbortSignal): Promise<T> {
   const response = await fetch(
@@ -16,7 +23,7 @@ async function request<T>(url: string, body?: object, method = 'POST', signal?: 
   if (!response.ok) {
     const problem = await response.json().catch(() => null);
     const message = problem?.message ?? `El servidor respondió ${response.status}.`;
-    throw response.status < 500 ? new Refusal(message) : new Error(message);
+    throw response.status < 500 ? new Refusal(message, response.status) : new Error(message);
   }
   return response.json();
 }

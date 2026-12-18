@@ -7,10 +7,11 @@ interface CopyButtonProps {
   label: string;
   title?: string;
   small?: boolean;
+  done?: string;
 }
 
-export function CopyButton({ text, label, title, small }: CopyButtonProps) {
-  const [result, setResult] = useState<'Copiado' | 'No se pudo copiar' | null>(null);
+export function CopyButton({ text, label, title, small, done = 'Copiado' }: CopyButtonProps) {
+  const [result, setResult] = useState<'done' | 'failed' | null>(null);
 
   useEffect(() => {
     if (!result) return;
@@ -21,15 +22,15 @@ export function CopyButton({ text, label, title, small }: CopyButtonProps) {
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(text);
-      setResult('Copiado');
+      setResult('done');
     } catch {
-      setResult('No se pudo copiar');
+      setResult('failed');
     }
   };
 
   return (
     <button className={small ? 'small' : 'secondary'} onClick={copy} title={title}>
-      <span aria-live="polite">{result ?? label}</span>
+      <span aria-live="polite">{result === 'done' ? done : result === 'failed' ? 'No se pudo copiar' : label}</span>
     </button>
   );
 }
