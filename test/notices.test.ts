@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { mentionedKeys } from '../src/shared/names.ts';
 import { test } from 'node:test';
 import { passNote } from '../src/shared/passes.ts';
 import type { EventType, RoomEvent } from '../src/shared/types.ts';
@@ -153,4 +154,35 @@ test('solo se da por leído lo que ya está en pantalla', () => {
   assert.equal(lastShownSeq([event('message', 'Nico', { author: 'human', body: 'hola' }), event('join', 'Claude')]), null);
   const shown = event('message', 'Claude', { body: 'acá' });
   assert.equal(lastShownSeq([shown, event('notice', 'Salas', { body: 'aviso' })]), shown.seq);
+});
+
+test('lo escrito dentro de código no menciona a nadie', () => {
+  const none = [
+    'Usá `@Ana` acá',
+    '``@Ana ` sigue``',
+    '```ts\n@Ana()\nclass A {}\n```',
+    '~~~\n@Ana\n~~~',
+    '```\n@Ana\nsin cerrar',
+    '````\n```\n@Ana\n```\n````',
+    '   ```\n@Ana\n   ```',
+    '`uno\n@Ana dos`',
+    '> ~~~\n> @Ana\n> ~~~',
+    '> ```\n> @Ana',
+    '```\r\n@Ana\r\n```',
+  ];
+  for (const body of none) assert.deepEqual(mentionedKeys(body), [], body);
+  const some = [
+    '@Ana, mirá `esto`',
+    '`código` y @Ana',
+    'sin cerrar ` @Ana',
+    '``dos` @Ana',
+    '```ts\nx\n```\n@Ana',
+    '`uno\n\n@Ana dos`',
+    '~~~\nx\n~~~ no cierra\n~~~\n@Ana',
+    '`uno\r\n\r\n@Ana dos`',
+    '\\` @Ana \\`',
+    '> ```\n> x\n@Ana',
+  ];
+  assert.deepEqual(mentionedKeys('texto ``` @Ana ``` más'), []);
+  for (const body of some) assert.deepEqual(mentionedKeys(body), ['ana'], body);
 });

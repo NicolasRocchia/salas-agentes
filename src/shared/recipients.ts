@@ -5,7 +5,6 @@ import type { Participant, Room } from './types.ts';
 type Audience = Pick<Room, 'participants' | 'rules'>;
 type Summons = { author: string; mentions: string[]; blind: boolean };
 
-// Sobre el texto completo: hoy una mención dentro de un bloque de código también convoca.
 export function mentionedIds(participants: Participant[], body: string): string[] {
   const keys = mentionedKeys(body);
   return participants.filter(({ name }) => keys.includes(nameKey(name))).map(({ id }) => id);

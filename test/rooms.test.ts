@@ -126,3 +126,24 @@ test('la sala dice cuál fue el último mensaje de un agente y el último que no
   assert.deepEqual(seen(), [plain, asks]);
   assert.deepEqual(rooms.list().map(({ lastMessageSeq, lastMentionSeq }) => [lastMessageSeq, lastMentionSeq]), [[plain, asks]]);
 });
+
+test('una mención escrita dentro de código no cuenta como mención', (t) => {
+  const { db, agents, rooms } = openRooms(tempDir(t));
+  onEnd(t, () => db.close());
+  const room = rooms.create('Código');
+  const ana = agents.idByToken(agents.create('Ana').token)!;
+  const beto = agents.idByToken(agents.create('Beto').token)!;
+  for (const id of [ana, beto]) rooms.join(room.id, id);
+  rooms.setRules(room.id, { responders: 'mentioned' });
+  const post = (author: string, body: string, mentions?: string[]) => rooms.postMessage({ roomId: room.id, author, body, mentions }).event;
+
+  const inCode = post('human', 'Mirá esto:\n```\n@Ana\n```\ny también `@Beto`');
+  assert.deepEqual([inCode.mentions, inCode.called], [[], []]);
+  const mixed = post('human', '`@Ana` no, @Beto sí');
+  assert.deepEqual([mixed.mentions, mixed.called], [[beto], [beto]]);
+  const explicit = post('human', 'sin nombres en el texto, `@Beto`', ['Ana']);
+  assert.deepEqual(explicit.mentions, [ana]);
+  const quoted = post(ana, 'el comando es `echo @Nico`');
+  assert.deepEqual(quoted.mentions, []);
+  assert.equal(rooms.find(room.id).lastMentionSeq, 0);
+});

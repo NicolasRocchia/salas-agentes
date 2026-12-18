@@ -7,7 +7,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import type { BlindState, EventType, Participant, Person, Room, RoomEvent, RoomRules, RoomStatus, Run, Via } from '../shared/types.ts';
 import { HUMAN_ID, SYSTEM_ID, transaction } from './db.ts';
 import { RequestError } from './errors.ts';
-import { mentionedKeys, nameKey, withoutCode } from '../shared/names.ts';
+import { mentionedKeys, nameKey } from '../shared/names.ts';
 import { blindAgents, calledBy } from '../shared/recipients.ts';
 import { ENVELOPE_BYTES, MAX_RESPONSE_BYTES, sizeOf } from './response.ts';
 
@@ -1348,7 +1348,7 @@ export class Rooms {
 
   // Ignorar esa mención convocaría a todos, si la sala tiene esa regla.
   #requirePresent({ roomId, body }: NewMessage, present: Map<string, string>): void {
-    const called = mentionedKeys(withoutCode(body)).filter((key) => !present.has(key));
+    const called = mentionedKeys(body).filter((key) => !present.has(key));
     const gone = called.length > 0 && this.everyone(roomId).find(({ name }) => called.includes(nameKey(name)));
     if (gone) {
       throw new RequestError(409, `${gone.name} ya no está en la sala. Si querés escribir su nombre, sacale el @.`);
