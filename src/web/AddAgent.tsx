@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ADAPTER_IDS, ADAPTERS, MAX_MODEL_CHARS, modelsOf, type AdapterId } from '../shared/adapters.ts';
-import { nameKey } from '../shared/names.ts';
 import type { AdapterStatus, Participant, Room } from '../shared/types.ts';
+import { freeName, isTaken, sameName, type Names } from './agentNames.ts';
 import { addAgent, fetchAdapters, fetchChatOptions, fetchRooms, Refusal, type ChatOptions } from './api.ts';
 import { AdapterHelp, stateClass } from './AgentSetup.tsx';
 import { ExistingChat, NewChat } from './ConnectChat.tsx';
@@ -21,28 +21,6 @@ const canAdd = (status: AdapterStatus | undefined) => status?.ok === true && sta
 const firstReady = (adapters: Adapters | null): AdapterId =>
   ADAPTER_IDS.find((id) => canAdd(adapters?.[id])) ?? 'claude-code';
 const NAME_CONFLICT = 409;
-const sameName = (one: string, other: string) => nameKey(one) === nameKey(other);
-
-interface Names {
-  room: Room;
-  elsewhere: Participant[];
-  rejected: string[];
-}
-
-const isTaken = ({ room, elsewhere, rejected }: Names, adapter: AdapterId, name: string) =>
-  room.participants.some((participant) => sameName(participant.name, name)) ||
-  elsewhere.some((participant) => sameName(participant.name, name) && participant.adapter !== adapter) ||
-  rejected.some((refused) => sameName(refused, name));
-
-function freeName(names: Names, adapter: AdapterId): string {
-  const { agentName } = ADAPTERS[adapter];
-  if (!isTaken(names, adapter, agentName)) return agentName;
-  for (let number = 2; ; number++) {
-    const candidate = `${agentName}-${number}`;
-    if (!isTaken(names, adapter, candidate)) return candidate;
-  }
-}
-
 function whyNotAdded(error: unknown, name: string): string {
   if (error instanceof Refusal && error.status === NAME_CONFLICT) {
     return `"${name}" ya lo usa otro participante de Salas. Sumalo con el nombre nuevo que te propongo, o elegí otro.`;
