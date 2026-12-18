@@ -1,3 +1,4 @@
+import type { ProgramConnection } from '../shared/connections.ts';
 import type { AdapterId } from '../shared/adapters.ts';
 import type { InvitationStatus, InvitationTicket } from '../shared/invitations.ts';
 import type { AdapterStatus, Attachment, DocumentBackup, DocumentVersion, DocumentView, FirstRoom, PendingChanges, Room, RoomEvent, RoomRules } from '../shared/types.ts';
@@ -71,8 +72,14 @@ export const createFirstRoom = (attempt: { clientId: string; name: string; adapt
 
 export interface ChatOptions {
   canLaunch: boolean;
+  canConnect: boolean;
   mcpUrl: string | null;
 }
+
+export const fetchConnection = (adapter: AdapterId) => request<ProgramConnection>(`/api/connections/${adapter}`);
+
+export const changeConnection = (adapter: AdapterId, action: 'connect' | 'remove', seen?: string) =>
+  request<ProgramConnection>(`/api/connections/${adapter}`, { action, ...(seen && { seen }) });
 
 export const fetchChatOptions = () => request<ChatOptions>('/api/chats/options');
 

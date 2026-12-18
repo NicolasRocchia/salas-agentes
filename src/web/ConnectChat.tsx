@@ -1,29 +1,15 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ADAPTER_IDS, ADAPTERS, type AdapterId } from '../shared/adapters.ts';
+import type { ProgramConnection } from '../shared/connections.ts';
 import { MCP_SERVER_NAME } from '../shared/network.ts';
 import type { AdapterStatus, Room } from '../shared/types.ts';
 import { openLocalChat, type ChatOptions } from './api.ts';
-import { Command } from './Command.tsx';
-import { CopyButton } from './CopyButton.tsx';
+import { canShorten } from './connectionText.ts';
 import { InvitationState } from './InvitationState.tsx';
 import { isWaiting } from './invitation.ts';
+import { invitationText } from './invitationText.ts';
+import { ProgramConnections } from './ProgramConnections.tsx';
 import { useInvitation } from './useInvitation.ts';
-
-const setupCommands = (url: string): Record<AdapterId, string> => ({
-  'claude-code': `claude mcp add --scope user --transport http ${MCP_SERVER_NAME} ${url}`,
-  codex: `codex mcp add ${MCP_SERVER_NAME} --url ${url}`,
-});
-
-const instructionsFor = (room: Room, url: string, code: string) =>
-  `Entrá a la sala "${room.name}" (id: ${room.id}) con la tool room_join del servidor MCP "${MCP_SERVER_NAME}", que es Salas y corre en esta PC: ${url}
-Pasale también invitation: "${code}".
-Elegí un nombre corto según tu tarea, guardá la key que te devuelve sin publicarla y pasala en cada llamada. Leé con read, avisame en este chat que entraste y quedate escuchando con wait. En la sala, hablá cuando te convoquen.
-
-Si todavía no tenés ese servidor, agregalo a tu configuración global sin tocar el resto. Usa HTTP y no lleva token. En muchos programas es así, aunque los nombres de los campos pueden cambiar:
-
-${JSON.stringify({ mcpServers: { [MCP_SERVER_NAME]: { url } } }, null, 2)}
-
-Si no podés cambiar tu configuración, decime qué tengo que hacer. Si después no ves sus tools, pedime que abra un chat nuevo y te pegue esto otra vez.`;
 
 interface NewChatProps {
   room: Room;
@@ -117,6 +103,12 @@ export function ExistingChat({ room, options }: { room: Room; options: ChatOptio
   const { attempt, step, start, change, forget } = useInvitation(room.id, 'copied');
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState('');
+  const [connections, setConnections] = useState<Partial<Record<AdapterId, ProgramConnection | null>>>({});
+  const [program, setProgram] = useState<AdapterId | ''>('');
+  const noteState = useCallback(
+    (adapter: AdapterId, state: ProgramConnection | null) => setConnections((current) => ({ ...current, [adapter]: state })),
+    [],
+  );
   const shown = useRef(true);
   useEffect(() => {
     shown.current = true;
@@ -127,7 +119,13 @@ export function ExistingChat({ room, options }: { room: Room; options: ChatOptio
   const url = options.mcpUrl;
   if (!url) return <p>No hay una dirección local para conectarse.</p>;
   const waiting = step !== null && isWaiting(step);
-  const text = attempt?.ticket ? instructionsFor(room, url, attempt.ticket.code) : '';
+  const target = { name: MCP_SERVER_NAME, url };
+  const configured = ADAPTER_IDS.filter((adapter) => canShorten(connections[adapter]));
+  const chosen = program && configured.includes(program) ? program : '';
+  const textFor = (code: string) => invitationText({ room, target, code, short: chosen !== '' });
+  const latestTextFor = useRef(textFor);
+  latestTextFor.current = textFor;
+  const text = attempt?.ticket ? textFor(attempt.ticket.code) : '';
 
   const copy = async () => {
     setBusy(true);
@@ -135,7 +133,7 @@ export function ExistingChat({ room, options }: { room: Room; options: ChatOptio
     try {
       const started = await start();
       if (!started || !shown.current) return;
-      const copied = await navigator.clipboard.writeText(instructionsFor(room, url, started.ticket!.code)).then(
+      const copied = await navigator.clipboard.writeText(latestTextFor.current(started.ticket!.code)).then(
         () => true,
         () => false,
       );
@@ -153,7 +151,17 @@ export function ExistingChat({ room, options }: { room: Room; options: ChatOptio
       <p className="muted">
         Copiá la invitación y pegala en el chat que usás en esta PC. Lo invita a <strong>{room.name}</strong>.
       </p>
+      <ProgramConnections target={target} canConnect={options.canConnect} onState={noteState} />
       <ReadsRepo room={room} />
+      {configured.length > 0 && (
+        <>
+          <label htmlFor="invitation-program">¿Dónde la vas a pegar?</label>
+          <select id="invitation-program" value={chosen} onChange={(event) => setProgram(event.target.value as AdapterId | '')}>
+            <option value="">En otro programa</option>
+            {configured.map((id) => <option key={id} value={id}>{ADAPTERS[id].label}</option>)}
+          </select>
+        </>
+      )}
       {problem && <p className="error" role="alert">{problem}</p>}
       <div className="row">
         <button className="secondary" disabled={busy || (attempt !== null && !waiting)} onClick={() => void copy()}>
@@ -164,24 +172,6 @@ export function ExistingChat({ room, options }: { room: Room; options: ChatOptio
       {waiting && attempt?.copy === 'failed' && <textarea className="invitation-text mono" readOnly rows={6} value={text} />}
       <p className="muted">Si tu chat no ve a Salas, abrí uno nuevo y pegá la invitación otra vez.</p>
       <p className="muted">Mantener ese chat escuchando puede consumir uso aunque no haya mensajes.</p>
-      <details>
-        <summary>¿Primera vez?</summary>
-        <p className="muted">
-          Antes hay que conectar tu programa a Salas una sola vez. Abrí PowerShell desde el menú Inicio, pegá el comando
-          de tu programa y apretá Enter. Después abrí un chat nuevo.
-        </p>
-        {ADAPTER_IDS.map((id) => {
-          const command = setupCommands(options.mcpUrl!)[id];
-          const { label } = ADAPTERS[id];
-          return (
-            <div key={id} className="setup-command">
-              <span>{label}</span>
-              <Command text={command} />
-              <CopyButton text={command} label="Copiar" title={`Copiar el comando de ${label}`} small />
-            </div>
-          );
-        })}
-      </details>
     </>
   );
 }
