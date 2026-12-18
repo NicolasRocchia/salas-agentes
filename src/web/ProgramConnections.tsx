@@ -38,12 +38,15 @@ export function ProgramConnections({ target, canConnect, onState }: ProgramConne
 function useConnection(adapter: AdapterId, onState: ProgramConnectionsProps['onState']) {
   const [state, setState] = useState<ProgramConnection | null>(null);
   const [failed, setFailed] = useState(false);
+  const [checking, setChecking] = useState(false);
   const latest = useRef(0);
 
   const refresh = useCallback(async () => {
     const turn = ++latest.current;
+    setChecking(true);
     const loaded = await fetchConnection(adapter).catch(() => null);
     if (turn !== latest.current) return;
+    setChecking(false);
     setFailed(loaded === null);
     setState(loaded);
     onState(adapter, loaded);
@@ -56,7 +59,7 @@ function useConnection(adapter: AdapterId, onState: ProgramConnectionsProps['onS
     };
   }, [refresh]);
 
-  return { state, failed, refresh };
+  return { state, failed, checking, refresh };
 }
 
 interface ProgramRowProps {
@@ -66,7 +69,7 @@ interface ProgramRowProps {
 }
 
 function ProgramRow({ adapter, target, onState }: ProgramRowProps) {
-  const { state, failed, refresh } = useConnection(adapter, onState);
+  const { state, failed, checking, refresh } = useConnection(adapter, onState);
   const [working, setWorking] = useState<Action | null>(null);
   const [slow, setSlow] = useState(false);
   const [problem, setProblem] = useState('');
@@ -79,7 +82,7 @@ function ProgramRow({ adapter, target, onState }: ProgramRowProps) {
   const { label } = ADAPTERS[adapter];
 
   // La consulta espera al cambio en curso: al reabrir la pantalla, la demora se ve como una consulta que no termina.
-  const pending = working !== null || (state === null && !failed);
+  const pending = working !== null || checking;
   useEffect(() => {
     setSlow(false);
     if (!pending) return;
@@ -120,12 +123,13 @@ function ProgramRow({ adapter, target, onState }: ProgramRowProps) {
 
   const status = working
     ? working === 'connect' ? 'Conectando…' : 'Quitando la conexión…'
+    : checking ? 'Comprobando…'
     : failed ? `No pude consultar la conexión de ${label}.` : describeConnection(adapter, state, target, fresh);
   const shown = working || failed ? null : state;
 
   return (
     <section ref={row} tabIndex={-1} className="program-connection" aria-label={`Conexión de ${label}`}>
-      <p role="status" className={shown?.state === 'same' ? 'invitation-state joined' : 'invitation-state'}>{status}</p>
+      <p role="status" className={shown?.state === 'same' && !checking ? 'invitation-state joined' : 'invitation-state'}>{status}</p>
       {pending && slow && (
         <p role="status" className="muted">
           Está tardando más de lo normal. Puede que {label} no responda. Podés seguir usando Salas; si no termina en unos
