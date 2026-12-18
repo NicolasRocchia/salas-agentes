@@ -103,6 +103,10 @@ export class Moderator {
     return { ...found, models, loggedIn };
   }
 
+  get closing(): boolean {
+    return this.#closing;
+  }
+
   async requireAvailable(adapterId: string): Promise<void> {
     const found = await this.#adapters.get(adapterId)?.detect();
     if (!found?.ok) throw new RequestError(409, found?.problem ?? 'Ese tipo de agente no está disponible.');

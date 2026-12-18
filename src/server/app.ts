@@ -20,6 +20,7 @@ import type { Changes } from './changes.ts';
 import { HUMAN_ID } from './db.ts';
 import type { Documents } from './documents.ts';
 import { RequestError } from './errors.ts';
+import { createFirstRoom } from './first-room.ts';
 import { createMcpEndpoint } from './mcp.ts';
 import type { OpenChat } from './open-chat.ts';
 import { bearerToken, MCP_PATH, routeMcp } from './mcp-route.ts';
@@ -130,6 +131,26 @@ export async function createApp(options: AppOptions): Promise<FastifyInstance> {
       },
     },
     async (request, reply) => reply.code(201).send(rooms.create(request.body.name.trim())),
+  );
+
+  const firstRoom = createFirstRoom(agents, rooms, moderator);
+  app.post<{ Body: { clientId: string; name: string; adapter: AdapterId } }>(
+    '/api/first-room',
+    {
+      schema: {
+        body: {
+          type: 'object',
+          required: ['clientId', 'name', 'adapter'],
+          additionalProperties: false,
+          properties: {
+            clientId: { type: 'string', pattern: '^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$' },
+            name: { type: 'string', maxLength: 80, pattern: '\\S' },
+            adapter: { type: 'string', enum: ADAPTER_IDS },
+          },
+        },
+      },
+    },
+    async ({ body }, reply) => reply.code(201).send(await firstRoom(body.clientId, body.name.trim(), body.adapter)),
   );
 
   app.post<{ Params: { id: string }; Body: { body: string; clientId: string; blind?: boolean; attachments?: string[] } }>(

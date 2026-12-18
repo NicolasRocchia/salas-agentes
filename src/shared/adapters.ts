@@ -6,6 +6,7 @@ export interface AdapterInfo {
   label: string;
   agentName: string;
   models: Record<string, string>;
+  initialModel: string | null;
   account: string;
   install: string;
   otherInstall?: string;
@@ -19,6 +20,8 @@ export const ADAPTERS = {
     agentName: 'Claude',
     // Claude Code no informa su catálogo: estos son alias, que apuntan siempre a la versión vigente.
     models: { fable: 'Fable', opus: 'Opus', sonnet: 'Sonnet', haiku: 'Haiku, más liviano' },
+    // El predeterminado de Claude Code puede ser el modelo que más uso gasta.
+    initialModel: 'sonnet',
     account: 'Usa tu cuenta de Claude. Hace falta un plan pago o una cuenta de Console con crédito: el plan gratuito no lo incluye.',
     install: 'irm https://claude.ai/install.ps1 | iex',
     guide: 'https://code.claude.com/docs/en/setup',
@@ -28,6 +31,7 @@ export const ADAPTERS = {
     label: 'Codex',
     agentName: 'Codex',
     models: { 'gpt-6-astra': 'GPT-6-Astra', 'gpt-5.6-luna': 'GPT-5.6-Luna, más rápido' },
+    initialModel: null,
     account: 'Usa tu cuenta de ChatGPT, con un plan que incluya Codex, o una clave de API de OpenAI.',
     install: 'powershell -ExecutionPolicy ByPass -c "irm https://chatgpt.com/codex/install.ps1 | iex"',
     otherInstall: 'Si ya tenés Node: npm install -g @openai/codex',

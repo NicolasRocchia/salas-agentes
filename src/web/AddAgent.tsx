@@ -7,8 +7,7 @@ import { Dialog } from './Dialog.tsx';
 
 const DEFAULT_MODEL = '';
 const OTHER_MODEL = '*';
-// El predeterminado de Claude Code puede ser el modelo que más uso gasta.
-const INITIAL_MODEL: Record<AdapterId, string> = { 'claude-code': 'sonnet', codex: DEFAULT_MODEL };
+const initialModel = (adapter: AdapterId): string => ADAPTERS[adapter].initialModel ?? DEFAULT_MODEL;
 function suggestName(room: Room, adapter: AdapterId): string {
   const { agentName } = ADAPTERS[adapter];
   return room.participants.some((participant) => participant.name === agentName) ? '' : agentName;
@@ -71,7 +70,7 @@ interface AddAgentFormProps {
 function AddAgentForm({ room, busy, setBusy, onDone }: AddAgentFormProps) {
   const [adapter, setAdapter] = useState<AdapterId>('claude-code');
   const [name, setName] = useState(() => suggestName(room, adapter));
-  const [model, setModel] = useState(INITIAL_MODEL[adapter]);
+  const [model, setModel] = useState(initialModel(adapter));
   const [otherModel, setOtherModel] = useState('');
   const [adapters, setAdapters] = useState<Record<AdapterId, AdapterStatus> | null>(null);
   const [problem, setProblem] = useState('');
@@ -98,7 +97,7 @@ function AddAgentForm({ room, busy, setBusy, onDone }: AddAgentFormProps) {
   const changeAdapter = (next: AdapterId) => {
     if (name === suggestName(room, adapter)) setName(suggestName(room, next));
     setAdapter(next);
-    setModel(INITIAL_MODEL[next]);
+    setModel(initialModel(next));
   };
 
   const submit = async (event: FormEvent) => {

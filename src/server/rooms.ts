@@ -260,28 +260,29 @@ export class Rooms {
     return this.#db.prepare('SELECT workdir FROM rooms WHERE id = ?').get(roomId)!.workdir as string;
   }
 
-  create(name: string): Room {
+  create(name: string, firstAgent?: () => string): Room {
     const id = randomUUID();
     const workdir = join(this.#workdirRoot, id);
     mkdirSync(workdir, { recursive: true });
 
-    let event: RoomEvent;
+    let created: { room: Room; events: RoomEvent[] };
     try {
-      event = transaction(this.#db, () => {
+      created = transaction(this.#db, () => {
         this.#db
           .prepare('INSERT INTO rooms (id, name, rules, workdir, created_at) VALUES (?, ?, ?, ?, ?)')
           .run(id, name, JSON.stringify(DEFAULT_RULES), workdir, new Date().toISOString());
-        return this.#addParticipant(id, HUMAN_ID);
+        const joined = [this.#addParticipant(id, HUMAN_ID)];
+        if (firstAgent) joined.push(this.#addParticipant(id, firstAgent()));
+        return { room: this.#requireRoom(id), events: joined };
       });
     } catch (error) {
       rmdirSync(workdir);
       throw error;
     }
 
-    const room = this.#requireRoom(id);
-    this.#publish({ type: 'room', room });
-    this.#publish({ type: 'event', event });
-    return room;
+    this.#publish({ type: 'room', room: created.room });
+    for (const event of created.events) this.#publish({ type: 'event', event });
+    return created.room;
   }
 
   // Con createAgent, el alta y el ingreso se guardan juntos: si algo falla, no queda un agente suelto.

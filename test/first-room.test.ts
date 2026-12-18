@@ -1,0 +1,184 @@
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { readdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { test, type TestContext } from 'node:test';
+import type { Detection } from '../src/server/adapters/adapter.ts';
+import { connect, startApp, until } from './helpers.ts';
+import { FakeAdapter, type Json } from './moderator-setup.ts';
+
+class Probe extends FakeAdapter {
+  found = true;
+  session: boolean | null = true;
+  gate: Promise<void> | null = null;
+  detections = 0;
+
+  override async detect(): Promise<Detection> {
+    this.detections++;
+    await this.gate;
+    return this.found ? { ok: true, version: '1' } : { ok: false, reason: 'missing', problem: 'No está.' };
+  }
+
+  async loggedIn() {
+    return this.session;
+  }
+}
+
+async function setup(t: TestContext) {
+  const probe = new Probe();
+  const started = await startApp(t, [], [probe]);
+  const post = async (payload: Json) => {
+    const response = await fetch(`${started.origin}/api/first-room`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: started.origin },
+      body: JSON.stringify(payload),
+    });
+    return { status: response.status, body: (await response.json()) as Json };
+  };
+  const agentNames = () =>
+    (started.db.prepare(`SELECT name FROM agents WHERE adapter NOT IN ('human', 'system') ORDER BY name`).all() as Json[])
+      .map(({ name }) => name);
+  return { ...started, probe, post, agentNames };
+}
+
+const attempt = (changes: Json = {}) => ({ clientId: randomUUID(), name: 'Primera sala', adapter: 'claude-code', ...changes });
+
+test('la primera sala nace con el agente adentro y no arranca ningún turno', async (t) => {
+  const { app, host, rooms, probe, post } = await setup(t);
+  const published: string[] = [];
+  rooms.subscribe((message) => published.push(message.type === 'room' ? `room:${message.room.participants.length}` : message.type));
+
+  const { status, body } = await post(attempt({ name: '  Primera sala  ' }));
+  assert.equal(status, 201);
+  assert.equal(body.agentName, 'Claude');
+  assert.equal(body.room.name, 'Primera sala');
+  assert.deepEqual(body.room.participants.map(({ adapter, model }: Json) => [adapter, model]), [['human', null], ['claude-code', 'sonnet']]);
+  assert.deepEqual(published, ['room:2', 'event', 'event']);
+
+  const tab = await connect(t, app, host);
+  tab.subscribe(body.room.id);
+  await until(() => tab.events().length === 2);
+  assert.deepEqual(tab.events().map(({ type }) => type), ['join', 'join']);
+  assert.equal(probe.turns.length, 0);
+});
+
+test('repetir el mismo intento devuelve la misma sala, también si llegan a la vez', async (t) => {
+  const { rooms, probe, post, agentNames } = await setup(t);
+  let open!: () => void;
+  probe.gate = new Promise((resolve) => (open = resolve));
+  const same = attempt();
+
+  const both = Promise.all([post(same), post(same)] as const);
+  await until(() => probe.detections === 1);
+  open();
+  const [first, second] = await both;
+  const third = await post(same);
+
+  assert.deepEqual([first.status, second.status, third.status], [201, 201, 201]);
+  assert.equal(second.body.room.id, first.body.room.id);
+  assert.equal(third.body.room.id, first.body.room.id);
+  assert.equal(rooms.list().length, 1);
+  assert.deepEqual(agentNames(), ['Claude']);
+  assert.equal(probe.detections, 1);
+});
+
+test('el reintento devuelve la sala como está ahora, no como nació', async (t) => {
+  const { rooms, post } = await setup(t);
+  const same = attempt();
+  const { body } = await post(same);
+  rooms.leave(body.room.id, body.room.participants[1].id, 'human');
+
+  const again = await post(same);
+  assert.equal(again.body.room.id, body.room.id);
+  assert.equal(again.body.room.participants.length, 1);
+});
+
+test('la misma clave con otros datos se rechaza', async (t) => {
+  const { rooms, post } = await setup(t);
+  const same = attempt();
+  await post(same);
+
+  const other = await post({ ...same, name: 'Otra' });
+  assert.equal(other.status, 409);
+  assert.equal(rooms.list().length, 1);
+});
+
+test('si el agente no está listo no queda nada, y la misma clave puede reintentar', async (t) => {
+  const { rooms, probe, post, agentNames, dir } = await setup(t);
+  const workdirs = () => readdirSync(dir, { recursive: true }).length;
+  const before = workdirs();
+  const same = attempt();
+
+  probe.found = false;
+  assert.deepEqual(await post(same), { status: 409, body: { message: 'No está.' } });
+  probe.found = true;
+  probe.session = false;
+  const noSession = await post(same);
+  assert.equal(noSession.status, 409);
+  assert.match(noSession.body.message, /^Falta iniciar sesión en Claude Code/);
+  assert.equal(rooms.list().length, 0);
+  assert.deepEqual(agentNames(), []);
+  assert.equal(workdirs(), before);
+
+  probe.session = null;
+  assert.equal((await post(same)).status, 201);
+  assert.equal(rooms.list().length, 1);
+});
+
+test('si el alta falla después de crear el agente, se deshace todo', async (t) => {
+  const { rooms, agents, db, dir, agentNames } = await setup(t);
+  const published: string[] = [];
+  rooms.subscribe(({ type }) => published.push(type));
+
+  assert.throws(
+    () => rooms.create('Rota', () => {
+      agents.insertManaged('Claude', 'claude-code', null);
+      throw new Error('falla a propósito');
+    }),
+    /falla a propósito/,
+  );
+  assert.throws(() => rooms.create('Rota', () => {
+    agents.insertManaged('Claude', 'claude-code', null);
+    return 'agente-que-no-existe';
+  }));
+
+  assert.equal(rooms.list().length, 0);
+  assert.deepEqual(agentNames(), []);
+  assert.equal((db.prepare('SELECT COUNT(*) AS total FROM events').get() as Json).total, 0);
+  assert.equal((db.prepare('SELECT COUNT(*) AS total FROM room_agents').get() as Json).total, 0);
+  assert.deepEqual(readdirSync(join(dir, 'salas')), []);
+  assert.deepEqual(published, []);
+});
+
+test('un nombre ocupado no se reutiliza ni se modifica', async (t) => {
+  const { agents, db, post } = await setup(t);
+  agents.renameHuman('Claude');
+  const kept = agents.ensureManaged('Claude-2', 'claude-code', 'opus');
+
+  const { body } = await post(attempt());
+  assert.equal(body.agentName, 'Claude-3');
+  assert.notEqual(body.room.participants[1].id, kept);
+  assert.equal((db.prepare('SELECT model FROM agents WHERE id = ?').get(kept) as Json).model, 'opus');
+});
+
+test('si Salas se está cerrando mientras comprueba el agente, no crea nada', async (t) => {
+  const { rooms, moderator, probe, post } = await setup(t);
+  let open!: () => void;
+  probe.gate = new Promise((resolve) => (open = resolve));
+
+  const pending = post(attempt());
+  await until(() => probe.detections === 1);
+  await moderator.close();
+  open();
+
+  assert.deepEqual(await pending, { status: 409, body: { message: 'Salas se está cerrando.' } });
+  assert.equal(rooms.list().length, 0);
+});
+
+test('rechaza lo que no es un intento válido', async (t) => {
+  const { rooms, post } = await setup(t);
+  for (const bad of [{ clientId: 'abc' }, { name: '   ' }, { adapter: 'otro' }, { adapter: 'external' }]) {
+    assert.equal((await post(attempt(bad))).status, 400, JSON.stringify(bad));
+  }
+  assert.equal(rooms.list().length, 0);
+});

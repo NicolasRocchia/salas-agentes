@@ -58,6 +58,13 @@ export class Agents {
     return { id, name, token };
   }
 
+  // Sin transacción propia: quien la llama ya abrió una. Nunca reutiliza un agente: si el nombre está tomado, busca otro.
+  insertManaged(rawName: string, adapter: string, model: string | null): { id: string; name: string } {
+    const wanted = validName(rawName);
+    const name = this.#byName(wanted) ? this.#freeName(wanted) : wanted;
+    return { id: this.#insert({ name, adapter, tokenHash: null, model }), name };
+  }
+
   ensureManaged(rawName: string, adapter: string, model: string | null): string {
     const name = validName(rawName);
     return transaction(this.#db, () => {

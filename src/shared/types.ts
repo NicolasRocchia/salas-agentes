@@ -101,6 +101,11 @@ export interface Run {
   startedAt: string | null;
 }
 
+export interface FirstRoom {
+  room: Room;
+  agentName: string;
+}
+
 export interface Room {
   id: string;
   name: string;
