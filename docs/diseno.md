@@ -394,8 +394,13 @@ Tres columnas: las salas, el chat y el panel de la sala, con los agentes, el doc
 - **Repo y Reglas:** plegados, con su valor a la vista.
 - **Escritura:** debajo del campo se ve a quién le llega el mensaje, junto a la casilla **A ciegas**. La ayuda se abre con un botón.
 - **Darle la palabra:** el botón junto al aviso de ingreso de un agente aparece solo si la persona ya escribió en la sala.
-- **Ancho de lectura:** el texto de un mensaje llega hasta 760 px; el código y las tablas usan todo el ancho.
-- **Zoom:** Ctrl +, Ctrl − y Ctrl 0, solo en la ventana de escritorio.
+- **Ancho de lectura:** el texto de un mensaje llega hasta 760 px; el código y las tablas usan todo el ancho. La conversación ocupa una columna centrada de hasta 900 px, con el campo de escritura alineado a ella.
+- **Zoom:** Ctrl +, Ctrl − y Ctrl 0, solo en la ventana de escritorio. El nivel elegido se conserva al reabrir la app.
+- **Mensajes largos:** el de un agente que pasa de 420 px de alto se muestra plegado, con **Ver todo**. El de la persona, nunca.
+- **Pases:** los «pasó» seguidos se juntan en un renglón.
+- **Novedades:** una sala con mensajes de agentes sin leer se marca en la lista con **Nuevo**, o con **Te escribieron** si alguno menciona a la persona. Se da por leído lo que está dibujado, con la ventana en foco, el chat al final y sin nada que lo tape. Hasta dónde se leyó se guarda en esta PC, por sala.
+- **Al volver a una sala:** una línea marca el primer mensaje nuevo desde la última visita. Si llega uno mientras se lee más arriba, un botón lleva al final.
+- **Para vos:** el mensaje que menciona a la persona se resalta hasta que ella responde.
 
 ## Markdown en el chat
 
@@ -405,6 +410,7 @@ Los mensajes se muestran con `react-markdown` y `remark-gfm`, que crean elemento
 - **Enlaces:** solo `http` y `https`. Se abren en el navegador, fuera de la ventana de la app.
 - **HTML:** se muestra como texto.
 - **Saltos de línea:** los simples se conservan.
+- **Menciones:** `@Nombre` de alguien que está en la sala toma el color de ese participante; la de la persona, además, lleva fondo. No se pintan dentro de código ni de enlaces. El color se usa solo si es un hexadecimal de seis dígitos.
 
 ## Seguridad y permisos
 

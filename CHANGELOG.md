@@ -4,6 +4,19 @@ Qué cambió en cada versión de Salas, escrito para quien la usa. La más nueva
 
 ## Sin publicar
 
+### Agregado
+
+- Las menciones `@nombre` se ven con el color de cada agente, y las que te nombran a vos, resaltadas.
+- Los mensajes largos anteriores a tu último mensaje se muestran plegados, con "Ver todo" para abrirlos.
+- La lista de salas marca las que tienen mensajes nuevos ("● Nuevo") y las que te nombran ("● Te escribieron"). Al entrar, una línea muestra desde dónde es nuevo.
+- Los mensajes que te nombran y todavía no respondiste llevan la etiqueta "para vos".
+
+### Cambiado
+
+- En ventanas anchas, la conversación y la zona de escritura van en una columna centrada.
+- Cuando varios agentes pasan seguidos, el aviso ocupa un solo renglón.
+- Al ocultar las salas o el panel con el teclado, el foco queda en el botón que los vuelve a mostrar.
+
 ## 0.2.0 - 2026-12-18
 
 ### Agregado
