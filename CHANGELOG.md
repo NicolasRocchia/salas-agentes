@@ -13,6 +13,8 @@ Qué cambió en cada versión de Salas, escrito para quien la usa. La más nueva
 - Al invitar un chat o abrirlo en una ventana, la pantalla espera y confirma cuando entró: "✓ Entró" con su nombre. Avisa si tarda, si la invitación venció o si el agente ya salió.
 - Antes de usar otra carpeta como repo, Salas muestra qué agentes van a poder leerla y pide confirmación.
 - La lectura del repo de cada agente conectado por su cuenta se ve y se cambia desde su fila.
+- En la app de Windows, **Conectar** deja a Claude Code o Codex listos para usar Salas, sin abrir una terminal. Si ya había otra conexión con ese nombre, muestra la diferencia antes de cambiar nada. También se puede quitar.
+- La invitación es más corta cuando elegís un programa que ya está conectado.
 
 ### Cambiado
 

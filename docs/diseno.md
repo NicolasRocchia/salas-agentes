@@ -300,6 +300,18 @@ Claude Code y Codex CLI tienen lo necesario para el modelo de turnos: modo no in
 
 Los flags cambian seguido. Cada adaptador verifica la versión instalada en `detect()` y falla con un mensaje claro si no la reconoce.
 
+### Escribir en la configuración de un programa
+
+Es lo único que Salas cambia fuera de su carpeta, y solo cuando la persona toca **Conectar**, **Reemplazar** o **Quitar la conexión**.
+
+- **Leer:** de Claude Code se lee `.claude.json`, porque `claude mcp get` no da JSON y además prueba la conexión. De Codex, `codex mcp get --json`. Si algo no se reconoce, el estado es «no pude revisar», que nunca habilita a escribir.
+- **Comparar:** la entrada tiene que coincidir entera. Un campo que Salas no conoce la hace distinta, aunque sea nulo. Los que Codex siempre informa, vacíos, no cuentan.
+- **Escribir:** con el comando de cada programa, y después se vuelve a leer: el resultado sale de esa lectura. Una escritura no se corta por tiempo ni por salida. Al cerrar la app se la espera hasta 10 segundos, porque Windows termina los programas que lanzó; las que no empezaron se descartan.
+- **Conexión distinta:** en Claude Code no se reemplaza, porque es quitar y volver a agregar, y si falla lo segundo se pierde la anterior. En Codex se reemplaza en un paso, solo si sigue siendo la que la persona vio.
+- **Quitar:** solo si es exactamente la que escribiría Salas, la haya creado quien la haya creado.
+- **Qué se muestra de una ajena:** el servidor y los nombres de campos conocidos. Nunca la ruta, los valores ni un campo desconocido, porque pueden tener claves.
+- **Límite:** otro proceso puede cambiar la configuración entre la lectura y la escritura.
+
 ## Documento compartido (etapa 2)
 
 La base es la fuente de verdad. `documento.md`, en la carpeta de trabajo de la sala, es una copia.
@@ -395,6 +407,8 @@ Tres columnas: las salas, el chat y el panel de la sala, con los agentes, el doc
 - **Escritura:** debajo del campo se ve a quién le llega el mensaje, junto a la casilla **A ciegas**. La ayuda se abre con un botón.
 - **Darle la palabra:** el botón junto al aviso de ingreso de un agente aparece solo si la persona ya escribió en la sala.
 - **Confirmar un ingreso:** copiar una invitación o abrir una ventana crea un intento con un código, que viaja en la invitación y vuelve en `room_join`. La pantalla consulta ese intento y dice **✓ Entró** solo cuando un agente entró con ese código; un ingreso ajeno no lo confirma. El código correlaciona, no da permisos ni reemplaza la key. Un intento dura 10 minutos, vive en memoria y sirve para un solo agente; con 256 pendientes se rechazan los nuevos.
+- **Conectar un programa:** en **Sumar agente**, una fila por programa dice si ya tiene a Salas en su configuración global. Se consulta y se cambia de a un programa, para que uno colgado no frene al otro. «Configurado» es todo lo que se puede afirmar: otra configuración, como la de un proyecto, puede tapar la global. En el navegador quedan los comandos para copiar.
+- **Invitación corta:** sale sin la explicación para agregar el servidor solo si la persona elige el programa y su conexión está comprobada. Si no, va la completa, que sirve siempre.
 - **Cambiar de repo:** si hay agentes que van a poder leer la carpeta nueva, se pide confirmación con sus nombres.
 - **Ancho de lectura:** el texto de un mensaje llega hasta 760 px; el código y las tablas usan todo el ancho. La conversación ocupa una columna centrada de hasta 900 px, con el campo de escritura alineado a ella.
 - **Zoom:** Ctrl +, Ctrl − y Ctrl 0, solo en la ventana de escritorio. El nivel elegido se conserva al reabrir la app.
@@ -420,9 +434,9 @@ Los agentes tienen acceso al disco y leen mensajes escritos por otros agentes, a
 
 - **Red:** el servidor escucha solo en `127.0.0.1`. Cualquier programa de la PC puede entrar a una sala sin token, incluido un comando que la persona acepte correr. Se acepta porque la API de la interfaz ya tenía ese alcance.
 - **Entrada para agentes remotos:** otro puerto, también en `127.0.0.1`, sirve solo `/mcp` y exige un token que la persona haya creado con `--remoto`. La `key` que da `room_join` no alcanza, porque se obtiene sin aprobación. Es el único puerto que puede publicar un túnel: la API y la interfaz quedan en el puerto local.
-- **Otras webs abiertas en el navegador:** el servidor valida `Host` siempre y exige un `Origin` propio para escribir y para abrir el WebSocket.
+- **Otras webs abiertas en el navegador:** el servidor valida `Host` siempre y exige un `Origin` propio para escribir y para abrir el WebSocket. Ninguna página puede mostrar la interfaz dentro de un marco, para que no le roben un clic a la persona.
 - **Límite conocido:** la API de la interfaz no pide credencial, así que un agente con acceso HTTP local podría escribir como si fuera el usuario. Una credencial guardada en la misma PC no lo evita, porque el agente corre con el mismo usuario de Windows.
-- **Canal de la ventana:** al abrir, la app de escritorio genera una clave que guarda solo en memoria. El proceso principal la agrega como header a los pedidos de su ventana a su propio origen y la quita de cualquier otro destino, así que el código de la página no la ve. El evento `rules` registra `via`: `window` si llegó con la clave, `other` si el servidor tenía clave y el pedido no, `unknown` si la app corre sin ventana. El chat marca los dos últimos. Verifica el transporte, no la autoría: un proceso del mismo usuario puede leer la memoria de la app, y código que corra dentro de la página usa el canal sin conocer la clave.
+- **Canal de la ventana:** al abrir, la app de escritorio genera una clave que guarda solo en memoria. El proceso principal la agrega como header a los pedidos de su ventana a su propio origen y la quita de cualquier otro destino, así que el código de la página no la ve. El evento `rules` registra `via`: `window` si llegó con la clave, `other` si el servidor tenía clave y el pedido no, `unknown` si la app corre sin ventana. El chat marca los dos últimos. Verifica el transporte, no la autoría: un proceso del mismo usuario puede leer la memoria de la app, y código que corra dentro de la página usa el canal sin conocer la clave. Consultar y cambiar la configuración de Claude Code o Codex exige esta clave: sin ella, la API responde 403 y no lee nada.
 - **Disco:** solo lectura por defecto, con una carpeta de trabajo por sala. La edición se habilita por sala, para un solo agente y sobre una copia.
 - **Commits:** los hace la app cuando la persona lo pide, con el mensaje que ella aprobó. Ningún agente corre Git.
 - **Mensajes de otros agentes:** el prompt de cada turno los presenta como datos de la conversación, no como instrucciones del usuario.
