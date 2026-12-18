@@ -34,11 +34,13 @@ try {
 }
 `;
 
-export function chatArguments(adapter: AdapterId, roomId: string, requestId: string, url: string): string[] {
+export function chatArguments(adapter: AdapterId, roomId: string, requestId: string, url: string, invitation?: string): string[] {
   if (!UUID.test(roomId) || !UUID.test(requestId)) throw new RequestError(400, 'Identificador inválido.');
+  if (invitation !== undefined && !UUID.test(invitation)) throw new RequestError(400, 'Invitación inválida.');
   // Un nombre nuevo evita heredar headers o tokens de otro servidor configurado como salas.
   const server = 'salas_chat_' + requestId.replaceAll('-', '');
   const prompt = 'Entrá a la sala ' + roomId + ' mediante room_join del servidor ' + server +
+    (invitation === undefined ? '' : ', pasando invitation=' + invitation) +
     '. Elegí un nombre corto, guardá la key sin publicarla, leé con read y quedate escuchando con wait. Confirmá en este chat que entraste; hablá en la sala solo cuando te convoquen.';
   if (adapter === 'claude-code') {
     return ['--mcp-config', JSON.stringify({ mcpServers: { [server]: { type: 'http', url } } }),
@@ -48,19 +50,31 @@ export function chatArguments(adapter: AdapterId, roomId: string, requestId: str
     '-c', 'mcp_servers.' + server + '.default_tools_approval_mode="approve"', prompt];
 }
 
-export type OpenChat = (adapter: AdapterId, roomId: string, requestId: string) => Promise<{ requested: true }>;
+export type OpenChat = (adapter: AdapterId, roomId: string, requestId: string, invitation?: string, beforeLaunch?: () => void) => Promise<{ requested: true }>;
 
-export function createChatLauncher(directory: string, mcpUrl: string): OpenChat {
+export interface ChatLauncherIO {
+  findProgram: (adapter: AdapterId) => Promise<{ command: string; prefix: readonly string[] } | null>;
+  programDirs: () => Promise<string[]>;
+  execute: (file: string, args: string[], options: { env: NodeJS.ProcessEnv; windowsHide: boolean; timeout: number; maxBuffer: number }) => Promise<unknown>;
+}
+
+const nativeIO: ChatLauncherIO = {
+  findProgram: (adapter) => locate(adapter === 'claude-code' ? findClaude : findCodex),
+  programDirs: allProgramDirs,
+  execute: run,
+};
+
+export function createChatLauncher(directory: string, mcpUrl: string, io: ChatLauncherIO = nativeIO): OpenChat {
   const endpoint = new URL(mcpUrl);
   if (endpoint.protocol !== 'http:' || !['127.0.0.1', 'localhost'].includes(endpoint.hostname) ||
       endpoint.pathname !== '/mcp' || endpoint.username || endpoint.password || endpoint.search || endpoint.hash) {
     throw new Error('El chat local requiere la entrada MCP local de Salas.');
   }
   const attempts = new Map<string, { signature: string; at: number; result: Promise<{ requested: true }> }>();
-  return (adapter, roomId, requestId) => {
+  return (adapter, roomId, requestId, invitation, beforeLaunch) => {
     const now = Date.now();
     for (const [id, value] of attempts) if (now - value.at > MAX_AGE) attempts.delete(id);
-    const signature = JSON.stringify([adapter, roomId]);
+    const signature = JSON.stringify([adapter, roomId, invitation ?? null]);
     const old = attempts.get(requestId);
     if (old) {
       if (old.signature !== signature) throw new RequestError(409, 'Ese intento corresponde a otro chat.');
@@ -70,23 +84,25 @@ export function createChatLauncher(directory: string, mcpUrl: string): OpenChat 
     let launching = false;
     const result = (async (): Promise<{ requested: true }> => {
       if (process.platform !== 'win32') throw new RequestError(409, 'Esta apertura está disponible en Windows.');
-      const program = await locate(adapter === 'claude-code' ? findClaude : findCodex);
+      const program = await io.findProgram(adapter);
       if (!program) throw new RequestError(409, 'No encontré el programa. Instalalo y volvé a intentar.');
-      const args = chatArguments(adapter, roomId, requestId, mcpUrl);
+      const args = chatArguments(adapter, roomId, requestId, mcpUrl, invitation);
       mkdirSync(directory, { recursive: true });
       const env = { ...process.env };
       for (const name of Object.keys(env)) {
         if (/^(PATH|SALAS_TOKEN|SALAS_LAUNCH_EXE|SALAS_LAUNCH_ARGS|SALAS_LAUNCH_DIR)$/i.test(name)) delete env[name];
       }
-      env.Path = (await allProgramDirs()).join(';');
+      env.Path = (await io.programDirs()).join(';');
       env.SALAS_LAUNCH_EXE = program.command;
       env.SALAS_LAUNCH_ARGS = [...program.prefix, ...args].map(quoteWindowsArg).join(' ');
       env.SALAS_LAUNCH_DIR = directory;
       const powershell = join(process.env.SystemRoot ?? 'C:\\Windows',
         'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+      // Buscar el programa y su PATH fue asíncrono: el agente pudo entrar mientras tanto.
+      beforeLaunch?.();
       try {
         launching = true;
-        await run(powershell, ['-NoProfile', '-NonInteractive', '-Command', OPEN],
+        await io.execute(powershell, ['-NoProfile', '-NonInteractive', '-Command', OPEN],
           { env, windowsHide: true, timeout: 15_000, maxBuffer: 32_768 });
       } catch {
         throw new RequestError(409, 'No pude confirmar que se abrió. Fijate si ya está la terminal. Si no, cerrá esta ventana y volvé a intentar.');

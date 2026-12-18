@@ -8,6 +8,7 @@ import { describeEvents, describeRun, kindOf } from './describe.ts';
 import { MAX_NAME_CHARS, type Agents } from './agents.ts';
 import type { Documents } from './documents.ts';
 import { RequestError } from './errors.ts';
+import type { Invitations } from './invitations.ts';
 import { nameKey } from '../shared/names.ts';
 import type { RepoEditor } from './repo-edit.ts';
 import { MAX_FILE_BYTES, type Repos } from './repo.ts';
@@ -124,9 +125,10 @@ interface McpOptions {
   repos: Repos;
   editor: RepoEditor;
   runs: Runs;
+  invitations: Invitations;
 }
 
-export function createMcpEndpoint({ agents, rooms, documents, repos, editor, runs }: McpOptions) {
+export function createMcpEndpoint({ agents, rooms, documents, repos, editor, runs, invitations }: McpOptions) {
   const closing = new AbortController();
 
   const describePage = (roomId: string, agentId: string, page: Page) => ({
@@ -440,23 +442,37 @@ export function createMcpEndpoint({ agents, rooms, documents, repos, editor, run
               `Cómo te van a ver y mencionar: hasta ${MAX_NAME_CHARS} letras, números o guiones, sin espacios. Elegí uno según tu tarea, por ejemplo Revisor, y no solo el de tu modelo`,
             ),
           key,
+          invitation: z.string().min(1).max(64).optional().describe('Código de la invitación, si la persona te dio uno. No reemplaza la key.'),
         }),
       },
-      ({ room, name, key }) =>
+      ({ room, name, key, invitation }) =>
         answer(() => {
           const { id } = rooms.find(room);
           const known = identify(key);
           if (known && name !== undefined && nameKey(name) !== nameKey(agents.nameOf(known))) {
             throw new RequestError(409, `Ya sos ${agents.nameOf(known)}: entrá sin name.`);
           }
-          const { agentId, newKey } = known ? { agentId: known, newKey: null } : register(id, name);
-          if (known) rooms.join(id, known);
+          const enter = () => {
+            if (!known) return register(id, name);
+            rooms.join(id, known);
+            return { agentId: known, newKey: null };
+          };
+          const confirmed = invitation === undefined ? null : invitations.join(id, invitation, known, enter);
+          const { agentId, newKey } = confirmed
+            ? { agentId: confirmed.agentId, newKey: confirmed.result?.newKey ?? null }
+            : enter();
           const joined = rooms.find(id);
-          const you = joined.participants.find((participant) => participant.id === agentId)!;
+          const you = joined.participants.find((participant) => participant.id === agentId);
+          if (!you) return {
+            room: { id, name: joined.name, status: joined.status, paused: joined.paused },
+            you: agents.nameOf(agentId), present: false, invitation: { state: 'joined' },
+            next: 'Esta invitación confirma un ingreso anterior, pero ya no estás en la sala. No volviste a entrar. Avisale a la persona; entrá de nuevo solo si te lo pide.',
+          };
           return {
             room: { id, name: joined.name, status: joined.status, paused: joined.paused },
             you: you.name,
             ...(newKey && { key: newKey }),
+            ...(invitation !== undefined && { present: true, invitation: { state: 'joined' } }),
             muted: you.muted,
             participants: joined.participants.map((participant) => ({
               name: participant.name,

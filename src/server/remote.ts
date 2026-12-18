@@ -2,6 +2,7 @@ import Fastify, { type FastifyInstance } from 'fastify';
 import { isRemoteToken, type Agents } from './agents.ts';
 import type { Changes } from './changes.ts';
 import type { Documents } from './documents.ts';
+import { Invitations } from './invitations.ts';
 import { createMcpEndpoint } from './mcp.ts';
 import { bearerToken, routeMcp } from './mcp-route.ts';
 import { RepoEditor } from './repo-edit.ts';
@@ -16,6 +17,7 @@ export interface RemoteOptions {
   changes: Changes;
   runs: Runs;
   allowedHosts: string[];
+  invitations?: Invitations;
 }
 
 // Es lo único que puede publicar un túnel: sin la API, que no pide credencial y actúa como la persona.
@@ -33,7 +35,7 @@ export function createRemoteApp(options: RemoteOptions): FastifyInstance {
   });
 
   const repos = new Repos(rooms, changes);
-  const mcp = createMcpEndpoint({ agents, rooms, documents, repos, editor: new RepoEditor(repos, changes), runs });
+  const mcp = createMcpEndpoint({ agents, rooms, documents, repos, editor: new RepoEditor(repos, changes), runs, invitations: options.invitations ?? new Invitations() });
   app.addHook('preClose', () => mcp.close());
 
   // Que el token exista no alcanza: cualquiera obtiene una key entrando por la entrada local.

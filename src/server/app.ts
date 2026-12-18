@@ -21,6 +21,8 @@ import { HUMAN_ID } from './db.ts';
 import type { Documents } from './documents.ts';
 import { RequestError } from './errors.ts';
 import { createFirstRoom } from './first-room.ts';
+import { Invitations } from './invitations.ts';
+import type { InvitationStatus } from '../shared/invitations.ts';
 import { createMcpEndpoint } from './mcp.ts';
 import type { OpenChat } from './open-chat.ts';
 import { bearerToken, MCP_PATH, routeMcp } from './mcp-route.ts';
@@ -48,6 +50,7 @@ interface AppOptions {
   localMcpUrl?: string;
   windowKey?: string;
   updateCheck?: UpdateCheck;
+  invitations?: Invitations;
 }
 
 const READ_METHODS = new Set(['GET', 'HEAD']);
@@ -77,6 +80,7 @@ function parseClientMessage(raw: string): ClientMessage | null {
 export async function createApp(options: AppOptions): Promise<FastifyInstance> {
   const { agents, rooms, documents, changes, runs, moderator, allowedHosts, webDir, pickFolder, openChat, localMcpUrl, windowKey, updateCheck } = options;
   const app = Fastify({ forceCloseConnections: true });
+  const invitations = options.invitations ?? new Invitations();
   const hosts = new Set(allowedHosts);
   const origins = new Set(allowedHosts.map((host) => `http://${host}`));
 
@@ -230,19 +234,57 @@ export async function createApp(options: AppOptions): Promise<FastifyInstance> {
     mcpUrl: localMcpUrl ?? null,
   }));
 
-  app.post<{ Params: { id: string }; Body: { adapter: AdapterId; clientId: string } }>(
+  app.post<{ Params: { id: string }; Body: { clientId: string } }>(
+    '/api/rooms/:id/invitations',
+    { schema: { body: {
+      type: 'object', additionalProperties: false, required: ['clientId'],
+      properties: { clientId: { type: 'string', pattern: '^[a-fA-F0-9]{8}-(?:[a-fA-F0-9]{4}-){3}[a-fA-F0-9]{12}$' } },
+    } } },
+    async ({ params, body }, reply) => {
+      const { id } = rooms.find(params.id);
+      return reply.header('Cache-Control', 'no-store').send(invitations.create(id, body.clientId));
+    },
+  );
+
+  app.get<{ Params: { id: string; clientId: string } }>(
+    '/api/rooms/:id/invitations/:clientId',
+    async ({ params }, reply) => {
+      const room = rooms.find(params.id);
+      const status = invitations.status(room.id, params.clientId);
+      let result: InvitationStatus;
+      if (status.agentId === null) result = { state: status.state, expiresAt: status.expiresAt };
+      else {
+        const agent = room.participants.find(({ id }) => id === status.agentId);
+        result = {
+          state: 'joined', expiresAt: status.expiresAt,
+          agent: {
+            id: status.agentId, name: agents.nameOf(status.agentId), present: agent !== undefined,
+            waiting: agent?.presence?.waiting ?? false, lastContactAt: agent?.presence?.lastContactAt ?? null,
+          },
+        };
+      }
+      return reply.header('Cache-Control', 'no-store').send(result);
+    },
+  );
+
+  app.post<{ Params: { id: string }; Body: { adapter: AdapterId; clientId: string; invitation?: string; launchId?: string } }>(
     '/api/rooms/:id/chats',
     { schema: { body: {
       type: 'object', additionalProperties: false, required: ['adapter', 'clientId'],
       properties: {
         adapter: { enum: ADAPTER_IDS },
         clientId: { type: 'string', pattern: '^[a-fA-F0-9]{8}-(?:[a-fA-F0-9]{4}-){3}[a-fA-F0-9]{12}$' },
+        invitation: { type: 'string', pattern: '^[a-fA-F0-9]{8}-(?:[a-fA-F0-9]{4}-){3}[a-fA-F0-9]{12}$' },
+        launchId: { type: 'string', pattern: '^[a-fA-F0-9]{8}-(?:[a-fA-F0-9]{4}-){3}[a-fA-F0-9]{12}$' },
       },
     } } },
     async (request, reply) => {
       if (!openChat) throw new RequestError(409, 'Abrí Salas en la app de Windows para iniciar un chat.');
       const { id } = rooms.find(request.params.id);
-      return reply.code(202).send(await openChat(request.body.adapter, id, request.body.clientId));
+      const { adapter, clientId, invitation, launchId } = request.body;
+      const beforeLaunch = () => invitations.requireOpening(id, clientId, invitation);
+      beforeLaunch();
+      return reply.code(202).send(await openChat(adapter, id, launchId ?? clientId, invitation, beforeLaunch));
     },
   );
 
@@ -647,7 +689,7 @@ export async function createApp(options: AppOptions): Promise<FastifyInstance> {
   });
 
   const repos = new Repos(rooms, changes);
-  const mcp = createMcpEndpoint({ agents, rooms, documents, repos, editor: new RepoEditor(repos, changes), runs });
+  const mcp = createMcpEndpoint({ agents, rooms, documents, repos, editor: new RepoEditor(repos, changes), runs, invitations });
   app.addHook('preClose', async () => {
     await moderator.close();
     await runs.close();

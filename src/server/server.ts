@@ -12,6 +12,7 @@ import { createApp, type PickFolder } from './app.ts';
 import { Changes } from './changes.ts';
 import { openDatabase, type VersionHelp } from './db.ts';
 import { Documents } from './documents.ts';
+import { Invitations } from './invitations.ts';
 import { Moderator } from './moderator.ts';
 import { createChatLauncher } from './open-chat.ts';
 import { projectRoot } from './paths.ts';
@@ -77,7 +78,7 @@ export async function startServer({ dataDir, port, remotePort, extraPorts = [], 
     adapters: [new ClaudeCodeAdapter(), new CodexAdapter()],
     mcpUrl: localMcpUrl,
   });
-  const shared = { agents: new Agents(db), rooms, documents, changes, runs };
+  const shared = { agents: new Agents(db), rooms, documents, changes, runs, invitations: new Invitations() };
   const app = await createApp({
     ...shared,
     moderator,
