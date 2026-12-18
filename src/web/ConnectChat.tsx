@@ -117,14 +117,14 @@ export function ExistingChat({ room, options }: { room: Room; options: ChatOptio
     };
   }, [room.id]);
   const url = options.mcpUrl;
-  if (!url) return <p>No hay una dirección local para conectarse.</p>;
-  const waiting = step !== null && isWaiting(step);
-  const target = { name: MCP_SERVER_NAME, url };
+  const target = { name: MCP_SERVER_NAME, url: url ?? '' };
   const configured = ADAPTER_IDS.filter((adapter) => canShorten(connections[adapter]));
   const chosen = program && configured.includes(program) ? program : '';
   const textFor = (code: string) => invitationText({ room, target, code, short: chosen !== '' });
   const latestTextFor = useRef(textFor);
   latestTextFor.current = textFor;
+  if (!url) return <p>No hay una dirección local para conectarse.</p>;
+  const waiting = step !== null && isWaiting(step);
   const text = attempt?.ticket ? textFor(attempt.ticket.code) : '';
 
   const copy = async () => {
