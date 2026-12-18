@@ -28,12 +28,19 @@ interface ComposerProps {
   room: Room;
   // Solo crece: así no se pierde lo que se pidió durante un envío.
   prepared: string[];
+  greeting: string | null;
+  onGreetingUsed: () => void;
   onSend: () => void;
 }
 
-export function Composer({ room, prepared, onSend }: ComposerProps) {
+export function Composer({ room, prepared, greeting, onGreetingUsed, onSend }: ComposerProps) {
   const roomId = room.id;
-  const [draft, setDraft] = useState(() => localStorage.getItem(draftKey(roomId)) ?? '');
+  const [draft, setDraft] = useState(() => localStorage.getItem(draftKey(roomId)) ?? greeting ?? '');
+  useEffect(() => {
+    if (!greeting) return;
+    if (localStorage.getItem(draftKey(roomId)) === null) localStorage.setItem(draftKey(roomId), greeting);
+    onGreetingUsed();
+  }, []);
   const [sending, setSending] = useState(false);
   const [problem, setProblem] = useState('');
   const [blind, setBlind] = useState(false);

@@ -86,7 +86,8 @@ label { font-size: 12px; color: var(--muted); }
 .welcome h2 { margin: 28px 0 8px; font-size: 15px; font-weight: 600; }
 .welcome p { margin: 0 0 8px; }
 .welcome-form { display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px; }
-.welcome-form .primary { flex: none; }
+.welcome-form .row { margin-top: 6px; }
+.welcome-form .row button { flex: none; }
 .setup { display: flex; flex-direction: column; gap: 10px; }
 .setup p { margin: 0; }
 .setup-list { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }

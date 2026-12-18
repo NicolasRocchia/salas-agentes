@@ -16,11 +16,13 @@ interface ChatProps {
   room: Room;
   events: RoomEvent[] | undefined;
   panelOpen: boolean;
+  greeting: string | null;
+  onGreetingUsed: () => void;
   onTogglePanel: () => void;
   onShowChanges: () => void;
 }
 
-export function Chat({ room, events, panelOpen, onTogglePanel, onShowChanges }: ChatProps) {
+export function Chat({ room, events, panelOpen, greeting, onGreetingUsed, onTogglePanel, onShowChanges }: ChatProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const [prepared, setPrepared] = useState<string[]>([]);
   const { busy, problem, run } = useAction();
@@ -89,7 +91,13 @@ export function Chat({ room, events, panelOpen, onTogglePanel, onShowChanges }: 
       </div>
       <RunCard room={room} onShowChanges={onShowChanges} />
       <StatusBar room={room} />
-      <Composer room={room} prepared={prepared} onSend={() => scrollRef.current?.scrollTo({ top: 0 })} />
+      <Composer
+        room={room}
+        prepared={prepared}
+        greeting={greeting}
+        onGreetingUsed={onGreetingUsed}
+        onSend={() => scrollRef.current?.scrollTo({ top: 0 })}
+      />
     </>
   );
 }

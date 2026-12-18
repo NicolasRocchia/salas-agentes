@@ -4,10 +4,14 @@ import type { AdapterStatus } from '../shared/types.ts';
 import { fetchAdapterStates } from './api.ts';
 import { CopyButton } from './CopyButton.tsx';
 
-type States = Record<AdapterId, AdapterStatus>;
+export type AdapterStates = Record<AdapterId, AdapterStatus>;
 
-export function AgentSetup() {
-  const [states, setStates] = useState<States | null>(null);
+export function AgentSetup({ onStates }: { onStates?: (states: AdapterStates | null) => void }) {
+  const [states, setStates] = useState<AdapterStates | null>(null);
+  const report = (found: AdapterStates | null) => {
+    setStates(found);
+    onStates?.(found);
+  };
   const [checking, setChecking] = useState(true);
   const [failed, setFailed] = useState(false);
   const mountedRef = useRef(false);
@@ -20,10 +24,10 @@ export function AgentSetup() {
     setFailed(false);
     try {
       const found = await fetchAdapterStates();
-      if (mountedRef.current) setStates(found);
+      if (mountedRef.current) report(found);
     } catch {
       if (mountedRef.current) {
-        setStates(null);
+        report(null);
         setFailed(true);
       }
     } finally {

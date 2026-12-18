@@ -21,23 +21,25 @@ function describeParticipants(participants: Participant[]): string {
 interface RoomListProps {
   rooms: Room[];
   activeId: string | undefined;
+  disabled: boolean;
   onSelect: (id: string) => void;
   onCreated: (room: Room) => void;
 }
 
-export function RoomList({ rooms, activeId, onSelect, onCreated }: RoomListProps) {
+export function RoomList({ rooms, activeId, disabled, onSelect, onCreated }: RoomListProps) {
   return (
     <nav className="sidebar" aria-label="Salas">
       <div className="sidebar-title">
         <span>Salas</span>
         <span className="mono muted">{location.host}</span>
       </div>
-      <NewRoom onCreated={onCreated} />
+      <NewRoom disabled={disabled} onCreated={onCreated} />
       <ul className="room-list">
         {rooms.map((room) => (
           <li key={room.id}>
             <button
               className="room"
+              disabled={disabled}
               aria-current={room.id === activeId ? 'page' : undefined}
               onClick={() => onSelect(room.id)}
             >
@@ -124,7 +126,7 @@ function YourName() {
   );
 }
 
-function NewRoom({ onCreated }: { onCreated: (room: Room) => void }) {
+function NewRoom({ disabled, onCreated }: { disabled: boolean; onCreated: (room: Room) => void }) {
   const [open, setOpen] = useState(false);
   const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
@@ -138,7 +140,7 @@ function NewRoom({ onCreated }: { onCreated: (room: Room) => void }) {
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    if (!name.trim() || busy) return;
+    if (!name.trim() || busy || disabled) return;
     setBusy(true);
     setFailed(false);
     try {
@@ -153,7 +155,7 @@ function NewRoom({ onCreated }: { onCreated: (room: Room) => void }) {
 
   if (!open) {
     return (
-      <button className="new-room" onClick={() => setOpen(true)}>
+      <button className="new-room" disabled={disabled} onClick={() => setOpen(true)}>
         + Nueva sala
       </button>
     );
@@ -171,7 +173,7 @@ function NewRoom({ onCreated }: { onCreated: (room: Room) => void }) {
       />
       {failed && <p className="error" role="alert">No se pudo crear la sala. Probá de nuevo.</p>}
       <div className="row">
-        <button type="submit" className="primary" disabled={!name.trim() || busy}>Crear</button>
+        <button type="submit" className="primary" disabled={!name.trim() || busy || disabled}>Crear</button>
         <button type="button" className="secondary" onClick={close}>Cancelar</button>
       </div>
     </form>

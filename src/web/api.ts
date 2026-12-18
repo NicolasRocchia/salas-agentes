@@ -1,18 +1,22 @@
 import type { AdapterId } from '../shared/adapters.ts';
-import type { AdapterStatus, Attachment, DocumentBackup, DocumentVersion, DocumentView, PendingChanges, Room, RoomEvent, RoomRules } from '../shared/types.ts';
+import type { AdapterStatus, Attachment, DocumentBackup, DocumentVersion, DocumentView, FirstRoom, PendingChanges, Room, RoomEvent, RoomRules } from '../shared/types.ts';
 
-async function request<T>(url: string, body?: object, method = 'POST'): Promise<T> {
+export class Refusal extends Error {}
+
+async function request<T>(url: string, body?: object, method = 'POST', signal?: AbortSignal): Promise<T> {
   const response = await fetch(
     url,
     body && {
       method,
+      signal,
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
     },
   );
   if (!response.ok) {
     const problem = await response.json().catch(() => null);
-    throw new Error(problem?.message ?? `El servidor respondió ${response.status}.`);
+    const message = problem?.message ?? `El servidor respondió ${response.status}.`;
+    throw response.status < 500 ? new Refusal(message) : new Error(message);
   }
   return response.json();
 }
@@ -51,6 +55,9 @@ export const fetchMe = () => request<{ name: string }>('/api/me');
 export const renameMe = (name: string) => request<{ name: string }>('/api/me', { name }, 'PUT');
 
 export const createRoom = (name: string) => request<Room>('/api/rooms', { name });
+
+export const createFirstRoom = (attempt: { clientId: string; name: string; adapter: AdapterId }) =>
+  request<FirstRoom>('/api/first-room', attempt, 'POST', AbortSignal.timeout(45_000));
 
 export interface ChatOptions {
   canLaunch: boolean;
