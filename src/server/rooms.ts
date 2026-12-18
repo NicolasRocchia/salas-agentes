@@ -1216,7 +1216,7 @@ export class Rooms {
   }
 
   #toRoom(row: unknown): Room {
-    const { commitMessage, commitBy, ...room } = row as Omit<Room, 'paused' | 'rules' | 'roundMessages' | 'participants' | 'turn' | 'blind' | 'queue' | 'documentVersion' | 'commands' | 'run' | 'proposal'> & {
+    const { commitMessage, commitBy, ...room } = row as Omit<Room, 'paused' | 'rules' | 'roundMessages' | 'participants' | 'turn' | 'blind' | 'queue' | 'documentVersion' | 'lastMessageSeq' | 'lastMentionSeq' | 'commands' | 'run' | 'proposal'> & {
       paused: number;
       rules: string;
       commitMessage: string | null;
@@ -1233,9 +1233,19 @@ export class Rooms {
     const convened = [...(blind ?? [])].flatMap(([id, state]) => (state === 'pending' ? [id] : []));
     const run = this.#db.prepare(`${SELECT_RUN} ORDER BY r.rowid DESC LIMIT 1`).get(room.id) as Run | undefined;
     const document = this.#db.prepare('SELECT MAX(version) AS version FROM doc_versions WHERE room_id = ?').get(room.id);
+    const lastFromOthers = (mentioningPerson: boolean) =>
+      (this.#db
+        .prepare(
+          `SELECT e.seq FROM events e WHERE e.room_id = ? AND e.type = 'message' AND e.author <> ?
+           ${mentioningPerson ? `AND EXISTS (SELECT 1 FROM json_each(e.meta, '$.mentions') WHERE value = '${HUMAN_ID}')` : ''}
+           ORDER BY e.seq DESC LIMIT 1`,
+        )
+        .get(room.id, HUMAN_ID)?.seq as number | undefined) ?? 0;
     return {
       ...room,
       documentVersion: (document!.version as number | null) ?? 0,
+      lastMessageSeq: lastFromOthers(false),
+      lastMentionSeq: lastFromOthers(true),
       paused: room.paused === 1,
       rules: { unlimited: false, ...JSON.parse(room.rules) },
       commands: this.#acceptedCommands(room.id, room.repo),

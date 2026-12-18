@@ -133,6 +133,8 @@ export interface Room {
   repoVersion: number;
   pendingChanges: number;
   documentVersion: number;
+  lastMessageSeq: number;
+  lastMentionSeq: number;
   createdAt: string;
 }
 

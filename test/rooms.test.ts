@@ -102,3 +102,27 @@ test('no abre una base de una versión más nueva', (t) => {
   db.close();
   assert.throws(() => openDatabase(join(dir, 'salas.db')), /más nueva/);
 });
+
+test('la sala dice cuál fue el último mensaje de un agente y el último que nombra a la persona', (t) => {
+  const { db, agents, rooms } = openRooms(tempDir(t));
+  onEnd(t, () => db.close());
+  const room = rooms.create('Novedades');
+  const ana = agents.idByToken(agents.create('Ana').token)!;
+  rooms.join(room.id, ana);
+  const seen = () => {
+    const { lastMessageSeq, lastMentionSeq } = rooms.find(room.id);
+    return [lastMessageSeq, lastMentionSeq];
+  };
+  assert.deepEqual(seen(), [0, 0]);
+  rooms.postMessage({ roomId: room.id, author: 'human', body: 'hola @Ana, soy @Nico' });
+  rooms.addNotice(room.id, 'Un aviso que nombra a @Nico.');
+  assert.deepEqual(seen(), [0, 0]);
+  const reply = rooms.postMessage({ roomId: room.id, author: ana, body: 'acá estoy' }).event.seq;
+  assert.deepEqual(seen(), [reply, 0]);
+  const asks = rooms.postMessage({ roomId: room.id, author: ana, body: '@nico, ¿sigo?' }).event.seq;
+  const plain = rooms.postMessage({ roomId: room.id, author: ana, body: 'mientras tanto leo el repo' }).event.seq;
+  assert.deepEqual(seen(), [plain, asks]);
+  rooms.postMessage({ roomId: room.id, author: 'human', body: 'seguí' });
+  assert.deepEqual(seen(), [plain, asks]);
+  assert.deepEqual(rooms.list().map(({ lastMessageSeq, lastMentionSeq }) => [lastMessageSeq, lastMentionSeq]), [[plain, asks]]);
+});
