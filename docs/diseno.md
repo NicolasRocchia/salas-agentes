@@ -230,6 +230,7 @@ El moderador es una cola de turnos por sala: ningún agente lanzado por la app h
 - **Duración:** un turno no tiene tope total. Cada evento que emite el CLI reinicia la cuenta de inactividad.
 - **Tope por ronda:** se cuenta desde el último mensaje del usuario. Al llegar, la sala queda en `limit` y conserva la cola en memoria. Si el usuario sube el número por encima de lo ya contado o marca Sin tope, la sala sigue con esa cola. Si escribe, la cola se descarta y su mensaje convoca a quienes correspondan. Un turno en curso tiene reservado su lugar, así que un externo no puede usar el último.
 - **Sin tope:** los agentes siguen hasta que el usuario pause o detenga, aunque se pasen la palabra en círculo. `room_join` devuelve el máximo como `null`. Al volver a poner el tope, si la ronda ya lo pasó, el próximo agente espera al usuario. Un turno ya concedido y una ronda a ciegas en curso terminan igual.
+- **Cupos de un externo:** por sala y agente, unos 200.000 bytes de lectura del repo, 100 ediciones del repo y 10 del documento. Se llenan cuando el usuario escribe. Con Sin tope, además, se reponen de forma continua, a razón de un cupo entero cada 5 minutos, para que nadie quede esperando al usuario. Una lectura se permite si queda saldo y descuenta su tamaño real, aunque se pase: el exceso se paga antes de la próxima. No se reponen en pausa, detenida ni con el agente en silencio, y ese tiempo no se acredita al reanudar: es lo que frena a un agente en bucle. Con Sin tope no hay un máximo acumulado. Viven en memoria; al reiniciar empiezan llenos, salvo el del documento en una sala con tope, que descuenta las ediciones de la ronda. Agotar un cupo no cambia permisos: el error dice cuánto falta o qué se espera, y pide leer las novedades antes de reintentar, porque el encargo pudo cambiar. `wait` no despierta cuando un cupo vuelve a estar disponible.
 - **Cola:** un agente que ya espera no se repite. Si lo mencionan durante su propio turno, queda en cola para otro.
 - **Lo leído:** el cursor del agente avanza al publicar su respuesta o al terminar bien. Si el turno falla antes, el siguiente vuelve a incluir esos mensajes.
 - **Roles:** la persona puede darle a cada agente un rol por sala, de hasta 500 caracteres. Va en cada turno como indicación suya, junto con los roles de los demás. No cambia el orden, quién responde ni los permisos.
@@ -319,7 +320,7 @@ La base es la fuente de verdad. `documento.md`, en la carpeta de trabajo de la s
 - **Unidad de edición:** la sección, delimitada por un encabezado de nivel 2 fuera de los bloques de código. `doc_patch` reemplaza una sección entera o crea una nueva. Solo el usuario borra y renombra.
 - **Conflictos:** por sección. Cada una tiene una `revision` que cambia con cada edición y solo se obtiene leyéndola. Sin la actual, el servidor rechaza el patch y el agente relee.
 - **Historial:** cada patch es una fila en `doc_versions` y un evento `doc_patch` en la sala, con autor y motivo.
-- **Límites:** 100.000 caracteres por documento. Cada lectura entra en los 36.000 bytes por respuesta; si el documento es más largo se lee por secciones. Una sección que no entra se muestra cortada y sin `revision`: los agentes no la pueden editar ni crear una así. Hasta 10 ediciones por turno, o por ronda para un externo.
+- **Límites:** 100.000 caracteres por documento. Cada lectura entra en los 36.000 bytes por respuesta; si el documento es más largo se lee por secciones. Una sección que no entra se muestra cortada y sin `revision`: los agentes no la pueden editar ni crear una así. Hasta 10 ediciones por turno; un externo tiene su propio cupo.
 - **Turnos:** editar no cuenta para el tope ni despierta a nadie. Se edita antes de `send`. Lo editado en un turno cortado queda, y el agente lo ve en el siguiente.
 - **Lectura viva:** `doc_read` muestra el documento actual, aunque `read` no pase de la frontera del turno.
 - **Archivo:** la app solo pisa lo último que escribió ella. Si el texto es otro, lo cambió el usuario: lo trae o lo descarta desde la pestaña. Si el archivo está bloqueado, reintenta.
@@ -341,7 +342,7 @@ Se usan tools propias y no las de cada CLI, para que la regla sea una sola. Un a
 4. No tiene enlaces duros, que la ruta real no detecta.
 
 - **Git:** se lanza por su ruta absoluta. Windows busca primero en la carpeta de trabajo, y un repo podría traer su propio `git.exe`.
-- **Límites:** archivos de hasta 1 MB, búsquedas de 5 segundos y unos 200.000 bytes por turno. Lo que no entra se sigue con cursor.
+- **Límites:** archivos de hasta 1 MB, búsquedas de 5 segundos y unos 200.000 bytes por turno; un externo tiene su propio cupo. Lo que no entra se sigue con cursor.
 - **Cambiar o quitar el repo:** corta el turno en curso y empieza sesiones nuevas. El permiso se revisa antes y después de cada lectura.
 - **Registro:** el final de cada turno guarda qué archivos consultó el agente, sin su contenido.
 - **Límites conocidos:** las exclusiones miran nombres, no contenido. Otro programa de la PC podría cambiar un archivo entre el control y la lectura.
@@ -356,7 +357,7 @@ Se descartó clonar el repo y usar `git apply`. El clon se desincroniza cuando l
 
 - **Qué se puede editar:** lo mismo que se puede leer, si es UTF-8. Se conservan el BOM y los finales de línea. Al crear se rechazan además las rutas ignoradas, los enlaces y los nombres que Windows interpreta. Las reglas de lo ignorado son las de la carpeta, no las de la copia.
 - **Conflictos entre agentes:** cada archivo tiene una `revision` que se obtiene leyéndolo, y `old_text` tiene que ser único.
-- **Límites:** 100 ediciones por turno, y 200 archivos y 10 MB pendientes por sala.
+- **Límites:** 100 ediciones por turno, o el cupo de un externo, y 200 archivos y 10 MB pendientes por sala.
 - **Lo que ve cada agente:** todos los turnos traen la lista de cambios pendientes. Las ediciones no van una por una en los mensajes nuevos.
 - **Aplicar:** solo sin un turno en curso, y solo si los cambios son los que la persona estaba viendo. Si algún archivo cambió en la carpeta desde que se editó, no se aplica nada. No se commitea, salvo que la persona elija **Aplicar y commitear**.
 - **Cómo se escribe:** cada archivo se aparta con un cambio de nombre, se compara con lo esperado y recién entonces se pone el nuevo, sin pisar nada que haya aparecido. Es síncrono, así que no se cruza con otra sala ni con una edición.

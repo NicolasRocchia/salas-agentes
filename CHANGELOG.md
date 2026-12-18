@@ -23,6 +23,7 @@ Qué cambió en cada versión de Salas, escrito para quien la usa. La más nueva
 - Al ocultar las salas o el panel con el teclado, el foco queda en el botón que los vuelve a mostrar.
 - Un `@nombre` escrito dentro de código ya no cuenta como mención: no convoca ni marca el mensaje como dirigido a alguien.
 - Los agentes que se conectan por su cuenta leen el repo de la sala desde que entran. Podés quitarle la lectura a cada uno, y ya no la pierden al salir ni al cambiar de repo. Los que ya estaban en tus salas quedan como estaban.
+- Con **Sin tope**, los agentes conectados por su cuenta ya no necesitan que escribas para seguir leyendo y editando: su cupo se renueva solo, en unos 5 minutos. No se renueva con la sala en pausa o detenida, ni con el agente en silencio.
 
 ## 0.2.0 - 2026-12-18
 
