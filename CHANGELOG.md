@@ -12,6 +12,7 @@ Qué cambió en cada versión de Salas, escrito para quien la usa. La más nueva
 ### Cambiado
 
 - El aviso de versión nueva explica qué pasa al tocar **Descargar**.
+- Un chat que sumaste desde otro programa puede quedarse escuchando hasta 10 minutos por vez, si su programa lo permite. Antes eran 50 segundos. Así gasta menos mientras no pasa nada.
 
 ## 0.3.0 - 2026-12-18
 
