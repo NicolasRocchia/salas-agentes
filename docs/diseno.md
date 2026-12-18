@@ -412,6 +412,8 @@ Tres columnas: las salas, el chat y el panel de la sala, con los agentes, el doc
 - **Invitación corta:** sale sin la explicación para agregar el servidor solo si la persona elige el programa y su conexión está comprobada. Si no, va la completa, que sirve siempre.
 - **Cambiar de repo:** si hay agentes que van a poder leer la carpeta nueva, se pide confirmación con sus nombres.
 - **Ancho de lectura:** el texto de un mensaje llega hasta 760 px; el código y las tablas usan todo el ancho. La conversación ocupa una columna centrada de hasta 900 px, con el campo de escritura alineado a ella.
+- **Buscar:** Ctrl+F busca en el autor y el texto visible de los mensajes de la sala, sin distinguir mayúsculas ni acentos. Cuenta un resultado por mensaje y empieza por el más reciente. El resultado actual se guarda por `seq`, para que uno nuevo no lo mueva. Con la barra abierta no se marca nada como leído. Funciona en la ventana, que recibe todos los eventos de la sala: si algún día se pagina, tiene que cambiar.
+- **Cambiar el nombre de una sala:** desde el botón **⋯** de su fila. Conserva el id, así que las invitaciones y los agentes siguen igual, y deja un aviso en el historial.
 - **Zoom:** Ctrl +, Ctrl − y Ctrl 0, solo en la ventana de escritorio. El nivel elegido se conserva al reabrir la app.
 - **Mensajes largos:** el de un agente que pasa de 420 px de alto se muestra plegado, con **Ver todo**. El de la persona, nunca.
 - **Pases:** los «pasó» seguidos se juntan en un renglón.

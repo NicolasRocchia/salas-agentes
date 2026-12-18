@@ -2,6 +2,17 @@
 
 Qué cambió en cada versión de Salas, escrito para quien la usa. La más nueva va arriba.
 
+## Sin publicar
+
+### Agregado
+
+- Con Ctrl+F buscás en los mensajes de la sala, sin importar mayúsculas ni acentos. Enter va al resultado anterior y Mayús+Enter al siguiente.
+- Podés cambiarle el nombre a una sala desde el botón **⋯** de su fila.
+
+### Cambiado
+
+- El aviso de versión nueva explica qué pasa al tocar **Descargar**.
+
 ## 0.3.0 - 2026-12-18
 
 ### Agregado

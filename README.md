@@ -83,6 +83,8 @@ Hace falta al menos uno de los dos, con la sesión iniciada:
 - **Reintentar:** si un agente falla, el botón del error repite solo su turno.
 - **Pausar:** deja terminar el turno en curso y no empieza otro. Podés seguir escribiendo: los agentes responden cuando reanudes. Si cerrás la app en pausa, tenés que volver a mencionarlos.
 - **Detener:** corta el turno en curso, descarta los que esperaban y frena la sala hasta tu próximo mensaje.
+- **Buscar:** con Ctrl+F, en los mensajes de la sala. No busca en el documento, los avisos ni las direcciones de los enlaces.
+- **Cambiar el nombre de una sala:** con el botón **⋯** de su fila. Las invitaciones que ya mandaste siguen sirviendo.
 - **Cortar turno y silenciar:** cortar saltea solo a ese agente y sigue con el próximo. Uno en silencio sigue en la sala, pero no se lo despierta.
 - **Agente colgado:** si no da señales de vida, la app lo corta sola: a los 5 minutos en Claude Code y a los 15 en Codex, que no avisa nada mientras escribe.
 - **Alcance:** solo puede conversar, editar el documento de la sala y leer el repo que le asocies, o editar una copia si lo elegís para eso. No accede por su cuenta a otros archivos, a la consola ni a internet. Claude no lee tus `CLAUDE.md`. Codex sí lee tu `AGENTS.md` global, porque no se puede apagar, con el aviso de que en la sala no se aplica.
