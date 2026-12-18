@@ -1,4 +1,5 @@
 import type { AdapterId } from '../shared/adapters.ts';
+import type { InvitationStatus, InvitationTicket } from '../shared/invitations.ts';
 import type { AdapterStatus, Attachment, DocumentBackup, DocumentVersion, DocumentView, FirstRoom, PendingChanges, Room, RoomEvent, RoomRules } from '../shared/types.ts';
 
 export class Refusal extends Error {
@@ -75,8 +76,14 @@ export interface ChatOptions {
 
 export const fetchChatOptions = () => request<ChatOptions>('/api/chats/options');
 
-export const openLocalChat = (roomId: string, adapter: AdapterId, clientId: string) =>
-  request<{ requested: true }>(`/api/rooms/${roomId}/chats`, { adapter, clientId });
+export const openLocalChat = (roomId: string, adapter: AdapterId, clientId: string, invitation: string, launchId: string) =>
+  request<{ requested: true }>(`/api/rooms/${roomId}/chats`, { adapter, clientId, invitation, launchId });
+
+export const createInvitation = (roomId: string, clientId: string) =>
+  request<InvitationTicket>(`/api/rooms/${roomId}/invitations`, { clientId });
+
+export const fetchInvitation = (roomId: string, clientId: string) =>
+  request<InvitationStatus>(`/api/rooms/${roomId}/invitations/${clientId}`);
 
 export const fetchAdapters = () => request<Record<AdapterId, AdapterStatus>>('/api/adapters');
 

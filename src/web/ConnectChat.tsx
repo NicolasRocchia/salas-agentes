@@ -1,18 +1,22 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ADAPTER_IDS, ADAPTERS, type AdapterId } from '../shared/adapters.ts';
 import { MCP_SERVER_NAME } from '../shared/network.ts';
 import type { AdapterStatus, Room } from '../shared/types.ts';
 import { openLocalChat, type ChatOptions } from './api.ts';
 import { Command } from './Command.tsx';
 import { CopyButton } from './CopyButton.tsx';
+import { InvitationState } from './InvitationState.tsx';
+import { isWaiting } from './invitation.ts';
+import { useInvitation } from './useInvitation.ts';
 
 const setupCommands = (url: string): Record<AdapterId, string> => ({
   'claude-code': `claude mcp add --scope user --transport http ${MCP_SERVER_NAME} ${url}`,
   codex: `codex mcp add ${MCP_SERVER_NAME} --url ${url}`,
 });
 
-const instructionsFor = (room: Room, url: string) =>
+const instructionsFor = (room: Room, url: string, code: string) =>
   `Entrá a la sala "${room.name}" (id: ${room.id}) con la tool room_join del servidor MCP "${MCP_SERVER_NAME}", que es Salas y corre en esta PC: ${url}
+Pasale también invitation: "${code}".
 Elegí un nombre corto según tu tarea, guardá la key que te devuelve sin publicarla y pasala en cada llamada. Leé con read, avisame en este chat que entraste y quedate escuchando con wait. En la sala, hablá cuando te convoquen.
 
 Si todavía no tenés ese servidor, agregalo a tu configuración global sin tocar el resto. Usa HTTP y no lleva token. En muchos programas es así, aunque los nombres de los campos pueden cambiar:
@@ -32,9 +36,10 @@ interface NewChatProps {
 
 export function NewChat({ room, options, adapters, initial, busy, setBusy }: NewChatProps) {
   const [picked, setPicked] = useState<AdapterId | null>(null);
-  const [opened, setOpened] = useState(false);
   const [problem, setProblem] = useState('');
-  const requestId = useRef(crypto.randomUUID());
+  const { attempt, step, start, change, forget } = useInvitation(room.id, 'opened');
+  const waiting = step !== null && isWaiting(step);
+  const again = waiting && (problem !== '' || step === 'slow');
   const adapter = picked ?? initial;
   const { label } = ADAPTERS[adapter];
   const missing = adapters?.[adapter].ok === false;
@@ -43,8 +48,10 @@ export function NewChat({ room, options, adapters, initial, busy, setBusy }: New
     setBusy(true);
     setProblem('');
     try {
-      await openLocalChat(room.id, adapter, requestId.current);
-      setOpened(true);
+      const started = await start();
+      if (!started) return;
+      await openLocalChat(room.id, adapter, started.clientId, started.ticket!.code, crypto.randomUUID());
+      change(started.clientId, { startedAt: Date.now() });
     } catch (error) {
       setProblem((error as Error).message);
     } finally {
@@ -65,8 +72,7 @@ export function NewChat({ room, options, adapters, initial, busy, setBusy }: New
         disabled={busy}
         onChange={(event) => {
           setPicked(event.target.value as AdapterId);
-          requestId.current = crypto.randomUUID();
-          setOpened(false);
+          forget();
           setProblem('');
         }}
       >
@@ -74,32 +80,88 @@ export function NewChat({ room, options, adapters, initial, busy, setBusy }: New
       </select>
       {missing && <p className="error" role="alert">{label} todavía no está listo. Mirá su tarjeta más arriba.</p>}
       {!options.canLaunch && <p>Para abrirlo desde acá, usá la app de Salas en Windows.</p>}
-      {opened && (
-        <p role="status">
-          Pedí que se abra la ventana. Todavía no sé si entró: cuando entre, lo vas a ver en la sala. La primera vez
-          puede preguntarte si confiás en la carpeta o pedirte iniciar sesión.
-        </p>
-      )}
-      {problem && <p className="error" role="alert">{problem}</p>}
+      <ReadsRepo room={room} />
+      {problem && (attempt === null || waiting) && <p className="error" role="alert">{problem}</p>}
       <div className="row">
-        <button className="secondary" disabled={busy || opened || missing || !options.canLaunch} onClick={() => void open()}>
-          {busy ? 'Abriendo…' : 'Abrir ventana'}
+        <button
+          className="secondary"
+          disabled={busy || missing || !options.canLaunch || (attempt !== null && !again)}
+          onClick={() => void open()}
+        >
+          {busy ? 'Abriendo…' : again ? 'Abrir otra vez' : 'Abrir ventana'}
         </button>
       </div>
+      <InvitationState
+        attempt={attempt}
+        step={waiting && problem ? null : step}
+        onAgain={() => {
+          forget();
+          setProblem('');
+        }}
+      />
     </div>
   );
 }
 
+function ReadsRepo({ room }: { room: Room }) {
+  if (!room.repo) return null;
+  return (
+    <p className="muted">
+      Va a poder leer el repo <strong>{room.repo.split(/[\\/]/).filter(Boolean).pop()}</strong>. Lo que lea se envía al
+      proveedor de ese programa.
+    </p>
+  );
+}
+
 export function ExistingChat({ room, options }: { room: Room; options: ChatOptions }) {
-  if (!options.mcpUrl) return <p>No hay una dirección local para conectarse.</p>;
+  const { attempt, step, start, change, forget } = useInvitation(room.id, 'copied');
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState('');
+  const shown = useRef(true);
+  useEffect(() => {
+    shown.current = true;
+    return () => {
+      shown.current = false;
+    };
+  }, [room.id]);
+  const url = options.mcpUrl;
+  if (!url) return <p>No hay una dirección local para conectarse.</p>;
+  const waiting = step !== null && isWaiting(step);
+  const text = attempt?.ticket ? instructionsFor(room, url, attempt.ticket.code) : '';
+
+  const copy = async () => {
+    setBusy(true);
+    setProblem('');
+    try {
+      const started = await start();
+      if (!started || !shown.current) return;
+      const copied = await navigator.clipboard.writeText(instructionsFor(room, url, started.ticket!.code)).then(
+        () => true,
+        () => false,
+      );
+      const again = attempt?.clientId === started.clientId && attempt.copy !== 'pending';
+      change(started.clientId, { copy: !copied ? 'failed' : again ? 'again' : 'done', startedAt: Date.now() });
+    } catch (error) {
+      setProblem((error as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
     <>
       <p className="muted">
         Copiá la invitación y pegala en el chat que usás en esta PC. Lo invita a <strong>{room.name}</strong>.
       </p>
+      <ReadsRepo room={room} />
+      {problem && <p className="error" role="alert">{problem}</p>}
       <div className="row">
-        <CopyButton text={instructionsFor(room, options.mcpUrl)} label="Copiar invitación" done="Copiada. Pegala en tu chat." />
+        <button className="secondary" disabled={busy || (attempt !== null && !waiting)} onClick={() => void copy()}>
+          {waiting && attempt?.copy !== 'pending' ? 'Copiar otra vez' : 'Copiar invitación'}
+        </button>
       </div>
+      <InvitationState attempt={attempt} step={step} onAgain={forget} />
+      {waiting && attempt?.copy === 'failed' && <textarea className="invitation-text mono" readOnly rows={6} value={text} />}
       <p className="muted">Si tu chat no ve a Salas, abrí uno nuevo y pegá la invitación otra vez.</p>
       <p className="muted">Mantener ese chat escuchando puede consumir uso aunque no haya mensajes.</p>
       <details>

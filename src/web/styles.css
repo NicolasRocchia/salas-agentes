@@ -253,6 +253,10 @@ label { font-size: 13px; color: var(--muted); }
 .dialog p { margin: 0; }
 .dialog-form { display: flex; flex-direction: column; gap: 8px; }
 .dialog-form .row { margin-top: 8px; }
+.invitation-state { min-height: 20px; margin: 8px 0 0; color: var(--muted); }
+.invitation-state:empty { min-height: 0; margin: 0; }
+.invitation-state.joined { color: var(--ok); font-weight: 600; }
+.invitation-text { width: 100%; margin-top: 8px; font-size: 12px; }
 .dialog h3 { margin: 8px 0 0; font-size: 15px; }
 .setup-command { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; align-items: center; }
 .setup-command .command-text { grid-column: 1; }
