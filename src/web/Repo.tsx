@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import type { Room } from '../shared/types.ts';
+import { Fold } from './Fold.tsx';
 import { pickFolder, setEditor, setReadsRepo, setRepo } from './api.ts';
 import { useAction } from './useAction.ts';
 
@@ -26,9 +27,13 @@ export function Repo({ room }: { room: Room }) {
     });
   };
 
+  const editorName = room.participants.find(({ id }) => id === room.editor)?.name;
+  const summary = room.repo
+    ? `${room.repo.split(/[\\/]/).filter(Boolean).pop()} · ${editorName ? `edita ${editorName}` : 'solo lectura'}`
+    : 'Sin repo';
+
   return (
-    <section className="rules" aria-labelledby="repo-title">
-      <h2 id="repo-title">Repo</h2>
+    <Fold id="repo-fold" title="Repo" summary={summary}>
       {room.repo ? (
         <>
           <p className="repo-path mono">{room.repo}</p>
@@ -112,6 +117,6 @@ export function Repo({ room }: { room: Room }) {
         )}
       </div>
       {problem && <p className="error" role="alert">{problem}</p>}
-    </section>
+    </Fold>
   );
 }

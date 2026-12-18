@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { Participant, Room } from '../shared/types.ts';
 import { createRoom, fetchMe, renameMe } from './api.ts';
 import { UpdateNotice } from './UpdateNotice.tsx';
@@ -7,7 +7,7 @@ function describeStatus({ turn, paused, status }: Room): string {
   if (turn) return 'en curso';
   if (paused) return 'en pausa';
   if (status === 'limit') return 'en el tope';
-  return status === 'stopped' ? 'detenida' : 'sin actividad';
+  return status === 'stopped' ? 'detenida' : '';
 }
 
 const listFormat = new Intl.ListFormat('es-AR', { type: 'conjunction' });
@@ -20,6 +20,8 @@ function describeParticipants(participants: Participant[]): string {
 }
 
 interface RoomListProps {
+  className: string;
+  inert: boolean;
   rooms: Room[];
   activeId: string | undefined;
   disabled: boolean;
@@ -27,12 +29,11 @@ interface RoomListProps {
   onCreated: (room: Room) => void;
 }
 
-export function RoomList({ rooms, activeId, disabled, onSelect, onCreated }: RoomListProps) {
+export function RoomList({ className, inert, rooms, activeId, disabled, onSelect, onCreated }: RoomListProps) {
   return (
-    <nav className="sidebar" aria-label="Salas">
+    <nav id="room-list" className={`sidebar${className}`} inert={inert} aria-label="Salas">
       <div className="sidebar-title">
-        <span>Salas</span>
-        <span className="mono muted">{location.host}</span>
+        <span title={location.host}>Salas</span>
       </div>
       <NewRoom disabled={disabled} onCreated={onCreated} />
       <ul className="room-list">
@@ -46,7 +47,7 @@ export function RoomList({ rooms, activeId, disabled, onSelect, onCreated }: Roo
             >
               <span className="room-heading">
                 <span className="room-name">{room.name}</span>
-                <span className={room.turn ? 'room-status running' : 'room-status'}>{describeStatus(room)}</span>
+                {describeStatus(room) && <span className={room.turn ? 'room-status running' : 'room-status'}>{describeStatus(room)}</span>}
               </span>
               <span className="muted">{describeParticipants(room.participants)}</span>
             </button>
@@ -65,6 +66,7 @@ function YourName() {
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState('');
+  const closedRef = useRef(false);
 
   useEffect(() => {
     fetchMe().then(({ name }) => setName(name)).catch(() => {});
@@ -73,6 +75,7 @@ function YourName() {
   if (name === null) return null;
 
   const close = () => {
+    closedRef.current = true;
     setEditing(false);
     setProblem('');
   };
@@ -98,6 +101,7 @@ function YourName() {
         <span className="muted">Tu nombre: <strong>{name}</strong></span>
         <button
           className="small"
+          autoFocus={closedRef.current}
           onClick={() => {
             setDraft(name);
             setEditing(true);
@@ -133,8 +137,10 @@ function NewRoom({ disabled, onCreated }: { disabled: boolean; onCreated: (room:
   const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
+  const closedRef = useRef(false);
 
   const close = () => {
+    closedRef.current = true;
     setOpen(false);
     setName('');
     setFailed(false);
@@ -157,7 +163,7 @@ function NewRoom({ disabled, onCreated }: { disabled: boolean; onCreated: (room:
 
   if (!open) {
     return (
-      <button className="new-room" disabled={disabled} onClick={() => setOpen(true)}>
+      <button className="new-room" autoFocus={closedRef.current} disabled={disabled} onClick={() => setOpen(true)}>
         + Nueva sala
       </button>
     );

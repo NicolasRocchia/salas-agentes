@@ -5,6 +5,7 @@ import { Chat } from './Chat.tsx';
 import { RoomList } from './RoomList.tsx';
 import { RoomPanel, type PanelTab } from './RoomPanel.tsx';
 import { useLiveRooms } from './useLiveRooms.ts';
+import { useSide } from './useSide.ts';
 import { Welcome, type Trial } from './Welcome.tsx';
 
 const LAST_ROOM = 'ultima-sala';
@@ -13,7 +14,8 @@ const readHash = () => location.hash.slice(1);
 export function App() {
   const { rooms, eventsByRoom, connected, addRooms, subscribe } = useLiveRooms();
   const [selectedId, setSelectedId] = useState(() => readHash() || localStorage.getItem(LAST_ROOM));
-  const [panelOpen, setPanelOpen] = useState(false);
+  const sidebar = useSide('salas-ocultas', 800);
+  const panel = useSide('panel-oculto', 1200);
   const [panelTab, setPanelTab] = useState<PanelTab>('agents');
   const [trial, setTrial] = useState<Trial | null>(null);
   const [trialProblem, setTrialProblem] = useState('');
@@ -69,6 +71,66 @@ export function App() {
     setTrialProblem('');
   };
 
+  const toggleSidebar = () => {
+    if (!sidebar.open && !panel.docked) panel.setOpen(false);
+    sidebar.setOpen(!sidebar.open);
+  };
+  const togglePanel = () => {
+    if (!panel.open && !sidebar.docked) sidebar.setOpen(false);
+    panel.setOpen(!panel.open);
+  };
+  const closeDrawers = () => {
+    if (!sidebar.docked) sidebar.setOpen(false);
+    if (!panel.docked) panel.setOpen(false);
+  };
+  const drawer = !sidebar.docked && sidebar.open ? 'room-list' : !panel.docked && panel.open ? 'room-panel' : null;
+  const previousDrawerRef = useRef<string | null>(null);
+  const focusComposerRef = useRef(false);
+
+  useEffect(() => {
+    const previous = previousDrawerRef.current;
+    previousDrawerRef.current = drawer;
+    const selector = drawer
+      ? `#${drawer} :is(button, input, textarea, select, a[href]):not(:disabled)`
+      : focusComposerRef.current
+        ? '.composer textarea'
+        : previous && `[aria-controls="${previous}"]`;
+    focusComposerRef.current = false;
+    if (selector) document.querySelector<HTMLElement>(selector)?.focus();
+  }, [drawer]);
+
+  const shortcutsRef = useRef({ toggleSidebar, togglePanel, closeDrawers });
+  shortcutsRef.current = { toggleSidebar, togglePanel, closeDrawers };
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (document.querySelector('dialog[open]')) return;
+      if (event.key === 'Escape') {
+        if (!(event.target instanceof Element && event.target.closest('form'))) shortcutsRef.current.closeDrawers();
+        return;
+      }
+      if (!event.ctrlKey || event.shiftKey || event.metaKey || event.key.toLowerCase() !== 'b') return;
+      event.preventDefault();
+      if (event.altKey) shortcutsRef.current.togglePanel();
+      else shortcutsRef.current.toggleSidebar();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
+  const busyElsewhere = !sidebar.open && (rooms ?? []).some((room) => room.id !== activeId && (room.turn || room.status === 'limit'));
+  const sidebarButton = (
+    <button
+      className="secondary"
+      aria-expanded={sidebar.open}
+      aria-controls="room-list"
+      title="Mostrar u ocultar las salas (Ctrl+B)"
+      onClick={toggleSidebar}
+    >
+      Salas{busyElsewhere && <span className="side-alert" role="img" aria-label=", hay actividad en otra sala"> ●</span>}
+    </button>
+  );
+
   useEffect(() => {
     const onHashChange = () => setSelectedId(readHash());
     window.addEventListener('hashchange', onHashChange);
@@ -85,7 +147,10 @@ export function App() {
 
   return (
     <div className="layout">
+      {drawer && <div className="side-backdrop" onClick={closeDrawers} />}
       <RoomList
+        className={sidebar.className}
+        inert={drawer === 'room-panel'}
         rooms={rooms ?? []}
         activeId={activeId}
         disabled={trial?.working === true}
@@ -93,15 +158,25 @@ export function App() {
           if (tryingRef.current) return;
           leaveTrial();
           location.hash = id;
+          setSelectedId(id);
+          if (!sidebar.docked) {
+            focusComposerRef.current = sidebar.open;
+            sidebar.setOpen(false);
+          }
         }}
         onCreated={(room) => {
           addRooms([room]);
           if (tryingRef.current) return;
           leaveTrial();
           location.hash = room.id;
+          setSelectedId(room.id);
+          if (!sidebar.docked) {
+            focusComposerRef.current = sidebar.open;
+            sidebar.setOpen(false);
+          }
         }}
       />
-      <main className="main">
+      <main className="main" inert={drawer !== null}>
         {!connected && (
           <div className="offline" role="status">
             {rooms ? 'Sin conexión con el servidor. Reintentando…' : 'Conectando con el servidor…'}
@@ -112,17 +187,20 @@ export function App() {
             key={activeRoom.id}
             room={activeRoom}
             events={eventsByRoom[activeRoom.id]}
-            panelOpen={panelOpen}
+            panelOpen={panel.open}
+            sidebarButton={sidebarButton}
             greeting={greeting?.roomId === activeRoom.id ? greeting.text : null}
             onGreetingUsed={() => setGreeting(null)}
-            onTogglePanel={() => setPanelOpen(!panelOpen)}
+            onTogglePanel={togglePanel}
             onShowChanges={() => {
               setPanelTab('changes');
-              setPanelOpen(true);
+              if (!panel.open) togglePanel();
             }}
           />
         ) : (
           rooms && (
+            <>
+            <div className="welcome-bar">{sidebarButton}</div>
             <Welcome
               trial={trial}
               problem={trialProblem}
@@ -132,6 +210,7 @@ export function App() {
                 location.hash = room.id;
               }}
             />
+            </>
           )
         )}
       </main>
@@ -141,8 +220,8 @@ export function App() {
           room={activeRoom}
           tab={panelTab}
           onTab={setPanelTab}
-          open={panelOpen}
-          onClose={() => setPanelOpen(false)}
+          className={panel.className}
+          onClose={() => panel.setOpen(false)}
         />
       )}
     </div>

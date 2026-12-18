@@ -2,6 +2,7 @@ import { useState, type KeyboardEvent } from 'react';
 import { ADAPTERS, type AdapterId } from '../shared/adapters.ts';
 import { MAX_MESSAGES_PER_ROUND, type Participant, type Room, type RoomRules } from '../shared/types.ts';
 import { AddAgent } from './AddAgent.tsx';
+import { Fold } from './Fold.tsx';
 import { AgentRole } from './AgentRole.tsx';
 import { cutTurn, removeAgent, setMuted, setRules } from './api.ts';
 import { ChangesTab } from './ChangesTab.tsx';
@@ -18,17 +19,17 @@ interface RoomPanelProps {
   room: Room;
   tab: PanelTab;
   onTab: (tab: PanelTab) => void;
-  open: boolean;
+  className: string;
   onClose: () => void;
 }
 
-export function RoomPanel({ room, tab: wantedTab, onTab, open, onClose }: RoomPanelProps) {
+export function RoomPanel({ room, tab: wantedTab, onTab, className, onClose }: RoomPanelProps) {
   const tabs = (Object.keys(TABS) as PanelTab[]).filter(
     (id) => id !== 'changes' || room.editor !== null || room.pendingChanges > 0,
   );
   const tab = tabs.includes(wantedTab) ? wantedTab : 'agents';
   return (
-    <aside id="room-panel" className={open ? 'panel open' : 'panel'} aria-label="Agentes, documento y cambios">
+    <aside id="room-panel" className={`panel${className}`} aria-label="Agentes, documento y cambios">
       <div className="tabs" role="tablist" aria-label="Panel de la sala">
         {tabs.map((id) => (
           <button
@@ -42,7 +43,7 @@ export function RoomPanel({ room, tab: wantedTab, onTab, open, onClose }: RoomPa
             {TABS[id]}{id === 'changes' && room.pendingChanges > 0 && ` (${room.pendingChanges})`}
           </button>
         ))}
-        <button className="small panel-toggle" onClick={onClose}>Cerrar</button>
+        <button className="small" title="Ocultar el panel (Ctrl+Alt+B)" onClick={onClose}>Cerrar</button>
       </div>
       <div id="panel-content" className="panel-content" role="tabpanel" aria-labelledby={`tab-${tab}`}>
         {tab === 'agents' && <AgentsTab room={room} />}
@@ -54,12 +55,21 @@ export function RoomPanel({ room, tab: wantedTab, onTab, open, onClose }: RoomPa
 }
 
 function AgentsTab({ room }: { room: Room }) {
+  const [openId, setOpenId] = useState<string | null>(null);
   const agents = room.participants.filter((participant) => participant.adapter !== 'human');
   return (
     <>
       {agents.length === 0 && <p className="muted">Todavía no hay agentes en esta sala.</p>}
       <ul className="agent-list">
-        {agents.map((agent) => <AgentCard key={agent.id} room={room} agent={agent} />)}
+        {agents.map((agent) => (
+          <AgentCard
+            key={agent.id}
+            room={room}
+            agent={agent}
+            open={openId === agent.id}
+            onToggle={() => setOpenId(openId === agent.id ? null : agent.id)}
+          />
+        ))}
       </ul>
       <AddAgent room={room} />
       <Repo room={room} />
@@ -68,7 +78,14 @@ function AgentsTab({ room }: { room: Room }) {
   );
 }
 
-function AgentCard({ room, agent }: { room: Room; agent: Participant }) {
+interface AgentCardProps {
+  room: Room;
+  agent: Participant;
+  open: boolean;
+  onToggle: () => void;
+}
+
+function AgentCard({ room, agent, open, onToggle }: AgentCardProps) {
   const [editingRole, setEditingRole] = useState(false);
   const { busy, problem, run } = useAction();
   const turn = room.turn?.agentId === agent.id ? room.turn : null;
@@ -76,46 +93,54 @@ function AgentCard({ room, agent }: { room: Room; agent: Participant }) {
   const position = room.queue.indexOf(agent.id);
   const idle = room.rules.responders === 'all' ? 'En espera' : 'Esperando mención';
   const waiting = position === 0 ? 'Sigue' : position > 0 ? 'En cola' : idle;
+  const listening = agent.presence?.waiting ? 'Escuchando' : 'Sin escuchar';
 
   return (
     <li className={turn ? 'agent thinking' : 'agent'}>
-      <div className="agent-info">
+      <button className="agent-row" aria-expanded={open} aria-controls={`agent-detail-${agent.id}`} onClick={onToggle}>
+        <span className="agent-dot" style={{ background: agent.color ?? 'var(--muted)' }} />
         <span className="agent-name" style={{ color: agent.color ?? undefined }}>{agent.name}</span>
-        <span className="muted">{info ? info.label : 'Externo'}{room.editor === agent.id && ' · Edita el repo'}</span>
-        <span className={turn ? 'agent-state' : 'muted'}>
-          {turn ? <>Pensando · <Elapsed since={turn.startedAt} /></> : agent.muted ? 'En silencio' : info ? waiting : <ExternalState agent={agent} />}
+        <span className="muted">{!turn && (info ? info.label : 'Externo')} {open ? '▾' : '▸'}</span>
+        <span className={turn ? 'agent-state agent-line' : 'muted agent-line'}>
+          {turn ? <>Pensando · <Elapsed since={turn.startedAt} /></> : agent.muted ? 'En silencio' : info ? waiting : listening}
+          {room.editor === agent.id && ' · Edita el repo'}
         </span>
-      </div>
-      <div className="agent-actions">
-        {turn && (
-          <button className="small" disabled={busy} onClick={() => run(() => cutTurn(room.id, turn.id))}>
-            Cortar turno
-          </button>
-        )}
-        <button
-          className="small"
-          disabled={busy}
-          aria-label={`${agent.muted ? 'Dejar hablar a' : 'Silenciar a'} ${agent.name}`}
-          onClick={() => run(() => setMuted(room.id, agent.id, !agent.muted))}
-        >
-          {agent.muted ? 'Dejar hablar' : 'Silenciar'}
+      </button>
+      {turn && (
+        <button className="small" disabled={busy} onClick={() => run(() => cutTurn(room.id, turn.id))}>
+          Cortar turno
         </button>
-        <button className="small" aria-label={`Rol de ${agent.name}`} onClick={() => setEditingRole(true)}>Rol</button>
-        <button
-          className="small"
-          disabled={busy}
-          aria-label={`Quitar a ${agent.name}`}
-          title={
-            info
-              ? 'Lo saca de la sala y corta su turno. Si lo volvés a agregar, empieza una conversación nueva.'
-              : 'Lo saca de la sala. Puede volver a entrar: para frenarlo, silencialo.'
-          }
-          onClick={() => run(() => removeAgent(room.id, agent.id))}
-        >
-          Quitar
-        </button>
-      </div>
-      {agent.role && <p className="agent-role muted">{agent.role}</p>}
+      )}
+      {open && (
+        <div id={`agent-detail-${agent.id}`} className="agent-detail">
+          {!info && <p className="muted"><ExternalState agent={agent} /></p>}
+          {agent.role && <p className="agent-role muted">{agent.role}</p>}
+          <div className="agent-actions">
+            <button
+              className="small"
+              disabled={busy}
+              aria-label={`${agent.muted ? 'Dejar hablar a' : 'Silenciar a'} ${agent.name}`}
+              onClick={() => run(() => setMuted(room.id, agent.id, !agent.muted))}
+            >
+              {agent.muted ? 'Dejar hablar' : 'Silenciar'}
+            </button>
+            <button className="small" aria-label={`Rol de ${agent.name}`} onClick={() => setEditingRole(true)}>Rol</button>
+            <button
+              className="small"
+              disabled={busy}
+              aria-label={`Quitar a ${agent.name}`}
+              title={
+                info
+                  ? 'Lo saca de la sala y corta su turno. Si lo volvés a agregar, empieza una conversación nueva.'
+                  : 'Lo saca de la sala. Puede volver a entrar: para frenarlo, silencialo.'
+              }
+              onClick={() => run(() => removeAgent(room.id, agent.id))}
+            >
+              Quitar
+            </button>
+          </div>
+        </div>
+      )}
       {editingRole && <AgentRole roomId={room.id} agent={agent} onClose={() => setEditingRole(false)} />}
       {problem && <p className="error" role="alert">{problem}</p>}
     </li>
@@ -152,8 +177,11 @@ function Rules({ room }: { room: Room }) {
   };
 
   return (
-    <section className="rules" aria-labelledby="rules-title">
-      <h2 id="rules-title">Reglas de la sala</h2>
+    <Fold
+      id="rules-fold"
+      title="Reglas"
+      summary={`${responders === 'all' ? 'responden todos' : 'solo el mencionado'} · ${unlimited ? 'sin tope' : `tope ${maxAgentMessagesPerRound}`}`}
+    >
       <label htmlFor="rule-responders">Quién responde</label>
       <select
         id="rule-responders"
@@ -190,6 +218,6 @@ function Rules({ room }: { room: Room }) {
         Sin tope, los agentes siguen hasta que pauses o detengas, aunque se pasen la palabra en círculo.
       </p>
       {problem && <p className="error" role="alert">{problem}</p>}
-    </section>
+    </Fold>
   );
 }

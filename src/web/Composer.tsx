@@ -43,6 +43,7 @@ export function Composer({ room, prepared, greeting, onGreetingUsed, onSend }: C
   }, []);
   const [sending, setSending] = useState(false);
   const [problem, setProblem] = useState('');
+  const [helpOpen, setHelpOpen] = useState(false);
   const [blind, setBlind] = useState(false);
   const [images, setImages] = useState<PendingImage[]>([]);
   const attemptRef = useRef<{ body: string; clientId: string; blind: boolean; attachments: string[] } | null>(null);
@@ -195,7 +196,7 @@ export function Composer({ room, prepared, greeting, onGreetingUsed, onSend }: C
       }}
       onDrop={onDrop}
     >
-      <label htmlFor="message">Tu mensaje. Usá @ para darle el turno a un agente. Enter envía, Shift+Enter agrega una línea. Podés pegar o arrastrar imágenes.</label>
+      <label htmlFor="message" className="sr-only">Tu mensaje</label>
       {images.length > 0 && (
         <ul className="composer-images" aria-label="Imágenes para enviar">
           {images.map(({ key, preview, id }) => (
@@ -248,6 +249,7 @@ export function Composer({ room, prepared, greeting, onGreetingUsed, onSend }: C
           Enviar
         </button>
       </div>
+      <div className="composer-options">
       <div className="audience">
         <span className="muted" role="status">
           {recipients.length > 0 ? 'Le llega a' : 'No convoca a nadie. Mencioná a alguien:'}
@@ -263,12 +265,13 @@ export function Composer({ room, prepared, greeting, onGreetingUsed, onSend }: C
             aria-label={`Mencionar a ${name}${recipients.includes(id) ? ', le llega' : ''}`}
             onClick={() => mention(name)}
           >
+            {recipients.includes(id) && <span aria-hidden="true">✓ </span>}
             {name}
           </button>
         ))}
       </div>
       <div className="blind-option">
-        <label>
+        <label title={unavailable ?? undefined}>
           <input
             type="checkbox"
             checked={blind}
@@ -278,9 +281,27 @@ export function Composer({ room, prepared, greeting, onGreetingUsed, onSend }: C
           />
           A ciegas
         </label>
-        <span id="blind-help" className="muted">
-          {unavailable ?? 'Responden sin ver lo que contestan los demás: los que menciones o, si no mencionás a nadie, todos.'}
-        </span>
+        <button
+          type="button"
+          className="small help-toggle"
+          aria-expanded={helpOpen}
+          aria-controls="composer-help"
+          aria-label="Ayuda para escribir"
+          title="Ayuda para escribir"
+          onClick={() => setHelpOpen(!helpOpen)}
+        >
+          <span className="help-long">Ayuda</span>
+          <span className="help-short">?</span>
+        </button>
+      </div>
+      </div>
+      <div id="composer-help" className={helpOpen ? 'composer-help muted' : 'sr-only'}>
+        <p>Usá @ para darle el turno a un agente. Enter envía, Shift+Enter agrega una línea. Podés pegar o arrastrar imágenes.</p>
+        <p id="blind-help">
+          {unavailable
+            ? `A ciegas no está disponible. ${unavailable}`
+            : 'A ciegas: responden sin ver lo que contestan los demás, los que menciones o, si no mencionás a nadie, todos.'}
+        </p>
       </div>
       {problem && <p className="error" role="alert">{problem} Tu texto sigue acá.</p>}
     </form>

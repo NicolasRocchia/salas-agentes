@@ -1,8 +1,9 @@
-import { useRef, useState } from 'react';
+import { useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Room, RoomEvent, Via } from '../shared/types.ts';
 import { AddAgentDialog } from './AddAgent.tsx';
 import { attachmentUrl, pauseRoom, resumeRoom, retryTurn, stopRoom } from './api.ts';
 import { Composer } from './Composer.tsx';
+import { initialsByName, initialsOf } from './initials.ts';
 import { Markdown } from './Markdown.tsx';
 import { RunCard } from './RunCard.tsx';
 import { StatusBar } from './StatusBar.tsx';
@@ -15,35 +16,40 @@ interface ChatProps {
   room: Room;
   events: RoomEvent[] | undefined;
   panelOpen: boolean;
+  sidebarButton: ReactNode;
   greeting: string | null;
   onGreetingUsed: () => void;
   onTogglePanel: () => void;
   onShowChanges: () => void;
 }
 
-export function Chat({ room, events, panelOpen, greeting, onGreetingUsed, onTogglePanel, onShowChanges }: ChatProps) {
+export function Chat({ room, events, panelOpen, sidebarButton, greeting, onGreetingUsed, onTogglePanel, onShowChanges }: ChatProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const [prepared, setPrepared] = useState<string[]>([]);
   const [addingAgent, setAddingAgent] = useState(false);
   const { busy, problem, run } = useAction();
   const { responders, maxAgentMessagesPerRound, unlimited } = room.rules;
+  const names = room.participants.map(({ name }) => name).join('\n');
+  const initials = useMemo(() => initialsByName(names.split('\n')), [names]);
 
   return (
     <>
       <header className="chat-header">
-        <div>
-          <h1>{room.name}</h1>
-          <p className="muted">
+        {sidebarButton}
+        <div className="chat-title">
+          <h1 title={room.name}>{room.name}</h1>
+          <p className="muted chat-meta">
             Mensajes de agentes: {room.roundMessages} {unlimited ? '· sin tope' : `de ${maxAgentMessagesPerRound}`} ·{' '}
             {responders === 'all' ? 'responden todos' : 'responde solo el mencionado'}
           </p>
           {problem && <p className="error" role="alert">{problem}</p>}
         </div>
-        <div className="row">
+        <div className="row chat-actions">
           <button
-            className="secondary panel-toggle"
+            className="secondary panel-button"
             aria-expanded={panelOpen}
             aria-controls="room-panel"
+            title="Mostrar u ocultar el panel (Ctrl+Alt+B)"
             onClick={onTogglePanel}
           >
             Panel
@@ -78,11 +84,12 @@ export function Chat({ room, events, panelOpen, greeting, onGreetingUsed, onTogg
             <EventItem
               key={event.seq}
               event={event}
+              initials={initials.get(event.authorName) ?? initialsOf(event.authorName)}
               agentName={room.participants.find(({ id }) => id === event.turn?.agentId)?.name}
               onRetry={canRetry(room, events, event) ? () => retryTurn(room.id, event.turn!.id) : null}
               onAddress={
                 isNewcomer(room, events, event)
-                  ? () => setPrepared((before) => [...before, greetingFor(event, events)])
+                  ? () => setPrepared((before) => [...before, greetingFor(event)])
                   : null
               }
             />
@@ -107,14 +114,12 @@ function isNewcomer({ participants }: Room, events: RoomEvent[], { type, seq, au
   return (
     type === 'join' &&
     participants.some(({ id, adapter }) => id === author && adapter !== 'human') &&
+    events.some((event) => event.type === 'message' && event.author === 'human') &&
     !events.some((event) => event.seq > seq && event.author === author)
   );
 }
 
-const greetingFor = ({ authorName }: RoomEvent, events: RoomEvent[]) =>
-  events.some(({ type, author }) => type === 'message' && author === 'human')
-    ? `@${authorName}, retomá mi último mensaje.`
-    : `@${authorName}`;
+const greetingFor = ({ authorName }: RoomEvent) => `@${authorName}, retomá mi último mensaje.`;
 
 function canRetry(
   { status, participants, queue, blind: round }: Room,
@@ -183,12 +188,13 @@ function RepoFiles({ title, files }: { title: string; files: string[] }) {
 
 interface EventItemProps {
   event: RoomEvent;
+  initials: string;
   agentName: string | undefined;
   onRetry: (() => Promise<unknown>) | null;
   onAddress: (() => void) | null;
 }
 
-function EventItem({ event, agentName, onRetry, onAddress }: EventItemProps) {
+function EventItem({ event, initials, agentName, onRetry, onAddress }: EventItemProps) {
   const sentAt = new Date(event.createdAt);
   const color = event.authorColor ?? undefined;
   if (event.type !== 'message') {
@@ -210,8 +216,8 @@ function EventItem({ event, agentName, onRetry, onAddress }: EventItemProps) {
     );
   }
   return (
-    <article className="message">
-      <div className="avatar" style={{ background: color }} aria-hidden="true">{event.authorName[0]}</div>
+    <article className={event.author === 'human' ? 'message own' : 'message'}>
+      <div className="avatar" style={{ background: color }} aria-hidden="true">{initials}</div>
       <div className="message-content">
         <div className="message-author">
           <span style={{ color }}>{event.authorName}</span>
