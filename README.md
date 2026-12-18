@@ -11,7 +11,19 @@ Están hechos los pasos 1 a 6 del orden de construcción: salas y chat en vivo, 
 - [docs/diseno.md](docs/diseno.md): arquitectura, tools MCP, esquema de datos, moderación de turnos, contrato de los adaptadores y orden de construcción.
 - [docs/mockup/](docs/mockup/pantalla-principal.html): mockup de la pantalla principal.
 
-## Instalar
+## Descargar
+
+Para usar Salas sin tocar el código, bajá el instalador de la [última versión](https://github.com/NicolasRocchia/salas-agentes/releases/latest) y abrilo. No pide permisos de administrador ni Node.
+
+- **Windows puede frenarlo.** El instalador no está firmado, así que SmartScreen muestra «Windows protegió su PC». Se sigue con «Más información» y «Ejecutar de todas formas». Bajalo solo de esa página.
+- **Hace falta un agente.** Claude Code o Codex CLI, con la sesión iniciada. Si no tenés ninguno, la app muestra cómo instalarlo al abrir.
+- **Tus datos** quedan en `%APPDATA%\Salas`. Instalar una versión nueva encima los conserva, y desinstalar no los borra.
+- **Para actualizar,** bajá el instalador nuevo y abrilo. Si Salas está abierta, pide cerrarla. Si la versión nueva cambia la base, la actualiza sola al abrir y antes deja una copia en `%APPDATA%\Salas\respaldos`.
+- **Aviso de versiones nuevas.** Al abrir, la app instalada le pregunta a GitHub cuál es la última versión publicada y, si es mayor, muestra un aviso con el enlace de descarga. Nunca baja ni instala nada sola. No envía salas, mensajes ni la versión que tenés; GitHub recibe lo habitual de una conexión, como la IP. En una red con proxy el aviso puede no aparecer. Para apagar la consulta, definí la variable de entorno de usuario `SALAS_SIN_ACTUALIZACIONES` con el valor `1` y reabrí Salas.
+
+La versión instalada y la del repo guardan los datos en lugares distintos: las salas de una no aparecen en la otra.
+
+## Instalar desde el repo
 
 Hace falta:
 
@@ -29,7 +41,7 @@ npm run acceso-directo
 
 El último comando crea el acceso directo **Salas** en el escritorio y en el menú Inicio. `npm install` descarga Electron, unos 360 MB en disco. No hay que crear ningún archivo a mano: la carpeta `salas-data/` y la base se crean al abrir la app por primera vez, y no se versionan.
 
-## Actualizar
+## Actualizar desde el repo
 
 En la carpeta del repo:
 
@@ -169,6 +181,17 @@ La app abre una segunda entrada, `http://127.0.0.1:4311/mcp`, que sirve solo `/m
 | `npm run dev:web` | Interfaz con recarga en vivo en http://127.0.0.1:5173 (en otra terminal) |
 | `npm test` | Tests |
 | `npm run typecheck` | Revisión de tipos |
+
+### Publicar una versión
+
+1. Subí la versión con `npm version X.Y.Z --no-git-tag-version`, que cambia `package.json` y `package-lock.json`, y commiteá.
+2. Creá el tag `vX.Y.Z` en ese commit y subí las dos cosas: `git push origin main vX.Y.Z`.
+3. Parado en ese commit y con la carpeta sin cambios pendientes (`git describe --exact-match` tiene que responder `vX.Y.Z`), corré `npm ci` y después `npm run empaquetar`. Deja `release/Salas-Setup-X.Y.Z.exe`.
+4. Instalalo encima de la versión anterior y comprobá que abre y que las salas siguen.
+5. Creá el release como borrador con ese mismo instalador: `gh release create vX.Y.Z "release/Salas-Setup-X.Y.Z.exe" --verify-tag --draft --title "Salas X.Y.Z"`.
+6. Revisalo en GitHub y publicalo. Recién ahí las versiones instaladas muestran el aviso.
+
+El aviso compara contra el release marcado como último, sin contar borradores ni versiones previas. No borres los instaladores anteriores: sirven para volver atrás. Si la versión nueva cambió la base, la anterior no la abre: además hay que restaurar la copia de `respaldos`, y se pierde lo hecho después de esa copia.
 
 ## Licencia
 
