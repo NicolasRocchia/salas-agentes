@@ -1,7 +1,8 @@
+import { randomInt } from 'node:crypto';
 import { once } from 'node:events';
 import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { request } from 'node:http';
-import { createServer, type AddressInfo } from 'node:net';
+import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { TestContext } from 'node:test';
@@ -62,16 +63,28 @@ export function openRooms(dir: string) {
   return { db, agents: new Agents(db), rooms, documents: new Documents(db, rooms), changes, runs };
 }
 
-export async function freePort(): Promise<number> {
-  const server = createServer().listen(0, '127.0.0.1');
-  await once(server, 'listening');
-  const { port } = server.address() as AddressInfo;
-  server.close();
-  await once(server, 'close');
-  return port;
-}
-
+// Fuera del rango que reparte el sistema: ahí, otro test puede recibir el mismo puerto antes de que este lo abra.
+const PORTS = [20_000, 32_000] as const;
 const PORT_ATTEMPTS = 5;
+
+export async function freePort(): Promise<number> {
+  let cause: unknown;
+  for (let attempt = 1; attempt <= PORT_ATTEMPTS; attempt++) {
+    const port = randomInt(...PORTS);
+    const server = createServer().listen(port, '127.0.0.1');
+    try {
+      await once(server, 'listening');
+    } catch (error) {
+      if (!['EADDRINUSE', 'EACCES'].includes((error as NodeJS.ErrnoException).code ?? '')) throw error;
+      cause = error;
+      continue;
+    }
+    server.close();
+    await once(server, 'close');
+    return port;
+  }
+  throw new Error(`No se pudo abrir un puerto entre ${PORTS[0]} y ${PORTS[1]} en ${PORT_ATTEMPTS} intentos.`, { cause });
+}
 
 export async function startApp(t: TestContext, extraHosts: string[] = [], adapters: AgentAdapter[] = [], windowKey?: string, connections?: Connections) {
   for (let attempt = 1; ; attempt++) {
