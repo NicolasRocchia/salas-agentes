@@ -55,26 +55,89 @@ async function setUp(t: TestContext) {
 
 const reason = 'prueba';
 
-test('un externo lee el repo solo si la persona lo habilitó a él', async (t) => {
-  const { ana, beto, allow, room, rooms, moderator } = await setUp(t);
-  for (const [tool, args] of [['repo_list', {}], ['repo_search', { query: 'hola' }], ['repo_read', { path: 'a.txt' }], ['repo_changes', {}], ['repo_run_result', {}]] as const) {
-    assert.match((await ana.call(tool, args)).error, /no te habilitó a leer/, tool);
-  }
-  assert.equal((await allow(ana.id)).status, 200);
+const READS = [['repo_list', {}], ['repo_search', { query: 'hola' }], ['repo_read', { path: 'a.txt' }], ['repo_changes', {}], ['repo_run_result', {}]] as const;
+
+test('un externo lee el repo desde que entra, sin poder editarlo', async (t) => {
+  const { ana, beto, allow } = await setUp(t);
   assert.deepEqual((await ana.call('repo_list')).files, ['a.txt', 'prueba.cjs']);
   assert.equal((await ana.call('repo_read', { path: 'a.txt' })).content, 'hola\n');
   assert.match((await ana.call('repo_read', { path: '.env' })).error, /no se puede leer/);
-  assert.match((await beto.call('repo_list')).error, /no te habilitó/);
   assert.match((await ana.call('repo_edit', { path: 'a.txt', revision: 'x', old_text: 'hola', new_text: 'chau', reason })).error, /no te eligió/);
-  await allow(ana.id, false);
-  assert.match((await ana.call('repo_list')).error, /no te habilitó/);
+  assert.match((await ana.call('repo_run', { command: 'npm test', reason })).error, /no te eligió/);
 
+  assert.equal((await allow(ana.id, false)).status, 200);
+  for (const [tool, args] of READS) assert.match((await ana.call(tool, args)).error, /No tenés habilitada la lectura/, tool);
+  assert.deepEqual((await beto.call('repo_list')).files, ['a.txt', 'prueba.cjs']);
   await allow(ana.id);
-  moderator.setRepo(room.id, null);
-  assert.equal(rooms.find(room.id).participants.find(({ id }) => id === ana.id)!.readsRepo, false);
+  assert.deepEqual((await ana.call('repo_list')).files, ['a.txt', 'prueba.cjs']);
 });
 
-test('salir quita el permiso y deja la sala sin editor, con los cambios a salvo', async (t) => {
+test('la lectura quitada no vuelve al entrar de nuevo, al salir ni al cambiar de repo', async (t) => {
+  const { ana, beto, allow, room, rooms, moderator, root } = await setUp(t);
+  const reads = (agentId: string) => rooms.find(room.id).participants.find(({ id }) => id === agentId)?.readsRepo;
+  await allow(ana.id, false);
+
+  await ana.call('room_join');
+  assert.match((await ana.call('repo_list')).error, /No tenés habilitada la lectura/);
+  await ana.call('room_leave');
+  await ana.call('room_join');
+  assert.match((await ana.call('repo_list')).error, /No tenés habilitada la lectura/);
+
+  moderator.setRepo(room.id, null);
+  assert.match((await beto.call('repo_list')).error, /no tiene un repo/);
+  moderator.setRepo(room.id, root);
+  assert.equal(reads(ana.id), false);
+  assert.match((await ana.call('repo_list')).error, /No tenés habilitada la lectura/);
+  assert.deepEqual((await beto.call('repo_list')).files, ['a.txt', 'prueba.cjs']);
+
+  await beto.call('room_leave');
+  assert.deepEqual(rooms.find(room.id).absentReaders, ['Beto']);
+  await beto.call('room_join');
+  assert.deepEqual((await beto.call('repo_list')).files, ['a.txt', 'prueba.cjs']);
+  assert.deepEqual(rooms.find(room.id).absentReaders, []);
+});
+
+test('el aviso de ingreso guarda si en ese momento podía leer', async (t) => {
+  const { ana, beto, allow, room, rooms, moderator, root } = await setUp(t);
+  const joins = () =>
+    rooms.eventsSince(room.id, 0).flatMap(({ type, authorName, readsRepo }) => (type === 'join' ? [[authorName, readsRepo]] : []));
+  assert.deepEqual(joins().slice(-2), [['Ana', false], ['Beto', false]]);
+  await allow(ana.id, false);
+  for (const agent of [ana, beto]) {
+    await agent.call('room_leave');
+    await agent.call('room_join');
+  }
+  assert.deepEqual(joins().slice(-2), [['Ana', false], ['Beto', true]]);
+  await allow(beto.id, false);
+  moderator.setRepo(room.id, null);
+  moderator.setRepo(room.id, root);
+  assert.deepEqual(joins().slice(-2), [['Ana', false], ['Beto', true]]);
+});
+
+test('quitar la lectura en una sala no la quita en otra', async (t) => {
+  const { ana, allow, rooms, moderator, root } = await setUp(t);
+  const other = rooms.create('Otra');
+  moderator.setRepo(other.id, root);
+  await ana.call('room_join', { room: other.id });
+  await allow(ana.id, false);
+  assert.match((await ana.call('repo_list')).error, /No tenés habilitada la lectura/);
+  assert.deepEqual((await ana.call('repo_list', { room: other.id })).files, ['a.txt', 'prueba.cjs']);
+});
+
+test('quien deja de ser editor conserva solo la lectura que ya tenía', async (t) => {
+  const { ana, beto, request, room, rooms } = await setUp(t);
+  rooms.setReadsRepo(room.id, ana.id, false);
+  await request('PUT', 'repo/editor', { agentId: ana.id });
+  assert.deepEqual((await ana.call('repo_list')).files, ['a.txt', 'prueba.cjs']);
+  const { readsRepo, repoAllowed } = rooms.find(room.id).participants.find(({ id }) => id === ana.id)!;
+  assert.deepEqual([readsRepo, repoAllowed], [true, false]);
+  await request('PUT', 'repo/editor', { agentId: beto.id });
+  assert.match((await ana.call('repo_list')).error, /No tenés habilitada la lectura/);
+  await request('PUT', 'repo/editor', { agentId: null });
+  assert.deepEqual((await beto.call('repo_list')).files, ['a.txt', 'prueba.cjs']);
+});
+
+test('salir deja la sala sin editor, con los cambios a salvo', async (t) => {
   const { ana, request, room, rooms, say, changes } = await setUp(t);
   assert.equal((await request('PUT', 'repo/editor', { agentId: ana.id })).status, 200);
   say('@Ana editá');
@@ -89,7 +152,8 @@ test('salir quita el permiso y deja la sala sin editor, con los cambios a salvo'
   const { files } = changes.view(room.id);
   assert.deepEqual(files.map(({ path, authors }) => [path, authors]), [['a.txt', ['Ana']]]);
   await ana.call('room_join');
-  assert.match((await ana.call('repo_list')).error, /no te habilitó/);
+  assert.deepEqual((await ana.call('repo_list')).files, ['a.txt', 'prueba.cjs']);
+  assert.match((await ana.call('repo_edit', { path: 'a.txt', revision, old_text: 'hola', new_text: 'chau', reason })).error, /no te eligió/);
 });
 
 test('un externo edita la copia, con los mismos frenos que al escribir', async (t) => {
@@ -109,7 +173,7 @@ test('un externo edita la copia, con los mismos frenos que al escribir', async (
   const edited = await ana.call('repo_edit', edit);
   assert.ok(edited.revision);
   assert.match((await ana.call('repo_edit', edit)).error, /cambió desde que lo leíste/);
-  assert.match((await beto.call('repo_edit', edit)).error, /no te habilitó/);
+  assert.match((await beto.call('repo_edit', edit)).error, /no te eligió/);
   assert.equal(readFileSync(join(root, 'a.txt'), 'utf8'), 'hola\n');
 
   const seen = changes.token(room.id);

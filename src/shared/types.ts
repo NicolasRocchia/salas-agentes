@@ -67,6 +67,7 @@ export interface Participant {
   role: string | null;
   presence?: ExternalPresence;
   readsRepo?: boolean;
+  repoAllowed?: boolean;
 }
 
 export type Person = Pick<Participant, 'id' | 'name' | 'adapter' | 'color'>;
@@ -126,6 +127,7 @@ export interface Room {
   blind: Record<string, BlindState> | null;
   queue: string[];
   repo: string | null;
+  absentReaders: string[];
   editor: string | null;
   commands: string[];
   run: Run | null;
@@ -163,6 +165,7 @@ export interface RoomEvent {
   repoChanged: string[];
   called: string[];
   via: Via | null;
+  readsRepo: boolean;
   createdAt: string;
 }
 

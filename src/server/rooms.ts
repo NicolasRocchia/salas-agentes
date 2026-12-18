@@ -139,7 +139,7 @@ type EventRow = Omit<RoomEvent, 'mentions' | 'attachments' | 'document' | 'turn'
 
 function toEvent(row: unknown): RoomEvent {
   const { meta, ...event } = row as EventRow;
-  const { mentions = [], attachments = [], version, section, turnId, agent, blind, repoFiles = [], repoChanged = [], called = [], via = null } = JSON.parse(meta ?? '{}');
+  const { mentions = [], attachments = [], version, section, turnId, agent, blind, repoFiles = [], repoChanged = [], called = [], via = null, readsRepo = false } = JSON.parse(meta ?? '{}');
   return {
     ...event,
     mentions,
@@ -151,8 +151,11 @@ function toEvent(row: unknown): RoomEvent {
     repoChanged,
     called,
     via,
+    readsRepo,
   };
 }
+
+const READS_REPO = `(a.adapter NOT IN ('human', 'external') OR (a.adapter = 'external' AND ra.reads_repo = 1))`;
 
 // Los mensajes de versiones anteriores no dicen a quién convocaron: ahí valen las menciones.
 const CALLED = `COALESCE(json_extract(e.meta, '$.called'), json_extract(e.meta, '$.mentions'), '[]')`;
@@ -306,7 +309,7 @@ export class Rooms {
       if (!agent) throw new RequestError(404, 'Ese agente no está en la sala.');
       if (agent.adapter === 'human') throw new RequestError(409, 'No podés quitarte de la sala.');
       this.#db
-        .prepare('UPDATE room_agents SET present = 0, reads_repo = 0, session_id = NULL WHERE room_id = ? AND agent_id = ?')
+        .prepare('UPDATE room_agents SET present = 0, session_id = NULL WHERE room_id = ? AND agent_id = ?')
         .run(roomId, agentId);
       this.#db.prepare('UPDATE rooms SET editor = NULL WHERE id = ? AND editor = ?').run(roomId, agentId);
       this.#db
@@ -826,11 +829,11 @@ export class Rooms {
         .run(repo, roomId);
       this.#db.prepare(`UPDATE repo_runs SET state = 'withdrawn' WHERE room_id = ? AND state = 'pending'`).run(roomId);
       // Una sesión empezada conserva las instrucciones y el contenido del repo anterior.
-      this.#db.prepare('UPDATE room_agents SET session_id = NULL, reads_repo = 0 WHERE room_id = ?').run(roomId);
+      this.#db.prepare('UPDATE room_agents SET session_id = NULL WHERE room_id = ?').run(roomId);
       return {
         type: 'repo',
         author: HUMAN_ID,
-        body: repo ? `Los agentes que lanza la app pueden leer el repo ${repo}. A los que se conectaron por su cuenta los habilitás uno por uno.` : 'Los agentes ya no pueden leer el repo.',
+        body: repo ? `Los agentes pueden leer el repo ${repo}. A los que se conectaron por su cuenta les podés quitar la lectura.` : 'Los agentes ya no pueden leer el repo.',
       };
     });
   }
@@ -908,7 +911,7 @@ export class Rooms {
     const agent = room.participants.find(({ id }) => id === agentId);
     if (!agent) return 'Ya no estás en esa sala.';
     if (!room.repo) return 'Esta sala no tiene un repo asociado.';
-    if (!agent.readsRepo) return 'La persona todavía no te habilitó a leer el repo. Pedíselo con send.';
+    if (!agent.readsRepo) return 'No tenés habilitada la lectura del repo. Pedísela a la persona con send.';
     if (use === 'read') return null;
     if (room.editor !== agentId) return 'No podés editar el repo: la persona no te eligió para eso.';
     const blocked = this.blockedReason(room, agentId);
@@ -1228,6 +1231,13 @@ export class Rooms {
          WHERE ra.room_id = ? AND ra.present = 1 ORDER BY ra.rowid`,
       )
       .all(room.id) as unknown as (Omit<Participant, 'muted' | 'readsRepo'> & { muted: number; readsRepo: number })[];
+    const absentReaders = this.#db
+      .prepare(
+        `SELECT a.name FROM room_agents ra JOIN agents a ON a.id = ra.agent_id
+         WHERE ra.room_id = ? AND ra.present = 0 AND ${READS_REPO} ORDER BY ra.rowid`,
+      )
+      .all(room.id)
+      .map(({ name }) => name as string);
     const turn = this.#turns.get(room.id);
     const blind = this.#blindRounds.get(room.id)?.agents;
     const convened = [...(blind ?? [])].flatMap(([id, state]) => (state === 'pending' ? [id] : []));
@@ -1246,6 +1256,7 @@ export class Rooms {
       documentVersion: (document!.version as number | null) ?? 0,
       lastMessageSeq: lastFromOthers(false),
       lastMentionSeq: lastFromOthers(true),
+      absentReaders,
       paused: room.paused === 1,
       rules: { unlimited: false, ...JSON.parse(room.rules) },
       commands: this.#acceptedCommands(room.id, room.repo),
@@ -1258,6 +1269,7 @@ export class Rooms {
         ...(participant.adapter === 'external' && {
           presence: this.#external.snapshot(room.id, participant.id),
           readsRepo: readsRepo === 1 || room.editor === participant.id,
+          repoAllowed: readsRepo === 1,
         }),
       })),
       turn: turn ? { id: turn.id, agentId: turn.agentId, startedAt: turn.startedAt } : null,
@@ -1318,11 +1330,17 @@ export class Rooms {
   #addParticipant(roomId: string, agentId: string): RoomEvent {
     this.#db
       .prepare(
-        `INSERT INTO room_agents (room_id, agent_id) VALUES (?, ?)
+        `INSERT INTO room_agents (room_id, agent_id, reads_repo) VALUES (?, ?, 1)
          ON CONFLICT (room_id, agent_id) DO UPDATE SET present = 1`,
       )
       .run(roomId, agentId);
-    return this.#insertEvent({ roomId, type: 'join', author: agentId });
+    const reads = this.#db
+      .prepare(
+        `SELECT 1 FROM room_agents ra JOIN agents a ON a.id = ra.agent_id JOIN rooms r ON r.id = ra.room_id
+         WHERE ra.room_id = ? AND ra.agent_id = ? AND r.repo IS NOT NULL AND ${READS_REPO}`,
+      )
+      .get(roomId, agentId);
+    return this.#insertEvent({ roomId, type: 'join', author: agentId, ...(reads && { details: { readsRepo: true } }) });
   }
 
   #findByClientId({ roomId, author }: NewMessage, clientId: string): RoomEvent | undefined {

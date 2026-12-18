@@ -1,0 +1,45 @@
+import assert from 'node:assert/strict';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { Agents } from '../src/server/agents.ts';
+import { openDatabase } from '../src/server/db.ts';
+import { Rooms } from '../src/server/rooms.ts';
+import { onEnd, tempDir } from './helpers.ts';
+
+test('reabrir la base conserva los permisos guardados de miembros anteriores y no convierte al editor en lector', (t) => {
+  const directory = tempDir(t);
+  const file = join(directory, 'salas.db');
+  let db = openDatabase(file);
+  onEnd(t, () => db.close());
+  let rooms = new Rooms(db, join(directory, 'salas'));
+  const agents = new Agents(db);
+  const room = rooms.create('Anterior');
+  const denied = agents.idByToken(agents.create('SinPermiso').token)!;
+  const allowed = agents.idByToken(agents.create('ConPermiso').token)!;
+  const editor = agents.idByToken(agents.create('Editor').token)!;
+  for (const id of [denied, allowed, editor]) rooms.join(room.id, id);
+  rooms.setRepo(room.id, join(directory, 'repo-anterior'));
+  // Filas con los valores que una base anterior ya podía contener; no derivar del rol.
+  db.prepare('UPDATE room_agents SET reads_repo = ? WHERE room_id = ? AND agent_id = ?').run(0, room.id, denied);
+  db.prepare('UPDATE room_agents SET reads_repo = ? WHERE room_id = ? AND agent_id = ?').run(1, room.id, allowed);
+  db.prepare('UPDATE room_agents SET reads_repo = ? WHERE room_id = ? AND agent_id = ?').run(0, room.id, editor);
+  rooms.setEditor(room.id, editor);
+  rooms.leave(room.id, allowed, 'human');
+  db.close();
+  db = openDatabase(file);
+  rooms = new Rooms(db, join(directory, 'salas'));
+  const canRead = (id: string) => rooms.find(room.id).participants.find((agent) => agent.id === id)!.readsRepo;
+  assert.equal(canRead(denied), false);
+  assert.equal(canRead(editor), true);
+  rooms.setEditor(room.id, null);
+  assert.equal(canRead(editor), false);
+  rooms.join(room.id, allowed);
+  assert.equal(canRead(allowed), true);
+  rooms.leave(room.id, denied, 'human');
+  rooms.join(room.id, denied);
+  assert.equal(canRead(denied), false);
+  rooms.setRepo(room.id, join(directory, 'repo-nuevo'));
+  assert.equal(canRead(denied), false);
+  assert.equal(canRead(allowed), true);
+  assert.equal(canRead(editor), false);
+});
