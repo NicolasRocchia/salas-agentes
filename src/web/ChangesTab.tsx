@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import type { ChangeKind, PendingChange, PendingChanges, Room } from '../shared/types.ts';
-import { applyChanges, discardChanges } from './api.ts';
+import { MAX_COMMIT_CHARS, type ChangeKind, type PendingChange, type PendingChanges, type Room } from '../shared/types.ts';
+import { applyChanges, commitChanges, discardChanges } from './api.ts';
 import { Dialog } from './Dialog.tsx';
 import { Diff } from './Diff.tsx';
 import { LastRun } from './LastRun.tsx';
@@ -11,8 +11,9 @@ const KINDS: Record<ChangeKind, string> = { created: 'Nuevo', modified: 'Modific
 
 const countFiles = (total: number) => (total === 1 ? '1 archivo' : `${total} archivos`);
 
-// El token no cambia cuando el conflicto aparece o se resuelve en la carpeta de la persona.
-const conflictsOf = ({ files }: PendingChanges) => JSON.stringify(files.map(({ path, conflict }) => [path, conflict]));
+// El token no cambia cuando el conflicto aparece o se resuelve en la carpeta de la persona, ni cuando se mueve la rama.
+const conflictsOf = ({ head, files }: PendingChanges) =>
+  JSON.stringify([head, files.map(({ path, conflict, committed }) => [path, conflict, committed])]);
 
 const joinNames = new Intl.ListFormat('es-AR', { type: 'conjunction' });
 
@@ -34,6 +35,9 @@ export function ChangesTab({ room }: { room: Room }) {
             ? `No hay cambios pendientes.${editor ? ` Pedile a ${editor} que modifique algo del repo.` : ''}`
             : `${countFiles(files.length)} sin aplicar. Tu carpeta sigue igual.`}
         </p>
+        {files.length > 0 && room.proposal && (
+          <p className="muted">{room.proposal.by} propuso un mensaje para commitearlos.</p>
+        )}
       </div>
       {files.length > 0 && (
         <>
@@ -88,7 +92,10 @@ interface ReviewProps {
 function Review({ room, view, outdated, onView, onRefresh, onClose }: ReviewProps) {
   const { busy, problem, run } = useAction();
   const [confirming, setConfirming] = useState<string | null>(null);
-  const { token, files } = view;
+  // Mientras la persona no escriba, el campo sigue a la propuesta del agente.
+  const [draft, setDraft] = useState<string | null>(null);
+  const message = draft ?? room.proposal?.message ?? '';
+  const { token, head, files } = view;
   const conflicts = files.filter(({ conflict }) => conflict).length;
   const blocked = busy || outdated || room.turn !== null;
 
@@ -133,6 +140,14 @@ function Review({ room, view, outdated, onView, onRefresh, onClose }: ReviewProp
               ) : (
                 <Diff before={file.before} after={file.after} />
               )}
+              {file.committed !== null && (
+                <details>
+                  <summary className="sensitive">
+                    Ya tenía cambios tuyos sin commitear: un commit se los lleva también. Ver todo lo que entraría
+                  </summary>
+                  <Diff before={file.committed} after={file.after} />
+                </details>
+              )}
             </li>
           ))}
         </ul>
@@ -140,6 +155,24 @@ function Review({ room, view, outdated, onView, onRefresh, onClose }: ReviewProp
           Aplicar escribe en tu carpeta, sin commitear. Si tenés un proceso que la vigila, como un servidor de
           desarrollo, va a ejecutar el código nuevo enseguida.
         </p>
+        <label htmlFor="commit-message">
+          {room.proposal && draft === null ? `Mensaje de commit que propuso ${room.proposal.by}` : 'Mensaje de commit'}
+        </label>
+        <textarea
+          id="commit-message"
+          className="mono"
+          rows={3}
+          maxLength={MAX_COMMIT_CHARS}
+          value={message}
+          onChange={(event) => setDraft(event.target.value)}
+        />
+        <p className="muted">
+          Aplicar y commitear commitea solo estos archivos en tu rama actual, con tu usuario de Git y sin push. Corren
+          los hooks del repo, que pueden ejecutar código de estos mismos cambios, y la app no responde hasta que
+          terminan. Si el commit falla, los cambios quedan aplicados y el motivo aparece en el chat.
+        </p>
+        {room.blind && <p role="status">Con una ronda a ciegas abierta no se commitea.</p>}
+        {head === null && <p role="status">No pude leer el repo con Git, así que desde acá no se puede commitear.</p>}
         {outdated && (
           <p className="error" role="alert">
             Los cambios se modificaron mientras los revisabas.{' '}
@@ -161,6 +194,13 @@ function Review({ room, view, outdated, onView, onRefresh, onClose }: ReviewProp
             onClick={() => run(async () => finish(await applyChanges(room.id, token)))}
           >
             Aplicar a mi carpeta
+          </button>
+          <button
+            className="primary"
+            disabled={blocked || conflicts > 0 || room.blind !== null || head === null || message.trim() === ''}
+            onClick={() => head !== null && run(async () => finish(await commitChanges(room.id, token, message, head)))}
+          >
+            Aplicar y commitear
           </button>
           <button className="secondary danger" disabled={blocked} onClick={() => discard()}>
             {confirming === confirmationOf() ? 'Sí, descartar todo' : 'Descartar todo'}

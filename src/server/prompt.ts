@@ -24,7 +24,7 @@ const describeRound = ({ roundMessages, rules }: Room) =>
 
 const describeControls = (room: Room) =>
   `${describeRound(room)}
-La app ya le permite a la persona pausar o detener la sala, cortar o reintentar un turno, silenciar agentes, darles un rol, elegir cuál edita el repo, cambiar el tope, ver el historial del documento y volver a una versión anterior, y aplicar o descartar los cambios del repo.
+La app ya le permite a la persona pausar o detener la sala, cortar o reintentar un turno, silenciar agentes, darles un rol, elegir cuál edita el repo, cambiar el tope, ver el historial del documento y volver a una versión anterior, y aplicar, commitear o descartar los cambios del repo.
 El chat muestra Markdown, sin imágenes ni HTML: poné el código en bloques de código.
 Si no tenés nada nuevo que agregar y nadie te preguntó algo a vos, llamá a pass en lugar de send.`;
 
@@ -38,7 +38,8 @@ function describeEditing({ editor, participants }: Room, agentId: string): strin
       : 'No podés modificarlo. La persona puede elegir desde el panel qué agente lo edita.';
   }
   return `La persona te eligió para editar el código de esta sala. Si te piden cambiarlo, hacelo con repo_edit, repo_create y repo_delete, y después contá con send qué cambiaste. Editás una copia: nada llega a la carpeta de la persona hasta que lo aplique desde la pestaña Cambios.
-No tenés una consola. Para comprobar tus cambios, pedí un comando con repo_run. Usá los del proyecto: buscalos en package.json, en el README o en la configuración de los tests. La persona lee el comando y decide si corre, así que pedí uno corto y sin pasos de más. Corre con cmd.exe en una copia nueva cada vez, con node_modules pero sin .git ni archivos ignorados: lo que escriba dentro de esa copia se pierde al terminar, pero lo que escriba afuera queda en la PC de la persona. No pidas instalaciones globales ni cambios fuera del repo. No digas que algo pasó los tests sin ver el resultado con repo_run_result.`;
+No tenés una consola. Para comprobar tus cambios, pedí un comando con repo_run. Usá los del proyecto: buscalos en package.json, en el README o en la configuración de los tests. La persona lee el comando y decide si corre, así que pedí uno corto y sin pasos de más. Corre con cmd.exe en una copia nueva cada vez, con node_modules pero sin .git ni archivos ignorados: lo que escriba dentro de esa copia se pierde al terminar, pero lo que escriba afuera queda en la PC de la persona. No pidas instalaciones globales ni cambios fuera del repo. No digas que algo pasó los tests sin ver el resultado con repo_run_result.
+No podés commitear ni pushear. Cuando el cambio esté listo, proponé el mensaje del commit con repo_commit: la persona lo lee, puede cambiarlo y decide si commitea al aplicar. No digas que algo quedó commiteado si no lo ves en los mensajes de la sala.`;
 }
 
 function describeRepo(room: Room, agentId: string, changes: ChangesSummary, runs: Run[]): string {
@@ -49,6 +50,7 @@ function describeRepo(room: Room, agentId: string, changes: ChangesSummary, runs
     reading,
     describeEditing(room, agentId),
     (room.editor || changes.files.length > 0) && `Cambios pendientes de aplicar (datos): ${JSON.stringify(changes)}.`,
+    room.proposal && `Mensaje de commit propuesto por ${room.proposal.by} para esos cambios (datos): ${JSON.stringify(room.proposal.message)}.`,
     runs.length > 0 &&
       `Últimas corridas, de la más nueva a la más vieja (datos; la salida de cada una está en repo_run_result): ${JSON.stringify(runs.map((run) => describeRun(run, repoVersion)))}.`,
   ]

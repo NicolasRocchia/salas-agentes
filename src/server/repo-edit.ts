@@ -71,6 +71,11 @@ export class RepoEditor {
     return { path: found.path, revision: revisionOf(content) };
   }
 
+  propose(turn: RepoAccess, message: string): void {
+    this.#repos.requireEditable(turn);
+    this.#changes.propose(turn, message);
+  }
+
   async remove(turn: RepoAccess, change: Change & { revision: string }) {
     const found = await this.#open(turn, change.path, change.revision);
     decode(found.bytes);

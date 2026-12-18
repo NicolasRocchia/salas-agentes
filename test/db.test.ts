@@ -19,7 +19,12 @@ function oldBase(dir: string, keepLastTable = false): { latest: number; roomId: 
   const { db, rooms } = openRooms(dir);
   const roomId = rooms.create('Pruebas').id;
   const latest = Number(db.prepare('PRAGMA user_version').get()?.user_version);
-  if (!keepLastTable) db.exec('DROP TABLE attachments');
+  if (!keepLastTable) {
+    db.exec(`DROP TABLE repo_commits;
+      ALTER TABLE rooms DROP COLUMN commit_message;
+      ALTER TABLE rooms DROP COLUMN commit_by;
+      ALTER TABLE rooms DROP COLUMN commit_version;`);
+  }
   db.exec(`PRAGMA user_version = ${latest - 1}`);
   db.close();
   return { latest, roomId };

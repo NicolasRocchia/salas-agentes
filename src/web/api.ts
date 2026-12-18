@@ -130,6 +130,9 @@ export const fetchChanges = (roomId: string) => request<PendingChanges>(changesU
 export const applyChanges = (roomId: string, token: string) =>
   request<PendingChanges>(`${changesUrl(roomId)}/apply`, { token });
 
+export const commitChanges = (roomId: string, token: string, message: string, head: string) =>
+  request<PendingChanges>(`${changesUrl(roomId)}/commit`, { token, message, head });
+
 export const discardChanges = (roomId: string, token: string, path?: string) =>
   request<PendingChanges>(`${changesUrl(roomId)}/discard`, { token, path });
 

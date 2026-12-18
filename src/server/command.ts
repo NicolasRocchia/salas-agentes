@@ -44,19 +44,19 @@ export interface CommandResult {
 
 const systemProgram = (name: string) => join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', name);
 
-export function buildEnv(tempDir: string): NodeJS.ProcessEnv {
-  const inherited = INHERITED.flatMap((name) => (process.env[name] ? [[name, process.env[name]]] : []));
+export function inheritedEnv(extra: string[] = []): NodeJS.ProcessEnv {
+  const inherited = [...INHERITED, ...extra].flatMap((name) => (process.env[name] ? [[name, process.env[name]]] : []));
   return {
     ...Object.fromEntries(inherited),
     PATH: (process.env.PATH ?? '').split(delimiter).filter(isAbsolute).join(delimiter),
     ComSpec: systemProgram('cmd.exe'),
-    TEMP: tempDir,
-    TMP: tempDir,
-    CI: 'true',
-    NO_COLOR: '1',
     // Sin esto, Windows buscaría npm.cmd primero en la carpeta del repo.
     NoDefaultCurrentDirectoryInExePath: '1',
   };
+}
+
+export function buildEnv(tempDir: string): NodeJS.ProcessEnv {
+  return { ...inheritedEnv(), TEMP: tempDir, TMP: tempDir, CI: 'true', NO_COLOR: '1' };
 }
 
 class Output {

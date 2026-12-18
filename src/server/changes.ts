@@ -1,10 +1,12 @@
 import { randomBytes } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
-import type { ChangeKind, PendingChange, PendingChanges } from '../shared/types.ts';
-import { HUMAN_ID } from './db.ts';
+import { MAX_COMMIT_CHARS, type ChangeKind, type PendingChange, type PendingChanges } from '../shared/types.ts';
+import { isUnambiguous } from '../shared/unambiguous.ts';
+import { HUMAN_ID, SYSTEM_ID } from './db.ts';
 import { RequestError } from './errors.ts';
+import { commitFiles, commitOutcome, headOf, requireCommittable, uncommitted, type CommitResult } from './git.ts';
 import { cleanUp, hash, inspect, missingFolders, publish, rollBack, type Publication, type Step } from './publish.ts';
-import { requireOpen, type Rooms, type RepoAccess } from './rooms.ts';
+import { requireNotBlind, requireOpen, type Rooms, type RepoAccess } from './rooms.ts';
 
 const MAX_EDITS = 100;
 const MAX_FILES = 200;
@@ -32,6 +34,20 @@ interface Edit extends Entry {
   root: string;
   reason: string;
   seen: string | null;
+}
+
+function requireMessage(text: string): string {
+  // Git limpia el mensaje así: si lo hiciera él, después no se podría reconocer el commit.
+  const message = text
+    .split(/\r?\n/)
+    .map((line) => line.trimEnd())
+    .join('\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+  if (!message || message.length > MAX_COMMIT_CHARS || !message.split('\n').every(isUnambiguous)) {
+    throw new RequestError(409, `El mensaje del commit va sin caracteres invisibles ni espacios especiales, y con hasta ${MAX_COMMIT_CHARS} caracteres.`);
+  }
+  return message;
 }
 
 export const keyOf = (path: string) => path.toLowerCase();
@@ -92,8 +108,11 @@ export class Changes {
     const { repo } = this.#rooms.find(roomId);
     const names = this.#names(roomId);
     const rows = this.#rows(roomId);
+    const compared = this.#compare(repo, rows);
+    const carried = compared?.carried ?? new Map<string, Uint8Array>();
     return {
       token: tokenOf(rows),
+      head: compared?.head ?? null,
       files: rows.map((row): PendingChange => ({
         path: row.path,
         kind: kindOf(row),
@@ -103,6 +122,7 @@ export class Changes {
         reason: row.reason,
         sensitive: SENSITIVE.test(row.path),
         conflict: repo ? inspect(repo, toStep(row)) : 'la sala no tiene un repo',
+        committed: carried.has(row.path) ? toText(carried.get(row.path)!) : null,
       })),
     };
   }
@@ -156,8 +176,62 @@ export class Changes {
     turn.repoChanged.add(edit.path);
   }
 
-  // Síncrono a propósito: así no se cruza con otra sala, una edición, un turno nuevo ni el cierre de la app.
+  propose(turn: RepoAccess, text: string): void {
+    const message = requireMessage(text);
+    this.#rooms.change(turn.roomId, (room) => {
+      requireOpen(turn);
+      requireNotBlind(turn);
+      if (turn.answered || turn.passed) throw new RequestError(409, 'Ya terminaste este turno: no se propuso.');
+      if (room.editor !== turn.agentId) throw new RequestError(409, 'Solo quien edita el repo puede proponer un commit.');
+      if (room.pendingChanges === 0) throw new RequestError(409, 'No hay cambios pendientes para commitear.');
+      this.#db
+        .prepare('UPDATE rooms SET commit_message = ?, commit_by = ?, commit_version = repo_version WHERE id = ?')
+        .run(message, turn.agentId, room.id);
+      return {
+        type: 'commit_request',
+        author: turn.agentId,
+        body: `${turn.agentName} propuso commitear los cambios con este mensaje:\n\n${message}`,
+        details: { turnId: turn.id },
+      };
+    });
+  }
+
   apply(roomId: string, token: string): void {
+    this.#publish(roomId, token, false);
+  }
+
+  // Lanza solo si no llegó a escribir nada: después de aplicar, lo que pase con el commit se avisa en el chat.
+  commit(roomId: string, token: string, text: string, seenHead: string): void {
+    const message = requireMessage(text);
+    const rows = this.#requireSeen(roomId, token);
+    this.#rooms.requireNoBlindRound(roomId);
+    const root = this.#rooms.find(roomId).repo!;
+    const head = requireCommittable(root, rows.map(({ path }) => path));
+    if (head !== seenHead) {
+      throw new RequestError(409, 'No se aplicó ni se commiteó nada: la rama cambió desde que revisaste. Revisá los cambios de nuevo.');
+    }
+    const id = randomBytes(4).toString('hex');
+    this.#db
+      .prepare('INSERT INTO repo_commits (id, room_id, repo, head, message) VALUES (?, ?, ?, ?, ?)')
+      .run(id, roomId, root, head, message);
+    try {
+      this.#publish(roomId, token, true);
+    } catch (error) {
+      this.#db.prepare('DELETE FROM repo_commits WHERE id = ?').run(id);
+      throw error;
+    }
+    let result: CommitResult;
+    try {
+      result = commitFiles(root, head, message, rows.map(({ path, content }) => ({ path, exists: content !== null })));
+    } catch (error) {
+      console.error('No se pudo commitear:', error);
+      result = { state: 'unknown', output: (error as Error).message };
+    }
+    this.#tellCommit(id, roomId, message, result);
+  }
+
+  // Síncrono a propósito: así no se cruza con otra sala, una edición, un turno nuevo ni el cierre de la app.
+  #publish(roomId: string, token: string, committing: boolean): void {
     const rows = this.#requireSeen(roomId, token);
     const root = this.#rooms.find(roomId).repo!;
     const steps = rows.map(toStep);
@@ -183,7 +257,7 @@ export class Changes {
         return {
           type: 'repo_apply',
           author: HUMAN_ID,
-          body: `Se aplicaron los cambios de ${count} en la carpeta del repo, sin commitear.`,
+          body: `Se aplicaron los cambios de ${count} en la carpeta del repo${committing ? '' : ', sin commitear'}.`,
           details: { files: steps.map(({ path }) => path) },
         };
       });
@@ -232,6 +306,69 @@ export class Changes {
           'La app se cerró mientras aplicaba cambios del repo. Los deshizo y siguen pendientes en la pestaña Cambios.',
         );
       }
+    }
+    this.#recoverCommits();
+  }
+
+  #recoverCommits(): void {
+    const lost = this.#db.prepare('SELECT id, room_id AS roomId, repo, head, message FROM repo_commits').all() as {
+      id: string;
+      roomId: string;
+      repo: string;
+      head: string;
+      message: string;
+    }[];
+    for (const { id, roomId, repo, head, message } of lost) {
+      let result: CommitResult;
+      try {
+        const outcome = commitOutcome(repo, head, message);
+        result = outcome.state === 'done' ? outcome : { state: outcome.state === 'none' ? 'failed' : 'unknown', output: '' };
+      } catch (error) {
+        console.error('No se pudo revisar un commit interrumpido:', error);
+        result = { state: 'unknown', output: '' };
+      }
+      this.#tellCommit(id, roomId, message, result, 'La app se cerró mientras commiteaba y el commit no está en la rama actual: revisá tu carpeta y la pestaña Cambios.');
+    }
+  }
+
+  // La anotación se borra junto con el aviso: si la app se cae antes, al reabrir se revisa de nuevo.
+  #tellCommit(
+    id: string,
+    roomId: string,
+    message: string,
+    result: CommitResult,
+    where = 'Los cambios quedaron aplicados en tu carpeta, sin commitear.',
+  ): void {
+    const said = result.state !== 'done' && result.output ? ` Esto dijo Git (datos): ${JSON.stringify(result.output)}` : '';
+    this.#rooms.change(roomId, () => {
+      this.#db.prepare('DELETE FROM repo_commits WHERE id = ?').run(id);
+      if (result.state === 'done') {
+        return { type: 'repo_commit', author: HUMAN_ID, body: `Se commiteó ${result.oid.slice(0, 7)}: ${message.split('\n')[0]}` };
+      }
+      return {
+        type: 'notice',
+        author: SYSTEM_ID,
+        body:
+          result.state === 'failed'
+            ? `No se commiteó. ${where}${said}`
+            : `No pude confirmar si el commit se hizo. Miralo con git log antes de commitear de nuevo.${said}`,
+      };
+    });
+  }
+
+  // Sin Git a mano, la revisión igual se muestra para aplicar. Sin head no se puede commitear.
+  #compare(repo: string | null, rows: Row[]): { head: string; carried: Map<string, Uint8Array> } | null {
+    if (!repo || rows.length === 0) return null;
+    try {
+      const head = headOf(repo);
+      if (!head) return null;
+      const carried = uncommitted(repo, rows.map(({ path }) => path));
+      // Borrar un archivo que Git no seguía no entra en ningún commit.
+      for (const { path, content } of rows) if (content === null && carried.get(path)?.length === 0) carried.delete(path);
+      return { head, carried };
+    } catch (error) {
+      console.error('No se pudo comparar con el último commit:', error);
+      return null;
     }
   }
 

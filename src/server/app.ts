@@ -446,6 +446,24 @@ export async function createApp(options: AppOptions): Promise<FastifyInstance> {
     },
   );
 
+  app.post<{ Params: { id: string }; Body: { token: string; message: string; head: string } }>(
+    '/api/rooms/:id/changes/commit',
+    {
+      schema: {
+        body: {
+          type: 'object',
+          required: ['token', 'message', 'head'],
+          properties: { token: { type: 'string' }, message: { type: 'string' }, head: { type: 'string' } },
+        },
+      },
+    },
+    async (request) => {
+      const { id } = rooms.find(request.params.id);
+      changes.commit(id, request.body.token, request.body.message, request.body.head);
+      return changes.view(id);
+    },
+  );
+
   app.post<{ Params: { id: string }; Body: { token: string; path?: string } }>(
     '/api/rooms/:id/changes/discard',
     {

@@ -3,6 +3,7 @@ export type RoomStatus = 'idle' | 'running' | 'limit' | 'stopped';
 export const MAX_MESSAGES_PER_ROUND = 30;
 export const MAX_ROLE_CHARS = 500;
 export const MAX_COMMAND_CHARS = 300;
+export const MAX_COMMIT_CHARS = 2000;
 
 // missing: no apareció. outdated: se leyó la versión y es anterior a la mínima. broken: no respondió o no se entendió.
 export interface AdapterProblem {
@@ -40,6 +41,8 @@ export type EventType =
   | 'repo_edit'
   | 'repo_apply'
   | 'repo_discard'
+  | 'commit_request'
+  | 'repo_commit'
   | 'run_request'
   | 'run_reject'
   | 'run_start'
@@ -101,6 +104,11 @@ export interface Run {
   startedAt: string | null;
 }
 
+export interface CommitProposal {
+  message: string;
+  by: string;
+}
+
 export interface FirstRoom {
   room: Room;
   agentName: string;
@@ -121,6 +129,7 @@ export interface Room {
   editor: string | null;
   commands: string[];
   run: Run | null;
+  proposal: CommitProposal | null;
   repoVersion: number;
   pendingChanges: number;
   documentVersion: number;
@@ -204,10 +213,14 @@ export interface PendingChange {
   reason: string;
   sensitive: boolean;
   conflict: string | null;
+  // Lo que hay en HEAD, si el archivo ya tenía cambios sin commitear: el commit se lleva también esos.
+  committed: string | null;
 }
 
 export interface PendingChanges {
   token: string;
+  // El commit contra el que se compararon los archivos, o null si no se pudo leer el repo con Git.
+  head: string | null;
   files: PendingChange[];
 }
 

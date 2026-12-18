@@ -115,7 +115,9 @@ const MAX_EXTERNALS = 10;
 
 const SELECT_ROOM = `
   SELECT id, name, status, paused, rules, repo, editor, repo_version AS repoVersion,
-         (SELECT COUNT(*) FROM repo_changes WHERE room_id = rooms.id) AS pendingChanges, created_at AS createdAt
+         (SELECT COUNT(*) FROM repo_changes WHERE room_id = rooms.id) AS pendingChanges, created_at AS createdAt,
+         CASE WHEN commit_version = repo_version THEN commit_message END AS commitMessage,
+         (SELECT name FROM agents WHERE id = commit_by) AS commitBy
   FROM rooms`;
 export const SELECT_RUN = `
   SELECT r.id, r.repo, r.command, r.state, r.requested_by AS requestedBy, a.name AS requesterName, r.reason,
@@ -1214,9 +1216,11 @@ export class Rooms {
   }
 
   #toRoom(row: unknown): Room {
-    const room = row as Omit<Room, 'paused' | 'rules' | 'roundMessages' | 'participants' | 'turn' | 'blind' | 'queue' | 'documentVersion' | 'commands' | 'run'> & {
+    const { commitMessage, commitBy, ...room } = row as Omit<Room, 'paused' | 'rules' | 'roundMessages' | 'participants' | 'turn' | 'blind' | 'queue' | 'documentVersion' | 'commands' | 'run' | 'proposal'> & {
       paused: number;
       rules: string;
+      commitMessage: string | null;
+      commitBy: string | null;
     };
     const participants = this.#db
       .prepare(
@@ -1236,6 +1240,7 @@ export class Rooms {
       rules: { unlimited: false, ...JSON.parse(room.rules) },
       commands: this.#acceptedCommands(room.id, room.repo),
       run: run ?? null,
+      proposal: commitMessage !== null && commitBy !== null ? { message: commitMessage, by: commitBy } : null,
       roundMessages: this.#agentMessagesInRound(room.id),
       participants: participants.map(({ readsRepo, ...participant }) => ({
         ...participant,

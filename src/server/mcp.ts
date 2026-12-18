@@ -2,7 +2,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { toNodeHandler } from '@modelcontextprotocol/node';
 import { createMcpHandler, McpServer } from '@modelcontextprotocol/server';
 import * as z from 'zod/v4';
-import { MAX_COMMAND_CHARS } from '../shared/types.ts';
+import { MAX_COMMAND_CHARS, MAX_COMMIT_CHARS } from '../shared/types.ts';
 import { MAX_ATTACHMENTS } from './attachments.ts';
 import { describeEvents, describeRun, kindOf } from './describe.ts';
 import { MAX_NAME_CHARS, type Agents } from './agents.ts';
@@ -219,6 +219,7 @@ export function createMcpEndpoint({ agents, rooms, documents, repos, editor, run
     if (repo && editor === turn.agentId) {
       registerEditTools(server, own, () => turn);
       registerRunTool(server, own, () => turn);
+      registerCommitTool(server, own, () => turn);
     }
 
     return server;
@@ -320,6 +321,25 @@ export function createMcpEndpoint({ agents, rooms, documents, repos, editor, run
           return {
             next: `Pedido hecho. Si editás algo más, tenés que pedirlo de nuevo. Contá con send qué hiciste${turn.id ? ' y terminá: si la persona acepta, vas a tener otro turno con el resultado.' : ': si la persona acepta, wait te avisa cuando termina. Leelo con repo_run_result.'}`,
           };
+        }),
+    );
+  };
+
+  const registerCommitTool = (server: McpServer, who: Who, accessOf: AccessOf) => {
+    server.registerTool(
+      'repo_commit',
+      {
+        description:
+          'Le propone a la persona un mensaje para commitear los cambios pendientes. No commitea: la persona lo lee, puede cambiarlo y decide al aplicar. Si editás algo más, proponelo de nuevo.',
+        inputSchema: z.object({
+          ...who,
+          message: z.string().max(MAX_COMMIT_CHARS).regex(/\S/, 'Falta el mensaje.').describe('Mensaje del commit: una primera línea corta y, si hace falta, una línea en blanco y el detalle'),
+        }),
+      },
+      ({ message, ...from }) =>
+        answer(() => {
+          editor.propose(accessOf(from, 'edit'), message);
+          return { next: 'Propuesta guardada. Contá con send qué hiciste: la persona decide si aplica y commitea.' };
         }),
     );
   };
@@ -565,6 +585,7 @@ export function createMcpEndpoint({ agents, rooms, documents, repos, editor, run
     registerRepoTools(server, { room, key }, accessOf);
     registerEditTools(server, { room, key }, accessOf);
     registerRunTool(server, { room, key }, accessOf);
+    registerCommitTool(server, { room, key }, accessOf);
 
     server.registerTool(
       'doc_read',
