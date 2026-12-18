@@ -220,7 +220,7 @@ export class Repos {
         if (error instanceof RequestError) throw new RequestError(error.statusCode, `${path}: ${error.message}`);
         throw error;
       }
-      turn.repoFiles.add(path);
+      if (turn.id) turn.repoFiles.add(path);
     }
     return { repo, images };
   }
@@ -269,7 +269,7 @@ export class Repos {
         free -= size;
       }
       const next = from + taken.length;
-      turn.repoFiles.add(path);
+      if (turn.id) turn.repoFiles.add(path);
       return {
         path,
         ...(editor === turn.agentId && { revision: revisionOf(bytes) }),
@@ -324,7 +324,7 @@ export class Repos {
             size += sizeOf(match) + 1;
             if (matches.length === MAX_MATCHES || size > MAX_RESPONSE_BYTES) return partial(`${position}:${path}`);
             matches.push(match);
-            turn.repoFiles.add(path);
+            if (turn.id) turn.repoFiles.add(path);
           }
         }
       }
@@ -342,7 +342,7 @@ export class Repos {
     requireOpen(turn);
     const { repo } = this.#rooms.find(turn.roomId);
     if (!repo) throw new RequestError(409, 'Esta sala no tiene un repo asociado.');
-    if (turn.repoBytes >= MAX_TURN_BYTES) {
+    if (turn.id && turn.repoBytes >= MAX_TURN_BYTES) {
       throw new RequestError(409, `Llegaste al máximo de lectura del repo en ${turn.id ? 'este turno' : 'esta ronda'}. Respondé con lo que ya leíste.`);
     }
     return repo;
@@ -351,12 +351,15 @@ export class Repos {
   // El permiso se revisa también después de leer: la persona pudo quitar el repo mientras tanto.
   async #deliver<T>(turn: RepoAccess, work: (root: string, check: () => void) => Promise<T>): Promise<T> {
     const root = this.#authorize(turn);
+    if (!turn.id) this.#rooms.beforeExternalRead(turn.roomId, turn.agentId);
     const check = () => {
       if (this.#authorize(turn) !== root) throw new RequestError(409, 'El repo de la sala cambió.');
     };
     const result = await work(root, check);
     check();
-    turn.repoBytes += sizeOf(result);
+    const bytes = sizeOf(result);
+    if (!turn.id) this.#rooms.prepareExternalCharge(turn.roomId, turn.agentId, 'repo_read', bytes)();
+    turn.repoBytes += bytes;
     return result;
   }
 }

@@ -129,6 +129,7 @@ export class Changes {
 
   // Todo lo que decide va después del último await: en el medio pudo cambiar el turno, el repo o el archivo.
   record(turn: RepoAccess, edit: Edit): void {
+    let charge = () => {};
     this.#rooms.change(turn.roomId, (room) => {
       requireOpen(turn);
       if (turn.answered || turn.passed) {
@@ -137,7 +138,7 @@ export class Changes {
       if (room.repo !== edit.root || room.editor !== turn.agentId) {
         throw new RequestError(409, 'La persona cambió el acceso al repo: no se guardó.');
       }
-      if (turn.repoEdits >= MAX_EDITS) {
+      if (turn.id && turn.repoEdits >= MAX_EDITS) {
         throw new RequestError(409, `Llegaste a ${MAX_EDITS} ediciones en ${turn.id ? 'este turno' : 'esta ronda'}. Respondé con send.`);
       }
       const rows = this.#rows(turn.roomId);
@@ -151,6 +152,7 @@ export class Changes {
       if (others.length >= MAX_FILES || size + (base?.length ?? 0) + (edit.content?.length ?? 0) > MAX_PENDING_BYTES) {
         throw new RequestError(409, 'No se guardó: hay demasiados cambios pendientes. Pedile a la persona que los aplique.');
       }
+      if (!turn.id) charge = this.#rooms.prepareExternalCharge(turn.roomId, turn.agentId, 'repo_edit', 1);
       const kind = kindOf({ ...edit, base });
       if (sameBytes(base, edit.content)) this.#remove(turn.roomId, edit.path);
       else {
@@ -171,9 +173,11 @@ export class Changes {
         body: edit.reason,
         details: { turnId: turn.id, path: edit.path, change: kind },
       };
+    }, () => {
+      charge();
+      turn.repoEdits++;
+      if (turn.id) turn.repoChanged.add(edit.path);
     });
-    turn.repoEdits++;
-    turn.repoChanged.add(edit.path);
   }
 
   propose(turn: RepoAccess, text: string): void {

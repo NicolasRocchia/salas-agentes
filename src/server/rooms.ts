@@ -1,5 +1,6 @@
 import { Attachments, type PreparedImage } from './attachments.ts';
 import { ExternalActivity } from './external-activity.ts';
+import { ExternalQuotas, type QuotaFreeze, type QuotaResource } from './external-quotas.ts';
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, rmdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -234,6 +235,7 @@ export class Rooms {
   readonly #turns = new Map<string, Turn>();
   readonly #queues = new Map<string, Set<string>>();
   readonly #blindRounds = new Map<string, BlindRound>();
+  readonly #quotas = new ExternalQuotas();
 
   readonly attachments: Attachments;
 
@@ -353,7 +355,7 @@ export class Rooms {
 
   // En memoria: al reiniciar, a lo sumo se repite un aviso.
   readonly #external = new ExternalActivity((roomId) => this.#publishRoom(roomId));
-  // Por sala y agente: los topes de un externo se cuentan por ronda.
+  // La ronda invalida ediciones tardías; los cupos viven aparte.
   readonly #repoUse = new Map<string, { round: number; access: RepoAccess }>();
   // Hasta dónde tiene que llegar wait cuando lo que despertó a un agente no entró en una sola respuesta.
   readonly #unfinished = new Map<string, number>();
@@ -407,6 +409,7 @@ export class Rooms {
       throw new RequestError(409, result.rejected);
     }
     if (result.created) {
+      if (message.author === HUMAN_ID) this.#quotas.reset(message.roomId);
       if (started.newRound) this.queue(message.roomId).clear();
       if (started.closing) this.#blindRounds.delete(message.roomId);
       else if (round) round.dismissed = true;
@@ -793,6 +796,15 @@ export class Rooms {
         const rules = { ...room.rules, ...changes };
         const body = describeRules(room.rules, rules);
         if (!body) return null;
+        // Tras reiniciar con tope, puede no haberse consultado todavía el cupo del
+        // documento. Inicializarlo antes del cambio conserva lo gastado al activarlo.
+        if (!room.rules.unlimited && rules.unlimited) {
+          const external = this.#db.prepare(`SELECT ra.agent_id AS id, ra.muted FROM room_agents ra
+            JOIN agents a ON a.id = ra.agent_id WHERE ra.room_id = ? AND a.adapter = 'external'`).all(roomId);
+          for (const { id, muted } of external) {
+            this.#quotas.prepare(roomId, id as string, 'doc_edit', 0, this.#quotaFreeze(room, Boolean(muted)), Math.max(0, 10 - this.editsInRound(roomId, id as string)));
+          }
+        }
         this.#db.prepare('UPDATE rooms SET rules = ? WHERE id = ?').run(JSON.stringify(rules), roomId);
         const { roundMessages } = room;
         lifted = room.status === 'limit' && !roundIsFull({ rules, roundMessages });
@@ -950,6 +962,35 @@ export class Rooms {
       )
       .get(roomId, agentId, roomId, HUMAN_ID);
     return row!.total as number;
+  }
+
+  prepareExternalCharge(roomId: string, agentId: string, resource: QuotaResource, units: number): () => void {
+    const frozen = this.#quotaState(roomId, agentId);
+    const initial = resource === 'doc_edit' && !this.#requireRoom(roomId).rules.unlimited
+      ? Math.max(0, 10 - this.editsInRound(roomId, agentId)) : undefined;
+    return this.#quotas.prepare(roomId, agentId, resource, units, frozen, initial);
+  }
+
+  beforeExternalRead(roomId: string, agentId: string): void {
+    const frozen = this.#quotaState(roomId, agentId);
+    this.#quotas.beforeRead(roomId, agentId, frozen);
+  }
+
+  #quotaState(roomId: string, agentId: string): QuotaFreeze {
+    this.requireMember(roomId, agentId);
+    const room = this.#requireRoom(roomId);
+    this.#syncQuotas(room);
+    return this.#quotaFreeze(room, Boolean(room.participants.find(({ id }) => id === agentId)?.muted));
+  }
+
+  #quotaFreeze(room: Room, muted: boolean): QuotaFreeze {
+    return room.paused ? 'paused' : room.status === 'stopped' ? 'stopped' : muted ? 'muted' : !room.rules.unlimited ? 'limited' : null;
+  }
+
+  #syncQuotas(room: Room): void {
+    // Incluye ausentes: salir y entrar no permite acumular durante un silencio.
+    const muted = new Set(this.#db.prepare('SELECT agent_id FROM room_agents WHERE room_id = ? AND muted = 1').all(room.id).map((row) => row.agent_id as string));
+    this.#quotas.sync(room.id, (agentId) => this.#quotaFreeze(room, muted.has(agentId)));
   }
 
   #enterLimit({ id, rules }: Room): RoomEvent {
@@ -1393,12 +1434,15 @@ export class Rooms {
   }
 
   #publishChange(event: RoomEvent): void {
+    this.#syncQuotas(this.#requireRoom(event.roomId));
     this.#publish({ type: 'event', event });
     this.#publishRoom(event.roomId);
   }
 
   #publishRoom(roomId: string): void {
-    this.#publish({ type: 'room', room: this.#requireRoom(roomId) });
+    const room = this.#requireRoom(roomId);
+    this.#syncQuotas(room);
+    this.#publish({ type: 'room', room });
   }
 
   #publish(notice: Notice): void {

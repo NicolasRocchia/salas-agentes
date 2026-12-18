@@ -311,10 +311,7 @@ export class Documents {
     return this.#patch(patch, agentId, () => {
       const blocked = this.#rooms.blockedReason(this.#rooms.find(patch.roomId), agentId);
       if (blocked) throw new RequestError(409, `${blocked}: no se guardó. Podés seguir leyendo.`);
-      if (this.#rooms.editsInRound(patch.roomId, agentId) >= MAX_EDITS) {
-        throw new RequestError(409, `Llegaste a ${MAX_EDITS} ediciones en esta ronda. Esperá a que escriba la persona.`);
-      }
-    });
+    }, undefined, () => this.#rooms.prepareExternalCharge(patch.roomId, agentId, 'doc_edit', 1));
   }
 
   save(roomId: string, content: string, baseVersion: number): void {
@@ -350,7 +347,7 @@ export class Documents {
     this.#export(roomId);
   }
 
-  #patch(patch: Patch, author: string, authorize: () => void, details?: Record<string, unknown>) {
+  #patch(patch: Patch, author: string, authorize: () => void, details?: Record<string, unknown>, prepare?: () => () => void) {
     const { roomId, section, content, revision, reason } = patch;
     const { snapshot, saved } = this.#commit({ roomId, author, reason, ...(details && { details }) }, (current) => {
       authorize();
@@ -370,18 +367,20 @@ export class Documents {
         throw new RequestError(409, 'No se guardó: esa sección ya no existe. Leé el documento con doc_read antes de seguir.');
       }
       return updated;
-    });
+    }, prepare);
     return { version: snapshot.version, revision: revisionOf(roomId, findSection(snapshot.marks, section)!), saved };
   }
 
-  #commit(change: Change, compose: (current: Snapshot) => string): { snapshot: Snapshot; saved: boolean } {
+  #commit(change: Change, compose: (current: Snapshot) => string, prepare?: () => () => void): { snapshot: Snapshot; saved: boolean } {
     const { roomId, author, reason, details } = change;
+    let charge = () => {};
     const event = this.#rooms.change(roomId, () => {
       const before = this.#current(roomId);
       const content = compose(before);
       if (content === before.content) return null;
 
       const sections = validateDocument(content);
+      charge = prepare?.() ?? charge;
       const version = before.version + 1;
       const changedAt = new Date().toISOString();
       const marks = markSections(before, sections, { author, version, changedAt });
@@ -395,7 +394,7 @@ export class Documents {
         )
         .run(roomId, version, content, JSON.stringify(marks), section, author, reason, changedAt);
       return { type: 'doc_patch', author, body: reason, details: { ...details, version, section } };
-    });
+    }, () => charge());
     this.#export(roomId);
     return { snapshot: this.#current(roomId), saved: event !== null };
   }

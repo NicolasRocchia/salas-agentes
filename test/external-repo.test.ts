@@ -36,8 +36,8 @@ async function setUp(t: TestContext) {
         }),
       });
       const text = await response.text();
-      const { content, isError } = JSON.parse(/^data: (\{.*)$/m.exec(text)?.[1] ?? text).result;
-      return isError ? { error: content[0].text } : JSON.parse(content[0].text);
+      const { content, isError, structuredContent } = JSON.parse(/^data: (\{.*)$/m.exec(text)?.[1] ?? text).result;
+      return isError ? { error: content[0].text, ...structuredContent } : JSON.parse(content[0].text);
     };
     return { id, call };
   };
@@ -188,16 +188,58 @@ test('los topes de un externo suman entre llamadas y vuelven a cero con la perso
   await request('PUT', 'repo/editor', { agentId: ana.id });
   say('@Ana editá');
   await ana.call('repo_read', { path: 'a.txt' });
+  await ana.call('repo_search', { query: 'hola' });
   await ana.call('repo_create', { path: 'b.txt', content: 'b', reason });
   const access = rooms.repoAccess(room.id, ana.id, 'edit');
   assert.ok(access.repoBytes > 0);
   assert.equal(access.repoEdits, 1);
-  access.repoEdits = 100;
-  access.repoBytes = 200_000;
-  assert.match((await ana.call('repo_create', { path: 'c.txt', content: 'c', reason })).error, /100 ediciones en esta ronda/);
-  assert.match((await ana.call('repo_read', { path: 'a.txt' })).error, /máximo de lectura del repo en esta ronda/);
+  assert.equal(access.repoFiles.size, 0);
+  assert.equal(access.repoChanged.size, 0);
+  rooms.prepareExternalCharge(room.id, ana.id, 'repo_edit', 99)();
+  rooms.prepareExternalCharge(room.id, ana.id, 'repo_read', 200_000 - access.repoBytes)();
+  assert.match((await ana.call('repo_create', { path: 'c.txt', content: 'c', reason })).error, /100 ediciones/);
+  assert.match((await ana.call('repo_read', { path: 'a.txt' })).error, /cupo de lectura/);
   say('@Ana seguí');
   assert.ok((await ana.call('repo_create', { path: 'c.txt', content: 'c', reason })).revision);
+});
+
+test('MCP explica el plazo de Sin tope y permite reintentar sin un mensaje humano', async (t) => {
+  let now = 0;
+  t.mock.method(performance, 'now', () => now);
+  const { ana, rooms, room } = await setUp(t);
+  rooms.setRules(room.id, { unlimited: true });
+  rooms.prepareExternalCharge(room.id, ana.id, 'repo_read', 200_000)();
+  const error = await ana.call('repo_read', { path: 'a.txt' });
+  assert.equal(error.code, 'resource_quota');
+  assert.equal(error.resource, 'repo_read');
+  assert.equal(error.retry_after_ms, 2);
+  assert.equal(error.frozen, null);
+  assert.ok(Number.isFinite(Date.parse(error.retry_at)));
+  assert.match(error.error, /1 segundo\./);
+  assert.match(error.error, /aunque vuelva vacío/);
+  assert.match(error.error, /leé las novedades con read/);
+  assert.match(error.error, /tarea sigue vigente/);
+  assert.match(error.error, /No publiques un aviso por cada espera/);
+  now = 2;
+  assert.equal((await ana.call('repo_read', { path: 'a.txt' })).content, 'hola\n');
+});
+
+test('un externo sin plazo detecta Sin tope con read aunque wait vuelva vacío', async (t) => {
+  let now = 0;
+  t.mock.method(performance, 'now', () => now);
+  const { ana, rooms, room } = await setUp(t);
+  rooms.prepareExternalCharge(room.id, ana.id, 'repo_read', 200_000)();
+  const error = await ana.call('repo_read', { path: 'a.txt' });
+  assert.equal(error.retry_after_ms, null);
+  assert.match(error.error, /si quita el tope/);
+  assert.match(error.error, /cada vez que vuelva vacío, llamá a read/);
+  await ana.call('read');
+  rooms.setRules(room.id, { unlimited: true });
+  assert.deepEqual((await ana.call('wait', { timeout: 0 })).events, []);
+  const page = await ana.call('read');
+  assert.ok(page.events.some((event: Json) => event.type === 'rules'));
+  now = 2;
+  assert.equal((await ana.call('repo_read', { path: 'a.txt' })).content, 'hola\n');
 });
 
 test('el resultado de una corrida despierta al externo que la pidió, y solo a él', async (t) => {

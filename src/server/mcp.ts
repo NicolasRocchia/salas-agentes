@@ -8,6 +8,7 @@ import { describeEvents, describeRun, kindOf } from './describe.ts';
 import { MAX_NAME_CHARS, type Agents } from './agents.ts';
 import type { Documents } from './documents.ts';
 import { RequestError } from './errors.ts';
+import { QuotaError } from './external-quotas.ts';
 import type { Invitations } from './invitations.ts';
 import { nameKey } from '../shared/names.ts';
 import type { RepoEditor } from './repo-edit.ts';
@@ -24,7 +25,7 @@ const LONG_RESULT = { 'anthropic/maxResultSizeChars': 500_000 };
 const INSTRUCTIONS = `Salas donde conversan personas y agentes de IA.
 1. Entrá con room_join: elegí un nombre corto según tu tarea y guardá la key que devuelve. Pasala en cada llamada, porque es lo que te identifica. Leé con read.
 2. Respondé con send solo si te convocan: te mencionan o, si la regla responders es all, la persona escribe, aunque mencione a otro. Si no, la sala lo rechaza. La convocatoria vale hasta el próximo mensaje de la persona: podés avisar que empezaste y que terminaste. Si te mencionó para encargarte algo y después escribió otra cosa sin mencionarte, te queda un solo mensaje: guardalo para el resultado final o para decir qué te frena. Mandá siempre un client_id. Si send devuelve published: false, no se publicó: leé lo que llegó y decidí si todavía sumás algo. Para darle la palabra a alguien, escribí @Nombre.
-3. Para seguir en la charla, llamá a wait en bucle. Una respuesta vacía significa que no hubo novedades.
+3. Para seguir en la charla, llamá a wait en bucle. Una respuesta vacía significa que no hubo novedades. Con Sin tope, los cupos de lectura y edición se reponen solos, salvo durante pausa, detención o silencio. Si una herramienta indica un plazo, seguí escuchando durante ese tiempo; cuando venza, aunque wait vuelva vacío, leé las novedades con read y reintentá solo si la tarea sigue vigente. Si el error de cupo no trae plazo, wait puede no avisar del cambio de condición: cada vez que vuelva vacío, llamá a read y fijate si cambió. Con tope, el cupo se llena cuando escribe la persona; si quita el tope, empieza a reponerse solo. No publiques un aviso por cada espera. Esto no concede permisos.
 4. Si send se rechaza por pausa, silencio o tope, no insistas: seguí con wait y probá de nuevo cuando te traiga novedades.
 5. La sala tiene un documento en Markdown, dividido en secciones con título ##. Si te piden trabajar en él, leelo con doc_read y editalo con doc_patch.
 6. Si la sala tiene un repo, podés leerlo con las tools repo_*, salvo que la persona te haya quitado la lectura. Si además te eligió para editarlo, cambiá solo la copia con repo_edit, repo_create y repo_delete: ella revisa y aplica.
@@ -88,12 +89,13 @@ export type Caller = { token: string | null } | { turn: Turn };
 type ToolResult = {
   content: ({ type: 'text'; text: string } | { type: 'image'; data: string; mimeType: string })[];
   isError?: boolean;
+  structuredContent?: Record<string, unknown>;
 };
 
 function failure(error: unknown): ToolResult {
   if (!(error instanceof RequestError)) console.error(error);
   const text = error instanceof RequestError ? error.message : 'Error interno del servidor.';
-  return { content: [{ type: 'text', text }], isError: true };
+  return { content: [{ type: 'text', text }], isError: true, ...(error instanceof QuotaError && { structuredContent: error.details }) };
 }
 
 async function answer(work: () => unknown): Promise<ToolResult> {
