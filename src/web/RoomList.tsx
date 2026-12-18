@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { Participant, Room } from '../shared/types.ts';
 import { createRoom, fetchMe, renameMe } from './api.ts';
+import { UNREAD_LABEL, type Unread } from './unread.ts';
 import { UpdateNotice } from './UpdateNotice.tsx';
 
 function describeStatus({ turn, paused, status }: Room): string {
@@ -24,12 +25,13 @@ interface RoomListProps {
   inert: boolean;
   rooms: Room[];
   activeId: string | undefined;
+  unread: Record<string, Unread | null>;
   disabled: boolean;
   onSelect: (id: string) => void;
   onCreated: (room: Room) => void;
 }
 
-export function RoomList({ className, inert, rooms, activeId, disabled, onSelect, onCreated }: RoomListProps) {
+export function RoomList({ className, inert, rooms, activeId, unread, disabled, onSelect, onCreated }: RoomListProps) {
   return (
     <nav id="room-list" className={`sidebar${className}`} inert={inert} aria-label="Salas">
       <div className="sidebar-title">
@@ -46,10 +48,11 @@ export function RoomList({ className, inert, rooms, activeId, disabled, onSelect
               onClick={() => onSelect(room.id)}
             >
               <span className="room-heading">
-                <span className="room-name">{room.name}</span>
+                <span className={unread[room.id] ? 'room-name unread' : 'room-name'}>{room.name}</span>
                 {describeStatus(room) && <span className={room.turn ? 'room-status running' : 'room-status'}>{describeStatus(room)}</span>}
               </span>
               <span className="muted">{describeParticipants(room.participants)}</span>
+              {unread[room.id] && <span className="room-unread">● {UNREAD_LABEL[unread[room.id]!]}</span>}
             </button>
           </li>
         ))}

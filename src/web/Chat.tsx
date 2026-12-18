@@ -1,14 +1,18 @@
-import { useMemo, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Room, RoomEvent, Via } from '../shared/types.ts';
 import { AddAgentDialog } from './AddAgent.tsx';
 import { attachmentUrl, pauseRoom, resumeRoom, retryTurn, stopRoom } from './api.ts';
 import { Composer } from './Composer.tsx';
 import { initialsByName, initialsOf } from './initials.ts';
-import { Markdown } from './Markdown.tsx';
+import { MessageBody } from './MessageBody.tsx';
+import { mentionable, type Mentionable } from './mentions.ts';
+import { describeNotice, groupPasses, lastOwnSeq } from './notices.ts';
 import { RunCard } from './RunCard.tsx';
+import { firstNewSeq, isForYou, lastShownSeq } from './unread.ts';
 import { StatusBar } from './StatusBar.tsx';
 import { useAction } from './useAction.ts';
 
+const END_MARGIN = 16;
 const timeFormat = new Intl.DateTimeFormat('es-AR', { hour: '2-digit', minute: '2-digit' });
 const dateTimeFormat = new Intl.DateTimeFormat('es-AR', { dateStyle: 'short', timeStyle: 'short' });
 
@@ -19,11 +23,14 @@ interface ChatProps {
   sidebarButton: ReactNode;
   greeting: string | null;
   onGreetingUsed: () => void;
+  read: number | undefined;
+  onRead: (roomId: string, seq: number) => void;
+  covered: boolean;
   onTogglePanel: () => void;
   onShowChanges: () => void;
 }
 
-export function Chat({ room, events, panelOpen, sidebarButton, greeting, onGreetingUsed, onTogglePanel, onShowChanges }: ChatProps) {
+export function Chat({ room, events, panelOpen, sidebarButton, greeting, onGreetingUsed, read, onRead, covered, onTogglePanel, onShowChanges }: ChatProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const [prepared, setPrepared] = useState<string[]>([]);
   const [addingAgent, setAddingAgent] = useState(false);
@@ -31,6 +38,48 @@ export function Chat({ room, events, panelOpen, sidebarButton, greeting, onGreet
   const { responders, maxAgentMessagesPerRound, unlimited } = room.rules;
   const names = room.participants.map(({ name }) => name).join('\n');
   const initials = useMemo(() => initialsByName(names.split('\n')), [names]);
+  const notices = useMemo(() => groupPasses(events ?? []), [events]);
+  const answeredUpTo = useMemo(() => lastOwnSeq(events ?? []), [events]);
+  const [opened, setOpened] = useState<Record<number, boolean>>({});
+  const unread = read !== undefined && room.lastMessageSeq > read;
+  const [readAtVisit, setReadAtVisit] = useState(() => (unread ? read : null));
+  const [atEnd, setAtEnd] = useState(true);
+  const newFrom = useMemo(() => firstNewSeq(events ?? [], readAtVisit, answeredUpTo), [events, readAtVisit, answeredUpTo]);
+  const visitRef = useRef({ read, unread });
+  visitRef.current = { read, unread };
+
+  useEffect(() => {
+    const onFocus = () => setReadAtVisit(visitRef.current.unread ? visitRef.current.read! : null);
+    window.addEventListener('focus', onFocus);
+    return () => window.removeEventListener('focus', onFocus);
+  }, []);
+
+  const [focused, setFocused] = useState(() => document.hasFocus());
+  useEffect(() => {
+    const update = () => setFocused(document.hasFocus());
+    window.addEventListener('focus', update);
+    window.addEventListener('blur', update);
+    return () => {
+      window.removeEventListener('focus', update);
+      window.removeEventListener('blur', update);
+    };
+  }, []);
+
+  const shownUpTo = useMemo(() => lastShownSeq(events), [events]);
+  const markReadRef = useRef(() => {});
+  markReadRef.current = () => {
+    const inView = focused && atEnd && !covered && !document.querySelector('dialog[open]');
+    if (inView && shownUpTo !== null) onRead(room.id, shownUpTo);
+  };
+  useEffect(() => markReadRef.current(), [focused, atEnd, covered, room.id, shownUpTo]);
+  useEffect(() => {
+    // Al cerrarse un diálogo el foco vuelve a la página: es el momento de mirar de nuevo.
+    const onFocusIn = () => markReadRef.current();
+    document.addEventListener('focusin', onFocusIn);
+    return () => document.removeEventListener('focusin', onFocusIn);
+  }, []);
+  const mentioned = JSON.stringify(room.participants.map(({ name, adapter, color }) => ({ name, adapter, color })));
+  const people = useMemo(() => mentionable(JSON.parse(mentioned)), [mentioned]);
 
   return (
     <>
@@ -78,24 +127,50 @@ export function Chat({ room, events, panelOpen, sidebarButton, greeting, onGreet
         </section>
       )}
       {addingAgent && <AddAgentDialog room={room} onClose={() => setAddingAgent(false)} />}
-      <div className="messages" ref={scrollRef} role="log" aria-label="Mensajes" tabIndex={0}>
+      <div
+        className="messages"
+        ref={scrollRef}
+        role="log"
+        aria-label="Mensajes"
+        tabIndex={0}
+        onScroll={({ currentTarget }) => setAtEnd(currentTarget.scrollTop > -END_MARGIN)}
+      >
         <div className="message-list">
           {events?.map((event) => (
-            <EventItem
-              key={event.seq}
-              event={event}
-              initials={initials.get(event.authorName) ?? initialsOf(event.authorName)}
-              agentName={room.participants.find(({ id }) => id === event.turn?.agentId)?.name}
-              onRetry={canRetry(room, events, event) ? () => retryTurn(room.id, event.turn!.id) : null}
-              onAddress={
-                isNewcomer(room, events, event)
-                  ? () => setPrepared((before) => [...before, greetingFor(event)])
-                  : null
-              }
-            />
+            <Fragment key={event.seq}>
+              {event.seq === newFrom && <div className="notice new-line"><span>Nuevo desde tu última visita</span></div>}
+              <EventItem
+                event={event}
+                notice={notices.get(event.seq)}
+                people={people}
+                foldable={event.seq < answeredUpTo}
+                open={opened[event.seq]}
+                onOpen={(open) => setOpened((before) => ({ ...before, [event.seq]: open }))}
+                initials={initials.get(event.authorName) ?? initialsOf(event.authorName)}
+                agentName={room.participants.find(({ id }) => id === event.turn?.agentId)?.name}
+                onRetry={canRetry(room, events, event) ? () => retryTurn(room.id, event.turn!.id) : null}
+                onAddress={
+                  isNewcomer(room, events, event)
+                    ? () => setPrepared((before) => [...before, greetingFor(event)])
+                    : null
+                }
+                forYou={isForYou(event, answeredUpTo)}
+              />
+            </Fragment>
           ))}
         </div>
       </div>
+      {unread && !atEnd && (
+        <button
+          className="small jump-new"
+          onClick={() => {
+            scrollRef.current?.scrollTo({ top: 0 });
+            scrollRef.current?.focus();
+          }}
+        >
+          ↓ Mensajes nuevos
+        </button>
+      )}
       <RunCard room={room} onShowChanges={onShowChanges} />
       <StatusBar room={room} />
       <Composer
@@ -169,14 +244,6 @@ function ViaMark({ via }: { via: Via | null }) {
   );
 }
 
-function describeNotice({ type, authorName, body, document }: RoomEvent): string | null {
-  if (type === 'repo_edit') return null;
-  if (type === 'join') return `${authorName} entró a la sala`;
-  if (!document) return body;
-  const place = document.section === null ? 'el documento' : `la sección ${document.section}`;
-  return `${authorName} editó ${place} · versión ${document.version}. ${body}`;
-}
-
 function RepoFiles({ title, files }: { title: string; files: string[] }) {
   return (
     <details className="repo-files">
@@ -188,17 +255,23 @@ function RepoFiles({ title, files }: { title: string; files: string[] }) {
 
 interface EventItemProps {
   event: RoomEvent;
+  notice: string | null | undefined;
+  people: Mentionable;
+  foldable: boolean;
+  open: boolean | undefined;
+  onOpen: (open: boolean) => void;
+  forYou: boolean;
   initials: string;
   agentName: string | undefined;
   onRetry: (() => Promise<unknown>) | null;
   onAddress: (() => void) | null;
 }
 
-function EventItem({ event, initials, agentName, onRetry, onAddress }: EventItemProps) {
+function EventItem({ event, notice, people, foldable, open, onOpen, forYou, initials, agentName, onRetry, onAddress }: EventItemProps) {
   const sentAt = new Date(event.createdAt);
   const color = event.authorColor ?? undefined;
   if (event.type !== 'message') {
-    const text = describeNotice(event);
+    const text = notice === undefined ? describeNotice(event) : notice;
     if (event.type === 'error') return <TurnError text={text ?? ''} onRetry={onRetry} />;
     if (!text && event.repoFiles.length === 0 && event.repoChanged.length === 0) return null;
     return (
@@ -216,18 +289,21 @@ function EventItem({ event, initials, agentName, onRetry, onAddress }: EventItem
     );
   }
   return (
-    <article className={event.author === 'human' ? 'message own' : 'message'}>
+    <article className={event.author === 'human' ? 'message own' : forYou ? 'message for-you' : 'message'}>
       <div className="avatar" style={{ background: color }} aria-hidden="true">{initials}</div>
       <div className="message-content">
         <div className="message-author">
           <span style={{ color }}>{event.authorName}</span>
           {event.author === 'human' && <span className="muted">vos</span>}
           {event.blind && <span className="blind-mark">a ciegas</span>}
+          {forYou && <span className="for-you-mark">para vos</span>}
           <time className="muted" dateTime={event.createdAt} title={dateTimeFormat.format(sentAt)}>
             {timeFormat.format(sentAt)}
           </time>
         </div>
-        {event.body?.trim() && <div className="message-body"><Markdown text={event.body} /></div>}
+        {event.body?.trim() && (
+          <MessageBody text={event.body} people={people} foldable={foldable} open={open} onOpen={onOpen} />
+        )}
         {event.attachments.length > 0 && (
           <div className="message-images">
             {event.attachments.map(({ id }) => <AttachedImage key={id} url={attachmentUrl(event.roomId, id)} />)}

@@ -4,7 +4,9 @@ import { createFirstRoom, Refusal } from './api.ts';
 import { Chat } from './Chat.tsx';
 import { RoomList } from './RoomList.tsx';
 import { RoomPanel, type PanelTab } from './RoomPanel.tsx';
+import { unreadOf } from './unread.ts';
 import { useLiveRooms } from './useLiveRooms.ts';
+import { useReads } from './useReads.ts';
 import { useSide } from './useSide.ts';
 import { Welcome, type Trial } from './Welcome.tsx';
 
@@ -13,6 +15,7 @@ const readHash = () => location.hash.slice(1);
 
 export function App() {
   const { rooms, eventsByRoom, connected, addRooms, subscribe } = useLiveRooms();
+  const { readOf, markRead } = useReads(rooms);
   const [selectedId, setSelectedId] = useState(() => readHash() || localStorage.getItem(LAST_ROOM));
   const sidebar = useSide('salas-ocultas', 800);
   const panel = useSide('panel-oculto', 1200);
@@ -71,12 +74,19 @@ export function App() {
     setTrialProblem('');
   };
 
+  const releaseFocus = (id: string) => {
+    if (document.getElementById(id)?.contains(document.activeElement)) {
+      document.querySelector<HTMLElement>(`[aria-controls="${id}"]`)?.focus();
+    }
+  };
   const toggleSidebar = () => {
     if (!sidebar.open && !panel.docked) panel.setOpen(false);
+    if (sidebar.open && sidebar.docked) releaseFocus('room-list');
     sidebar.setOpen(!sidebar.open);
   };
   const togglePanel = () => {
     if (!panel.open && !sidebar.docked) sidebar.setOpen(false);
+    if (panel.open && panel.docked) releaseFocus('room-panel');
     panel.setOpen(!panel.open);
   };
   const closeDrawers = () => {
@@ -118,7 +128,10 @@ export function App() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
 
-  const busyElsewhere = !sidebar.open && (rooms ?? []).some((room) => room.id !== activeId && (room.turn || room.status === 'limit'));
+  const elsewhere = sidebar.open ? [] : (rooms ?? []).filter((room) => room.id !== activeId);
+  const busyElsewhere = elsewhere.some((room) => room.turn || room.status === 'limit');
+  const newsElsewhere = elsewhere.some((room) => unreadOf(room, readOf(room.id)));
+  const elsewhereAlert = newsElsewhere ? ', hay mensajes nuevos en otra sala' : busyElsewhere ? ', hay actividad en otra sala' : null;
   const sidebarButton = (
     <button
       className="secondary"
@@ -127,7 +140,7 @@ export function App() {
       title="Mostrar u ocultar las salas (Ctrl+B)"
       onClick={toggleSidebar}
     >
-      Salas{busyElsewhere && <span className="side-alert" role="img" aria-label=", hay actividad en otra sala"> ●</span>}
+      Salas{elsewhereAlert && <span className="side-alert" role="img" aria-label={elsewhereAlert}> ●</span>}
     </button>
   );
 
@@ -153,6 +166,7 @@ export function App() {
         inert={drawer === 'room-panel'}
         rooms={rooms ?? []}
         activeId={activeId}
+        unread={Object.fromEntries((rooms ?? []).map((room) => [room.id, unreadOf(room, readOf(room.id))]))}
         disabled={trial?.working === true}
         onSelect={(id) => {
           if (tryingRef.current) return;
@@ -191,6 +205,9 @@ export function App() {
             sidebarButton={sidebarButton}
             greeting={greeting?.roomId === activeRoom.id ? greeting.text : null}
             onGreetingUsed={() => setGreeting(null)}
+            read={readOf(activeRoom.id)}
+            onRead={markRead}
+            covered={drawer !== null}
             onTogglePanel={togglePanel}
             onShowChanges={() => {
               setPanelTab('changes');
