@@ -1,3 +1,4 @@
+import { passNote } from '../shared/passes.ts';
 import type { AdapterStatus, Participant, RoomEvent, RoomRules, Via } from '../shared/types.ts';
 import type { AgentAdapter, TurnRequest, TurnResult } from './adapters/adapter.ts';
 import { newToken } from './agents.ts';
@@ -372,7 +373,7 @@ export class Moderator {
     const name = turn.agentName;
     if (turn.answered || cut === 'stopped' || cut === 'removed') return end;
     if (turn.passed) {
-      return this.#rooms.wasMentioned(turn) ? { ...end, note: `${name} pasó: no tiene nada que agregar.` } : end;
+      return this.#rooms.wasMentioned(turn) ? { ...end, note: passNote(name) } : end;
     }
     const edited = turn.edits > 0 || turn.repoEdits > 0;
     const kept = edited ? ' Lo que ya había editado quedó guardado.' : '';
