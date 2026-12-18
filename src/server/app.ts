@@ -87,6 +87,15 @@ export async function createApp(options: AppOptions): Promise<FastifyInstance> {
   // Va antes del control de origen: el plugin solo cierra los sockets rechazados si su hook corrió primero.
   await app.register(fastifyWebsocket);
 
+  app.addHook('onSend', async (_request, reply, payload) => {
+    // Otra página no debe poder superponer controles sobre la interfaz de Salas.
+    // Una política adicional conserva las restricciones propias de los adjuntos.
+    const existing = reply.getHeader('Content-Security-Policy');
+    reply.header('Content-Security-Policy', [existing, "frame-ancestors 'none'"].filter(Boolean).join(', '));
+    reply.header('X-Frame-Options', 'DENY');
+    return payload;
+  });
+
   app.addHook('onRequest', async (request, reply) => {
     const { host, origin, upgrade } = request.headers;
     const isMcp = request.routeOptions.url === MCP_PATH;

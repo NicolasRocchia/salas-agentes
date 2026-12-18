@@ -168,7 +168,8 @@ test('un mensaje lleva sus imágenes, que se sirven con cabeceras seguras', asyn
   assert.deepEqual(served.rawPayload, JPEG);
   assert.equal(served.headers['content-type'], 'image/jpeg');
   assert.equal(served.headers['x-content-type-options'], 'nosniff');
-  assert.equal(served.headers['content-security-policy'], "default-src 'none'");
+  assert.equal(served.headers['content-security-policy'], "default-src 'none', frame-ancestors 'none'");
+  assert.equal(served.headers['x-frame-options'], 'DENY');
   assert.equal((await fetchImage('nada')).statusCode, 404);
 
   const other = rooms.create('Otra');

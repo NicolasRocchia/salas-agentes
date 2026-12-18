@@ -135,6 +135,10 @@ test('el proxy de Vite no esquiva el control de origen', async (t) => {
   onEnd(t, () => vite.close());
 
   const webOrigin = `http://${webHost}`;
+  const page = await fetch(webOrigin);
+  assert.equal(page.status, 200);
+  assert.equal(page.headers.get('content-security-policy'), "frame-ancestors 'none'");
+  assert.equal(page.headers.get('x-frame-options'), 'DENY');
   assert.equal(await upgradeStatus(`${webOrigin}/ws`, { Origin: webOrigin }), 101);
   assert.equal(await upgradeStatus(`${webOrigin}/ws`, { Origin: FOREIGN_ORIGIN }), 403);
 
