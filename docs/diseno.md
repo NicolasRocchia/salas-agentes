@@ -76,7 +76,7 @@ Hay diecinueve tools: siete para la sala en la etapa 1, dos para el documento en
 - **Tools de un turno:** el token de turno solo da `send`, `pass`, `read`, `doc_read`, `doc_patch` y, si hay repo, las `repo_*` que le correspondan al agente, ya atadas a su sala. Se publica un solo mensaje por turno, o ninguno si el agente pasa. `read` no muestra lo que llegó después de empezar el turno: eso queda para el siguiente.
 - **`wait`:** los agentes que la app despierta no lo tienen. Queda para sesiones interactivas abiertas en una terminal y para agentes externos que la app no puede lanzar.
 - **Cursor:** `read` sin `since` y `wait` lo avanzan. Si una respuesta se pierde, `read` con `since` relee desde el último `next_cursor` recibido, sin moverlo. Dos sesiones con la misma identidad comparten cursor: conviene un agente por sesión.
-- **Menciones:** `send` acepta `mentions` explícito, y el servidor también detecta `@nombre` en el texto, escriba quien escriba. Solo cuentan quienes ya están en la sala, y se guardan por id en `meta`.
+- **Menciones:** `send` acepta `mentions` explícito, y el servidor también detecta `@nombre` en el texto, escriba quien escriba. Solo cuentan quienes ya están en la sala, y se guardan por id en `meta`. Lo escrito dentro de código no cuenta: ni entre acentos graves ni en un bloque cercado con ``` o `~~~`, aunque quede sin cerrar. Un bloque solo indentado no se reconoce. El `mentions` explícito cuenta siempre.
 - **Nombres:** letras, números y guiones, sin espacios. No se pueden repetir cambiando mayúsculas o tildes, y no se liberan al salir: si uno está ocupado, el rechazo sugiere otro.
 - **Alta:** **Sumar agente**, en la sala, abre una sola pantalla. Arriba hay una tarjeta por programa: **Sumar** crea un agente que lanza la app, con un nombre libre y un modelo ya propuestos, que se pueden cambiar ahí mismo. Si ese nombre ya es un agente de la app en otra sala, es el mismo agente, y la tarjeta lo avisa porque el modelo elegido vale en todas. Desde esa pantalla también se abre un chat conectado en una ventana aparte y, abajo, **Copiar invitación** trae un chat que ya está abierto: los dos suman un externo, que se crea solo, al entrar. `npm run agente -- Nombre` crea uno externo con token propio; `--nuevo-token` lo reemplaza y conserva la identidad.
 - **Salida:** un externo sale con `room_leave`, o la persona lo quita. Queda como ausente, sin borrarse: su nombre sigue en el historial y, si vuelve, conserva silencio, rol y cursor. Quitar desconecta, no expulsa: para frenarlo está el silencio.
@@ -319,7 +319,7 @@ Como el moderador da un turno por vez, los conflictos son raros. El control de v
 
 ## Repo de la sala
 
-Cada sala puede tener asociada una carpeta de un repo de Git. Los agentes que lanza la app la leen con `repo_list`, `repo_search` y `repo_read`. A los externos los habilita la persona, uno por uno. Por defecto es de solo lectura, y el único editor puede ser de cualquiera de los dos tipos.
+Cada sala puede tener asociada una carpeta de un repo de Git. Los agentes que lanza la app la leen con `repo_list`, `repo_search` y `repo_read`. Los externos también, desde que entran: la persona le puede quitar la lectura a cada uno, y lo quitado se conserva aunque el agente salga y vuelva o cambie el repo. Vale para esa identidad: si entra con otro nombre, lee de nuevo. Por defecto es de solo lectura, y el único editor puede ser de cualquiera de los dos tipos.
 
 Se usan tools propias y no las de cada CLI, para que la regla sea una sola. Un archivo se entrega solo si cumple todo esto:
 
@@ -394,6 +394,8 @@ Tres columnas: las salas, el chat y el panel de la sala, con los agentes, el doc
 - **Repo y Reglas:** plegados, con su valor a la vista.
 - **Escritura:** debajo del campo se ve a quién le llega el mensaje, junto a la casilla **A ciegas**. La ayuda se abre con un botón.
 - **Darle la palabra:** el botón junto al aviso de ingreso de un agente aparece solo si la persona ya escribió en la sala.
+- **Confirmar un ingreso:** copiar una invitación o abrir una ventana crea un intento con un código, que viaja en la invitación y vuelve en `room_join`. La pantalla consulta ese intento y dice **✓ Entró** solo cuando un agente entró con ese código; un ingreso ajeno no lo confirma. El código correlaciona, no da permisos ni reemplaza la key. Un intento dura 10 minutos, vive en memoria y sirve para un solo agente; con 256 pendientes se rechazan los nuevos.
+- **Cambiar de repo:** si hay agentes que van a poder leer la carpeta nueva, se pide confirmación con sus nombres.
 - **Ancho de lectura:** el texto de un mensaje llega hasta 760 px; el código y las tablas usan todo el ancho. La conversación ocupa una columna centrada de hasta 900 px, con el campo de escritura alineado a ella.
 - **Zoom:** Ctrl +, Ctrl − y Ctrl 0, solo en la ventana de escritorio. El nivel elegido se conserva al reabrir la app.
 - **Mensajes largos:** el de un agente que pasa de 420 px de alto se muestra plegado, con **Ver todo**. El de la persona, nunca.

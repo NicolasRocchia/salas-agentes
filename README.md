@@ -93,7 +93,7 @@ Hace falta al menos uno de los dos, con la sesión iniciada:
 Para que los agentes lean tu código, asociá un repo de Git en el panel **Agentes**. En la app se elige con **Elegir carpeta**; en el navegador se escribe la ruta. Al principio solo pueden listar, buscar y leer.
 
 - **Qué ven:** lo versionado y lo nuevo que no esté en `.gitignore`. Los `.env`, las claves y los certificados quedan afuera aunque estén versionados.
-- **Los que se conectaron por su cuenta:** no leen el repo hasta que los marcás, uno por uno. Si salen de la sala o cambiás de repo, pierden el permiso. La app no controla lo que hacen con los permisos de su propio programa.
+- **Los que se conectaron por su cuenta:** leen el repo desde que entran. Le podés quitar la lectura a cada uno, y no la recupera aunque salga y vuelva o cambies de repo. La app no controla lo que hacen con los permisos de su propio programa.
 - **Privacidad:** lo que leen se envía al proveedor de cada uno, como Anthropic u OpenAI. Una clave escrita dentro de un archivo común no se detecta.
 - **Qué consultaron:** al final de cada turno podés desplegar la lista de archivos.
 - **Editar:** elegí un agente en **Quién puede editar**. Puede ser uno que lanza la app o uno conectado por su cuenta. Crea, modifica y borra archivos en una copia, y los demás solo leen y revisan. Tu carpeta no cambia hasta que entrás a la pestaña **Cambios**, revisás el diff y tocás **Aplicar a mi carpeta**. No se commitea nada.
@@ -138,7 +138,7 @@ codex mcp add salas --url http://127.0.0.1:4310/mcp
 - **Frenarlo:** la pausa, el silencio, el tope y Detener también valen para él: puede leer y no publicar.
 - **Quitar:** lo saca de la sala, pero puede volver a entrar. Para que no hable, usá **Silenciar**, antes de quitarlo o cuando vuelva.
 - **Varios a la vez:** pueden responderse entre ellos hasta llegar al tope de la ronda. Entran hasta 10 por sala.
-- **Alcance:** lee y escribe en la sala y en su documento. No participa de las rondas a ciegas. Usa el repo de la sala solo si lo habilitás, y conserva los permisos que tenga en su propio chat.
+- **Alcance:** lee y escribe en la sala y en su documento. No participa de las rondas a ciegas. Lee el repo de la sala salvo que le quites la lectura, y conserva los permisos que tenga en su propio chat.
 
 Si ya tenías "salas" registrado con un token, sigue funcionando. Para pasar a esta forma, quitalo antes con `claude mcp remove salas`, desde la carpeta donde lo agregaste.
 

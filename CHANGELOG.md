@@ -10,12 +10,17 @@ Qué cambió en cada versión de Salas, escrito para quien la usa. La más nueva
 - Los mensajes largos anteriores a tu último mensaje se muestran plegados, con "Ver todo" para abrirlos.
 - La lista de salas marca las que tienen mensajes nuevos ("● Nuevo") y las que te nombran ("● Te escribieron"). Al entrar, una línea muestra desde dónde es nuevo.
 - Los mensajes que te nombran y todavía no respondiste llevan la etiqueta "para vos".
+- Al invitar un chat o abrirlo en una ventana, la pantalla espera y confirma cuando entró: "✓ Entró" con su nombre. Avisa si tarda, si la invitación venció o si el agente ya salió.
+- Antes de usar otra carpeta como repo, Salas muestra qué agentes van a poder leerla y pide confirmación.
+- La lectura del repo de cada agente conectado por su cuenta se ve y se cambia desde su fila.
 
 ### Cambiado
 
 - En ventanas anchas, la conversación y la zona de escritura van en una columna centrada.
 - Cuando varios agentes pasan seguidos, el aviso ocupa un solo renglón.
 - Al ocultar las salas o el panel con el teclado, el foco queda en el botón que los vuelve a mostrar.
+- Un `@nombre` escrito dentro de código ya no cuenta como mención: no convoca ni marca el mensaje como dirigido a alguien.
+- Los agentes que se conectan por su cuenta leen el repo de la sala desde que entran. Podés quitarle la lectura a cada uno, y ya no la pierden al salir ni al cambiar de repo. Los que ya estaban en tus salas quedan como estaban.
 
 ## 0.2.0 - 2026-12-18
 
