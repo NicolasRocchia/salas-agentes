@@ -124,12 +124,18 @@ label { font-size: 13px; color: var(--muted); }
 .chat-header p { margin: 0; }
 .chat-title { flex: 1; min-width: 0; }
 
+.room-search { display: flex; align-items: center; gap: 8px; padding: 8px 24px; border-bottom: 1px solid var(--line); }
+.room-search input { flex: 1; min-width: 0; }
+.search-count { white-space: nowrap; font-size: 13px; }
 /* column-reverse ancla el scroll al final: scrollTop 0 es el último mensaje. */
 .messages { flex: 1; display: flex; flex-direction: column-reverse; min-height: 0; overflow-y: auto; scrollbar-gutter: stable; }
 .message-list { display: flex; flex-direction: column; gap: 18px; margin-bottom: auto; padding: 24px var(--gutter); }
 .messages:focus-visible { outline-offset: -2px; }
 .message { display: flex; gap: 12px; }
 .message.own { margin: -8px -12px; padding: 8px 12px; border-radius: 8px; background: var(--panel); }
+.message.found { margin: -8px -12px; padding: 8px 12px; border-radius: 8px; outline: 2px solid var(--text); }
+::highlight(search) { background-color: #5a4a22; }
+::highlight(search-found) { background-color: var(--accent); color: var(--bg); }
 .message.for-you { margin: -8px -12px; padding: 8px 12px; border-radius: 8px; box-shadow: inset 3px 0 var(--text); }
 .new-line { color: var(--text); font-weight: 600; }
 .jump-new { align-self: center; margin: -44px 0 8px; position: relative; z-index: 1; background: var(--selected); }
@@ -320,4 +326,5 @@ label { font-size: 13px; color: var(--muted); }
   .audience .small { min-height: 32px; padding: 0 8px; }
   .help-short { display: inline; }
   .message-list { padding: 12px var(--gutter); }
+  .room-search { padding: 8px var(--gutter); }
 }

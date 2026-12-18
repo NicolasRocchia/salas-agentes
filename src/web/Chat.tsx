@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Room, RoomEvent, Via } from '../shared/types.ts';
 import { AddAgentDialog } from './AddAgent.tsx';
 import { attachmentUrl, pauseRoom, resumeRoom, retryTurn, stopRoom } from './api.ts';
@@ -7,6 +7,7 @@ import { initialsByName, initialsOf } from './initials.ts';
 import { MessageBody } from './MessageBody.tsx';
 import { mentionable, type Mentionable } from './mentions.ts';
 import { describeNotice, groupPasses, lastOwnSeq } from './notices.ts';
+import { RoomSearch, type Found } from './RoomSearch.tsx';
 import { RunCard } from './RunCard.tsx';
 import { firstNewSeq, isForYou, lastShownSeq } from './unread.ts';
 import { StatusBar } from './StatusBar.tsx';
@@ -65,13 +66,47 @@ export function Chat({ room, events, panelOpen, sidebarButton, greeting, onGreet
     };
   }, []);
 
+  const searchRef = useRef<HTMLInputElement>(null);
+  const beforeSearchRef = useRef<Element | null>(null);
+  const [searching, setSearching] = useState(false);
+  const [found, setFound] = useState<Found | null>(null);
+  const showFound = useCallback((next: Found | null) => {
+    setFound(next);
+    if (next) setOpened((before) => ({ ...before, [next.seq]: true }));
+  }, []);
+  const closeSearch = () => {
+    const scroller = scrollRef.current;
+    const end = scroller !== null && scroller.scrollTop > -END_MARGIN;
+    if (end) scroller.scrollTo({ top: 0 });
+    setAtEnd(end);
+    setSearching(false);
+    setFound(null);
+    const before = beforeSearchRef.current;
+    const back = before instanceof HTMLElement && before.isConnected && before !== document.body ? before : scroller;
+    back?.focus({ preventScroll: true });
+  };
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (!event.ctrlKey || event.shiftKey || event.altKey || event.metaKey || event.key.toLowerCase() !== 'f') return;
+      if (covered || document.querySelector('dialog[open]')) return;
+      event.preventDefault();
+      if (searchRef.current) searchRef.current.select();
+      else {
+        beforeSearchRef.current = document.activeElement;
+        setSearching(true);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [covered]);
+
   const shownUpTo = useMemo(() => lastShownSeq(events), [events]);
   const markReadRef = useRef(() => {});
   markReadRef.current = () => {
-    const inView = focused && atEnd && !covered && !document.querySelector('dialog[open]');
+    const inView = focused && atEnd && !covered && !searching && !document.querySelector('dialog[open]');
     if (inView && shownUpTo !== null) onRead(room.id, shownUpTo);
   };
-  useEffect(() => markReadRef.current(), [focused, atEnd, covered, room.id, shownUpTo]);
+  useEffect(() => markReadRef.current(), [focused, atEnd, covered, searching, room.id, shownUpTo]);
   useEffect(() => {
     // Al cerrarse un diálogo el foco vuelve a la página: es el momento de mirar de nuevo.
     const onFocusIn = () => markReadRef.current();
@@ -119,6 +154,17 @@ export function Chat({ room, events, panelOpen, sidebarButton, greeting, onGreet
           </button>
         </div>
       </header>
+      {searching && (
+        <RoomSearch
+          scrollRef={scrollRef}
+          inputRef={searchRef}
+          events={events}
+          people={people}
+          found={found}
+          onFound={showFound}
+          onClose={closeSearch}
+        />
+      )}
       {room.participants.every(({ adapter }) => adapter === 'human') && (
         <section className="no-agents" aria-labelledby="no-agents-title">
           <h2 id="no-agents-title">Esta sala todavía no tiene agentes</h2>
@@ -155,6 +201,7 @@ export function Chat({ room, events, panelOpen, sidebarButton, greeting, onGreet
                     : null
                 }
                 forYou={isForYou(event, answeredUpTo)}
+                found={event.seq === found?.seq}
               />
             </Fragment>
           ))}
@@ -261,13 +308,14 @@ interface EventItemProps {
   open: boolean | undefined;
   onOpen: (open: boolean) => void;
   forYou: boolean;
+  found: boolean;
   initials: string;
   agentName: string | undefined;
   onRetry: (() => Promise<unknown>) | null;
   onAddress: (() => void) | null;
 }
 
-function EventItem({ event, notice, people, foldable, open, onOpen, forYou, initials, agentName, onRetry, onAddress }: EventItemProps) {
+function EventItem({ event, notice, people, foldable, open, onOpen, forYou, found, initials, agentName, onRetry, onAddress }: EventItemProps) {
   const sentAt = new Date(event.createdAt);
   const color = event.authorColor ?? undefined;
   if (event.type !== 'message') {
@@ -289,7 +337,10 @@ function EventItem({ event, notice, people, foldable, open, onOpen, forYou, init
     );
   }
   return (
-    <article className={event.author === 'human' ? 'message own' : forYou ? 'message for-you' : 'message'}>
+    <article
+      className={`message${event.author === 'human' ? ' own' : forYou ? ' for-you' : ''}${found ? ' found' : ''}`}
+      data-seq={event.seq}
+    >
       <div className="avatar" style={{ background: color }} aria-hidden="true">{initials}</div>
       <div className="message-content">
         <div className="message-author">

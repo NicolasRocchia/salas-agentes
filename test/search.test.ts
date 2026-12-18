@@ -1,0 +1,58 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { describeResults, fold, foldQuery, matchesIn, nearest, step } from '../src/web/search.ts';
+
+const found = (text: string, query: string) => matchesIn(fold(text).text, foldQuery(query)).length;
+
+test('la búsqueda no distingue mayúsculas ni acentos, en ninguno de los dos lados', () => {
+  assert.equal(found('La Configuración quedó lista', 'configuracion'), 1);
+  assert.equal(found('La configuracion quedo lista', 'CONFIGURACIÓN'), 1);
+  assert.equal(found('El año que viene', 'ano'), 1);
+  assert.equal(found('La configuracio\u0301n', 'configuración'), 1);
+});
+
+test('un espacio escrito encuentra un salto de línea y los espacios de los bordes no cuentan', () => {
+  assert.equal(found('primera\nsegunda', 'primera segunda'), 1);
+  assert.equal(foldQuery('  hola   mundo '), 'hola mundo');
+  assert.equal(foldQuery('   '), '');
+});
+
+test('una búsqueda vacía no encuentra nada', () => {
+  assert.deepEqual(matchesIn('hola', ''), []);
+});
+
+test('los símbolos se buscan tal cual', () => {
+  assert.equal(found('a.b y axb', 'a.b'), 1);
+  assert.equal(found('cuesta $5 (más IVA)', '(mas iva)'), 1);
+});
+
+test('la posición en el texto original se conserva con acentos sueltos y emojis', () => {
+  const text = '👍 cafe\u0301 con leche';
+  const folded = fold(text);
+  const start = matchesIn(folded.text, 'con')[0]!;
+  const from = folded.at ? folded.at[start]! : start;
+  assert.equal(text.slice(from, from + 3), 'con');
+});
+
+test('empieza por el resultado más reciente y sin cambiar de mensaje si todavía coincide', () => {
+  assert.equal(nearest([3, 8, 12], null), 12);
+  assert.equal(nearest([3, 8, 12], 8), 8);
+  assert.equal(nearest([3, 12], 8), 3);
+  assert.equal(nearest([12], 8), 12);
+  assert.equal(nearest([], 8), null);
+});
+
+test('avanza por seq y da la vuelta en las dos puntas', () => {
+  assert.equal(step([3, 8, 12], 12, 'older'), 8);
+  assert.equal(step([3, 8, 12], 3, 'older'), 12);
+  assert.equal(step([3, 8, 12], 12, 'newer'), 3);
+  assert.equal(step([3, 8, 12], 3, 'newer'), 8);
+  assert.equal(step([], 3, 'older'), null);
+});
+
+test('un mensaje nuevo que coincide cambia el total y no el resultado que se está mirando', () => {
+  assert.equal(describeResults([3, 8, 12], 8), '2 de 3');
+  assert.equal(describeResults([3, 8, 12, 20], 8), '2 de 4');
+  assert.equal(describeResults([], null), 'No aparece en esta sala.');
+  assert.equal(describeResults([3, 8], null), '2 mensajes');
+});
