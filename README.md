@@ -186,7 +186,7 @@ La app abre una segunda entrada, `http://127.0.0.1:4311/mcp`, que sirve solo `/m
 
 1. Subí la versión con `npm version X.Y.Z --no-git-tag-version`, que cambia `package.json` y `package-lock.json`, y commiteá.
 2. Creá el tag `vX.Y.Z` en ese commit y subí las dos cosas: `git push origin main vX.Y.Z`.
-3. Parado en ese commit y con la carpeta sin cambios pendientes (`git describe --exact-match` tiene que responder `vX.Y.Z`), corré `npm ci` y después `npm run empaquetar`. Deja `release/Salas-Setup-X.Y.Z.exe`.
+3. Parado en ese commit y con la carpeta sin cambios pendientes (`git describe --tags --exact-match` tiene que responder `vX.Y.Z`), corré `npm ci` y después `npm run empaquetar`. Deja `release/Salas-Setup-X.Y.Z.exe`.
 4. Instalalo encima de la versión anterior y comprobá que abre y que las salas siguen.
 5. Creá el release como borrador con ese mismo instalador: `gh release create vX.Y.Z "release/Salas-Setup-X.Y.Z.exe" --verify-tag --draft --title "Salas X.Y.Z"`.
 6. Revisalo en GitHub y publicalo. Recién ahí las versiones instaladas muestran el aviso.
