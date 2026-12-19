@@ -266,7 +266,8 @@ test('la sala muestra quién escucha, sin eventos nuevos ni despertar a nadie', 
   const ana = await enter('Ana');
   const beto = await enter('Beto');
   const presence = (id: string) => rooms.find(room.id).participants.find((each) => each.id === id)!.presence!;
-  assert.deepEqual(presence(ana.id), { waiting: false, lastContactAt: null });
+  assert.equal(presence(ana.id).waiting, false);
+  assert.ok(presence(ana.id).lastContactAt);
   await ana.call('read');
   assert.equal(presence(ana.id).waiting, false);
   assert.ok(presence(ana.id).lastContactAt);
@@ -289,7 +290,8 @@ test('la sala muestra quién escucha, sin eventos nuevos ni despertar a nadie', 
   await remove(beto.id);
   assert.match((await waiting).error, /Ya no estás/);
   await beto.call('room_join');
-  assert.deepEqual(presence(beto.id), { waiting: false, lastContactAt: null });
+  assert.equal(presence(beto.id).waiting, false);
+  assert.ok(presence(beto.id).lastContactAt);
 });
 
 test('room_join dice que la sala no tiene tope', async (t) => {

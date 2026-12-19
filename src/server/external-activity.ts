@@ -38,6 +38,7 @@ export class ExternalActivity {
     return () => {
       // Una salida y un nuevo ingreso no permiten que un finalizador viejo altere la sesión nueva.
       if (this.#entries.get(key) !== entry || !entry.calls.delete(call)) return;
+      entry.lastContactAt = this.#now();
       this.#changed(roomId);
     };
   }

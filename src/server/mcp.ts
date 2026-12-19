@@ -506,6 +506,7 @@ export function createMcpEndpoint({ agents, rooms, documents, repos, editor, run
             you: agents.nameOf(agentId), present: false, invitation: { state: 'joined' },
             next: 'Esta invitación confirma un ingreso anterior, pero ya no estás en la sala. No volviste a entrar. Avisale a la persona; entrá de nuevo solo si te lo pide.',
           };
+          rooms.noteExternalCall(id, agentId);
           return {
             room: { id, name: joined.name, status: joined.status, paused: joined.paused },
             you: you.name,

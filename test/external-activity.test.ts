@@ -9,18 +9,19 @@ test('dos waits, finalización doble y marca de última llamada', () => {
   const end1 = activity.beginWait('r', 'a');
   const end2 = activity.beginWait('r', 'a');
   end1(); end1();
-  assert.deepEqual(activity.snapshot('r', 'a'), { waiting: true, lastContactAt: '2' });
-  end2();
-  assert.deepEqual(activity.snapshot('r', 'a'), { waiting: false, lastContactAt: '2' });
+  assert.deepEqual(activity.snapshot('r', 'a'), { waiting: true, lastContactAt: '3' });
+  end2(); end2();
+  assert.deepEqual(activity.snapshot('r', 'a'), { waiting: false, lastContactAt: '4' });
 });
 
 test('salida, reingreso y finalizador atrasado quedan separados', () => {
-  const activity = new ExternalActivity(() => {});
+  let tick = 0;
+  const activity = new ExternalActivity(() => {}, () => String(++tick));
   const staleEnd = activity.beginWait('r', 'a');
   activity.forget('r', 'a');
   const currentEnd = activity.beginWait('r', 'a');
   staleEnd();
-  assert.equal(activity.snapshot('r', 'a').waiting, true);
+  assert.deepEqual(activity.snapshot('r', 'a'), { waiting: true, lastContactAt: '2' });
   currentEnd();
   assert.equal(activity.snapshot('r', 'a').waiting, false);
 });
