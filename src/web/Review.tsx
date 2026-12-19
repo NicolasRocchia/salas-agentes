@@ -22,7 +22,7 @@ interface ReviewProps {
 }
 
 export function Review({ room, shown, className, closeLabel, onAsk, onClose, onDone }: ReviewProps) {
-  const { view: latest, load, failed } = useChanges(room);
+  const { view: latest, load, refresh, failed } = useChanges(room);
   const [reviewed, setReviewed] = useState<Reviewed | null>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
 
@@ -35,6 +35,7 @@ export function Review({ room, shown, className, closeLabel, onAsk, onClose, onD
     if (!shown) return;
     titleRef.current?.focus();
     setReviewed((seen) => seen && latest && updateReview(seen, latest));
+    if (failed) refresh();
   }, [shown]);
 
   const gone = latest?.files.length === 0 && (!shown || !reviewed);

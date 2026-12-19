@@ -30,5 +30,5 @@ export function useChanges({ id, repoVersion }: Room) {
     return () => window.removeEventListener('focus', refresh);
   }, [refresh, repoVersion]);
 
-  return { view, load, failed };
+  return { view, load, refresh, failed };
 }
