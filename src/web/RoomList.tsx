@@ -38,6 +38,9 @@ export function RoomList({ className, inert, rooms, activeId, unread, disabled, 
       </ul>
       <UpdateNotice />
       <YourName />
+      <p className="credit muted">
+        Powered by <a href="https://pelatech.com.ar" target="_blank" rel="noopener noreferrer">Pelatech</a>
+      </p>
     </nav>
   );
 }
