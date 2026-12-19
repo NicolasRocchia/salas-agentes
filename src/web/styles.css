@@ -229,6 +229,7 @@ label { font-size: 13px; color: var(--muted); }
 .table-scroll { overflow-x: auto; }
 .table-scroll table { border-collapse: collapse; }
 .table-scroll :is(th, td) { padding: 6px 10px; border: 1px solid var(--line); text-align: left; overflow-wrap: normal; }
+.notice > span { white-space: pre-line; }
 .notice { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding-left: var(--indent); color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
 .notice + .notice:not(.day-line, .new-line) { margin-top: -12px; }
 .day-line, .new-line { font-weight: 600; }

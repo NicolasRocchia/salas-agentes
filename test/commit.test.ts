@@ -222,7 +222,7 @@ test('si un hook rechaza el commit, los cambios quedan aplicados y el motivo va 
   assert.deepEqual([answer.status, answer.body.files], [200, []]);
   assert.deepEqual([onDisk('a.ts'), onDisk('nuevo.ts'), git('rev-parse', 'HEAD')], ['A\n', 'n\n', before]);
   assert.equal(git('status', '--porcelain'), 'M a.ts\n?? nuevo.ts');
-  assert.match(events('notice').at(-1)!.body!, /No se commiteó\. Los cambios quedaron aplicados.*el lint no pasa/);
+  assert.match(events('notice').at(-1)!.body!, /No se commiteó\. Los cambios quedaron aplicados.*El mensaje era: “feat: con hook”\..*el lint no pasa/);
   assert.equal(events('repo_commit').length, 0);
   assert.equal(readFileSync(join(root, '.git', 'visto.txt'), 'utf8').trim(), 'clave=[]');
 });
@@ -245,7 +245,7 @@ test('al reabrir, dice qué pasó con un commit interrumpido', async (t) => {
   write('a.ts', 'otra\n');
   git('commit', '-q', '-am', 'revierte feat: a medias');
   new Changes(db, rooms).recover();
-  assert.match(events('notice').at(-1)!.body!, /No pude confirmar si el commit se hizo/);
+  assert.match(events('notice').at(-1)!.body!, /No pude confirmar si el commit se hizo.*El mensaje era: “feat: a medias”\./);
   assert.equal(db.prepare('SELECT COUNT(*) AS total FROM repo_commits').get()!.total, 0);
   assert.ok(existsSync(join(rooms.find(room.id).repo!, 'a.ts')));
 });

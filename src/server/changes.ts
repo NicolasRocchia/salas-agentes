@@ -350,6 +350,7 @@ export class Changes {
     const where = recovered
       ? 'La app se cerró mientras commiteaba y el commit no está en la rama actual: revisá tu carpeta y la pestaña Cambios.'
       : 'Los cambios quedaron aplicados en tu carpeta, sin commitear.';
+    const kept = ` El mensaje era: “${message}”.`;
     const said = result.state !== 'done' && result.output ? ` Esto dijo Git (datos): ${JSON.stringify(result.output)}` : '';
     this.#rooms.change(roomId, (room) => {
       this.#db.prepare('DELETE FROM repo_commits WHERE id = ?').run(id);
@@ -367,8 +368,8 @@ export class Changes {
         author: SYSTEM_ID,
         body:
           result.state === 'failed'
-            ? `No se commiteó. ${where}${said}${note}`
-            : `No pude confirmar si el commit se hizo. Miralo con git log antes de commitear de nuevo.${said}${note}`,
+            ? `No se commiteó. ${where}${kept}${said}${note}`
+            : `No pude confirmar si el commit se hizo. Miralo con git log antes de commitear de nuevo.${kept}${said}${note}`,
         details: { called },
       };
     });
