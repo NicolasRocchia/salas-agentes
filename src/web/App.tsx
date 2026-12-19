@@ -102,7 +102,7 @@ export function App() {
     const previous = previousDrawerRef.current;
     previousDrawerRef.current = drawer;
     const selector = drawer
-      ? `#${drawer} :is(button, input, textarea, select, a[href]):not(:disabled)`
+      ? `#${drawer} :is(button, input, textarea, select, a[href]):not(:disabled, [tabindex="-1"])`
       : focusComposerRef.current
         ? '.composer textarea'
         : previous && `[aria-controls="${previous}"]`;

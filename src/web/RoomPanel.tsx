@@ -29,21 +29,33 @@ export function RoomPanel({ room, tab: wantedTab, onTab, className, onClose }: R
     (id) => id !== 'changes' || room.editor !== null || room.pendingChanges > 0,
   );
   const tab = tabs.includes(wantedTab) ? wantedTab : 'agents';
+  const onTabKey = (event: KeyboardEvent) => {
+    const at = tabs.indexOf(tab);
+    const target = { ArrowRight: at + 1, ArrowLeft: at - 1, Home: 0, End: -1 }[event.key];
+    if (target === undefined) return;
+    event.preventDefault();
+    const next = tabs.at(target % tabs.length)!;
+    onTab(next);
+    document.getElementById(`tab-${next}`)?.focus();
+  };
   return (
     <aside id="room-panel" className={`panel${className}`} aria-label="Agentes, documento y cambios">
-      <div className="tabs" role="tablist" aria-label="Panel de la sala">
-        {tabs.map((id) => (
-          <button
-            key={id}
-            id={`tab-${id}`}
-            role="tab"
-            aria-selected={tab === id}
-            aria-controls="panel-content"
-            onClick={() => onTab(id)}
-          >
-            {TABS[id]}{id === 'changes' && room.pendingChanges > 0 && ` (${room.pendingChanges})`}
-          </button>
-        ))}
+      <div className="tabs">
+        <div className="tab-list" role="tablist" aria-label="Panel de la sala" onKeyDown={onTabKey}>
+          {tabs.map((id) => (
+            <button
+              key={id}
+              id={`tab-${id}`}
+              role="tab"
+              tabIndex={tab === id ? undefined : -1}
+              aria-selected={tab === id}
+              aria-controls="panel-content"
+              onClick={() => onTab(id)}
+            >
+              {TABS[id]}{id === 'changes' && room.pendingChanges > 0 && ` (${room.pendingChanges})`}
+            </button>
+          ))}
+        </div>
         <button className="small" title="Ocultar el panel (Ctrl+Alt+B)" onClick={onClose}>Cerrar</button>
       </div>
       <div id="panel-content" className="panel-content" role="tabpanel" aria-labelledby={`tab-${tab}`}>
