@@ -31,6 +31,15 @@ export function yourTurnOf({ asks, participants, pendingChanges, editor, turn }:
 export const isAskOpen = ({ asks, lastMessageSeq }: Pick<Room, 'asks' | 'lastMessageSeq'>, seq: number): boolean =>
   seq > lastMessageSeq || asks.some((ask) => ask.seq === seq);
 
+const count = (total: number, one: string, many: string): string | false => total > 0 && `${total} ${total === 1 ? one : many}`;
+
+// En la lista de salas va primero lo que frena a un agente.
+export function rowSummary(room: Pick<Room, 'asks' | 'participants' | 'pendingChanges' | 'editor' | 'turn' | 'run'>): string | null {
+  const { files, asks } = yourTurnOf(room);
+  const runs = room.run?.state === 'pending' ? 1 : 0;
+  return [count(runs, 'permiso', 'permisos'), count(asks.length, 'pedido', 'pedidos'), count(files, 'archivo', 'archivos')].filter(Boolean).join(' · ') || null;
+}
+
 export const describeFiles = (files: number): string => `${files === 1 ? '1 archivo' : `${files} archivos`} para aplicar`;
 
 function describeAsks(asks: OpenAsk[]): string {

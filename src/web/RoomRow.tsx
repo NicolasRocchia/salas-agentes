@@ -3,6 +3,7 @@ import type { Participant, Room } from '../shared/types.ts';
 import { renameRoom } from './api.ts';
 import { NameForm } from './NameForm.tsx';
 import { UNREAD_LABEL, type Unread } from './unread.ts';
+import { rowSummary } from './yourTurn.ts';
 
 function describeStatus({ turn, paused, status }: Room): string {
   if (turn) return 'en curso';
@@ -34,6 +35,8 @@ export function RoomRow({ room, active, unread, disabled, onSelect }: RoomRowPro
   const menuRef = useRef<HTMLDivElement>(null);
   const menuId = `room-menu-${room.id}`;
   const status = describeStatus(room);
+  const yourTurn = rowSummary(room);
+  const news = yourTurn ? `Te toca a vos · ${yourTurn}` : unread && UNREAD_LABEL[unread];
 
   if (renaming) {
     return (
@@ -60,7 +63,7 @@ export function RoomRow({ room, active, unread, disabled, onSelect }: RoomRowPro
           {status && <span className={room.turn ? 'room-status running' : 'room-status'}>{status}</span>}
         </span>
         <span className="muted">{describeParticipants(room.participants)}</span>
-        {unread && <span className="room-unread">● {UNREAD_LABEL[unread]}</span>}
+        {news && <span className={yourTurn ? 'room-unread your-turn-mark' : 'room-unread'}>● {news}</span>}
       </button>
       <button className="room-more" autoFocus={closedRef.current} aria-label={`Opciones de ${room.name}`} title="Opciones" popoverTarget={menuId}>
         ⋯

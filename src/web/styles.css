@@ -104,7 +104,8 @@ label { font-size: 13px; color: var(--muted); }
 .room-heading { display: flex; justify-content: space-between; gap: 8px; }
 .room-name { min-width: 0; overflow-wrap: anywhere; font-weight: 500; }
 .room-name.unread { font-weight: 700; }
-.room-unread { font-size: 13px; font-weight: 600; }
+.room-unread { font-size: 13px; font-weight: 600; overflow-wrap: anywhere; }
+.your-turn-mark { color: var(--accent); }
 .room-status { flex: none; color: var(--muted); font-size: 13px; line-height: 20px; }
 .room-status.running { color: var(--accent); }
 

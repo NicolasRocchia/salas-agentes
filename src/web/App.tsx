@@ -9,6 +9,7 @@ import { useLiveRooms } from './useLiveRooms.ts';
 import { useReads } from './useReads.ts';
 import { useSide } from './useSide.ts';
 import { Welcome, type Trial } from './Welcome.tsx';
+import { rowSummary } from './yourTurn.ts';
 
 const LAST_ROOM = 'ultima-sala';
 const readHash = () => location.hash.slice(1);
@@ -131,7 +132,14 @@ export function App() {
   const elsewhere = sidebar.open ? [] : (rooms ?? []).filter((room) => room.id !== activeId);
   const busyElsewhere = elsewhere.some((room) => room.turn || room.status === 'limit');
   const newsElsewhere = elsewhere.some((room) => unreadOf(room, readOf(room.id)));
-  const elsewhereAlert = newsElsewhere ? ', hay mensajes nuevos en otra sala' : busyElsewhere ? ', hay actividad en otra sala' : null;
+  const needsElsewhere = elsewhere.some((room) => rowSummary(room) !== null);
+  const elsewhereAlert = needsElsewhere
+    ? ', otra sala te necesita'
+    : newsElsewhere
+      ? ', hay mensajes nuevos en otra sala'
+      : busyElsewhere
+        ? ', hay actividad en otra sala'
+        : null;
   const sidebarButton = (
     <button
       className="secondary"

@@ -5,7 +5,7 @@ import { normalizeAsk, openAsks, type AskChange } from '../src/server/asks.ts';
 import { openDatabase, transaction } from '../src/server/db.ts';
 import { MAX_RESPONSE_BYTES, sizeOf } from '../src/server/response.ts';
 import { Rooms } from '../src/server/rooms.ts';
-import { announce, isAskOpen, summarize, yourTurnOf } from '../src/web/yourTurn.ts';
+import { announce, isAskOpen, rowSummary, summarize, yourTurnOf } from '../src/web/yourTurn.ts';
 import { setUp as setUpRoom, type Json } from './moderator-setup.ts';
 
 async function setUp(t: TestContext) {
@@ -303,4 +303,15 @@ test('la barra resume lo que espera a la persona', () => {
   const two = { ...room, asks: [ask(1, 'ana', 'x'), ask(2, 'beto', 'y')] };
   assert.equal(summarize(yourTurnOf(two)), '2 pedidos: Ana y Beto');
   assert.deepEqual([1, 3, 8].map((seq) => isAskOpen({ asks: two.asks, lastMessageSeq: 7 }, seq)), [true, false, true]);
+});
+
+test('la lista de salas dice primero lo que frena a un agente', () => {
+  const participants = [{ id: 'ana', name: 'Ana' }] as never;
+  const asks = [1, 2].map((seq) => ({ seq, agentId: 'ana', text: 'x', at: '' }));
+  const room = { participants, asks: [], pendingChanges: 0, editor: 'ana', turn: null, run: null };
+  const run = (state: 'pending' | 'running') => ({ state }) as never;
+  assert.equal(rowSummary(room), null);
+  assert.equal(rowSummary({ ...room, run: run('running') }), null);
+  assert.equal(rowSummary({ ...room, pendingChanges: 1 }), '1 archivo');
+  assert.equal(rowSummary({ ...room, run: run('pending'), asks, pendingChanges: 3 }), '1 permiso · 2 pedidos · 3 archivos');
 });
