@@ -143,15 +143,19 @@ export function Chat({ ref, room, events, panelOpen, sidebarButton, greeting, on
   const shownUpTo = useMemo(() => lastShownSeq(events), [events]);
   const markReadRef = useRef(() => {});
   markReadRef.current = () => {
-    const inView = focused && atEnd && !covered && !searching && !document.querySelector('dialog[open]');
+    const inView = focused && atEnd && !covered && !searching && !document.querySelector('dialog[open], :popover-open');
     if (inView && shownUpTo !== null) onRead(room.id, shownUpTo);
   };
   useEffect(() => markReadRef.current(), [focused, atEnd, covered, searching, room.id, shownUpTo]);
   useEffect(() => {
-    // Al cerrarse un diálogo el foco vuelve a la página: es el momento de mirar de nuevo.
-    const onFocusIn = () => markReadRef.current();
-    document.addEventListener('focusin', onFocusIn);
-    return () => document.removeEventListener('focusin', onFocusIn);
+    // Al cerrarse un diálogo el foco vuelve a la página: es el momento de mirar de nuevo. Una lista puede cerrarse sin moverlo.
+    const lookAgain = () => markReadRef.current();
+    document.addEventListener('focusin', lookAgain);
+    document.addEventListener('toggle', lookAgain, true);
+    return () => {
+      document.removeEventListener('focusin', lookAgain);
+      document.removeEventListener('toggle', lookAgain, true);
+    };
   }, []);
   const mentioned = JSON.stringify(room.participants.map(({ name, adapter, color }) => ({ name, adapter, color })));
   const people = useMemo(() => mentionable(JSON.parse(mentioned)), [mentioned]);
