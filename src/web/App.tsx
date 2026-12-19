@@ -163,7 +163,7 @@ export function App() {
       title="Mostrar u ocultar las salas (Ctrl+B)"
       onClick={toggleSidebar}
     >
-      Salas{elsewhereAlert && <span className="side-alert" role="img" aria-label={elsewhereAlert}> ●</span>}
+      Salas{elsewhereAlert && <span className={needsElsewhere ? 'side-alert your-turn-mark' : 'side-alert'} role="img" aria-label={elsewhereAlert}> ●</span>}
     </button>
   );
 
