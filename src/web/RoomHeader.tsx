@@ -17,49 +17,47 @@ export function RoomHeader({ room, compact, sidebarButton, panelButton }: RoomHe
   const { busy, problem, run } = useAction();
   const agents = room.participants.filter(({ adapter }) => adapter !== 'human');
 
-  const title = (
-    <div className="chat-title">
-      <h1 title={room.name}>{room.name}</h1>
-      <Agents room={room} agents={agents} />
-      {problem && <p className="error" role="alert">{problem}</p>}
-    </div>
-  );
-  if (compact) return <header className="chat-header compact">{title}</header>;
-
+  // Un solo árbol para las dos formas: si React volviera a montar Agents, se perdería el rol que se está escribiendo.
   return (
     <>
-      <header className="chat-header">
-        {sidebarButton}
-        {title}
-        <div className="chat-actions">
-          <button
-            className="plain"
-            aria-haspopup="dialog"
-            title="Repo, reglas y avisos de esta sala"
-            onClick={() => setSettingsOpen(true)}
-          >
-            Ajustes
-          </button>
-          <button
-            className="plain"
-            disabled={busy}
-            title={room.paused ? 'Quita la pausa' : 'Deja terminar el turno y frena lo que sigue'}
-            onClick={() => run(() => (room.paused ? resumeRoom : pauseRoom)(room.id))}
-          >
-            {room.paused ? 'Reanudar' : 'Pausar'}
-          </button>
-          <button
-            className="plain danger"
-            title="Corta el turno ahora, descarta los que esperaban y frena la sala hasta que escribas"
-            disabled={busy || room.status === 'stopped'}
-            onClick={() => run(() => stopRoom(room.id))}
-          >
-            Detener
-          </button>
+      <header className={compact ? 'chat-header compact' : 'chat-header'}>
+        {!compact && sidebarButton}
+        <div className="chat-title">
+          <h1 title={room.name}>{room.name}</h1>
+          <Agents room={room} agents={agents} />
+          {problem && <p className="error" role="alert">{problem}</p>}
         </div>
-        {panelButton}
+        {!compact && (
+          <div className="chat-actions">
+            <button
+              className="plain"
+              aria-haspopup="dialog"
+              title="Repo, reglas y avisos de esta sala"
+              onClick={() => setSettingsOpen(true)}
+            >
+              Ajustes
+            </button>
+            <button
+              className="plain"
+              disabled={busy}
+              title={room.paused ? 'Quita la pausa' : 'Deja terminar el turno y frena lo que sigue'}
+              onClick={() => run(() => (room.paused ? resumeRoom : pauseRoom)(room.id))}
+            >
+              {room.paused ? 'Reanudar' : 'Pausar'}
+            </button>
+            <button
+              className="plain danger"
+              title="Corta el turno ahora, descarta los que esperaban y frena la sala hasta que escribas"
+              disabled={busy || room.status === 'stopped'}
+              onClick={() => run(() => stopRoom(room.id))}
+            >
+              Detener
+            </button>
+          </div>
+        )}
+        {!compact && panelButton}
       </header>
-      {settingsOpen && <RoomSettings room={room} onClose={() => setSettingsOpen(false)} />}
+      {!compact && settingsOpen && <RoomSettings room={room} onClose={() => setSettingsOpen(false)} />}
     </>
   );
 }
