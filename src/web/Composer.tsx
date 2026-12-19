@@ -1,9 +1,11 @@
-import { useEffect, useLayoutEffect, useRef, useState, type DragEvent, type FormEvent, type KeyboardEvent } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type FormEvent, type KeyboardEvent } from 'react';
 import { ADAPTERS } from '../shared/adapters.ts';
 import { mentionedIds, newMentions, recipientsOf } from '../shared/recipients.ts';
-import type { Room } from '../shared/types.ts';
+import type { Participant, Room } from '../shared/types.ts';
 import { postMessage, uploadImage } from './api.ts';
 import { describeChip, describeRecipients } from './audience.ts';
+import { complete, completionAt } from './completion.ts';
+import { Completions } from './Completions.tsx';
 import { prepare, type Prepared } from './prepared.ts';
 import { describeQuiet } from './presence.ts';
 import { useNow } from './useNow.ts';
@@ -20,6 +22,8 @@ interface PendingImage {
   preview: string;
   id: string | null;
 }
+
+const COMPLETIONS_ID = 'completions';
 
 const draftKey = (roomId: string) => `borrador:${roomId}`;
 
@@ -117,8 +121,22 @@ export function Composer({ room, compact, prepared, greeting, onGreetingUsed, on
   const agents = room.participants.filter(({ adapter }) => adapter !== 'human');
   const called = agents.filter(({ id }) => recipients.includes(id)).map(({ name }) => name);
   const inWords = compact && called.length > 0;
+  // null si el foco no está en el campo o hay texto elegido.
+  const [caret, setCaret] = useState<number | null>(null);
+  const [choice, setChoice] = useState(0);
+  const [dismissed, setDismissed] = useState(-1);
+  // Sin agents a propósito: si uno entra o sale con la lista abierta, moverla haría que Enter elija a otro, y cerrarla, que mande el mensaje.
+  const found = useMemo(() => (caret === null ? null : completionAt(draft, caret, agents)), [draft, caret]);
+  const completion = sending || found?.start === dismissed ? null : found;
+  const chosen = completion ? Math.min(choice, completion.options.length - 1) : 0;
   const now = useNow();
   const quiet = draft.trim() === '' && images.length === 0 ? null : describeQuiet(room.participants, recipients, mentioned, now);
+
+  const moveCaret = (position: number | null) => {
+    if (position === caret) return;
+    setCaret(position);
+    setChoice(0);
+  };
 
   const changeDraft = (value: string) => {
     setDraft(value);
@@ -126,6 +144,10 @@ export function Composer({ room, compact, prepared, greeting, onGreetingUsed, on
   };
 
   const write = (next: string, caret: number) => {
+    if (next === draft) {
+      focusAt(caret);
+      return;
+    }
     if (next.length > MAX_MESSAGE_CHARS) {
       setProblem('No entra: el mensaje ya tiene el largo máximo.');
       inputRef.current?.focus();
@@ -148,6 +170,7 @@ export function Composer({ room, compact, prepared, greeting, onGreetingUsed, on
   const focusAt = (position: number) => {
     inputRef.current?.focus();
     inputRef.current?.setSelectionRange(position, position);
+    moveCaret(position);
   };
 
   const mention = (name: string) => {
@@ -166,9 +189,28 @@ export function Composer({ room, compact, prepared, greeting, onGreetingUsed, on
     if (sending || pending.length === 0) return;
     usedRef.current = prepared.length;
     const next = pending.reduce(prepare, draft);
-    if (next === draft) focusAt(draft.length);
-    else write(next, next.length);
+    write(next, next.length);
   }, [prepared, sending]);
+
+  const pick = ({ name }: Participant) => {
+    const next = complete(draft, completion!, name);
+    setDismissed(completion!.start);
+    write(next.text, next.caret);
+  };
+
+  const onCompletionKey = (event: KeyboardEvent): boolean => {
+    const modified = event.ctrlKey || event.altKey || event.metaKey;
+    if (!completion || event.nativeEvent.isComposing || event.shiftKey || (modified && event.key !== 'Enter')) return false;
+    const { start, options } = completion;
+    const step = { ArrowDown: 1, ArrowUp: options.length - 1 }[event.key];
+    if (step !== undefined) setChoice((chosen + step) % options.length);
+    else if (event.key === 'Escape') setDismissed(start);
+    else if (event.key === 'Enter' || event.key === 'Tab') {
+      if (!event.repeat) pick(options[chosen]!);
+    } else return false;
+    event.preventDefault();
+    return true;
+  };
 
   const send = async () => {
     if (!canSend) return;
@@ -196,6 +238,7 @@ export function Composer({ room, compact, prepared, greeting, onGreetingUsed, on
   };
 
   const onKeyDown = (event: KeyboardEvent) => {
+    if (onCompletionKey(event)) return;
     if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return;
     event.preventDefault();
     // El Enter que activó un botón puede seguir apretado cuando el foco llega al campo.
@@ -227,21 +270,34 @@ export function Composer({ room, compact, prepared, greeting, onGreetingUsed, on
           ))}
         </ul>
       )}
-      <textarea
-        id="message"
-        ref={inputRef}
-        autoFocus={agents.length > 0}
-        rows={1}
-        maxLength={MAX_MESSAGE_CHARS}
-        placeholder="Escribí a la sala…"
-        value={draft}
-        readOnly={sending}
-        onChange={(event) => changeDraft(event.target.value)}
-        onKeyDown={onKeyDown}
-        onPaste={(event) => {
-          if (!sending && addImages([...event.clipboardData.files])) event.preventDefault();
-        }}
-      />
+      <div className="composer-field">
+        {completion && <Completions id={COMPLETIONS_ID} options={completion.options} chosen={chosen} onChoose={setChoice} onPick={pick} />}
+        <textarea
+          id="message"
+          ref={inputRef}
+          autoFocus={agents.length > 0}
+          rows={1}
+          maxLength={MAX_MESSAGE_CHARS}
+          placeholder="Escribí a la sala…"
+          value={draft}
+          readOnly={sending}
+          aria-autocomplete="list"
+          aria-controls={completion ? COMPLETIONS_ID : undefined}
+          aria-activedescendant={completion ? `${COMPLETIONS_ID}-${chosen}` : undefined}
+          onChange={(event) => {
+            const { value, selectionStart } = event.target;
+            changeDraft(value);
+            moveCaret(selectionStart);
+            if (value.length < draft.length || value[selectionStart - 1] === '@') setDismissed(-1);
+          }}
+          onSelect={({ currentTarget: { selectionStart, selectionEnd } }) => moveCaret(selectionStart === selectionEnd ? selectionStart : null)}
+          onBlur={() => moveCaret(null)}
+          onKeyDown={onKeyDown}
+          onPaste={(event) => {
+            if (!sending && addImages([...event.clipboardData.files])) event.preventDefault();
+          }}
+        />
+      </div>
       <input
         ref={fileRef}
         type="file"

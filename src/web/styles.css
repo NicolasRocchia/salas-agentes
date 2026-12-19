@@ -347,7 +347,11 @@ button.section-title:hover { text-decoration: underline; text-underline-offset: 
 .quiet-agents { margin: 0; font-size: 13px; }
 .panel:not(.side-drawer) .tabs .small { display: none; }
 .composer > p { margin: 0; }
+.composer-field { position: relative; display: flex; }
 .composer textarea { field-sizing: content; max-height: 200px; resize: none; }
+.completions { position: absolute; bottom: calc(100% + 4px); left: 0; z-index: 2; min-width: min(240px, 100%); max-width: 100%; max-height: min(264px, 40dvh); margin: 0; padding: 4px; overflow-y: auto; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--bg); list-style: none; }
+.completions li { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 36px; padding: 0 12px; border-radius: 6px; font-weight: 600; overflow-wrap: anywhere; cursor: pointer; }
+.completions [aria-selected='true'] { background: var(--selected); }
 /* Ancho fijo: si cambiara con el motivo, el campo saltaría al empezar y al terminar cada turno. */
 .blind-slot { flex: 0 1 190px; min-width: 0; }
 .blind-option { display: flex; width: fit-content; align-items: center; gap: 8px; min-height: 44px; color: var(--text); cursor: pointer; }
