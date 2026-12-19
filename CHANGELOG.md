@@ -8,10 +8,13 @@ Qué cambió en cada versión de Salas, escrito para quien la usa. La más nueva
 
 - Al pie de la lista de salas, un enlace a Pelatech, que se abre en tu navegador.
 - Una línea sobre el cuadro de texto, **Te toca a vos**, junta los archivos para aplicar y lo que cada agente necesita de vos. Se abre para ver el detalle, ir al mensaje o marcarlo como listo.
+- Windows avisa también cuando un agente te pide algo, cuando quiere correr un comando y cuando te contesta un agente que entró por su cuenta.
+- En el panel de cada sala, **Avisos de Windows** deja elegir si querés todos, solo los que te necesitan o ninguno.
 
 ### Cambiado
 
 - Al aplicar los cambios, la sala le da la palabra sola al agente que edita. Ya no hace falta escribirle que aplicaste, salvo que el aviso del chat lo pida.
+- Cambió la forma de atender el clic en un aviso de Windows, que no siempre volvía a Salas.
 
 ## 0.4.0 - 2026-12-18
 
