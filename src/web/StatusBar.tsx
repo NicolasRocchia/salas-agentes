@@ -46,7 +46,7 @@ export function StatusBar({ room }: { room: Room }) {
   const blind = describeBlind(room);
   if (!turn && !wait && !blind) return null;
   return (
-    <div className="status-bar">
+    <div className={turn ? 'status-bar thinking' : 'status-bar'}>
       <span role="status">{[blind, turn && `${name} está pensando.`, wait, describeQueue(room)].filter(Boolean).join(' ')}</span>
       {turn && <Elapsed since={turn.startedAt} />}
     </div>

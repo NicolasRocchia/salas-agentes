@@ -121,7 +121,7 @@ function AgentCard({ room, agent, open, onToggle }: AgentCardProps) {
   const waiting = position === 0 ? 'Sigue' : position > 0 ? 'En cola' : idle;
 
   return (
-    <li className={turn ? 'agent thinking' : 'agent'}>
+    <li className="agent">
       <button className="agent-row" aria-expanded={open} aria-controls={`agent-detail-${agent.id}`} onClick={onToggle}>
         <span className="agent-dot" style={{ background: agent.color ?? 'var(--muted)' }} />
         <span className="agent-name" style={{ color: agent.color ?? undefined }}>{agent.name}</span>

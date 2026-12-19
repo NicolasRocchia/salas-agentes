@@ -192,7 +192,7 @@ function Review({ room, view, outdated, onView, onRefresh, onClose }: ReviewProp
         {called && !room.paused && <p className="muted">Al aplicar, le avisa a {called.name}.</p>}
         <div className="row">
           <button
-            className="primary"
+            className="primary approve"
             disabled={blocked || conflicts > 0}
             onClick={() => run(async () => finish(await applyChanges(room.id, token)))}
           >

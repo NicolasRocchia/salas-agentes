@@ -49,7 +49,7 @@ export function RunRequest({ room, run, onShowChanges }: RunRequestProps) {
       {problem && <p className="error" role="alert">{problem}</p>}
       <div className="pending-actions">
         <button
-          className="primary"
+          className="primary approve"
           disabled={stale || !view}
           aria-disabled={busy}
           onClick={() => answer(() => approveRun(room.id, run.id, view!.token))}

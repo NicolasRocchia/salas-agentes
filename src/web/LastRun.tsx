@@ -48,7 +48,7 @@ function Result({ room, run, result }: { room: Room; run: Run; result: string })
   const current = run.repoVersion === room.repoVersion;
   return (
     <>
-      <p className={run.state === 'passed' && current ? undefined : 'sensitive'}>
+      <p className={run.state !== 'passed' ? 'danger' : current ? undefined : 'sensitive'}>
         <Command text={run.command} /> {result}
         {current ? '.' : ', con una versión anterior de los cambios.'}
       </p>
