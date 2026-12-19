@@ -39,7 +39,7 @@ export const pendingKeys = ({ run, asks, files }: YourTurn): string[] => [
   ...(files > 0 ? ['files'] : []),
 ];
 
-const count = (total: number, one: string, many: string): string | false => total > 0 && `${total} ${total === 1 ? one : many}`;
+const count = (total: number, one: string, many: string): string | false => total > 0 && `${total}\u00a0${total === 1 ? one : many}`;
 
 // En la lista de salas va primero lo que frena a un agente.
 export function rowSummary(room: Parameters<typeof yourTurnOf>[0]): string | null {

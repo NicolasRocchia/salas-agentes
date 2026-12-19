@@ -318,6 +318,6 @@ test('la lista de salas dice primero lo que frena a un agente', () => {
   const run = (state: 'pending' | 'running') => ({ state }) as never;
   assert.equal(rowSummary(room), null);
   assert.equal(rowSummary({ ...room, run: run('running') }), null);
-  assert.equal(rowSummary({ ...room, pendingChanges: 1 }), '1 archivo');
-  assert.equal(rowSummary({ ...room, run: run('pending'), asks, pendingChanges: 3 }), '1 permiso · 2 pedidos · 3 archivos');
+  assert.equal(rowSummary({ ...room, pendingChanges: 1 }), '1\u00a0archivo');
+  assert.equal(rowSummary({ ...room, run: run('pending'), asks, pendingChanges: 3 }), '1\u00a0permiso · 2\u00a0pedidos · 3\u00a0archivos');
 });

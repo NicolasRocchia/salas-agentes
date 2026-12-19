@@ -188,8 +188,8 @@ label { font-size: 13px; color: var(--muted); }
 .now.held { color: var(--text); }
 .now > strong { font-weight: 600; }
 .now p { max-width: 760px; margin: 0; }
-.now-text { display: flex; flex-wrap: wrap; grid-column: 2; align-items: baseline; gap: 0 4px; }
-.now .plain { margin-block: -11px; color: var(--text); text-decoration: underline; text-underline-offset: 4px; }
+.now-text { display: flex; flex-wrap: wrap; grid-column: 2; align-items: baseline; gap: 0 12px; }
+.now .plain { margin: -11px -8px; color: var(--text); text-decoration: underline; text-underline-offset: 4px; }
 .message:is(.own, .found) { margin: -10px calc(-1 * var(--gutter)); padding: 10px var(--gutter); }
 .message.own { background: var(--own); }
 .message.found { outline: 2px solid var(--text); outline-offset: -2px; }
