@@ -26,6 +26,10 @@ Qué cambió en cada versión de Salas, escrito para quien la usa. La más nueva
 - Cada archivo dice cuántas líneas suma y quita, y se abre al tocarlo. Arriba van los que conviene mirar bien, como los que se borran o están en conflicto.
 - **Pedir ajuste**, en cada archivo, deja escrito en el cuadro de texto el nombre del agente y el del archivo.
 - Si el agente cambia algo mientras revisás, ves cuántos archivos cambiaron. Al pedirlos quedan arriba, sin cerrar los que tenías abiertos.
+- En **Documento**, **Leer** lo abre con formato y te deja ir de una sección a otra. También podés tocar una sección de la lista. Si ahí tocás **Editar**, seguís donde estabas.
+- Si un agente cambia el documento mientras lo leés, el texto no se mueve: te avisa y lo ves cuando quieras, sin perder el lugar.
+- Descartar tu borrador del documento ahora pide confirmación.
+- Al escribir `@` en el cuadro de texto aparecen los agentes. Se eligen con las flechas, y se completan con Enter o Tab.
 - En la bienvenida, **Probar ahora** es el único botón grande, y crear una sala vacía pasó a ser un enlace.
 
 ### Corregido
@@ -38,7 +42,7 @@ Qué cambió en cada versión de Salas, escrito para quien la usa. La más nueva
 - Si descartabas un archivo, se perdía el mensaje de commit que había propuesto el agente. El que escribís vos ahora también se conserva al cerrar la revisión o cambiar de sala.
 - Si el commit fallaba, se perdía su mensaje. Ahora queda en el aviso del chat.
 - Si cambiabas de rama mientras revisabas y después descartabas un archivo, se podía commitear en la rama nueva sin aviso.
-- Un doble clic en **Descartar**, **Descartar todo**, **Borrar todos** o **Descartarlos** confirmaba solo.
+- Un doble clic en **Descartar**, **Descartar todo**, **Borrar todos** o **Descartarlos** confirmaba solo. Dejar apretado Enter, también.
 
 ## 0.5.0 - 2026-12-19
 
