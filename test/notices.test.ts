@@ -4,7 +4,6 @@ import { test } from 'node:test';
 import { passNote } from '../src/shared/passes.ts';
 import type { EventType, RoomEvent } from '../src/shared/types.ts';
 import { freeName, type Names } from '../src/web/agentNames.ts';
-import { initialsByName, initialsOf } from '../src/web/initials.ts';
 import { groupPasses, lastOwnSeq } from '../src/web/notices.ts';
 import { firstNewSeq, isForYou, lastShownSeq, unreadOf } from '../src/web/unread.ts';
 
@@ -79,19 +78,6 @@ test('el mismo agente dos veces seguidas se nombra una sola', () => {
 
 test('solo cuenta como pase el cierre de un turno', () => {
   assert.deepEqual(shown([event('message', 'Claude', { body: passNote('Claude') }), pass('Visual')]), []);
-});
-
-test('las iniciales no se repiten entre nombres parecidos', () => {
-  const initials = initialsByName(['Claude', 'Claude-Code', 'Claude-2', 'Clara', 'Nico', 'DM', 'Visual', 'Vigia']);
-  assert.deepEqual([...initials.values()], ['Cl', 'CC', 'C2', 'Ca', 'Ni', 'Dm', 'Vi', 'Vg']);
-  assert.equal(new Set(initials.values()).size, initials.size);
-});
-
-test('las iniciales de un nombre de una letra, vacío o con más repetidos que opciones', () => {
-  assert.equal(initialsOf('A'), 'A');
-  assert.equal(initialsOf('---'), '?');
-  assert.equal(initialsOf('ñandú'), 'Ña');
-  assert.deepEqual([...initialsByName(['Ab', 'ab', 'AB']).values()], ['Ab', 'A', 'Ab']);
 });
 
 test('solo se pliega lo anterior al último mensaje propio', () => {

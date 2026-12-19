@@ -4,7 +4,6 @@ import { AddAgentDialog } from './AddAgent.tsx';
 import { attachmentUrl, pauseRoom, resumeRoom, retryTurn, stopRoom } from './api.ts';
 import { Composer } from './Composer.tsx';
 import { daysOf, describeDay } from './days.ts';
-import { initialsByName, initialsOf } from './initials.ts';
 import { MessageBody } from './MessageBody.tsx';
 import { mentionable, type Mentionable } from './mentions.ts';
 import { describeNotice, groupPasses, lastOwnSeq } from './notices.ts';
@@ -49,8 +48,6 @@ export function Chat({ ref, room, events, panelOpen, sidebarButton, greeting, on
   const [addingAgent, setAddingAgent] = useState(false);
   const { busy, problem, run } = useAction();
   const { responders, maxAgentMessagesPerRound, unlimited } = room.rules;
-  const names = room.participants.map(({ name }) => name).join('\n');
-  const initials = useMemo(() => initialsByName(names.split('\n')), [names]);
   const notices = useMemo(() => groupPasses(events ?? []), [events]);
   const days = useMemo(() => daysOf(events ?? [], notices), [events, notices]);
   const today = useToday();
@@ -238,7 +235,6 @@ export function Chat({ ref, room, events, panelOpen, sidebarButton, greeting, on
                 foldable={event.seq < answeredUpTo}
                 open={opened[event.seq]}
                 onOpen={(open) => setOpened((before) => ({ ...before, [event.seq]: open }))}
-                initials={initials.get(event.authorName) ?? initialsOf(event.authorName)}
                 agentName={room.participants.find(({ id }) => id === event.turn?.agentId)?.name}
                 onRetry={canRetry(room, events, event) ? () => retryTurn(room.id, event.turn!.id) : null}
                 onAddress={
@@ -360,13 +356,12 @@ interface EventItemProps {
   found: boolean;
   askOpen: boolean;
   asked: boolean;
-  initials: string;
   agentName: string | undefined;
   onRetry: (() => Promise<unknown>) | null;
   onAddress: (() => void) | null;
 }
 
-function EventItem({ event, notice, people, foldable, open, onOpen, forYou, found, askOpen, asked, initials, agentName, onRetry, onAddress }: EventItemProps) {
+function EventItem({ event, notice, people, foldable, open, onOpen, forYou, found, askOpen, asked, agentName, onRetry, onAddress }: EventItemProps) {
   const sentAt = new Date(event.createdAt);
   const color = event.authorColor ?? undefined;
   if (event.type !== 'message') {
@@ -393,17 +388,15 @@ function EventItem({ event, notice, people, foldable, open, onOpen, forYou, foun
       data-seq={event.seq}
       tabIndex={asked ? -1 : undefined}
     >
-      <div className="avatar" style={{ background: color }} aria-hidden="true">{initials}</div>
-      <div className="message-content">
-        <div className="message-author">
-          <span style={{ color }}>{event.authorName}</span>
-          {event.author === 'human' && <span className="muted">vos</span>}
-          {event.blind && <span className="blind-mark">a ciegas</span>}
-          {forYou && <span className="for-you-mark">para vos</span>}
-          <time className="muted" dateTime={event.createdAt} title={dateTimeFormat.format(sentAt)}>
-            {timeFormat.format(sentAt)}
-          </time>
-        </div>
+      <div className="message-author">
+        <span style={{ color }}>{event.authorName}</span>
+        <time className="muted" dateTime={event.createdAt} title={dateTimeFormat.format(sentAt)}>
+          {timeFormat.format(sentAt)}
+        </time>
+        {event.blind && <span className="muted">a ciegas</span>}
+        {forYou && <span>para vos</span>}
+      </div>
+      <div>
         {event.body?.trim() && (
           <MessageBody text={event.body} people={people} foldable={foldable} open={open} onOpen={onOpen} />
         )}
