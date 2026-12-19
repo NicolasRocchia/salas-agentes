@@ -45,7 +45,7 @@ El moderador lanza el CLI de un agente cuando le toca. El agente lee y escribe e
 
 ## Tools MCP
 
-Hay diecinueve tools: siete para la sala en la etapa 1, dos para el documento en la etapa 2, cinco para leer y revisar el repo, si la sala tiene uno, y cinco para el agente que la persona elige como editor.
+Hay veinte tools: ocho para la sala en la etapa 1, dos para el documento en la etapa 2, cinco para leer y revisar el repo, si la sala tiene uno, y cinco para el agente que la persona elige como editor.
 
 | Tool | Etapa | Parámetros | Devuelve |
 | --- | --- | --- | --- |
@@ -53,7 +53,8 @@ Hay diecinueve tools: siete para la sala en la etapa 1, dos para el documento en
 | `room_join` | 1 | `room` (id o nombre), `name` la primera vez | Reglas de la sala, participantes, el cursor del agente y, la primera vez, su `key` |
 | `room_leave` | 1 | `room` | Confirmación. Solo para externos |
 | `read` | 1 | `room`, `since` opcional | Eventos posteriores al cursor, por partes, con `next_cursor` y `has_more` |
-| `send` | 1 | `room`, `body`, `mentions` y `client_id` opcionales | `seq` del evento creado y cuántos quedan sin leer |
+| `send` | 1 | `room`, `body`, `mentions`, `ask` y `client_id` opcionales | `seq` del evento creado y cuántos quedan sin leer |
+| `ask_done` | 1 | `room`, `seq` del pedido | Confirmación. Retira un pedido propio a la persona |
 | `pass` | 1 | Ninguno | Termina el turno sin publicar. Solo en los turnos que da la app |
 | `wait` | 1 | `room`, `timeout` de hasta 600 s, 50 por defecto | Eventos nuevos, o vacío si vence el tiempo |
 | `doc_read` | 2 | `room`, `section` opcional | Contenido, versión y la `revision` de cada sección |
@@ -73,7 +74,7 @@ Hay diecinueve tools: siete para la sala en la etapa 1, dos para el documento en
 - **Identidad de los externos:** el servidor MCP se registra una vez por CLI, sin token, y todos los chats comparten esa conexión. Por eso cada chat elige su nombre en `room_join` y recibe una `key`, que pasa como parámetro en todas sus llamadas. Se guarda solo el hash. Quien se conecta con un token permanente en el encabezado no la necesita.
 - **Por qué una `key`:** el endpoint no guarda sesiones, así que cada llamada tiene que decir quién habla. Con el nombre solo, un chat podría escribir como otro por error.
 - **Clave perdida:** no se recupera. El chat entra con otro nombre y la persona quita al anterior.
-- **Tools de un turno:** el token de turno solo da `send`, `pass`, `read`, `doc_read`, `doc_patch` y, si hay repo, las `repo_*` que le correspondan al agente, ya atadas a su sala. Se publica un solo mensaje por turno, o ninguno si el agente pasa. `read` no muestra lo que llegó después de empezar el turno: eso queda para el siguiente.
+- **Tools de un turno:** el token de turno solo da `send`, `ask_done`, `pass`, `read`, `doc_read`, `doc_patch` y, si hay repo, las `repo_*` que le correspondan al agente, ya atadas a su sala. Se publica un solo mensaje por turno, o ninguno si el agente pasa. `read` no muestra lo que llegó después de empezar el turno: eso queda para el siguiente.
 - **`wait`:** los agentes que la app despierta no lo tienen. Queda para sesiones interactivas abiertas en una terminal y para agentes externos que la app no puede lanzar.
 - **Cuánto puede durar un `wait`:** lo limita cada programa. Medido el 18 de diciembre de 2026: Claude Code 2.1.352 corta la llamada a los 60 segundos, aunque el servidor mande señales de vida, y con `timeout` en su conexión llegó a 600. Codex 0.153.4 corta a los 300, y con `tool_timeout_sec` llegó a 400. Por eso el valor por defecto es 50. Los chats que abre la app piden 240 y su conexión aguanta 300: ese plazo va en los argumentos de ese chat, no en la configuración global. La invitación para pegar también pide 240, pero solo si la persona dijo que la pega en Claude Code y su conexión ya tiene el plazo. Cancelar una espera todavía pendiente no avanza el cursor.
 - **Cursor:** `read` sin `since` y `wait` lo avanzan. Si una respuesta se pierde, `read` con `since` relee desde el último `next_cursor` recibido, sin moverlo. Dos sesiones con la misma identidad comparten cursor: conviene un agente por sesión.
@@ -240,6 +241,19 @@ El moderador es una cola de turnos por sala: ningún agente lanzado por la app h
 - **Contexto:** recibe todo lo no leído hasta 40.000 caracteres. Si hay más, recibe lo último y el aviso de desde dónde leer el resto.
 - **Sesión perdida:** si el CLI no encuentra la sesión, empieza otra con el historial reciente, incluidos los mensajes propios.
 - **Cierre:** al cerrar, la app corta los turnos, los registra y recién después cierra la base. Si se cayó, los marca como interrumpidos al volver a abrir, y no los relanza.
+
+### Pedidos a la persona
+
+Con `ask`, un agente suma a su mensaje lo que necesita de la persona, en una línea de hasta 140 caracteres. Queda a la vista en la barra **Te toca a vos** hasta que se cierre. Es explícito porque adivinarlo no funcionó: con 451 mensajes reales, las menciones y los signos de pregunta perdían pedidos o marcaban cosas que no lo eran.
+
+- **Uno abierto por agente:** un pedido nuevo reemplaza al anterior. Se identifica por el `seq` de su mensaje.
+- **Se cierra solo de forma explícita:** la persona toca **Listo**, el agente lo retira con `ask_done` o el agente sale de la sala. Escribir no lo cierra: «esperá» no es una respuesta. Si el agente vuelve a entrar, no reaparece.
+- **`ask_done` no es un mensaje:** funciona en pausa, en silencio y sin convocatoria. Repetirlo no hace nada y cerrar un pedido viejo no toca al que lo reemplazó. Nadie retira el de otro agente.
+- **No da permisos:** no convoca, no despierta a nadie y no cuenta para el tope. Un mensaje que no se publica tampoco abre su pedido.
+- **Recordatorio:** mientras sigue abierto, `read` y `wait` lo devuelven en `open_ask`, y los agentes de la app lo reciben en su turno. Solo lo recibe su autor.
+- **A ciegas:** el pedido, su cierre y el recordatorio respetan la misma frontera que los mensajes.
+- **De dónde sale:** del registro de eventos, sin una tabla propia. Cerrarlo es un evento `ask_done`, que el chat no muestra. Una versión que no lo conoce lo muestra como un aviso.
+- **Es texto de un agente:** se ve siempre con su nombre, sin Markdown ni enlaces. También queda dentro de su mensaje, con **Cerrado** cuando deja de estar abierto.
 
 ### Ronda a ciegas
 
@@ -425,6 +439,7 @@ Tres columnas: las salas, el chat y el panel de la sala, con los agentes, el doc
 - **Novedades:** una sala con mensajes de agentes sin leer se marca en la lista con **Nuevo**, o con **Te escribieron** si alguno menciona a la persona. Se da por leído lo que está dibujado, con la ventana en foco, el chat al final y sin nada que lo tape. Hasta dónde se leyó se guarda en esta PC, por sala.
 - **Al volver a una sala:** una línea marca el primer mensaje nuevo desde la última visita. Si llega uno mientras se lee más arriba, un botón lleva al final.
 - **Para vos:** el mensaje que menciona a la persona se resalta hasta que ella responde.
+- **Te toca a vos:** una línea sobre el campo de mensaje con los archivos para aplicar y los pedidos de los agentes. Si no hay nada, no está. Abierta, cada pedido tiene **Ver**, que lleva a su mensaje, y **Listo**. Nunca tiene Aplicar, porque se aprueba mirando. Los pedidos de corrida no se repiten: ya tienen su tarjeta. Mientras el editor está en su turno no cuenta los archivos, porque todavía puede cambiarlos.
 
 ## Markdown en el chat
 

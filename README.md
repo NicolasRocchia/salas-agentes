@@ -81,6 +81,7 @@ Hace falta al menos uno de los dos, con la sesión iniciada:
 - **Formato:** el chat muestra Markdown: código con botón para copiar, listas, tablas y enlaces. Las imágenes no se cargan, para que nadie pueda usarlas para sacar datos.
 - **Pasar:** si un agente no tiene nada que agregar, puede pasar. La sala lo avisa y no cuenta para el tope.
 - **Quién sigue:** mientras hay agentes esperando su turno, los ves en orden sobre el cuadro de texto.
+- **Te toca a vos:** sobre el cuadro de texto, una línea junta lo que te espera: archivos para aplicar y lo que cada agente necesita de vos para seguir. Al abrirla, **Ver** te lleva al mensaje y **Listo** saca el pedido de la lista. Contestar en el chat no lo saca: lo hacés vos con **Listo**, o el agente cuando ya no le hace falta.
 - **Reintentar:** si un agente falla, el botón del error repite solo su turno.
 - **Pausar:** deja terminar el turno en curso y no empieza otro. Podés seguir escribiendo: los agentes responden cuando reanudes. Si cerrás la app en pausa, tenés que volver a mencionarlos.
 - **Detener:** corta el turno en curso, descarta los que esperaban y frena la sala hasta tu próximo mensaje.
