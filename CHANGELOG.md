@@ -2,6 +2,20 @@
 
 Qué cambió en cada versión de Salas, escrito para quien la usa. La más nueva va arriba.
 
+## Sin publicar
+
+### Cambiado
+
+- Lo que te espera está junto en una pestaña nueva del panel, **Te toca**: comandos para aceptar o rechazar, pedidos de los agentes y archivos para aplicar. Antes ocupaba lugar en el chat, que ahora queda libre para leer.
+- Una sala con algo pendiente se abre en **Te toca**. Si ocultás el panel, una línea sobre el cuadro de texto te lo resume y lo abre.
+- **Responder**, en cada pedido, te deja lista la mención del agente en el cuadro de texto.
+- El panel derecho es más ancho en pantallas grandes.
+
+### Corregido
+
+- En una ventana chica, un doble clic en **Cerrar**, en el panel, podía detener la sala: el segundo caía en **Detener**.
+- Dejar apretado Enter al elegir a quién mencionar podía mandar el mensaje.
+
 ## 0.5.0 - 2026-12-19
 
 ### Agregado
