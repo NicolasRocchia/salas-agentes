@@ -3,7 +3,7 @@ import type { Room, RoomEvent, Via } from '../shared/types.ts';
 import { AddAgentDialog } from './AddAgent.tsx';
 import { attachmentUrl, retryTurn } from './api.ts';
 import { Composer } from './Composer.tsx';
-import { daysOf, describeDay } from './days.ts';
+import { dateTimeFormat, daysOf, describeDay, timeFormat } from './days.ts';
 import { MessageBody } from './MessageBody.tsx';
 import { mentionable, type Mentionable } from './mentions.ts';
 import { describeNotice, groupPasses, lastOwnSeq } from './notices.ts';
@@ -20,8 +20,6 @@ import { YourTurnBar } from './YourTurnBar.tsx';
 const END_MARGIN = 16;
 // Lo que ocupa el botón que lleva al final, que flota sobre la charla.
 const JUMP_HEIGHT = 56;
-const timeFormat = new Intl.DateTimeFormat('es-AR', { hour: '2-digit', minute: '2-digit' });
-const dateTimeFormat = new Intl.DateTimeFormat('es-AR', { dateStyle: 'short', timeStyle: 'short' });
 
 export interface ChatHandle {
   showMessage: (seq: number) => void;

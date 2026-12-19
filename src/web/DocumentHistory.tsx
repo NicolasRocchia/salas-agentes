@@ -1,11 +1,10 @@
 import { useEffect, useState } from 'react';
 import type { DocumentVersion, DocumentView } from '../shared/types.ts';
 import { fetchComparison, fetchVersions, restoreVersion } from './api.ts';
+import { dateTimeFormat } from './days.ts';
 import { Dialog } from './Dialog.tsx';
 import { Diff } from './Diff.tsx';
 import { useAction } from './useAction.ts';
-
-const dateFormat = new Intl.DateTimeFormat('es-AR', { dateStyle: 'short', timeStyle: 'short' });
 
 interface DocumentHistoryProps {
   roomId: string;
@@ -63,7 +62,7 @@ export function DocumentHistory({ roomId, view, load, onClose }: DocumentHistory
                   Versión {item.version} · <span style={{ color: item.authorColor ?? undefined }}>{item.authorName}</span>
                   {item.section && ` · ${item.section}`}
                 </span>
-                <span className="muted">{dateFormat.format(new Date(item.createdAt))} · {item.reason}</span>
+                <span className="muted">{dateTimeFormat.format(new Date(item.createdAt))} · {item.reason}</span>
               </button>
               {selected?.version === item.version && (
                 <>

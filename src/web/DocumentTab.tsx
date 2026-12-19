@@ -3,6 +3,7 @@ import type { DocumentBackup, DocumentFile, DocumentView, Room } from '../shared
 import { deleteBackups, discardFile, importFile, restoreVersion } from './api.ts';
 import { isSecondClick } from './clicks.ts';
 import { CopyButton } from './CopyButton.tsx';
+import { dateTimeFormat } from './days.ts';
 import { Diff } from './Diff.tsx';
 import { DocumentEditor } from './DocumentEditor.tsx';
 import { DocumentHistory } from './DocumentHistory.tsx';
@@ -112,7 +113,7 @@ function Backups({ roomId, view, load }: BackupsProps) {
               <li key={backup.name}>
                 <span className="section-title">{backup.name}</span>
                 <span className="muted">
-                  {new Date(backup.modifiedAt).toLocaleString()} · {sizeLabel(backup.bytes)}
+                  {dateTimeFormat.format(new Date(backup.modifiedAt))} · {sizeLabel(backup.bytes)}
                 </span>
                 <CopyButton text={view.path.slice(0, -'documento.md'.length) + backup.name} label="Copiar ruta" />
                 <button className="small" disabled={busy} onClick={() => remove([backup])}>

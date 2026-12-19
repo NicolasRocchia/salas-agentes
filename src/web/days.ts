@@ -5,7 +5,8 @@ const dayFormat = new Intl.DateTimeFormat('es-AR', { weekday: 'long', day: 'nume
 const dayWithYearFormat = new Intl.DateTimeFormat('es-AR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 const shortDayFormat = new Intl.DateTimeFormat('es-AR', { day: 'numeric', month: 'numeric' });
 const shortDayWithYearFormat = new Intl.DateTimeFormat('es-AR', { day: 'numeric', month: 'numeric', year: 'numeric' });
-const timeFormat = new Intl.DateTimeFormat('es-AR', { hour: '2-digit', minute: '2-digit' });
+export const timeFormat = new Intl.DateTimeFormat('es-AR', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+export const dateTimeFormat = new Intl.DateTimeFormat('es-AR', { dateStyle: 'short', timeStyle: 'short', hourCycle: 'h23' });
 
 const dayBefore = (day: number, count: number): number => {
   const date = new Date(day);

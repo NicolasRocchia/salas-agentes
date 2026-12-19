@@ -23,10 +23,11 @@ test('el día se dice como lo diría una persona', () => {
 });
 
 test('un pedido de otro día dice cuál', () => {
-  assert.doesNotMatch(describeMoment(at(2026, 12, 19, 9, 5), today), /,/);
-  assert.match(describeMoment(at(2026, 12, 18, 23, 5), today), /^ayer, 11:05/);
-  assert.match(describeMoment(at(2026, 12, 15, 9, 5), today), /^15\/12, 0?9:05/);
-  assert.match(describeMoment(at(2025, 12, 15, 9, 5), today), /^15\/12\/2025, 0?9:05/);
+  assert.equal(describeMoment(at(2026, 12, 19, 9, 5), today), '09:05');
+  assert.equal(describeMoment(at(2026, 12, 19, 0, 5), today), '00:05');
+  assert.match(describeMoment(at(2026, 12, 18, 23, 5), today), /^ayer, 23:05$/);
+  assert.match(describeMoment(at(2026, 12, 15, 9, 5), today), /^15\/12, 09:05$/);
+  assert.match(describeMoment(at(2025, 12, 15, 9, 5), today), /^15\/12\/2025, 09:05$/);
 });
 
 test('cada día empieza en lo primero que se ve, sin contar lo que el chat no muestra', () => {
