@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type MouseEvent } from 'react';
 import type { AdapterId } from '../shared/adapters.ts';
 import { createFirstRoom, Refusal } from './api.ts';
 import { Chat } from './Chat.tsx';
@@ -94,6 +94,13 @@ export function App() {
     if (!sidebar.docked) sidebar.setOpen(false);
     if (!panel.docked) panel.setOpen(false);
   };
+  const sides = `${sidebar.open} ${panel.open}`;
+  const sidesBeforeRef = useRef(sides);
+  // Si un clic abrió o cerró un lateral, el segundo de un doble clic cae en lo que quedó en ese lugar, como Detener.
+  const ignoreRepeatedClick = (event: MouseEvent) => {
+    if (event.detail < 2) sidesBeforeRef.current = sides;
+    else if (sidesBeforeRef.current !== sides) event.stopPropagation();
+  };
   const drawer = !sidebar.docked && sidebar.open ? 'room-list' : !panel.docked && panel.open ? 'room-panel' : null;
   const previousDrawerRef = useRef<string | null>(null);
   const focusComposerRef = useRef(false);
@@ -167,7 +174,7 @@ export function App() {
   }, [connected, activeId, subscribe]);
 
   return (
-    <div className="layout">
+    <div className="layout" onClickCapture={ignoreRepeatedClick}>
       {drawer && <div className="side-backdrop" onClick={closeDrawers} />}
       <RoomList
         className={sidebar.className}
