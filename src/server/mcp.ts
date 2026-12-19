@@ -2,7 +2,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { toNodeHandler } from '@modelcontextprotocol/node';
 import { createMcpHandler, McpServer } from '@modelcontextprotocol/server';
 import * as z from 'zod/v4';
-import { MAX_COMMAND_CHARS, MAX_COMMIT_CHARS } from '../shared/types.ts';
+import { MAX_COMMAND_CHARS, MAX_COMMIT_CHARS, MAX_MESSAGE_CHARS } from '../shared/types.ts';
 import { MAX_ASK_CHARS } from './asks.ts';
 import { MAX_ATTACHMENTS } from './attachments.ts';
 import { describeAsk, describeEvents, describeRun, kindOf } from './describe.ts';
@@ -55,7 +55,7 @@ const key = z
   .describe('La key que te devolvió room_join. Va en todas las llamadas, salvo que tu conexión ya tenga un token propio');
 const body = z
   .string()
-  .max(100_000)
+  .max(MAX_MESSAGE_CHARS)
   .regex(/\S/, 'El mensaje está vacío.')
   .describe('Texto del mensaje, en Markdown. No se muestran imágenes ni HTML');
 const mentions = z

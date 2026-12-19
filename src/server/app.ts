@@ -7,6 +7,7 @@ import { ADAPTER_IDS, MAX_MODEL_CHARS, MODEL_PATTERN, type AdapterId } from '../
 import { WINDOW_HEADER } from '../shared/network.ts';
 import {
   ALERT_LEVELS,
+  MAX_MESSAGE_CHARS,
   MAX_MESSAGES_PER_ROUND,
   MAX_ROLE_CHARS,
   type AlertLevel,
@@ -202,7 +203,7 @@ export async function createApp(options: AppOptions): Promise<FastifyInstance> {
           type: 'object',
           required: ['body', 'clientId'],
           properties: {
-            body: { type: 'string', maxLength: 100_000 },
+            body: { type: 'string', maxLength: MAX_MESSAGE_CHARS },
             clientId: { type: 'string', minLength: 1, maxLength: 64 },
             blind: { type: 'boolean' },
             attachments: { type: 'array', maxItems: MAX_ATTACHMENTS, items: { type: 'string', maxLength: 64 } },

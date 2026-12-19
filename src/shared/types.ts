@@ -1,6 +1,7 @@
 export type RoomStatus = 'idle' | 'running' | 'limit' | 'stopped';
 
 export const MAX_MESSAGES_PER_ROUND = 30;
+export const MAX_MESSAGE_CHARS = 100_000;
 export const MAX_ROLE_CHARS = 500;
 export const MAX_COMMAND_CHARS = 300;
 export const MAX_COMMIT_CHARS = 2000;

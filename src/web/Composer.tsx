@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type FormEvent, type KeyboardEvent } from 'react';
 import { ADAPTERS } from '../shared/adapters.ts';
 import { mentionedIds, newMentions, recipientsOf } from '../shared/recipients.ts';
-import type { Participant, Room } from '../shared/types.ts';
+import { MAX_MESSAGE_CHARS, type Participant, type Room } from '../shared/types.ts';
 import { postMessage, uploadImage } from './api.ts';
 import { describeChip, describeRecipients } from './audience.ts';
 import { complete, completionAt } from './completion.ts';
@@ -10,7 +10,6 @@ import { prepare, type Prepared } from './prepared.ts';
 import { describeQuiet } from './presence.ts';
 import { useNow } from './useNow.ts';
 
-const MAX_MESSAGE_CHARS = 100_000;
 const MAX_IMAGES = 4;
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 const IMAGE_TYPES = 'image/png,image/jpeg,image/webp,image/gif';
