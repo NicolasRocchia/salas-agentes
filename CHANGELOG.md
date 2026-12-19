@@ -10,9 +10,15 @@ Qué cambió en cada versión de Salas, escrito para quien la usa. La más nueva
 - Una línea sobre el cuadro de texto, **Te toca a vos**, junta los archivos para aplicar y lo que cada agente necesita de vos. Se abre para ver el detalle, ir al mensaje o marcarlo como listo.
 - Windows avisa también cuando un agente te pide algo, cuando quiere correr un comando y cuando te contesta un agente que entró por su cuenta.
 - En el panel de cada sala, **Avisos de Windows** deja elegir si querés todos, solo los que te necesitan o ninguno.
+- La lista de salas marca con **Te toca a vos** las que te necesitan, y dice si hay permisos, pedidos o archivos.
+- El chat separa los mensajes por día: **Hoy**, **Ayer** o la fecha.
+- De cada agente que entró por su cuenta ves hace cuánto fue su última actividad. Si le das la palabra a uno que no está escuchando, te avisa.
 
 ### Cambiado
 
+- Debajo del cuadro de texto se entiende mejor a quién le das la palabra y por qué **A ciegas** no está disponible.
+- **Pausar**, **Detener** y **¿Entró pero no responde?** explican mejor qué hacer.
+- Las pestañas del panel se recorren con las flechas del teclado.
 - Al aplicar los cambios, la sala le da la palabra sola al agente que edita. Ya no hace falta escribirle que aplicaste, salvo que el aviso del chat lo pida.
 - Cambió la forma de atender el clic en un aviso de Windows, que no siempre volvía a Salas.
 
