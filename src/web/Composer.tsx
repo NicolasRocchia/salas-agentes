@@ -3,6 +3,7 @@ import { ADAPTERS } from '../shared/adapters.ts';
 import { mentionedIds, newMentions, recipientsOf } from '../shared/recipients.ts';
 import type { Room } from '../shared/types.ts';
 import { postMessage, uploadImage } from './api.ts';
+import { describeChip } from './audience.ts';
 import { describeQuiet } from './presence.ts';
 import { useNow } from './useNow.ts';
 
@@ -109,6 +110,7 @@ export function Composer({ room, prepared, greeting, onGreetingUsed, onSend }: C
   const unavailable = whyNotBlind(room);
   const recipients = recipientsOf(room, draft, blind);
   const mentioned = mentionedIds(room.participants, draft);
+  const agents = room.participants.filter(({ adapter }) => adapter !== 'human');
   const now = useNow();
   const quiet = draft.trim() === '' && images.length === 0 ? null : describeQuiet(room.participants, recipients, mentioned, now);
 
@@ -255,24 +257,31 @@ export function Composer({ room, prepared, greeting, onGreetingUsed, onSend }: C
       </div>
       <div className="composer-options">
       <div className="audience">
-        <span className="muted" role="status">
-          {recipients.length > 0 ? 'Le llega a' : 'No convoca a nadie. Mencioná a alguien:'}
-        </span>
-        {room.participants.filter(({ adapter }) => adapter !== 'human').map(({ id, name, muted }) => (
-          <button
-            key={id}
-            type="button"
-            className={mentioned.includes(id) ? 'small chosen' : recipients.includes(id) ? 'small reaches' : 'small'}
-            disabled={sending}
-            aria-pressed={mentioned.includes(id)}
-            title={muted ? `${name} está en silencio` : mentioned.includes(id) ? `${name} ya está mencionado` : `Mencionar a ${name}`}
-            aria-label={`Mencionar a ${name}${recipients.includes(id) ? ', le llega' : ''}`}
-            onClick={() => mention(name)}
-          >
-            {recipients.includes(id) && <span aria-hidden="true">✓ </span>}
-            {name}
-          </button>
-        ))}
+        {agents.length > 0 && (
+          <span className="muted" role="status">
+            {recipients.length > 0 ? 'Le das la palabra a' : 'No le das la palabra a nadie. Tocá un nombre:'}
+          </span>
+        )}
+        {agents.map((agent) => {
+          const { id, name } = agent;
+          const isMentioned = mentioned.includes(id);
+          const isCalled = recipients.includes(id);
+          return (
+            <button
+              key={id}
+              type="button"
+              className={isMentioned ? 'small chosen' : isCalled ? 'small reaches' : 'small'}
+              disabled={sending}
+              aria-pressed={isMentioned}
+              title={describeChip({ room, agent, mentioned: isMentioned, blind, anyMentioned: agents.some((other) => mentioned.includes(other.id)) })}
+              aria-label={`Mencionar a ${name}${isCalled ? ', le das la palabra' : ''}`}
+              onClick={() => mention(name)}
+            >
+              {isCalled && <span aria-hidden="true">✓ </span>}
+              {name}
+            </button>
+          );
+        })}
       </div>
       <div className="blind-option">
         <label title={unavailable ?? undefined}>

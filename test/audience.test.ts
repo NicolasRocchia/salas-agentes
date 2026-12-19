@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { ExternalPresence, Participant } from '../src/shared/types.ts';
+import { describeChip } from '../src/web/audience.ts';
 import { describePresence, describeQuiet } from '../src/web/presence.ts';
 
 const NOW = Date.parse('2026-12-19T12:00:00.000Z');
@@ -42,4 +43,19 @@ test('avisa si a quien le das la palabra no está escuchando', () => {
   assert.equal(quiet(all), null);
   assert.match(quiet(all, [dm])!, /^DM no está escuchando/);
   assert.match(quiet([vigia, dm])!, /^Vigia y DM/);
+});
+
+test('cada nombre explica por qué le das la palabra', () => {
+  const said = (over: Partial<Parameters<typeof describeChip>[0]>, responders: 'all' | 'mentioned' = 'mentioned') =>
+    describeChip({
+      room: { rules: { responders, maxAgentMessagesPerRound: 6, unlimited: false } },
+      agent: { name: 'Ana', adapter: 'codex', muted: false }, mentioned: false, blind: false, anyMentioned: false, ...over,
+    });
+  assert.equal(said({}), 'Darle la palabra a Ana');
+  assert.equal(said({ mentioned: true, anyMentioned: true }), 'Ya le das la palabra. Para quitarla, borrá su @');
+  assert.equal(said({ mentioned: true, anyMentioned: true }, 'all'), 'Responden todos por las reglas de la sala');
+  assert.equal(said({ blind: true }, 'all'), 'A ciegas responden todos los agentes de la app');
+  assert.equal(said({ blind: true, anyMentioned: true }, 'all'), 'Darle la palabra a Ana');
+  assert.equal(said({ blind: true, agent: { name: 'DM', adapter: 'external', muted: false } }), 'A ciegas responden solo los agentes de la app');
+  assert.equal(said({ agent: { name: 'Ana', adapter: 'codex', muted: true } }, 'all'), 'Ana está en silencio');
 });
