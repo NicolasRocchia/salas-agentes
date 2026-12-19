@@ -164,21 +164,21 @@ function ProgramRow({ adapter, target, onState }: ProgramRowProps) {
           </details>
         </>
       )}
-      {shown?.state === 'outdated' && (
-        <>
-          <p className="muted">
-            Actualizá el plazo para que tu chat pueda escuchar de a 4 minutos. Así gasta menos. Vale para los chats que abras
-            después.
-          </p>
-          <div className="row">
-            <button type="button" className="secondary" onClick={() => void change('update')}>Actualizar conexión</button>
-          </div>
-        </>
-      )}
       {connected && (
         <details>
           <summary>Ver detalles</summary>
           <p className="muted">Si tu chat no ve a Salas, puede que ese proyecto use otra configuración.</p>
+          {shown?.state === 'outdated' && (
+            <>
+              <p className="muted">
+                Si tu chat gasta uso mientras escucha, como en las versiones viejas de Claude Code, actualizá la conexión: va a
+                esperar de a 4 minutos, en lugar de 50 segundos. Vale para los chats que abras después.
+              </p>
+              <div className="row">
+                <button type="button" className="small" onClick={() => void change('update')}>Actualizar conexión</button>
+              </div>
+            </>
+          )}
           <div className="row">
             <button type="button" className="small" onClick={() => setRemoving(true)}>Quitar la conexión</button>
           </div>

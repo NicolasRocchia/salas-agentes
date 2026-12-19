@@ -31,11 +31,10 @@ export function describeConnection(adapter: AdapterId, connection: ProgramConnec
     case 'absent':
       return `Falta conectar ${label} a Salas. Se hace una sola vez.`;
     case 'same':
+    case 'outdated':
       if (justDone === 'connect') return `✓ ${label} quedó conectado. Pegá la invitación en tu chat. Si todavía no ve a Salas, abrí uno nuevo y pegala ahí.`;
       if (justDone === 'update') return `✓ ${label} quedó actualizado. Elegilo en «¿Dónde la vas a pegar?» y pegá la invitación en un chat nuevo.`;
       return `✓ ${label} está configurado para usar Salas.`;
-    case 'outdated':
-      return `✓ ${label} está configurado para usar Salas, pero la conexión se puede mejorar.`;
     case 'different':
       return `${label} ya tiene una conexión llamada "${name}", pero es distinta.`;
     case 'unreadable':

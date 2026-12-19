@@ -13,7 +13,7 @@ test('cada estado de la conexión tiene su texto, y configurado nunca se confund
   assert.equal(describeConnection('claude-code', { state: 'same' }, target), '✓ Claude Code está configurado para usar Salas.');
   assert.match(describeConnection('claude-code', { state: 'same' }, target, 'connect'), /^✓ Claude Code quedó conectado\. Pegá la invitación/);
   assert.match(describeConnection('claude-code', { state: 'same' }, target, 'update'), /^✓ Claude Code quedó actualizado\. Elegilo en «¿Dónde la vas a pegar\?» y pegá la invitación en un chat nuevo\.$/);
-  assert.match(describeConnection('claude-code', { state: 'outdated' }, target), /^✓ Claude Code está configurado para usar Salas, pero/);
+  assert.equal(describeConnection('claude-code', { state: 'outdated' }, target), describeConnection('claude-code', { state: 'same' }, target));
   assert.match(describeConnection('codex', { ...conflict, difference: 'server', address: 'https://x.com', fields: [] }, target), /llamada "salas", pero es distinta/);
   assert.equal(describeConnection('codex', { state: 'unreadable' }, target), 'No pude revisar la configuración de Codex.');
   for (const state of ['absent', 'same', 'unreadable', 'missing-program'] as const) {
