@@ -36,6 +36,14 @@ test('solo los enlaces http y https se pueden abrir, y muestran su dirección', 
   for (const link of links) assert.match(link, /title="https:\/\/[^"]+" target="_blank" rel="noopener noreferrer"/);
 });
 
+test('una nota al pie se ve aunque el texto no la llame', () => {
+  assert.equal(render('## Notas\n\n[^1]: Borra **todo**.'), '<h2>Notas</h2>\n<p>[^1]: Borra <strong>todo</strong>.</p>');
+  assert.match(render('[^uno]:\n    ```\n    rm\n    ```'), /^\[\^uno\]: .*<code>rm\n<\/code>/s);
+  const called = render('Cuidado[^1].\n\n[^1]: Borra todo.');
+  assert.equal(called.split('Borra todo.').length, 2, 'si la llama, va una sola vez, al final');
+  assert.match(called, /Notas al pie/);
+});
+
 test('pinta las menciones a quienes están en la sala, con la regla del servidor', async () => {
   const { mentionable } = (await vite.ssrLoadModule('/mentions.ts')) as typeof import('../src/web/mentions.ts');
   const people = mentionable([
