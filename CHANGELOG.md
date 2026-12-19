@@ -2,6 +2,12 @@
 
 Qué cambió en cada versión de Salas, escrito para quien la usa. La más nueva va arriba.
 
+## Sin publicar
+
+### Agregado
+
+- Al pie de la lista de salas, un enlace a Pelatech, que se abre en tu navegador.
+
 ## 0.4.0 - 2026-12-18
 
 ### Agregado
