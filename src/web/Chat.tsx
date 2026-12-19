@@ -9,16 +9,16 @@ import { mentionable, type Mentionable } from './mentions.ts';
 import { describeNotice, groupPasses, lastOwnSeq } from './notices.ts';
 import { RoomHeader } from './RoomHeader.tsx';
 import { RoomSearch, type Found } from './RoomSearch.tsx';
-import { RunCard } from './RunCard.tsx';
+import { StatusLine } from './StatusLine.tsx';
+import { describeActivity } from './statusText.ts';
 import { firstNewSeq, isForYou, lastShownSeq } from './unread.ts';
-import { StatusBar } from './StatusBar.tsx';
 import { useAction } from './useAction.ts';
 import { useToday } from './useNow.ts';
 import { isAskOpen } from './yourTurn.ts';
 import { YourTurnBar } from './YourTurnBar.tsx';
 
 const END_MARGIN = 16;
-// Lo que ocupa «Mensajes nuevos», que flota sobre el final del chat.
+// Lo que ocupa el botón que lleva al final, que flota sobre la charla.
 const JUMP_HEIGHT = 56;
 const timeFormat = new Intl.DateTimeFormat('es-AR', { hour: '2-digit', minute: '2-digit' });
 const dateTimeFormat = new Intl.DateTimeFormat('es-AR', { dateStyle: 'short', timeStyle: 'short' });
@@ -154,6 +154,7 @@ export function Chat({ ref, room, events, panelOpen, sidebarButton, greeting, on
   }, []);
   const mentioned = JSON.stringify(room.participants.map(({ name, adapter, color }) => ({ name, adapter, color })));
   const people = useMemo(() => mentionable(JSON.parse(mentioned)), [mentioned]);
+  const below = [unread && 'Mensajes nuevos', describeActivity(room)].filter(Boolean).join('. ');
 
   return (
     <>
@@ -211,9 +212,10 @@ export function Chat({ ref, room, events, panelOpen, sidebarButton, greeting, on
               />
             </Fragment>
           ))}
+          {events && <StatusLine room={room} />}
         </div>
       </div>
-      {unread && !atEnd && (
+      {below && !atEnd && (
         <button
           className="small jump-new"
           onClick={() => {
@@ -221,11 +223,9 @@ export function Chat({ ref, room, events, panelOpen, sidebarButton, greeting, on
             scrollRef.current?.focus();
           }}
         >
-          ↓ Mensajes nuevos
+          ↓ {below}
         </button>
       )}
-      {room.run?.state === 'running' && <RunCard room={room} run={room.run} />}
-      <StatusBar room={room} />
       {!panelOpen && <YourTurnBar room={room} onOpen={onShowPending} />}
       <Composer
         room={room}

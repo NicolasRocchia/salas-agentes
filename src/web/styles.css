@@ -160,19 +160,26 @@ label { font-size: 13px; color: var(--muted); }
 .messages { flex: 1; display: flex; flex-direction: column-reverse; min-height: 0; overflow-y: auto; scrollbar-gutter: stable; }
 .message-list { --indent: 120px; display: flex; flex-direction: column; gap: 20px; margin-bottom: auto; padding: 24px var(--gutter); }
 .messages:focus-visible { outline-offset: -2px; }
-.message { display: grid; grid-template-columns: calc(var(--indent) - 16px) minmax(0, 1fr); gap: 0 16px; }
+.message, .now { display: grid; grid-template-columns: calc(var(--indent) - 16px) minmax(0, 1fr); gap: 0 16px; }
+.now { align-items: baseline; color: var(--muted); overflow-wrap: anywhere; }
+.now.held { color: var(--text); }
+.now > strong { font-weight: 600; }
+.now p { max-width: 760px; margin: 0; }
+.now-text { display: flex; flex-wrap: wrap; grid-column: 2; align-items: baseline; gap: 0 4px; }
+.now .plain { margin-block: -11px; color: var(--text); text-decoration: underline; text-underline-offset: 4px; }
 .message:is(.own, .found) { margin: -10px calc(-1 * var(--gutter)); padding: 10px var(--gutter); }
 .message.own { background: var(--own); }
 .message.found { outline: 2px solid var(--text); outline-offset: -2px; }
 .message.for-you { box-shadow: -9px 0 var(--bg), -12px 0 var(--text); }
 ::highlight(search) { background-color: var(--line-strong); }
 ::highlight(search-found) { background-color: var(--text); color: var(--bg); }
-.jump-new { align-self: center; margin: -44px 0 8px; position: relative; z-index: 1; background: var(--selected); }
+.jump-new { align-self: center; max-width: calc(100% - 24px); margin: -44px 0 8px; position: relative; z-index: 1; overflow: hidden; background: var(--selected); text-overflow: ellipsis; white-space: nowrap; }
 .message-author { display: flex; flex-direction: column; align-items: flex-start; font-weight: 600; overflow-wrap: anywhere; }
 .message-author > :not(:first-child) { font-size: 12px; line-height: 16px; }
 @container (max-width: 480px) {
   .message-list { --indent: 0px; }
-  .message { grid-template-columns: minmax(0, 1fr); }
+  .message, .now { grid-template-columns: minmax(0, 1fr); }
+  .now-text { grid-column: 1; }
   .message-author { flex-flow: row wrap; align-items: baseline; gap: 0 8px; }
 }
 .message-body { overflow-wrap: anywhere; }
@@ -206,9 +213,6 @@ label { font-size: 13px; color: var(--muted); }
 .new-line::after { content: ''; flex: 1; height: 1px; background: currentColor; }
 .turn-error { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 14px; border: 1px solid var(--danger); border-radius: 8px; color: var(--danger); }
 .turn-error > span { flex: 1 1 240px; min-width: 0; overflow-wrap: anywhere; }
-
-.status-bar { display: flex; align-items: center; gap: 10px; padding: 10px var(--gutter); border-top: 1px solid var(--line); }
-.status-bar.thinking { color: var(--muted); }
 
 .panel { display: flex; flex: none; flex-direction: column; width: clamp(324px, 26vw, 372px); min-width: 0; min-height: 0; background: var(--panel); border-left: 1px solid var(--line); }
 .panel h2 { margin: 0; font-size: 15px; font-weight: 600; }
@@ -270,9 +274,6 @@ label { font-size: 13px; color: var(--muted); }
 
 .repo-path { overflow-wrap: anywhere; font-size: 13px; }
 .repo-form { display: flex; flex-direction: column; gap: 8px; }
-.run-card { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 6px var(--gutter); border-top: 1px solid var(--line); }
-.run-card > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.run-card .error { flex-basis: 100%; }
 .command-text { font: 13px/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; direction: ltr; unicode-bidi: bidi-override; }
 .run-requested { margin: 0 -20px; padding: 10px 20px; background: var(--bg); }
 .run-requested .command-text { font-size: 15px; }

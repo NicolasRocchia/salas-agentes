@@ -9,5 +9,5 @@ export function Elapsed({ since }: { since: string }) {
   }, []);
 
   const seconds = Math.max(0, Math.floor((now - Date.parse(since)) / 1000));
-  return <span className="mono">{Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, '0')}</span>;
+  return <span role="timer">{Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, '0')}</span>;
 }
