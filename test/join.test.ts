@@ -159,7 +159,7 @@ test('quitar a un agente termina su espera, y puede volver donde estaba', async 
   const ana = await enter('Ana');
   await ana.call('read');
   const spy = t.mock.method(rooms, 'waitForUnread');
-  const waiting = ana.call('wait');
+  const waiting = ana.call('wait', { timeout: 600 });
   await until(() => spy.mock.callCount() === 1);
   const response = await remove(ana.id);
   assert.equal(response.statusCode, 200);
@@ -181,7 +181,7 @@ test('volver enseguida no revive la espera anterior ni pierde mensajes', async (
   const ana = await enter('Ana');
   await ana.call('read');
   const spy = t.mock.method(rooms, 'waitForUnread');
-  const old = ana.call('wait');
+  const old = ana.call('wait', { timeout: 600 });
   await until(() => spy.mock.callCount() === 1);
   rooms.leave(room.id, ana.id, 'human');
   rooms.join(room.id, ana.id);

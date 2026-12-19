@@ -223,7 +223,7 @@ test('cancelar una espera no marca nada como leído', async (t) => {
   await claude.call('read');
   const spy = t.mock.method(rooms, 'waitForUnread');
   const controller = new AbortController();
-  const waiting = claude.call('wait', {}, controller.signal).catch((error: Error) => error.name);
+  const waiting = claude.call('wait', { timeout: 600 }, controller.signal).catch((error: Error) => error.name);
   await until(() => spy.mock.callCount() === 1);
   controller.abort();
   assert.equal(await waiting, 'AbortError');
@@ -280,7 +280,7 @@ test('el servidor cierra aunque haya esperas abiertas', async (t) => {
   await claude.call('room_join');
   await claude.call('read');
   const spy = t.mock.method(rooms, 'waitForUnread');
-  const waiting = claude.call('wait').catch(() => null);
+  const waiting = claude.call('wait', { timeout: 600 }).catch(() => null);
   await until(() => spy.mock.callCount() === 1);
   const start = Date.now();
   await app.close();
