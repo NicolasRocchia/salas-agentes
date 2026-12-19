@@ -326,13 +326,16 @@ test('cambiar la regla no convoca ni revoca por mensajes anteriores', async (t) 
 });
 
 test('una mención vale hasta el próximo mensaje de la persona, y wait no despierta por una vencida', async (t) => {
-  const { rooms, room, external, post, say } = await setUp(t);
+  const { rooms, room, external, agents, post, say } = await setUp(t);
   rule(rooms, room.id, 'mentioned');
+  const other = agents.idByToken(agents.create('Otro').token)!;
+  rooms.join(room.id, other);
   say('@Externo mirá');
   rooms.readUnread(room.id, external);
   post('empiezo');
   post('terminé');
-  say('@Externo otra');
+  say('@Otro ¿y vos?');
+  rooms.postMessage({ roomId: room.id, author: other, body: '@Externo fijate' });
   say('dejalo');
   const signal = new AbortController().signal;
   assert.deepEqual((await rooms.waitForUnread(room.id, external, 50, signal)).events, []);
@@ -399,6 +402,54 @@ test('un encargo de la persona admite un solo mensaje después de que ella escri
   say('y otra más');
   post('terminé');
   assert.throws(() => post('algo más'), /Nadie te convocó/);
+});
+
+test('wait despierta por un encargo que llegó mientras el agente estaba ocupado, si todavía puede contestarlo', async (t) => {
+  const { rooms, room, external, agents, post, say } = await setUp(t);
+  rooms.setRules(room.id, { responders: 'mentioned' });
+  rooms.join(room.id, agents.idByToken(agents.create('Otro').token)!);
+  rooms.readUnread(room.id, external);
+  const wait = async () => {
+    const { events } = await rooms.waitForUnread(room.id, external, 50, new AbortController().signal);
+    return events.map(({ body }) => body);
+  };
+
+  say('@Externo investigá esto');
+  say('@Otro revisá aquello');
+  assert.deepEqual(await wait(), ['@Externo investigá esto', '@Otro revisá aquello']);
+  assert.deepEqual(await wait(), []);
+  post('terminé');
+
+  say('@Externo algo más');
+  say('otra cosa');
+  post('hecho');
+  assert.deepEqual(await wait(), []);
+});
+
+test('un encargo que quedó detrás de una ronda a ciegas despierta recién cuando termina', async (t) => {
+  const { adapter, rooms, room, external, addAgent, post, say } = await setUp(t);
+  rooms.setRules(room.id, { responders: 'mentioned' });
+  addAgent('Ana');
+  addAgent('Beto');
+  rooms.readUnread(room.id, external);
+  let finish = () => {};
+  adapter.scripts.push(
+    async (turn) => void (await turn.say('primera')),
+    async (turn) => {
+      await new Promise<void>((resolve) => (finish = resolve));
+      await turn.say('segunda');
+    },
+  );
+  const wait = (ms: number) => rooms.waitForUnread(room.id, external, ms, new AbortController().signal);
+
+  say('@Externo investigá esto');
+  rooms.postMessage({ roomId: room.id, author: 'human', body: '¿Qué opinan?', clientId: crypto.randomUUID(), blind: true });
+  await until(() => adapter.turns.length === 2);
+  assert.deepEqual((await wait(50)).events, []);
+  const waiting = wait(3000);
+  finish();
+  assert.ok((await waiting).events.some(({ body }) => body === '@Externo investigá esto'));
+  post('terminé');
 });
 
 test('silenciar, quitar o detener cancela el encargo, y una mención de otro agente no lo crea', async (t) => {

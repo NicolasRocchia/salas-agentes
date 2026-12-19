@@ -605,7 +605,7 @@ export class Rooms {
     if (room.participants.find(({ id }) => id === agentId)?.muted) return 'Estás en silencio en esta sala';
     if (room.status === 'stopped') return 'La sala está detenida hasta que escriba la persona';
     if (this.#blindRounds.has(room.id)) return 'Hay una ronda a ciegas en curso';
-    if (!this.#isCalled(room.id, agentId) && !this.#owesReply(room.id, agentId)) return NOT_CALLED;
+    if (!this.#mayAnswer(room.id, agentId)) return NOT_CALLED;
     return room.status === 'limit' || roundIsFull(room) ? LIMIT_REACHED : null;
   }
 
@@ -1196,7 +1196,12 @@ export class Rooms {
     return row!.seq as number;
   }
 
-  // Un solo criterio para despertar y para publicar: de esta ronda, posterior a since y visible.
+  // Un solo criterio para publicar y para despertar, que solo cuenta lo que el agente no leyó.
+  #mayAnswer(roomId: string, agentId: string, since = 0): boolean {
+    return this.#isCalled(roomId, agentId, since) || this.#owesReply(roomId, agentId, since);
+  }
+
+  // De esta ronda, posterior a since y visible.
   #isCalled(roomId: string, agentId: string, since = 0): boolean {
     const from = Math.max(since, this.#roundStart(roomId) - 1);
     return (
@@ -1214,12 +1219,13 @@ export class Rooms {
   }
 
   // La persona lo mencionó y después escribió otra cosa: le queda un mensaje para contestar.
-  #owesReply(roomId: string, agentId: string): boolean {
+  #owesReply(roomId: string, agentId: string, since = 0): boolean {
     const row = this.#db
       .prepare(
         `WITH asked AS (
            SELECT MAX(e.seq) AS seq FROM events e, json_each(${CALLED}) AS c
            WHERE e.room_id = :room AND e.type = 'message' AND e.author = :human AND c.value = :agent
+             AND e.seq > :since AND e.seq <= :visible
              AND EXISTS (SELECT 1 FROM json_each(e.meta, '$.mentions') WHERE value = :agent)
          ), moved AS (
            SELECT MIN(e.seq) AS seq FROM events e, asked
@@ -1234,7 +1240,7 @@ export class Rooms {
            )
          )`,
       )
-      .get({ room: roomId, human: HUMAN_ID, agent: agentId });
+      .get({ room: roomId, human: HUMAN_ID, agent: agentId, since, visible: this.#visibleTo(roomId) });
     return row !== undefined;
   }
 
@@ -1347,9 +1353,10 @@ export class Rooms {
       const check = () => {
         try {
           this.requireMember(roomId, agentId);
+          if (this.#blindRounds.has(roomId)) return;
           // Otra espera del mismo agente pudo haberse llevado los mensajes.
           const cursor = this.cursor(roomId, agentId);
-          const called = this.#isCalled(roomId, agentId, cursor);
+          const called = this.#mayAnswer(roomId, agentId, cursor);
           const due = Math.max(this.#unfinished.get(key) ?? 0, this.#unblocked.get(key) ?? 0);
           if (!called && cursor >= due) return;
           const page = this.readUnread(roomId, agentId);
