@@ -75,3 +75,31 @@ test('nombre e historial se guardan juntos y sobreviven al reinicio', (t) => {
   assert.equal(second.rooms.find(room.id).name, 'Después');
   assert.deepEqual(second.rooms.eventsSince(room.id, 0), after);
 });
+
+test('un agente que usa el nombre anterior sigue en su sala, y nunca pasa a otra que tome ese nombre', (t) => {
+  const { db, rooms, agents } = openRooms(tempDir(t));
+  onEnd(t, () => db.close());
+  const agent = agents.idByToken(agents.create('Ana').token)!;
+  const first = rooms.create('Revisión');
+  rooms.join(first.id, agent);
+  rooms.rename(first.id, 'Cierre');
+  rooms.rename(first.id, 'Cierre final');
+  for (const name of ['revision', 'Cierre', 'Cierre final', first.id]) assert.equal(rooms.findFor(agent, name).id, first.id, name);
+  assert.throws(() => rooms.find('Revisión'), /No existe esa sala/);
+
+  const second = rooms.create('Revisión');
+  assert.equal(rooms.find('Revisión').id, second.id);
+  assert.equal(rooms.findFor(agent, 'Revisión').id, first.id);
+  rooms.join(second.id, agent);
+  assert.throws(() => rooms.findFor(agent, 'Revisión'), new RegExp(`usá el id[^]*${first.id}[^]*${second.id}`));
+  assert.equal(rooms.findFor(agent, second.id).id, second.id);
+
+  const named = rooms.create(first.id);
+  rooms.join(named.id, agent);
+  assert.equal(rooms.findFor(agent, first.id).id, first.id);
+  rooms.leave(first.id, agent, 'human');
+  assert.throws(() => rooms.findFor(agent, 'Revisión'), /usá el id/);
+  assert.equal(rooms.findFor(agent, 'Cierre').id, first.id);
+  assert.throws(() => rooms.requireMember(first.id, agent), /Ya no estás en esa sala/);
+  assert.equal(rooms.findFor(agent, second.id).id, second.id);
+});

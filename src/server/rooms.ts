@@ -263,6 +263,23 @@ export class Rooms {
     throw new RequestError(404, [problem, 'Salas disponibles:', ...options].join('\n'));
   }
 
+  // El nombre puede cambiar mientras un agente lo usa: el anterior sigue llevando a su sala, nunca a otra. Cuentan
+  // también las salas de las que salió: si no, al quitarlo de una, su próxima llamada caería en la otra.
+  findFor(agentId: string, reference: string): Room {
+    const rooms = this.list();
+    const byId = rooms.find(({ id }) => id === reference);
+    if (byId) return byId;
+    const key = nameKey(reference);
+    const named = rooms.filter(({ id, name }) =>
+      this.everyone(id).some((person) => person.id === agentId) && [name, ...this.#formerNames(id)].some((known) => nameKey(known) === key));
+    if (named.length === 1) return named[0]!;
+    if (named.length > 1) {
+      const options = named.map(({ name, id }) => `- ${name} (${id})`);
+      throw new RequestError(409, ['Ese nombre es o fue de varias salas en las que entraste: usá el id.', ...options].join('\n'));
+    }
+    return this.find(reference);
+  }
+
   workdir(roomId: string): string {
     return this.#db.prepare('SELECT workdir FROM rooms WHERE id = ?').get(roomId)!.workdir as string;
   }
@@ -300,6 +317,7 @@ export class Rooms {
         type: 'notice',
         author: HUMAN_ID,
         body: `La sala «${room.name}» ahora se llama «${name}».`,
+        details: { formerName: room.name },
       };
     });
   }
@@ -1362,6 +1380,16 @@ export class Rooms {
     const row = this.#db.prepare(`${SELECT_ROOM} WHERE id = ?`).get(id);
     if (!row) throw new RequestError(404, 'La sala no existe.');
     return this.#toRoom(row);
+  }
+
+  #formerNames(roomId: string): string[] {
+    return this.#db
+      .prepare(
+        `SELECT json_extract(meta, '$.formerName') AS name FROM events
+         WHERE room_id = ? AND type = 'notice' AND json_extract(meta, '$.formerName') IS NOT NULL`,
+      )
+      .all(roomId)
+      .map(({ name }) => name as string);
   }
 
   #isMember(roomId: string, agentId: string): boolean {

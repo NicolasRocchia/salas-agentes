@@ -287,3 +287,15 @@ test('el servidor cierra aunque haya esperas abiertas', async (t) => {
   await waiting;
   assert.ok(Date.now() - start < 2000);
 });
+
+test('cambiar el nombre de la sala no corta a un agente que la llama por el nombre', async (t) => {
+  const { rooms, room, addAgent, say } = await setUp(t);
+  const { call } = addAgent('Claude');
+  assert.equal((await call('room_join', { room: 'Pruebas' })).error, undefined);
+  const waiting = call('wait', { room: 'Pruebas', timeout: 20 });
+  rooms.rename(room.id, 'Otro nombre');
+  say('@Claude ¿seguís?');
+  assert.ok(bodies(await waiting).includes('@Claude ¿seguís?'));
+  assert.equal((await call('send', { room: 'Pruebas', body: 'Sigo.', client_id: 'sigo' })).published, true);
+  assert.equal(rooms.eventsSince(room.id, 0).at(-1)!.body, 'Sigo.');
+});

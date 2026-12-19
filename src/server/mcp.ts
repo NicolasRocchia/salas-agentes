@@ -406,7 +406,7 @@ export function createMcpEndpoint({ agents, rooms, documents, repos, editor, run
     const enter = (reference: string, key: string | undefined, recordContact = true) => {
       const agentId = identify(key);
       if (!agentId) throw new RequestError(401, 'Falta la key que te devolvió room_join. Si todavía no entraste, usá room_join con un nombre.');
-      const { id } = rooms.find(reference);
+      const { id } = rooms.findFor(agentId, reference);
       rooms.requireMember(id, agentId);
       if (recordContact) rooms.noteExternalCall(id, agentId);
       return { id, agentId };
