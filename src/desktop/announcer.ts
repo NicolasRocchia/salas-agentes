@@ -1,16 +1,41 @@
-import { HUMAN_ID } from '../server/db.ts';
+import { HUMAN_ID, SYSTEM_ID } from '../server/db.ts';
 import type { Rooms } from '../server/rooms.ts';
+import type { ActiveTurn, RoomEvent } from '../shared/types.ts';
 
 export interface Announcement {
   roomId: string;
+  replaces: string;
+  needsPerson: boolean;
   title: string;
   body: string;
 }
 
+interface Chat {
+  turn: ActiveTurn;
+  last: string;
+  lastAnnounced: boolean;
+}
+
 const MAX_BODY_CHARS = 200;
+const MAX_READ_CHARS = 2_000;
+
+export function plainText(markdown: string): string {
+  return markdown
+    .slice(0, MAX_READ_CHARS)
+    .replace(/^ {0,3}(?:```.*|#{1,6} +|> ?|[-*+] +)/gm, '')
+    .replace(/!?\[([^\]\n]*)\]\([^)\n]*\)/g, '$1')
+    .replace(/(\*\*|~~|`)(.+?)\1/g, '$2')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function excerpt(markdown: string): string {
+  const characters = [...plainText(markdown)];
+  return characters.length > MAX_BODY_CHARS ? `${characters.slice(0, MAX_BODY_CHARS).join('')}…` : characters.join('');
+}
 
 export function watchRooms(rooms: Rooms, announce: (announcement: Announcement) => void): () => void {
-  const running = new Map<string, string>();
+  const running = new Map<string, Chat>();
   let stopped = false;
 
   const finish = (roomId: string) => {
@@ -18,27 +43,61 @@ export function watchRooms(rooms: Rooms, announce: (announcement: Announcement) 
     const { name, status, turn } = rooms.find(roomId);
     // Si ya empezó el turno de otro agente, la charla sigue.
     if (turn) return;
-    const last = running.get(roomId)!;
+    const { last, lastAnnounced } = running.get(roomId)!;
     running.delete(roomId);
-    if (status === 'stopped') return;
-    announce({
-      roomId,
-      title: status === 'limit' ? `${name}: llegó al tope de mensajes` : name,
-      body: last.length > MAX_BODY_CHARS ? `${last.slice(0, MAX_BODY_CHARS)}…` : last,
-    });
+    if (status === 'stopped' || lastAnnounced) return;
+    announce({ roomId, replaces: roomId, needsPerson: false, title: name, body: excerpt(last) });
+  };
+
+  const announceEvent = (event: RoomEvent) => {
+    const { roomId, type, author, authorName, body, ask, blind } = event;
+    const { name, participants } = rooms.find(roomId);
+    if (type === 'run_request') {
+      announce({ roomId, replaces: `${roomId} corrida`, needsPerson: true, title: `${authorName} pide permiso`, body: name });
+      return;
+    }
+    const isExternal = participants.some(({ id, adapter }) => id === author && adapter === 'external');
+    if (ask) {
+      const replaces = `${roomId} pedido de ${author}`;
+      announce({ roomId, replaces, needsPerson: true, title: `${authorName} te pide algo`, body: blind ? name : `${ask}\n${name}` });
+    } else if (isExternal && rooms.isFirstReply(event)) {
+      announce({ roomId, replaces: roomId, needsPerson: false, title: `${authorName} escribió`, body: `${name}\n${excerpt(body ?? '')}` });
+    }
+  };
+
+  const announceLimit = ({ roomId, body }: RoomEvent) => {
+    const chat = running.get(roomId);
+    const { name } = rooms.find(roomId);
+    const last = excerpt(chat?.last ?? body ?? '');
+    announce({ roomId, replaces: roomId, needsPerson: false, title: `${name}: llegó al tope de mensajes`, body: last });
+    if (chat) chat.lastAnnounced = true;
+  };
+
+  const follow = (chat: Chat, { type, author, authorName, body, ask }: RoomEvent) => {
+    if (type === 'error' && body) {
+      chat.last = body;
+      chat.lastAnnounced = false;
+    } else if (author === chat.turn.agentId && (type === 'message' || type === 'run_request')) {
+      if (type === 'message' && body) chat.last = `${authorName}: ${body}`;
+      chat.lastAnnounced = Boolean(ask) || type === 'run_request';
+    }
   };
 
   const unsubscribe = rooms.subscribe((notice) => {
     if (notice.type === 'room') {
       const { id, turn } = notice.room;
-      if (turn && !running.has(id)) running.set(id, 'Los agentes terminaron.');
-      else if (!turn && running.has(id)) setImmediate(finish, id);
+      const chat = running.get(id);
+      if (turn && chat) chat.turn = turn;
+      else if (turn) running.set(id, { turn, last: 'Los agentes terminaron.', lastAnnounced: false });
+      else if (chat) setImmediate(finish, id);
       return;
     }
-    const { roomId, type, author, authorName, body } = notice.event;
-    if (!running.has(roomId) || !body) return;
-    if (type === 'message' && author !== HUMAN_ID) running.set(roomId, `${authorName}: ${body}`);
-    else if (type === 'error') running.set(roomId, body);
+    const { event } = notice;
+    if (event.author === HUMAN_ID) return;
+    const chat = running.get(event.roomId);
+    if (chat) follow(chat, event);
+    if (event.type === 'message' || event.type === 'run_request') announceEvent(event);
+    else if (event.type === 'pause' && event.author === SYSTEM_ID) announceLimit(event);
   });
 
   return () => {

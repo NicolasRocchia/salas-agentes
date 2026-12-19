@@ -2,12 +2,14 @@ import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { app, BrowserWindow, dialog, Menu, Notification, shell } from 'electron';
+import { AlertLevels } from '../server/alert-levels.ts';
 import { INSTALLED_HELP, REPO_HELP } from '../server/db.ts';
 import { projectRoot } from '../server/paths.ts';
 import { isPortInUse, startServer } from '../server/server.ts';
 import { HOST, WINDOW_HEADER } from '../shared/network.ts';
 import { watchRooms, type Announcement } from './announcer.ts';
 import { APP_ID, APP_NAME, ICON_PATH } from './identity.ts';
+import { roomOf, toastXml } from './toast.ts';
 import { readWindowState, saveWindowState } from './window-state.ts';
 
 interface DesktopOptions {
@@ -38,6 +40,7 @@ export function openDesktop({ dataDir, port, remotePort }: DesktopOptions): void
     const opened = createWindow(join(profileDir, 'ventana.json'));
     window = opened;
     const windowKey = randomBytes(32).toString('base64url');
+    const alertLevels = new AlertLevels(join(profileDir, 'avisos.json'));
     try {
       if (!app.isPackaged) await buildWeb();
       else if (!existsSync(join(projectRoot, 'dist/web/index.html'))) {
@@ -50,10 +53,11 @@ export function openDesktop({ dataDir, port, remotePort }: DesktopOptions): void
         pickFolder: () => pickFolder(opened),
         openLocalChats: process.platform === 'win32',
         windowKey,
+        alertLevels,
         versionHelp: app.isPackaged ? INSTALLED_HELP : REPO_HELP,
         ...(app.isPackaged && { appVersion: app.getVersion() }),
       });
-      await connect(opened, server, `http://${HOST}:${port}`, join(profileDir, 'ventana.json'), windowKey);
+      await connect(opened, server, `http://${HOST}:${port}`, join(profileDir, 'ventana.json'), windowKey, alertLevels);
     } catch (error) {
       console.error(error);
       dialog.showErrorBox(
@@ -99,22 +103,36 @@ async function buildWeb(): Promise<void> {
   });
 }
 
-async function connect(window: BrowserWindow, server: Server, origin: string, statePath: string, windowKey: string): Promise<void> {
+async function connect(window: BrowserWindow, server: Server, origin: string, statePath: string, windowKey: string, alertLevels: AlertLevels): Promise<void> {
   protect(window, origin);
   signRequests(window, origin, windowKey);
   addContextMenu(window);
   addZoom(window);
 
+  let closing = false;
+  const loading = window.loadURL(origin);
+  const openRoom = async (roomId: string | null) => {
+    // Otra navegación antes de la primera la cancela, y la app lo toma como que no pudo abrir.
+    await loading;
+    if (closing) return;
+    bringToFront(window);
+    const exists = server.rooms.list().some(({ id }) => id === roomId);
+    if (exists) await window.webContents.executeJavaScript(`location.hash = ${JSON.stringify(roomId)}`);
+  };
+  const openClicked = (roomId: string | null) => {
+    openRoom(roomId).catch((error) => console.error('No se pudo abrir la sala del aviso:', error));
+  };
+
   const announced = new Map<string, Notification>();
   const stopWatching = watchRooms(server.rooms, (announcement) => {
-    if (window.isFocused()) return;
-    announced.get(announcement.roomId)?.close();
+    const level = alertLevels.of(announcement.roomId);
+    if (window.isFocused() || level === 'never' || (level === 'needed' && !announcement.needsPerson)) return;
+    announced.get(announcement.replaces)?.close();
     // Sin una referencia viva, Electron descarta el aviso y el clic no hace nada.
-    announced.set(announcement.roomId, notify(window, origin, announcement));
+    announced.set(announcement.replaces, notify(announcement, () => openClicked(announcement.roomId)));
   });
 
   let asking = false;
-  let closing = false;
   window.on('close', async (event) => {
     event.preventDefault();
     if (asking || closing) return;
@@ -133,7 +151,8 @@ async function connect(window: BrowserWindow, server: Server, origin: string, st
     }
   });
 
-  await window.loadURL(origin);
+  await loading;
+  Notification.handleActivation((activation) => openClicked(roomOf(activation.arguments)));
 }
 
 function protect(window: BrowserWindow, origin: string): void {
@@ -195,12 +214,10 @@ function addContextMenu({ webContents }: BrowserWindow): void {
   });
 }
 
-function notify(window: BrowserWindow, origin: string, { roomId, title, body }: Announcement): Notification {
-  const notification = new Notification({ title, body, icon: ICON_PATH });
-  notification.on('click', () => {
-    void window.loadURL(`${origin}/#${roomId}`);
-    bringToFront(window);
-  });
+function notify(announcement: Announcement, onClick: () => void): Notification {
+  const notification = new Notification({ toastXml: toastXml(announcement) });
+  notification.on('click', onClick);
+  notification.on('failed', (_event, error) => console.error('Windows no pudo mostrar el aviso:', error));
   notification.show();
   return notification;
 }
@@ -208,6 +225,9 @@ function notify(window: BrowserWindow, origin: string, { roomId, title, body }: 
 function bringToFront(window: BrowserWindow): void {
   if (window.isMinimized()) window.restore();
   window.show();
+  // Windows puede negarle el foco a un programa de fondo: así queda a la vista igual.
+  window.setAlwaysOnTop(true);
+  window.setAlwaysOnTop(false);
   window.focus();
 }
 

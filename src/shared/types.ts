@@ -123,6 +123,9 @@ export interface FirstRoom {
   agentName: string;
 }
 
+export const ALERT_LEVELS = ['all', 'needed', 'never'] as const;
+export type AlertLevel = (typeof ALERT_LEVELS)[number];
+
 export interface Room {
   id: string;
   name: string;

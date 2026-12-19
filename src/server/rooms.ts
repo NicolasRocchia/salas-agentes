@@ -687,6 +687,22 @@ export class Rooms {
     return event;
   }
 
+  isFirstReply({ roomId, author, seq }: RoomEvent): boolean {
+    return (
+      this.#db
+        .prepare(
+          `SELECT 1 FROM events e, json_each(e.meta, '$.mentions') AS m
+           WHERE m.value = :author
+             AND e.seq = (SELECT MAX(seq) FROM events
+                          WHERE room_id = :room AND type = 'message' AND author = :human AND seq < :seq)
+             AND NOT EXISTS (SELECT 1 FROM events r
+                             WHERE r.room_id = :room AND r.type = 'message' AND r.author = :author
+                               AND r.seq > e.seq AND r.seq < :seq)`,
+        )
+        .get({ room: roomId, author, seq, human: HUMAN_ID }) !== undefined
+    );
+  }
+
   wasMentioned({ roomId, agentId, frontier }: Turn): boolean {
     return (
       this.#db

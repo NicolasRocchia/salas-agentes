@@ -8,6 +8,7 @@ import { HOST, MCP_SERVER_NAME } from '../shared/network.ts';
 import { ClaudeCodeAdapter } from './adapters/claude-code.ts';
 import { CodexAdapter } from './adapters/codex.ts';
 import { Agents } from './agents.ts';
+import type { AlertLevels } from './alert-levels.ts';
 import { createApp, type PickFolder } from './app.ts';
 import { Changes } from './changes.ts';
 import { openDatabase, type VersionHelp } from './db.ts';
@@ -39,6 +40,7 @@ interface ServerOptions {
   windowKey?: string;
   versionHelp?: VersionHelp;
   appVersion?: string;
+  alertLevels?: AlertLevels;
 }
 
 const hostsOf = (port: number) => [`${HOST}:${port}`, `localhost:${port}`];
@@ -61,7 +63,7 @@ async function openRemote(shared: Omit<RemoteOptions, 'allowedHosts'>, port: num
   return remote;
 }
 
-export async function startServer({ dataDir, port, remotePort, extraPorts = [], pickFolder, openLocalChats = false, windowKey, versionHelp, appVersion }: ServerOptions) {
+export async function startServer({ dataDir, port, remotePort, extraPorts = [], pickFolder, openLocalChats = false, windowKey, versionHelp, appVersion, alertLevels }: ServerOptions) {
   // Antes de abrir la base: migrarla rompería otra copia de la app, más vieja, que siga abierta.
   await requireFreePort(port);
   mkdirSync(dataDir, { recursive: true });
@@ -87,6 +89,7 @@ export async function startServer({ dataDir, port, remotePort, extraPorts = [], 
     webDir: join(projectRoot, 'dist/web'),
     localMcpUrl,
     ...(pickFolder && { pickFolder }),
+    ...(alertLevels && { alertLevels }),
     ...(openLocalChats && { openChat: createChatLauncher(join(dataDir, 'chats'), localMcpUrl) }),
     ...(windowKey && { windowKey, connections: new Connections({ name: MCP_SERVER_NAME, url: localMcpUrl }, nativeConnectionsIO(join(dataDir, 'conexiones'))) }),
     ...(appVersion && process.env.SALAS_SIN_ACTUALIZACIONES !== '1' && { updateCheck: createUpdateCheck(appVersion) }),

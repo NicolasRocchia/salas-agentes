@@ -2,6 +2,7 @@ import { useState, type KeyboardEvent } from 'react';
 import { ADAPTERS, type AdapterId } from '../shared/adapters.ts';
 import { MAX_MESSAGES_PER_ROUND, type Participant, type Room, type RoomRules } from '../shared/types.ts';
 import { AddAgent } from './AddAgent.tsx';
+import { Alerts } from './Alerts.tsx';
 import { Fold } from './Fold.tsx';
 import { AgentRole } from './AgentRole.tsx';
 import { cutTurn, removeAgent, setMuted, setReadsRepo, setRules } from './api.ts';
@@ -74,6 +75,7 @@ function AgentsTab({ room }: { room: Room }) {
       <AddAgent room={room} />
       <Repo room={room} />
       <Rules key={room.rules.maxAgentMessagesPerRound} room={room} />
+      <Alerts key={room.id} roomId={room.id} />
     </>
   );
 }

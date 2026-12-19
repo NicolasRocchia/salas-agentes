@@ -6,8 +6,10 @@ import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
 import { ADAPTER_IDS, MAX_MODEL_CHARS, MODEL_PATTERN, type AdapterId } from '../shared/adapters.ts';
 import { WINDOW_HEADER } from '../shared/network.ts';
 import {
+  ALERT_LEVELS,
   MAX_MESSAGES_PER_ROUND,
   MAX_ROLE_CHARS,
+  type AlertLevel,
   type ClientMessage,
   type DocumentBackup,
   type RoomRules,
@@ -15,6 +17,7 @@ import {
   type Via,
 } from '../shared/types.ts';
 import type { Agents } from './agents.ts';
+import type { AlertLevels } from './alert-levels.ts';
 import { MAX_ATTACHMENTS, MAX_IMAGE_BYTES } from './attachments.ts';
 import type { Changes } from './changes.ts';
 import type { Connections } from './connections.ts';
@@ -53,6 +56,7 @@ interface AppOptions {
   updateCheck?: UpdateCheck;
   invitations?: Invitations;
   connections?: Connections;
+  alertLevels?: AlertLevels;
 }
 
 const READ_METHODS = new Set(['GET', 'HEAD']);
@@ -80,7 +84,7 @@ function parseClientMessage(raw: string): ClientMessage | null {
 }
 
 export async function createApp(options: AppOptions): Promise<FastifyInstance> {
-  const { agents, rooms, documents, changes, runs, moderator, allowedHosts, webDir, pickFolder, openChat, localMcpUrl, windowKey, updateCheck, connections } = options;
+  const { agents, rooms, documents, changes, runs, moderator, allowedHosts, webDir, pickFolder, openChat, localMcpUrl, windowKey, updateCheck, connections, alertLevels } = options;
   const app = Fastify({ forceCloseConnections: true });
   const invitations = options.invitations ?? new Invitations();
   const hosts = new Set(allowedHosts);
@@ -275,6 +279,25 @@ export async function createApp(options: AppOptions): Promise<FastifyInstance> {
         .header('Content-Disposition', 'inline')
         .header('Cache-Control', 'private, max-age=31536000, immutable')
         .send(Buffer.from(data));
+    },
+  );
+
+  app.get<{ Params: { id: string } }>('/api/rooms/:id/alerts', async (request, reply) => {
+    const { id } = rooms.find(request.params.id);
+    const own = alertLevels && viaOf(request, windowKey) === 'window';
+    return reply.header('Cache-Control', 'no-store').send({ level: own ? alertLevels.of(id) : null });
+  });
+
+  app.put<{ Params: { id: string }; Body: { level: AlertLevel } }>(
+    '/api/rooms/:id/alerts',
+    { schema: { body: { type: 'object', required: ['level'], additionalProperties: false, properties: { level: { enum: ALERT_LEVELS } } } } },
+    async (request) => {
+      const { id } = rooms.find(request.params.id);
+      if (!alertLevels || viaOf(request, windowKey) !== 'window') {
+        throw new RequestError(403, 'Los avisos de Windows se eligen desde la app de Salas.');
+      }
+      alertLevels.set(id, request.body.level);
+      return { level: alertLevels.of(id) };
     },
   );
 

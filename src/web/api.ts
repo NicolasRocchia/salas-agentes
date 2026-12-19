@@ -1,7 +1,7 @@
 import type { ProgramConnection } from '../shared/connections.ts';
 import type { AdapterId } from '../shared/adapters.ts';
 import type { InvitationStatus, InvitationTicket } from '../shared/invitations.ts';
-import type { AdapterStatus, Attachment, DocumentBackup, DocumentVersion, DocumentView, FirstRoom, PendingChanges, Room, RoomEvent, RoomRules } from '../shared/types.ts';
+import type { AdapterStatus, AlertLevel, Attachment, DocumentBackup, DocumentVersion, DocumentView, FirstRoom, PendingChanges, Room, RoomEvent, RoomRules } from '../shared/types.ts';
 
 export class Refusal extends Error {
   status: number;
@@ -82,6 +82,11 @@ export const fetchConnection = (adapter: AdapterId) => request<ProgramConnection
 
 export const changeConnection = (adapter: AdapterId, action: 'connect' | 'update' | 'remove', seen?: string) =>
   request<ProgramConnection>(`/api/connections/${adapter}`, { action, ...(seen && { seen }) });
+
+export const fetchAlertLevel = (roomId: string) => request<{ level: AlertLevel | null }>(`/api/rooms/${roomId}/alerts`);
+
+export const setAlertLevel = (roomId: string, level: AlertLevel) =>
+  request<{ level: AlertLevel }>(`/api/rooms/${roomId}/alerts`, { level }, 'PUT');
 
 export const fetchChatOptions = () => request<ChatOptions>('/api/chats/options');
 

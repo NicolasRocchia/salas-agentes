@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import type { TestContext } from 'node:test';
 import type { RoomEvent, ServerMessage } from '../src/shared/types.ts';
 import { Agents } from '../src/server/agents.ts';
+import type { AlertLevels } from '../src/server/alert-levels.ts';
 import { createApp } from '../src/server/app.ts';
 import type { AdapterEvent, AgentAdapter, TurnRequest } from '../src/server/adapters/adapter.ts';
 import { Changes } from '../src/server/changes.ts';
@@ -86,17 +87,17 @@ export async function freePort(): Promise<number> {
   throw new Error(`No se pudo abrir un puerto entre ${PORTS[0]} y ${PORTS[1]} en ${PORT_ATTEMPTS} intentos.`, { cause });
 }
 
-export async function startApp(t: TestContext, extraHosts: string[] = [], adapters: AgentAdapter[] = [], windowKey?: string, connections?: Connections) {
+export async function startApp(t: TestContext, extraHosts: string[] = [], adapters: AgentAdapter[] = [], windowKey?: string, connections?: Connections, alertLevels?: AlertLevels) {
   for (let attempt = 1; ; attempt++) {
     try {
-      return await launchApp(t, extraHosts, adapters, windowKey, connections);
+      return await launchApp(t, extraHosts, adapters, windowKey, connections, alertLevels);
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'EADDRINUSE' || attempt === PORT_ATTEMPTS) throw error;
     }
   }
 }
 
-async function launchApp(t: TestContext, extraHosts: string[], adapters: AgentAdapter[], windowKey: string | undefined, connections: Connections | undefined) {
+async function launchApp(t: TestContext, extraHosts: string[], adapters: AgentAdapter[], windowKey: string | undefined, connections: Connections | undefined, alertLevels: AlertLevels | undefined) {
   const dir = tempDir(t);
   const { db, agents, rooms, documents, changes, runs } = openRooms(dir);
   const port = await freePort();
@@ -112,6 +113,7 @@ async function launchApp(t: TestContext, extraHosts: string[], adapters: AgentAd
     allowedHosts: [host, ...extraHosts],
     ...(windowKey && { windowKey }),
     ...(connections && { connections }),
+    ...(alertLevels && { alertLevels }),
   });
   onEnd(t, async () => {
     await app.close();
