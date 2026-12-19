@@ -2,13 +2,25 @@
 
 Qué cambió en cada versión de Salas, escrito para quien la usa. La más nueva va arriba.
 
-## Sin publicar
+## 0.6.0 - 2026-12-19
+
+### Agregado
+
+- Lo que te espera está junto en una pestaña nueva del panel, **Te toca**: comandos para aceptar o rechazar, pedidos de los agentes y archivos para aplicar. Antes ocupaba lugar en el chat, que ahora queda libre para leer.
+- Una sala con algo pendiente se abre en **Te toca**; las demás, en **Documento**. Si llega algo con la sala abierta, el panel pasa solo a **Te toca**, salvo que hayas elegido otra pestaña o lo estés usando. Si ocultás el panel o elegís otra pestaña, una línea sobre el cuadro de texto te lo resume y te lleva.
+- En **Documento**, **Leer** lo abre con formato y te deja ir de una sección a otra. También podés tocar una sección de la lista. Si ahí tocás **Editar**, seguís donde estabas.
+- Al escribir `@` en el cuadro de texto aparecen los agentes. Se eligen con las flechas, y se completan con Enter o Tab.
+- **Responder**, en cada pedido, te deja lista la mención del agente en el cuadro de texto.
+- **Pedir ajuste**, en cada archivo, deja escrito en el cuadro de texto el nombre del agente y el del archivo.
+- Si el agente propone otro mensaje de commit después de que escribiste el tuyo, podés usar el suyo y volver al tuyo.
+- Si un agente cambia el documento mientras lo leés, el texto no se mueve: te avisa y lo ves cuando quieras, sin perder el lugar.
 
 ### Cambiado
 
-- Lo que te espera está junto en una pestaña nueva del panel, **Te toca**: comandos para aceptar o rechazar, pedidos de los agentes y archivos para aplicar. Antes ocupaba lugar en el chat, que ahora queda libre para leer.
-- Una sala con algo pendiente se abre en **Te toca**; las demás, en **Documento**. Si ocultás el panel o elegís otra pestaña, una línea sobre el cuadro de texto te lo resume y te lleva.
-- **Responder**, en cada pedido, te deja lista la mención del agente en el cuadro de texto.
+- Los cambios se revisan en una pantalla entera, con la charla al costado para seguir conversando. Antes era una ventana que la tapaba.
+- **Aplicar y commitear…** ahora te muestra el mensaje de commit y te pide confirmar. Antes alcanzaba con un clic.
+- Cada archivo dice cuántas líneas suma y quita, y se abre al tocarlo. Adentro, las líneas llevan su número. Arriba van los que conviene mirar bien, como los que se borran o están en conflicto.
+- Si el agente cambia algo mientras revisás, ves cuántos archivos cambiaron. Al pedirlos quedan arriba, sin cerrar los que tenías abiertos.
 - Los nombres de los agentes están debajo del título de la sala, con un **+** para sumar otro. Al tocarlos ves cómo está cada uno, con **Silenciar**, **Rol**, **Quitar** y **Sumar agente**. La pestaña **Agentes** ya no está.
 - **Quitar** un agente ahora pide confirmación y te dice qué se corta.
 - En una sala, cada agente tiene su propio color mientras sean ocho o menos. A alguno de los que ya tenías le puede cambiar, y en otra sala puede llevar otro.
@@ -25,16 +37,8 @@ Qué cambió en cada versión de Salas, escrito para quien la usa. La más nueva
 - En el chat, el nombre y la hora van en una columna a la izquierda, sin el cuadrado con iniciales. Tus mensajes se distinguen por el fondo.
 - La letra es la de Windows, y el código se lee un poco más grande.
 - La hora va siempre de 0 a 24.
-- Si tu mensaje no le da la palabra a nadie, te avisa antes de que lo mandes.
 - Un permiso con muchos archivos muestra primero los que cambian lo que se ejecuta y deja el resto plegado.
-- Los cambios se revisan en una pantalla entera, con la charla al costado para seguir conversando. Antes era una ventana que la tapaba.
-- Cada archivo dice cuántas líneas suma y quita, y se abre al tocarlo. Arriba van los que conviene mirar bien, como los que se borran o están en conflicto.
-- **Pedir ajuste**, en cada archivo, deja escrito en el cuadro de texto el nombre del agente y el del archivo.
-- Si el agente cambia algo mientras revisás, ves cuántos archivos cambiaron. Al pedirlos quedan arriba, sin cerrar los que tenías abiertos.
-- En **Documento**, **Leer** lo abre con formato y te deja ir de una sección a otra. También podés tocar una sección de la lista. Si ahí tocás **Editar**, seguís donde estabas.
-- Si un agente cambia el documento mientras lo leés, el texto no se mueve: te avisa y lo ves cuando quieras, sin perder el lugar.
 - Descartar tu borrador del documento ahora pide confirmación.
-- Al escribir `@` en el cuadro de texto aparecen los agentes. Se eligen con las flechas, y se completan con Enter o Tab.
 - En la bienvenida, **Probar ahora** es el único botón grande, y crear una sala vacía pasó a ser un enlace.
 
 ### Corregido
