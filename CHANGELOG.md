@@ -41,6 +41,7 @@ Qué cambió en cada versión de Salas, escrito para quien la usa. La más nueva
 - Dejar apretado Enter al elegir a quién mencionar podía mandar el mensaje.
 - Al cerrar una ventana con su botón, el teclado vuelve a donde estabas. Antes solo pasaba con Esc.
 - **Rol** se abre con el cursor en el texto.
+- Una nota al pie ahora se lee aunque el mensaje no la llame. Antes su texto no aparecía.
 - Si achicabas la ventana con el documento abierto para editar, la app quedaba trabada hasta que apretabas Esc.
 - Si descartabas un archivo, se perdía el mensaje de commit que había propuesto el agente. El que escribís vos ahora también se conserva al cerrar la revisión o cambiar de sala.
 - Si el commit fallaba, se perdía su mensaje. Ahora queda en el aviso del chat.
