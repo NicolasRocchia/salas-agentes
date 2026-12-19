@@ -238,7 +238,7 @@ export function Chat({ ref, room, events, reviewing, pendingShown, sidebarButton
           ↓ {below}
         </button>
       )}
-      {!pendingShown && <YourTurnBar room={room} reviewing={reviewing} onOpen={onShowPending} />}
+      <YourTurnBar room={room} reviewing={reviewing} hidden={pendingShown} onOpen={onShowPending} />
       <Composer
         room={room}
         compact={reviewing}
