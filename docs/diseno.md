@@ -420,9 +420,10 @@ Se eligió correr sin aislamiento, con el usuario de Windows de la persona. Se p
 
 Tres columnas: las salas, el chat y el panel de la sala, con lo que espera a la persona, el documento y los cambios.
 
-- **Ocultar:** **Salas** y **Panel**, en la cabecera del chat, muestran u ocultan cada lateral. También con Ctrl+B y Ctrl+Alt+B. La elección se guarda y vale al reabrir la app.
-- **Ventana chica:** con menos de 1200 px de ancho el panel se abre como cajón sobre el chat; con menos de 800, también las salas. Un cajón oscurece el fondo, deja inactivo lo de atrás y se cierra con Esc, con un clic afuera o al elegir una sala. Abrir uno cierra el otro, y no cambia lo elegido para la ventana grande.
-- **Cabecera:** los botones van sin recuadro y el título, en un renglón. Con menos de 640 px para la charla pasa a dos filas, para no achicar el título.
+- **Salas:** cada una muestra su nombre, si está en curso, en pausa, en el tope o detenida, quiénes están y si algo te espera. La lista mide 232 px, o 184 si la ventana tiene 1240 o menos, para dejarle lugar a la charla. **Nueva** está al lado del título.
+- **Ocultar:** Ctrl+B oculta o muestra las salas, y Ctrl+Alt+B, el panel. **Salas** y **Panel**, en la cabecera del chat, aparecen solo cuando su lateral está oculto, para volver a mostrarlo sin teclado. El foco pasa del botón al lateral y al revés. La elección se guarda y vale al reabrir la app.
+- **Ventana chica:** con menos de 1100 px de ancho el panel se abre como cajón sobre el chat; con menos de 800, también las salas. Un cajón oscurece el fondo, deja inactivo lo de atrás y se cierra con Esc, con un clic afuera o al elegir una sala. Abrir uno cierra el otro, y no cambia lo elegido para la ventana grande.
+- **Cabecera:** los botones van sin recuadro y el título, en un renglón. Con menos de 590 px para la charla pasa a dos filas, para no achicar el título.
 - **Agentes:** sus nombres van debajo del título. Al tocarlos se abre una lista sobre la charla, con el estado de cada uno, **Silenciar**, **Rol**, **Quitar** y **Sumar agente**. El rol se lee al tocar **Rol**.
 - **Ajustes:** un botón de la cabecera abre una ventana con el repo, las reglas y los avisos de Windows, sin plegar. Es el único lugar donde se decide si un externo puede leer el repo.
 - **Pestañas del panel:** Tab entra en la elegida y las flechas, Inicio y Fin cambian de pestaña. **Cerrar** está fuera del grupo.
