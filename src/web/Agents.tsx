@@ -20,6 +20,7 @@ export function Agents({ room, agents }: { room: Room; agents: Participant[] }) 
   const now = useNow();
   const names = listFormat.format(agents.map(({ name }) => name));
   const editing = agents.find(({ id }) => id === editingId);
+  if (editingId && !editing) setEditingId(null);
 
   return (
     <>
