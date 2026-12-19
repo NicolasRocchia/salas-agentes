@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import { isUnambiguous } from '../shared/unambiguous.ts';
 import { MAX_COMMAND_CHARS, type Room, type Run, type RunState } from '../shared/types.ts';
+import { awakeTimer } from './awake-timer.ts';
 import type { Changes, Entry } from './changes.ts';
 import { runCommand } from './command.ts';
 import { HUMAN_ID, SYSTEM_ID } from './db.ts';
@@ -216,7 +217,7 @@ export class Runs {
 
   async #execute({ root, command, entries, abort }: Active): Promise<Ending> {
     let dir: string | undefined;
-    const timer = setTimeout(() => abort.abort('timeout' satisfies Cut), this.#timeoutMs);
+    const timer = awakeTimer(this.#timeoutMs, () => abort.abort('timeout' satisfies Cut));
     try {
       await Promise.all(this.#removals);
       await mkdir(this.#dir, { recursive: true });
@@ -235,7 +236,7 @@ export class Runs {
       console.error('No se pudo preparar una corrida:', error);
       return { state: 'broken', exitCode: null, output: (error as Error).message };
     } finally {
-      clearTimeout(timer);
+      timer.stop();
       if (dir) this.#remove(dir);
     }
   }

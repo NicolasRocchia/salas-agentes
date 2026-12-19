@@ -183,6 +183,22 @@ test('un agente activo no se corta aunque tarde; uno mudo sí, y después vuelve
   assert.match(adapter.turns[2]!.request.prompt, /pregunta perdida/);
 });
 
+test('si la app se congela un rato, como al suspender la PC, no corta a quien seguía trabajando', async (t) => {
+  const { adapter, addAgent, say, replies, events, ended } = await setUp(t);
+  addAgent('Claude');
+  adapter.inactivityTimeoutMs = 200;
+  adapter.beat = 20;
+  adapter.scripts.push(async (turn) => {
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 600);
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    await turn.say('sigo acá');
+  });
+  say('@Claude trabajo largo');
+  await ended(1);
+  assert.deepEqual(events('error'), []);
+  assert.deepEqual(replies(), ['sigo acá']);
+});
+
 test('si responde y después falla, no repite el pedido ni muestra un error', async (t) => {
   const { adapter, addAgent, say, events, ended } = await setUp(t);
   addAgent('Claude');

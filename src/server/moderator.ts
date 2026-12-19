@@ -3,6 +3,7 @@ import { roundIsFull } from '../shared/recipients.ts';
 import type { AdapterStatus, Participant, RoomEvent, RoomRules, Via } from '../shared/types.ts';
 import type { AgentAdapter, TurnRequest, TurnResult } from './adapters/adapter.ts';
 import { newToken } from './agents.ts';
+import { awakeTimer } from './awake-timer.ts';
 import type { Changes } from './changes.ts';
 import { HUMAN_ID } from './db.ts';
 import type { Documents } from './documents.ts';
@@ -341,18 +342,18 @@ export class Moderator {
       token,
     };
 
-    const inactivity = setTimeout(() => this.#cut(active, 'inactive'), adapter.inactivityTimeoutMs);
+    const inactivity = awakeTimer(adapter.inactivityTimeoutMs, () => this.#cut(active, 'inactive'));
     let command: string | null = null;
     try {
       for await (const event of adapter.run(request, abort.signal)) {
-        inactivity.refresh();
+        inactivity.restart();
         if (event.type === 'launched') command = event.command;
         else if (event.type === 'session') {
           if (turn.open) this.#rooms.saveSession(room.id, agent.id, event.sessionId);
         } else if (event.type === 'result') return { ...event.result, command };
       }
     } finally {
-      clearTimeout(inactivity);
+      inactivity.stop();
     }
     throw new Error(`El adaptador ${adapter.id} terminó sin resultado.`);
   }
