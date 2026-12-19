@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { describeResults, fold, foldQuery, matchesIn, nearest, step } from '../src/web/search.ts';
+import { closestFirst, describeResults, fold, foldQuery, matchesIn, nearest, step } from '../src/web/search.ts';
 
 const found = (text: string, query: string) => matchesIn(fold(text).text, foldQuery(query)).length;
 
@@ -19,6 +19,12 @@ test('un espacio escrito encuentra un salto de línea y los espacios de los bord
 
 test('una búsqueda vacía no encuentra nada', () => {
   assert.deepEqual(matchesIn('hola', ''), []);
+});
+
+test('se puede pedir solo una parte de las apariciones', () => {
+  assert.deepEqual(matchesIn('aaaa', 'a', 2), [0, 1]);
+  assert.deepEqual(matchesIn('aaaa', 'a', 1), [0]);
+  assert.equal(matchesIn('a'.repeat(100_000), 'a').length, 100_000);
 });
 
 test('los símbolos se buscan tal cual', () => {
@@ -40,6 +46,12 @@ test('empieza por el resultado más reciente y sin cambiar de mensaje si todaví
   assert.equal(nearest([3, 12], 8), 3);
   assert.equal(nearest([12], 8), 12);
   assert.equal(nearest([], 8), null);
+});
+
+test('se resalta primero lo más cercano al resultado que se está mirando', () => {
+  assert.deepEqual(closestFirst([3, 8, 12, 20], 12), [12, 8, 20, 3]);
+  assert.deepEqual(closestFirst([3, 8, 12], null), [12, 8, 3]);
+  assert.deepEqual(closestFirst([], null), []);
 });
 
 test('avanza por seq y da la vuelta en las dos puntas', () => {

@@ -1,8 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
 import type { RoomEvent } from '../shared/types.ts';
 import type { Mentionable } from './mentions.ts';
-import { describeResults, foldQuery, nearest, step } from './search.ts';
+import { closestFirst, describeResults, foldQuery, nearest, step } from './search.ts';
 import { rangesOf, readMessage, type MessageText } from './searchText.ts';
+
+// Una letra suelta puede aparecer un millón de veces, y resaltarlas todas traba la ventana.
+const MAX_HIGHLIGHTS = 20_000;
 
 export interface Found {
   seq: number;
@@ -72,14 +75,16 @@ export function RoomSearch({ scrollRef, inputRef, events, people, found, onFound
 
   useLayoutEffect(() => {
     if (!('highlights' in CSS)) return;
-    const others: StaticRange[] = [];
-    const own: StaticRange[] = [];
-    for (const seq of results) {
+    const others = new Highlight();
+    const own = new Highlight();
+    for (const seq of closestFirst(results, found?.seq ?? null)) {
+      const left = MAX_HIGHLIGHTS - own.size - others.size;
+      if (left <= 0) break;
       const text = textsRef.current.get(seq)?.text;
-      if (text) (seq === found?.seq ? own : others).push(...rangesOf(text, query));
+      if (text) for (const range of rangesOf(text, query, left)) (seq === found?.seq ? own : others).add(range);
     }
-    CSS.highlights.set('search', new Highlight(...others));
-    CSS.highlights.set('search-found', new Highlight(...own));
+    CSS.highlights.set('search', others);
+    CSS.highlights.set('search-found', own);
     return () => {
       CSS.highlights.delete('search');
       CSS.highlights.delete('search-found');
@@ -88,7 +93,7 @@ export function RoomSearch({ scrollRef, inputRef, events, people, found, onFound
 
   useLayoutEffect(() => {
     const text = found && textsRef.current.get(found.seq)?.text;
-    const [first] = text ? rangesOf(text, query) : [];
+    const [first] = text ? rangesOf(text, query, 1) : [];
     if (first && scrollRef.current) bringIntoView(scrollRef.current, first);
   }, [found, scrollRef]);
 

@@ -26,16 +26,21 @@ export function fold(text: string): Folded {
 
 export const foldQuery = (query: string) => fold(query).text.trim().replace(/ +/g, ' ');
 
-export function matchesIn(text: string, query: string): number[] {
+export function matchesIn(text: string, query: string, limit = Infinity): number[] {
   const starts: number[] = [];
   if (!query) return starts;
-  for (let start = text.indexOf(query); start !== -1; start = text.indexOf(query, start + query.length)) starts.push(start);
+  for (let start = text.indexOf(query); start !== -1 && starts.length < limit; start = text.indexOf(query, start + query.length)) starts.push(start);
   return starts;
 }
 
 export function nearest(results: number[], current: number | null): number | null {
   if (current === null) return results.at(-1) ?? null;
   return results.findLast((seq) => seq <= current) ?? results.at(-1) ?? null;
+}
+
+export function closestFirst(results: number[], current: number | null): number[] {
+  const from = current ?? results.at(-1) ?? 0;
+  return results.toSorted((a, b) => Math.abs(a - from) - Math.abs(b - from));
 }
 
 export function step(results: number[], current: number | null, towards: 'older' | 'newer'): number | null {

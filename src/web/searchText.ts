@@ -41,8 +41,8 @@ function place(parts: Part[], offset: number, end: boolean): [Text, number] {
   return [part.node, part.at ? part.at[inside]! : inside];
 }
 
-export function rangesOf({ text, parts }: MessageText, query: string): StaticRange[] {
-  return matchesIn(text, query).map((start) => {
+export function rangesOf({ text, parts }: MessageText, query: string, limit: number): StaticRange[] {
+  return matchesIn(text, query, limit).map((start) => {
     const [startContainer, startOffset] = place(parts, start, false);
     const [endContainer, endOffset] = place(parts, start + query.length, true);
     return new StaticRange({ startContainer, startOffset, endContainer, endOffset });
