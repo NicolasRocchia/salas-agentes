@@ -203,6 +203,25 @@ test('wait espera 50 segundos si no se pide otra cosa, y hasta 10 minutos si se 
   assert.equal(spy.mock.callCount(), 2);
 });
 
+test('wait no pasa de la hora que se pide en until, y dice cuándo se cumplió', async (t) => {
+  const { rooms, addAgent, say } = await setUp(t);
+  const claude = addAgent('Claude');
+  await claude.call('room_join');
+  await claude.call('read');
+  const spy = t.mock.method(rooms, 'waitForUnread');
+  const askedFor = () => spy.mock.calls.at(-1)!.arguments[2];
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
+  const at = new Date(Date.now() + 80).toISOString();
+  assert.deepEqual([(await claude.call('wait', { timeout: 0.05, until: at })).reason, askedFor()], [undefined, 50]);
+  assert.deepEqual([(await claude.call('wait', { until: at })).reason, askedFor()], ['timeout', 80]);
+  t.mock.timers.tick(100);
+  assert.deepEqual([(await claude.call('wait', { until: at })).reason, askedFor()], ['timeout', 0]);
+  say('@Claude hola');
+  const called = await claude.call('wait', { until: at });
+  assert.deepEqual([bodies(called), called.reason], [['@Claude hola'], undefined]);
+  assert.match((await claude.call('wait', { until: 'mañana' })).error, /until/);
+});
+
 test('dos esperas del mismo agente no repiten ni pierden mensajes', async (t) => {
   const { addAgent, say } = await setUp(t);
   const claude = addAgent('Claude');

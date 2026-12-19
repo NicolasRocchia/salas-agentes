@@ -12,14 +12,15 @@ export class QuotaError extends RequestError {
 
   constructor(resource: QuotaResource, delay: number | null, frozen: QuotaFreeze, wallNow: number) {
     const seconds = Math.ceil((delay ?? 0) / 1000);
+    const retryAt = delay === null ? null : new Date(wallNow + delay).toISOString();
     const next = frozen === 'limited'
       ? 'La sala tiene tope: el cupo se llena cuando escribe la persona; si quita el tope, empieza a reponerse solo.'
       : frozen
         ? `El cupo no se renueva mientras ${frozenLabels[frozen]}.`
-        : `Se renueva solo: podés reintentar en ${seconds} ${seconds === 1 ? 'segundo' : 'segundos'}. Seguí escuchando con wait durante ese plazo, aunque vuelva vacío. El plazo puede cambiar si otra sesión tuya consume. No hace falta pedirle a la persona que escriba.`;
-    const listen = frozen ? ' Seguí escuchando con wait. Puede no avisar del cambio de esa condición: cada vez que vuelva vacío, llamá a read y comprobá si cambió.' : '';
+        : `Se renueva solo: podés reintentar en ${seconds} ${seconds === 1 ? 'segundo' : 'segundos'}. Seguí escuchando con wait y until=${retryAt}: si vuelve antes, aunque sea vacío, pedí la misma hora. El plazo puede cambiar si otra sesión tuya consume. No hace falta pedirle a la persona que escriba.`;
+    const listen = frozen ? ' Seguí escuchando con wait y un timeout de hasta 200: puede no avisar del cambio de esa condición. Cada vez que vuelva sin novedades, llamá a read y comprobá si cambió.' : '';
     super(429, `Se agotó tu cupo de ${labels[resource]}. ${next}${listen} Antes de reintentar, leé las novedades con read y comprobá que la tarea sigue vigente. Los permisos se revisan otra vez. No publiques un aviso por cada espera: avisá solo si alguien espera tu resultado.`);
-    this.details = { code: 'resource_quota', resource, retry_after_ms: delay, retry_at: delay === null ? null : new Date(wallNow + delay).toISOString(), frozen };
+    this.details = { code: 'resource_quota', resource, retry_after_ms: delay, retry_at: retryAt, frozen };
   }
 }
 

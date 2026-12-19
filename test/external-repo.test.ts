@@ -216,7 +216,7 @@ test('MCP explica el plazo de Sin tope y permite reintentar sin un mensaje human
   assert.equal(error.frozen, null);
   assert.ok(Number.isFinite(Date.parse(error.retry_at)));
   assert.match(error.error, /1 segundo\./);
-  assert.match(error.error, /aunque vuelva vacío/);
+  assert.ok(error.error.includes(`wait y until=${error.retry_at}`));
   assert.match(error.error, /leé las novedades con read/);
   assert.match(error.error, /tarea sigue vigente/);
   assert.match(error.error, /No publiques un aviso por cada espera/);
@@ -232,7 +232,7 @@ test('un externo sin plazo detecta Sin tope con read aunque wait vuelva vacío',
   const error = await ana.call('repo_read', { path: 'a.txt' });
   assert.equal(error.retry_after_ms, null);
   assert.match(error.error, /si quita el tope/);
-  assert.match(error.error, /cada vez que vuelva vacío, llamá a read/);
+  assert.match(error.error, /timeout de hasta 200.*sin novedades, llamá a read/);
   await ana.call('read');
   rooms.setRules(room.id, { unlimited: true });
   assert.deepEqual((await ana.call('wait', { timeout: 0 })).events, []);
