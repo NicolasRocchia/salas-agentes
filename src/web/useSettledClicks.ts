@@ -7,16 +7,31 @@ const SETTLE_MS = 500;
 // camino podría aceptar un comando que nadie leyó.
 export function useSettledClicks(listRef: RefObject<HTMLElement | null>, version = '') {
   const changedAtRef = useRef(0);
+  const pressedAtRef = useRef(Infinity);
   const unsettle = () => {
     changedAtRef.current = performance.now();
   };
   useLayoutEffect(unsettle, [version]);
   useLayoutEffect(() => {
+    const list = listRef.current!;
     const observer = new MutationObserver(unsettle);
-    observer.observe(listRef.current!, { childList: true, characterData: true, subtree: true });
-    return () => observer.disconnect();
+    observer.observe(list, { childList: true, characterData: true, subtree: true });
+    const listening = new AbortController();
+    const { signal } = listening;
+    const press = () => {
+      pressedAtRef.current = performance.now();
+    };
+    list.addEventListener('pointerdown', press, { signal });
+    // Con Espacio, el clic recién sale al soltar la tecla. Con Enter sale enseguida, pero lo frenaría la marca de un clic que se arrastró afuera.
+    list.addEventListener('keydown', ({ key, repeat }) => (key === ' ' || key === 'Enter') && !repeat && press(), { signal });
+    return () => {
+      observer.disconnect();
+      listening.abort();
+    };
   }, []);
   return (event: MouseEvent) => {
-    if (performance.now() - changedAtRef.current < SETTLE_MS) event.stopPropagation();
+    const pressedAt = pressedAtRef.current;
+    pressedAtRef.current = Infinity;
+    if (pressedAt < changedAtRef.current || performance.now() - changedAtRef.current < SETTLE_MS) event.stopPropagation();
   };
 }
