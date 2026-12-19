@@ -310,8 +310,8 @@ export function App() {
             onShowPending={() => {
               pick('pending');
               if (reviewing) hideReview();
-              else if (panel.open) document.getElementById('tab-pending')?.focus();
-              focusNextRef.current = ['#tab-pending'];
+              if (panel.open && !reviewing) document.getElementById('tab-pending')?.focus();
+              else focusNextRef.current = ['#tab-pending'];
               if (!panel.open) togglePanel();
             }}
           />
