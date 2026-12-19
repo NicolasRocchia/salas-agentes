@@ -6,16 +6,18 @@ export interface Folded {
 
 const MARKS = /\p{M}/gu;
 const HAS_MARKS = /\p{M}/u;
-const plain = (text: string) => text.normalize('NFD').replace(MARKS, '').toLowerCase().replace(/\s/g, ' ');
+const HAS_GAPS = /\s\s/;
+const plain = (text: string) => text.normalize('NFD').replace(MARKS, '').toLowerCase().replace(/\s+/g, ' ');
 
 export function fold(text: string): Folded {
   const whole = plain(text);
-  if (whole.length === text.length && !HAS_MARKS.test(text)) return { text: whole, at: null };
+  if (whole.length === text.length && !HAS_MARKS.test(text) && !HAS_GAPS.test(text)) return { text: whole, at: null };
   let folded = '';
   const at: number[] = [];
   let offset = 0;
   for (const character of text) {
-    const piece = plain(character);
+    const plainCharacter = plain(character);
+    const piece = plainCharacter === ' ' && folded.endsWith(' ') ? '' : plainCharacter;
     for (let unit = 0; unit < piece.length; unit++) at.push(offset);
     folded += piece;
     offset += character.length;
@@ -24,7 +26,12 @@ export function fold(text: string): Folded {
   return { text: folded, at };
 }
 
-export const foldQuery = (query: string) => fold(query).text.trim().replace(/ +/g, ' ');
+export function append(text: string, next: string): { text: string; start: number } {
+  const start = text.endsWith(' ') && next.startsWith(' ') ? text.length - 1 : text.length;
+  return { text: text.slice(0, start) + next, start };
+}
+
+export const foldQuery = (query: string) => fold(query).text.trim();
 
 export function matchesIn(text: string, query: string, limit = Infinity): number[] {
   const starts: number[] = [];

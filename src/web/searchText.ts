@@ -1,9 +1,8 @@
-import { fold, matchesIn } from './search.ts';
+import { append, fold, matchesIn } from './search.ts';
 
 interface Part {
   node: Text;
   start: number;
-  length: number;
   at: number[] | null;
 }
 
@@ -28,8 +27,9 @@ export function readMessage(message: Element): MessageText {
       if (text && own !== block) text += '\n';
       block = own;
       const folded = fold(node.data);
-      parts.push({ node, start: text.length, length: folded.text.length, at: folded.at });
-      text += folded.text;
+      const joined = append(text, folded.text);
+      parts.push({ node, start: joined.start, at: folded.at });
+      text = joined.text;
     }
   }
   return { text, parts };

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { closestFirst, describeResults, fold, foldQuery, matchesIn, nearest, step } from '../src/web/search.ts';
+import { append, closestFirst, describeResults, fold, foldQuery, matchesIn, nearest, step } from '../src/web/search.ts';
 
 const found = (text: string, query: string) => matchesIn(fold(text).text, foldQuery(query)).length;
 
@@ -15,6 +15,24 @@ test('un espacio escrito encuentra un salto de línea y los espacios de los bord
   assert.equal(found('primera\nsegunda', 'primera segunda'), 1);
   assert.equal(foldQuery('  hola   mundo '), 'hola mundo');
   assert.equal(foldQuery('   '), '');
+});
+
+test('varios espacios seguidos cuentan como uno, en el texto y en la búsqueda', () => {
+  for (const query of ['npm  test', 'npm test', 'npm\n  test']) assert.equal(found('corré npm  test ahora', query), 1, query);
+  const text = 'a \n\t b  c';
+  const folded = fold(text);
+  assert.equal(folded.text, 'a b c');
+  assert.deepEqual([...folded.text].map((_, index) => text[folded.at![index]!]), ['a', ' ', 'b', ' ', 'c']);
+  // Las sílabas coreanas se separan en más caracteres: el largo puede coincidir por casualidad.
+  assert.ok(fold('한   x').at);
+});
+
+test('el espacio que queda entre dos partes del mismo párrafo cuenta una sola vez', () => {
+  assert.deepEqual(append('npm ', ' test'), { text: 'npm test', start: 3 });
+  assert.deepEqual(append('npm ', 'test'), { text: 'npm test', start: 4 });
+  assert.deepEqual(append('npm', ' test'), { text: 'npm test', start: 3 });
+  assert.deepEqual(append('npm ', ' '), { text: 'npm ', start: 3 });
+  assert.deepEqual(append('uno\n', ' dos'), { text: 'uno\n dos', start: 4 });
 });
 
 test('una búsqueda vacía no encuentra nada', () => {
