@@ -221,7 +221,7 @@ export function Composer({ room, prepared, greeting, onGreetingUsed, onSend }: C
       <textarea
         id="message"
         ref={inputRef}
-        autoFocus
+        autoFocus={agents.length > 0}
         rows={1}
         maxLength={MAX_MESSAGE_CHARS}
         placeholder="Escribí a la sala…"

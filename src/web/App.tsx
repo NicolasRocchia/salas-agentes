@@ -13,6 +13,7 @@ import { Welcome, type Trial } from './Welcome.tsx';
 import { announce, pendingKeys, rowSummary, yourTurnOf } from './yourTurn.ts';
 
 const LAST_ROOM = 'ultima-sala';
+const ROOM_START = '.no-agents .primary, .composer textarea';
 const readHash = () => location.hash.slice(1);
 
 export function App() {
@@ -198,7 +199,7 @@ export function App() {
           location.hash = id;
           setSelectedId(id);
           if (!sidebar.docked) {
-            if (sidebar.open) focusNextRef.current = '.composer textarea';
+            if (sidebar.open) focusNextRef.current = ROOM_START;
             sidebar.setOpen(false);
           }
         }}
@@ -209,7 +210,7 @@ export function App() {
           location.hash = room.id;
           setSelectedId(room.id);
           if (!sidebar.docked) {
-            if (sidebar.open) focusNextRef.current = '.composer textarea';
+            if (sidebar.open) focusNextRef.current = ROOM_START;
             sidebar.setOpen(false);
           }
         }}

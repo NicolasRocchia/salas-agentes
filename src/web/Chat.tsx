@@ -178,7 +178,7 @@ export function Chat({ ref, room, events, panelOpen, pendingShown, sidebarButton
         <section className="no-agents" aria-labelledby="no-agents-title">
           <h2 id="no-agents-title">Esta sala todavía no tiene agentes</h2>
           <p className="muted">Sumá uno para que te responda. Lo despierta la app cuando le escribís.</p>
-          <button className="primary" onClick={() => setAddingAgent(true)}>Sumar agente</button>
+          <button className="primary" autoFocus onClick={() => setAddingAgent(true)}>Sumar agente</button>
         </section>
       )}
       {addingAgent && <AddAgentDialog room={room} onClose={() => setAddingAgent(false)} />}
