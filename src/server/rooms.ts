@@ -1,5 +1,6 @@
 import { AskLog, normalizeAsk } from './asks.ts';
 import { Attachments, type PreparedImage } from './attachments.ts';
+import { roomColors } from './colors.ts';
 import { ExternalActivity } from './external-activity.ts';
 import { ExternalQuotas, type QuotaFreeze, type QuotaResource } from './external-quotas.ts';
 import { randomUUID } from 'node:crypto';
@@ -137,8 +138,7 @@ export const SELECT_RUN = `
          r.repo_version AS repoVersion, r.exit_code AS exitCode, r.started_at AS startedAt
   FROM repo_runs r JOIN agents a ON a.id = r.requested_by WHERE r.room_id = ?`;
 const SELECT_EVENT = `
-  SELECT e.seq, e.room_id AS roomId, e.type, e.author, a.name AS authorName,
-         a.color AS authorColor, e.body, e.meta, e.created_at AS createdAt
+  SELECT e.seq, e.room_id AS roomId, e.type, e.author, a.name AS authorName, e.body, e.meta, e.created_at AS createdAt
   FROM events e JOIN agents a ON a.id = e.author`;
 
 // Cada turno ya trae el resumen de los cambios pendientes: los eventos uno por uno taparían la charla.
@@ -419,7 +419,7 @@ export class Rooms {
   everyone(roomId: string): Person[] {
     return this.#db
       .prepare(
-        `SELECT a.id, a.name, a.adapter, a.color FROM room_agents ra JOIN agents a ON a.id = ra.agent_id
+        `SELECT a.id, a.name, a.adapter FROM room_agents ra JOIN agents a ON a.id = ra.agent_id
          WHERE ra.room_id = ?`,
       )
       .all(roomId) as unknown as Person[];
@@ -1376,18 +1376,20 @@ export class Rooms {
   }
 
   #toRoom(row: unknown): Room {
-    const { commitMessage, commitBy, ...room } = row as Omit<Room, 'paused' | 'rules' | 'roundMessages' | 'participants' | 'turn' | 'blind' | 'queue' | 'documentVersion' | 'lastMessageSeq' | 'lastMentionSeq' | 'commands' | 'run' | 'proposal' | 'asks'> & {
+    const { commitMessage, commitBy, ...room } = row as Omit<Room, 'paused' | 'rules' | 'roundMessages' | 'colors' | 'participants' | 'turn' | 'blind' | 'queue' | 'documentVersion' | 'lastMessageSeq' | 'lastMentionSeq' | 'commands' | 'run' | 'proposal' | 'asks'> & {
       paused: number;
       rules: string;
       commitMessage: string | null;
       commitBy: string | null;
     };
-    const participants = this.#db
+    const entrants = this.#db
       .prepare(
-        `SELECT a.id, a.name, a.adapter, a.model, a.color, ra.muted, ra.role, ra.reads_repo AS readsRepo FROM room_agents ra JOIN agents a ON a.id = ra.agent_id
-         WHERE ra.room_id = ? AND ra.present = 1 ORDER BY ra.rowid`,
+        `SELECT a.id, a.name, a.adapter, a.model, a.color, ra.present, ra.muted, ra.role, ra.reads_repo AS readsRepo
+         FROM room_agents ra JOIN agents a ON a.id = ra.agent_id WHERE ra.room_id = ? ORDER BY ra.rowid`,
       )
-      .all(room.id) as unknown as (Omit<Participant, 'muted' | 'readsRepo'> & { muted: number; readsRepo: number })[];
+      .all(room.id) as unknown as (Omit<Participant, 'muted' | 'readsRepo'> & { present: number; muted: number; readsRepo: number })[];
+    const participants = entrants.filter(({ present }) => present === 1);
+    const colors = roomColors(entrants);
     const absentReaders = this.#db
       .prepare(
         `SELECT a.name FROM room_agents ra JOIN agents a ON a.id = ra.agent_id
@@ -1421,8 +1423,10 @@ export class Rooms {
       proposal: commitMessage !== null && commitBy !== null ? { message: commitMessage, by: commitBy } : null,
       asks: this.#asks.open(room.id),
       roundMessages: this.#agentMessagesInRound(room.id),
-      participants: participants.map(({ readsRepo, ...participant }) => ({
+      colors,
+      participants: participants.map(({ present, readsRepo, ...participant }) => ({
         ...participant,
+        color: colors[participant.id]!,
         muted: participant.muted === 1,
         ...(participant.adapter === 'external' && {
           presence: this.#external.snapshot(room.id, participant.id),

@@ -49,7 +49,7 @@ export function DocumentTab({ room }: { room: Room }) {
             <button className="section-title" title="Leer esta sección" onClick={() => setPlace({ editing: false, section: section.title })}>
               {section.title ?? 'Antes del primer título'}
             </button>
-            <span className="muted" style={{ color: section.authorColor ?? undefined }}>
+            <span className="muted" style={{ color: room.colors[section.author] ?? undefined }}>
               {section.authorName}{section.version === version && ' · recién'}
             </span>
           </li>
@@ -80,7 +80,7 @@ export function DocumentTab({ room }: { room: Room }) {
       <CopyButton text={view.path} label="Copiar ruta del archivo" />
       <Backups roomId={room.id} view={view} load={load} />
       {place && <DocumentWindow roomId={room.id} view={view} start={place} load={load} onClose={() => setPlace(null)} />}
-      {history && <DocumentHistory roomId={room.id} view={view} load={load} onClose={() => setHistory(false)} />}
+      {history && <DocumentHistory room={room} view={view} load={load} onClose={() => setHistory(false)} />}
     </>
   );
 }

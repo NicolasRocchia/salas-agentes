@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { DocumentVersion, DocumentView } from '../shared/types.ts';
+import type { DocumentVersion, DocumentView, Room } from '../shared/types.ts';
 import { fetchComparison, fetchVersions, restoreVersion } from './api.ts';
 import { dateTimeFormat } from './days.ts';
 import { Dialog } from './Dialog.tsx';
@@ -8,7 +8,7 @@ import { useAction } from './useAction.ts';
 import type { LoadDocument } from './useDocument.ts';
 
 interface DocumentHistoryProps {
-  roomId: string;
+  room: Room;
   view: DocumentView;
   load: LoadDocument;
   onClose: () => void;
@@ -20,7 +20,7 @@ interface Selection {
   previousContent: string;
 }
 
-export function DocumentHistory({ roomId, view, load, onClose }: DocumentHistoryProps) {
+export function DocumentHistory({ room: { id: roomId, colors }, view, load, onClose }: DocumentHistoryProps) {
   const [versions, setVersions] = useState<DocumentVersion[]>([]);
   const [hasMore, setHasMore] = useState(false);
   const [selected, setSelected] = useState<Selection | null>(null);
@@ -60,7 +60,7 @@ export function DocumentHistory({ roomId, view, load, onClose }: DocumentHistory
                 onClick={() => (selected?.version === item.version ? setSelected(null) : select(item.version))}
               >
                 <span>
-                  Versión {item.version} · <span style={{ color: item.authorColor ?? undefined }}>{item.authorName}</span>
+                  Versión {item.version} · <span style={{ color: colors[item.author] ?? undefined }}>{item.authorName}</span>
                   {item.section && ` · ${item.section}`}
                 </span>
                 <span className="muted">{dateTimeFormat.format(new Date(item.createdAt))} · {item.reason}</span>

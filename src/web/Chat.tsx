@@ -205,6 +205,7 @@ export function Chat({ ref, room, events, reviewing, pendingShown, sidebarButton
               <EventItem
                 event={event}
                 notice={notices.get(event.seq)}
+                color={room.colors[event.author]}
                 people={people}
                 foldable={event.seq < answeredUpTo}
                 open={opened[event.seq]}
@@ -322,6 +323,7 @@ function RepoFiles({ title, files }: { title: string; files: string[] }) {
 interface EventItemProps {
   event: RoomEvent;
   notice: string | null | undefined;
+  color: string | null | undefined;
   people: Mentionable;
   foldable: boolean;
   open: boolean | undefined;
@@ -335,9 +337,8 @@ interface EventItemProps {
   onAddress: (() => void) | null;
 }
 
-function EventItem({ event, notice, people, foldable, open, onOpen, forYou, found, askOpen, asked, agentName, onRetry, onAddress }: EventItemProps) {
+function EventItem({ event, notice, color, people, foldable, open, onOpen, forYou, found, askOpen, asked, agentName, onRetry, onAddress }: EventItemProps) {
   const sentAt = new Date(event.createdAt);
-  const color = event.authorColor ?? undefined;
   if (event.type !== 'message') {
     const text = notice === undefined ? describeNotice(event) : notice;
     if (event.type === 'error') return <TurnError text={text ?? ''} onRetry={onRetry} />;
@@ -363,7 +364,7 @@ function EventItem({ event, notice, people, foldable, open, onOpen, forYou, foun
       tabIndex={asked ? -1 : undefined}
     >
       <div className="message-author">
-        <span style={{ color }}>{event.authorName}</span>
+        <span style={{ color: color ?? undefined }}>{event.authorName}</span>
         <time className="muted" dateTime={event.createdAt} title={dateTimeFormat.format(sentAt)}>
           {timeFormat.format(sentAt)}
         </time>

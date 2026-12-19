@@ -14,7 +14,6 @@ const event = (type: EventType, authorName: string, fields: Partial<RoomEvent> =
   type,
   author: authorName,
   authorName,
-  authorColor: null,
   body: null,
   mentions: [],
   attachments: [],

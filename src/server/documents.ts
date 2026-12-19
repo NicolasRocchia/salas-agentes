@@ -185,8 +185,8 @@ export class Documents {
       previousContent: version > 0 ? this.#snapshot(roomId, version - 1).content : '',
       sections: marks.map(({ title, author, version, changedAt }) => ({
         title,
+        author,
         authorName: people.get(author)?.name ?? author,
-        authorColor: people.get(author)?.color ?? null,
         version,
         changedAt,
       })),
@@ -416,7 +416,7 @@ export class Documents {
   #versions(roomId: string, before: number, limit: number): DocumentVersion[] {
     return this.#db
       .prepare(
-        `SELECT d.version, d.section, d.reason, a.name AS authorName, a.color AS authorColor, d.created_at AS createdAt
+        `SELECT d.version, d.section, d.reason, d.author, a.name AS authorName, d.created_at AS createdAt
          FROM doc_versions d JOIN agents a ON a.id = d.author
          WHERE d.room_id = ? AND d.version < ? ORDER BY d.version DESC LIMIT ?`,
       )

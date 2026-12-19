@@ -1,12 +1,12 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
+import { COLORS } from './colors.ts';
 import { HUMAN_ID, transaction } from './db.ts';
 import { RequestError } from './errors.ts';
 import { nameKey } from '../shared/names.ts';
 
 export const MAX_NAME_CHARS = 32;
 const VALID_NAME = new RegExp(`^[\\p{L}\\p{N}_-]{1,${MAX_NAME_CHARS}}$`, 'u');
-const COLORS = ['#e89468', '#5fd0ae', '#8fb4ff', '#d79bf0', '#e6d36a', '#f08fae'];
 
 const hashToken = (token: string) => createHash('sha256').update(token).digest('hex');
 // El permiso va en el token: las key que reparte room_join, sin que la persona intervenga, nunca lo llevan.

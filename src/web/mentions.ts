@@ -1,10 +1,10 @@
 import type { Element, ElementContent, Root } from 'hast';
 import { mentionParts, nameKey } from '../shared/names.ts';
-import type { Person } from '../shared/types.ts';
+import type { Participant } from '../shared/types.ts';
 
 export type Mentionable = ReadonlyMap<string, { color: string | null; you: boolean }>;
 
-export function mentionable(people: Pick<Person, 'name' | 'adapter' | 'color'>[]): Mentionable {
+export function mentionable(people: Pick<Participant, 'name' | 'adapter' | 'color'>[]): Mentionable {
   return new Map(people.map(({ name, adapter, color }) => [nameKey(name), { color, you: adapter === 'human' }]));
 }
 

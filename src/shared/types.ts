@@ -72,7 +72,7 @@ export interface Participant {
   repoAllowed?: boolean;
 }
 
-export type Person = Pick<Participant, 'id' | 'name' | 'adapter' | 'color'>;
+export type Person = Pick<Participant, 'id' | 'name' | 'adapter'>;
 
 export type BlindState = 'pending' | 'thinking' | 'answered' | 'failed' | 'skipped';
 
@@ -135,6 +135,8 @@ export interface Room {
   rules: RoomRules;
   roundMessages: number;
   participants: Participant[];
+  // Incluye a los que salieron.
+  colors: Record<string, string | null>;
   turn: ActiveTurn | null;
   blind: Record<string, BlindState> | null;
   queue: string[];
@@ -167,7 +169,6 @@ export interface RoomEvent {
   type: EventType;
   author: string;
   authorName: string;
-  authorColor: string | null;
   body: string | null;
   mentions: string[];
   attachments: Attachment[];
@@ -189,15 +190,15 @@ export interface DocumentVersion {
   version: number;
   section: string | null;
   reason: string;
+  author: string;
   authorName: string;
-  authorColor: string | null;
   createdAt: string;
 }
 
 export interface DocumentSection {
   title: string | null;
+  author: string;
   authorName: string;
-  authorColor: string | null;
   version: number;
   changedAt: string;
 }
