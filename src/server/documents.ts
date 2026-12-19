@@ -11,21 +11,13 @@ import {
 } from 'node:fs';
 import { basename, join } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
+import { parseSections, sectionKey, type Section } from '../shared/sections.ts';
 import type { DocumentBackup, DocumentFile, DocumentView, DocumentVersion } from '../shared/types.ts';
 import { HUMAN_ID } from './db.ts';
 import { RequestError } from './errors.ts';
 import { ENVELOPE_BYTES, fitText, MAX_RESPONSE_BYTES, sizeOf } from './response.ts';
 import { requireNotBlind, requireOpen, type Rooms, type Turn } from './rooms.ts';
-import {
-  bodyOf,
-  normalizeText,
-  parseSections,
-  replaceSection,
-  sameText,
-  sectionKey,
-  validateDocument,
-  type Section,
-} from './sections.ts';
+import { bodyOf, normalizeText, replaceSection, sameText, validateDocument } from './sections.ts';
 
 const FILE_NAME = 'documento.md';
 const RETRY_MS = 5_000;

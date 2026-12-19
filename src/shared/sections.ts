@@ -1,0 +1,33 @@
+import { nameKey } from './names.ts';
+
+export const HEADING = /^ {0,3}##[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$/;
+const FENCE = /^ {0,3}(`{3,}|~{3,})(.*)$/;
+
+export interface Section {
+  // null es lo que está antes del primer título.
+  title: string | null;
+  // Incluye la línea del título: unir los textos devuelve el documento.
+  text: string;
+}
+
+export const sectionKey = (title: string | null) => (title === null ? '' : nameKey(title));
+
+export function parseSections(content: string): { sections: Section[]; unclosedFence: boolean } {
+  const sections: Section[] = [{ title: null, text: '' }];
+  let fence: string | null = null;
+  for (const line of content.match(/[^\n]*\n|[^\n]+$/g) ?? []) {
+    const plain = line.replace(/\n$/, '');
+    const [, marks, rest] = FENCE.exec(plain) ?? [];
+    if (fence !== null) {
+      if (marks?.startsWith(fence) && rest!.trim() === '') fence = null;
+    } else if (marks && !(marks[0] === '`' && rest!.includes('`'))) {
+      fence = marks;
+    } else {
+      const title = HEADING.exec(plain)?.[1]?.trim();
+      if (title) sections.push({ title, text: '' });
+    }
+    sections.at(-1)!.text += line;
+  }
+  if (sections[0]!.text.trim() === '') sections.shift();
+  return { sections, unclosedFence: fence !== null };
+}
