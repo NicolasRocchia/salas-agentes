@@ -5,7 +5,7 @@ const SETTLE_MS = 500;
 
 // Lo que aparece, cambia o se va corre los botones, y un pedido nuevo reemplaza al anterior: un clic que ya iba en
 // camino podría aceptar un comando que nadie leyó.
-export function useSettledClicks(listRef: RefObject<HTMLElement | null>, version = '') {
+export function useSettling(listRef: RefObject<HTMLElement | null>, version = ''): () => boolean {
   const changedAtRef = useRef(0);
   const pressedAtRef = useRef(Infinity);
   const unsettle = () => {
@@ -29,9 +29,16 @@ export function useSettledClicks(listRef: RefObject<HTMLElement | null>, version
       listening.abort();
     };
   }, []);
-  return (event: MouseEvent) => {
+  return () => {
     const pressedAt = pressedAtRef.current;
     pressedAtRef.current = Infinity;
-    if (pressedAt < changedAtRef.current || performance.now() - changedAtRef.current < SETTLE_MS) event.stopPropagation();
+    return pressedAt >= changedAtRef.current && performance.now() - changedAtRef.current >= SETTLE_MS;
+  };
+}
+
+export function useSettledClicks(listRef: RefObject<HTMLElement | null>, version?: string) {
+  const isSettled = useSettling(listRef, version);
+  return (event: MouseEvent) => {
+    if (!isSettled()) event.stopPropagation();
   };
 }

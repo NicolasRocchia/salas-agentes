@@ -52,11 +52,12 @@ export function RunRequest({ room, run, onReview }: RunRequestProps) {
           className="primary approve"
           disabled={stale || !view}
           aria-disabled={busy}
+          data-commits
           onClick={() => answer(() => approveRun(room.id, run.id, view!.token))}
         >
           Correr
         </button>
-        <button className="secondary" aria-disabled={busy} onClick={() => answer(() => answerRun(room.id, run.id, 'reject'))}>
+        <button className="secondary" aria-disabled={busy} data-commits onClick={() => answer(() => answerRun(room.id, run.id, 'reject'))}>
           Rechazar
         </button>
         {files.length > 0 && <button className="plain" onClick={onReview}>Ver cambios</button>}

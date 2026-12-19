@@ -1,12 +1,15 @@
-import { useLayoutEffect, useRef } from 'react';
+import { useLayoutEffect, useRef, useState, type MouseEvent } from 'react';
 import type { Room } from '../shared/types.ts';
 import { closeAsks } from './api.ts';
+import { isSecondClick } from './clicks.ts';
 import { describeMoment } from './days.ts';
 import { RunRequest } from './RunRequest.tsx';
 import { useAction } from './useAction.ts';
 import { useToday } from './useNow.ts';
-import { useSettledClicks } from './useSettledClicks.ts';
+import { useSettling } from './useSettledClicks.ts';
 import { describeFiles, pendingKeys, yourTurnOf } from './yourTurn.ts';
+
+const NOTICE_GAP = 8;
 
 interface PendingTabProps {
   room: Room;
@@ -25,10 +28,25 @@ export function PendingTab({ room, onAnswer, onShowMessage, onReview }: PendingT
   const { busy, problem, run: act } = useAction();
   const today = useToday();
   const listRef = useRef<HTMLDivElement>(null);
+  const noticeRef = useRef<HTMLParagraphElement>(null);
   const pending = yourTurnOf(room);
   const { run, asks, files } = pending;
   const shown = pendingKeys(pending).join();
-  const ignoreUnsettled = useSettledClicks(listRef);
+  const isSettled = useSettling(listRef);
+  const [ignored, setIgnored] = useState<Element | null>(null);
+  if (ignored && shown === '') setIgnored(null);
+  const guardCommits = (event: MouseEvent) => {
+    const button = (event.target as Element).closest('[data-commits]');
+    const taken = isSettled() || !button;
+    if (!taken) event.stopPropagation();
+    if (taken || !isSecondClick(event)) setIgnored(taken ? null : button);
+  };
+  useLayoutEffect(() => {
+    if (!ignored) return;
+    const notice = noticeRef.current!;
+    const coveredBy = ignored.getBoundingClientRect().bottom + NOTICE_GAP - notice.getBoundingClientRect().top;
+    if (coveredBy > 0) notice.parentElement!.scrollTop += coveredBy;
+  }, [ignored]);
   // Se mira antes de que React quite la sección: después, el foco ya se perdió.
   const focusedAt = sectionWithFocus(listRef.current);
 
@@ -49,38 +67,44 @@ export function PendingTab({ room, onAnswer, onShowMessage, onReview }: PendingT
   };
 
   return (
-    <div className="pending" ref={listRef} onClickCapture={ignoreUnsettled}>
-      {run && <RunRequest key={run.id} room={room} run={run} onReview={() => onReview(true)} />}
-      {asks.map(({ seq, name, text, at }) => (
-        <section key={seq} aria-label={`Pedido de ${name}`} tabIndex={-1}>
-          <p>
-            <strong>{name} te pide:</strong> <bdi>{text}</bdi>{' '}
-            <time className="muted" dateTime={at}>{describeMoment(Date.parse(at), today)}</time>
-          </p>
-          <div className="pending-actions">
-            <button className="secondary" aria-label={`Responder a ${name}`} onClick={() => onAnswer(name)}>Responder</button>
-            <button className="plain" aria-label={`Ver el mensaje de ${name}`} onClick={() => onShowMessage(seq)}>Ver</button>
-            <button className="plain" aria-label={`Listo, el pedido de ${name}`} aria-disabled={busy} onClick={() => done([seq])}>Listo</button>
+    <>
+      <div className="pending" ref={listRef} onClickCapture={guardCommits}>
+        {run && <RunRequest key={run.id} room={room} run={run} onReview={() => onReview(true)} />}
+        {asks.map(({ seq, name, text, at }) => (
+          <section key={seq} aria-label={`Pedido de ${name}`} tabIndex={-1}>
+            <p>
+              <strong>{name} te pide:</strong> <bdi>{text}</bdi>{' '}
+              <time className="muted" dateTime={at}>{describeMoment(Date.parse(at), today)}</time>
+            </p>
+            <div className="pending-actions">
+              <button className="secondary" aria-label={`Responder a ${name}`} onClick={() => onAnswer(name)}>Responder</button>
+              <button className="plain" aria-label={`Ver el mensaje de ${name}`} onClick={() => onShowMessage(seq)}>Ver</button>
+              <button className="plain" aria-label={`Listo, el pedido de ${name}`} aria-disabled={busy} data-commits onClick={() => done([seq])}>Listo</button>
+            </div>
+          </section>
+        ))}
+        {asks.length > 1 && (
+          <div className="pending-all">
+            <button className="plain" aria-disabled={busy} data-commits onClick={() => done(asks.map(({ seq }) => seq))}>Listo todo</button>
           </div>
-        </section>
-      ))}
-      {asks.length > 1 && (
-        <div className="pending-all">
-          <button className="plain" aria-disabled={busy} onClick={() => done(asks.map(({ seq }) => seq))}>Listo todo</button>
-        </div>
-      )}
-      {files > 0 && (
-        <section className="pending-files" aria-label="Archivos para aplicar" tabIndex={-1}>
-          <span>{describeFiles(files)}</span>
-          <button className="secondary" onClick={() => onReview(false)}>Revisar</button>
-        </section>
-      )}
-      {problem && <p className="error" role="alert">{problem}</p>}
-      {shown === '' && (
-        <p className="muted">
-          Nada por ahora. Acá aparecen los comandos para aprobar, los pedidos de los agentes y los archivos para aplicar.
-        </p>
-      )}
-    </div>
+        )}
+        {files > 0 && (
+          <section className="pending-files" aria-label="Archivos para aplicar" tabIndex={-1}>
+            <span>{describeFiles(files)}</span>
+            <button className="secondary" onClick={() => onReview(false)}>Revisar</button>
+          </section>
+        )}
+        {problem && <p className="error" role="alert">{problem}</p>}
+        {shown === '' && (
+          <p className="muted">
+            Nada por ahora. Acá aparecen los comandos para aprobar, los pedidos de los agentes y los archivos para aplicar.
+          </p>
+        )}
+      </div>
+      {/* Afuera de la lista: adentro correría los botones y contaría como otro cambio. */}
+      <p className="pending-ignored" role="status" ref={noticeRef}>
+        {ignored && 'No se tomó el clic: la lista recién se abrió o cambió. Fijate y volvé a tocar.'}
+      </p>
+    </>
   );
 }
