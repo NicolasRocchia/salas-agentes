@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { enterRoom, FIRST_VIEW, openPending, pickTab, somethingArrived, type PanelTab } from './panelTab.ts';
+import { enterRoom, openPending, pickTab, somethingArrived, type PanelTab } from './panelTab.ts';
 
 function isPanelInUse(): boolean {
   const panel = document.getElementById('room-panel');
@@ -10,11 +10,11 @@ function isPanelInUse(): boolean {
 }
 
 export function usePanelTab(roomId: string | undefined, pending: string[]) {
-  const [view, setView] = useState(FIRST_VIEW);
+  const [view, setView] = useState(() => enterRoom(false));
   const [shownId, setShownId] = useState<string>();
   if (shownId !== roomId) {
     setShownId(roomId);
-    setView(enterRoom(view, pending.length > 0));
+    setView(enterRoom(pending.length > 0));
   }
 
   const seenRef = useRef(pending);
@@ -24,5 +24,5 @@ export function usePanelTab(roomId: string | undefined, pending: string[]) {
     if (arrived && !isPanelInUse()) setView(openPending);
   }, [pending.join()]);
 
-  return { tab: view.tab, pick: (tab: PanelTab) => setView((before) => pickTab(before, tab)) };
+  return { tab: view.tab, pick: (tab: PanelTab) => setView(pickTab(tab)) };
 }

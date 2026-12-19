@@ -100,6 +100,7 @@ export function Chat({ ref, room, events, panelOpen, sidebarButton, greeting, on
       if (!event.ctrlKey || event.shiftKey || event.altKey || event.metaKey || event.key.toLowerCase() !== 'f') return;
       if (covered || document.querySelector('dialog[open]')) return;
       event.preventDefault();
+      document.querySelector<HTMLElement>(':popover-open')?.hidePopover();
       if (searchRef.current) searchRef.current.select();
       else {
         beforeSearchRef.current = document.activeElement;

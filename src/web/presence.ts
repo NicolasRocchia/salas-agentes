@@ -17,8 +17,8 @@ function describeAgo(ms: number): string {
 
 export function describePresence({ waiting, lastContactAt }: ExternalPresence, now: number): string {
   if (waiting) return 'Escuchando';
-  if (lastContactAt === null) return 'Sin escuchar · sin actividad registrada';
-  return `Sin escuchar · última actividad ${describeAgo(now - Date.parse(lastContactAt))}`;
+  if (lastContactAt === null) return 'Sin escuchar, sin actividad registrada';
+  return `Sin escuchar, última actividad ${describeAgo(now - Date.parse(lastContactAt))}`;
 }
 
 const isQuiet = ({ adapter, presence }: Participant, now: number): boolean =>

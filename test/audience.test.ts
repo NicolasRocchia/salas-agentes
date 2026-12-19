@@ -14,14 +14,14 @@ const agent = (name: string, presence?: ExternalPresence): Participant => ({
 test('la actividad se dice en la unidad que corresponde', () => {
   const said = (minutes: number) => describePresence({ waiting: false, lastContactAt: ago(minutes) }, NOW);
   assert.equal(describePresence({ waiting: true, lastContactAt: ago(9) }, NOW), 'Escuchando');
-  assert.equal(describePresence({ waiting: false, lastContactAt: null }, NOW), 'Sin escuchar · sin actividad registrada');
-  assert.equal(said(0.5), 'Sin escuchar · última actividad hace menos de 1 min');
-  assert.equal(said(-1), 'Sin escuchar · última actividad hace menos de 1 min');
-  assert.equal(said(3), 'Sin escuchar · última actividad hace 3 min');
-  assert.equal(said(59), 'Sin escuchar · última actividad hace 59 min');
-  assert.equal(said(150), 'Sin escuchar · última actividad hace 2 h');
-  assert.equal(said(24 * 60), 'Sin escuchar · última actividad hace 1 día');
-  assert.equal(said(72 * 60), 'Sin escuchar · última actividad hace 3 días');
+  assert.equal(describePresence({ waiting: false, lastContactAt: null }, NOW), 'Sin escuchar, sin actividad registrada');
+  assert.equal(said(0.5), 'Sin escuchar, última actividad hace menos de 1 min');
+  assert.equal(said(-1), 'Sin escuchar, última actividad hace menos de 1 min');
+  assert.equal(said(3), 'Sin escuchar, última actividad hace 3 min');
+  assert.equal(said(59), 'Sin escuchar, última actividad hace 59 min');
+  assert.equal(said(150), 'Sin escuchar, última actividad hace 2 h');
+  assert.equal(said(24 * 60), 'Sin escuchar, última actividad hace 1 día');
+  assert.equal(said(72 * 60), 'Sin escuchar, última actividad hace 3 días');
 });
 
 test('avisa si a quien le das la palabra no está escuchando', () => {

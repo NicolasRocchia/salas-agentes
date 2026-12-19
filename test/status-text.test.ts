@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Participant, Room, RoomRules, Run } from '../src/shared/types.ts';
+import { describeAgent } from '../src/web/agentState.ts';
 import { describeActivity, describeStatus } from '../src/web/statusText.ts';
 
+const NOW = Date.parse('2026-12-19T12:00:00.000Z');
 const startedAt = '2026-12-19T11:59:44.000Z';
 const agent = (name: string, over: Partial<Participant> = {}): Participant => ({
   id: name, name, adapter: 'codex', model: null, color: null, muted: false, role: null, ...over,
@@ -58,4 +60,32 @@ test('el botón que lleva al final dice solo lo que está en marcha', () => {
   for (const quiet of [room(), room({ paused: true }), room({ status: 'limit' }), room({ status: 'stopped' }), room({ run: run('pending') })]) {
     assert.equal(describeActivity(quiet), null);
   }
+});
+
+test('de cada agente de la app dice qué hace ahora', () => {
+  const said = (over: Partial<Room> = {}, changes: Partial<Participant> = {}) => describeAgent(room(over), agent('Ana', changes), NOW);
+  assert.equal(said(), 'Codex. Esperando mención');
+  assert.equal(said({ rules: { ...rules, responders: 'all' } }), 'Codex. En espera');
+  assert.equal(said({ turn }), 'Codex. Pensando');
+  assert.equal(said({ queue: ['Ana', 'Beto'] }), 'Codex. Sigue');
+  assert.equal(said({ queue: ['Beto', 'Ana'] }), 'Codex. En cola');
+  assert.equal(said({ run: run('pending'), editor: 'Ana' }), 'Codex. Edita el repo. Espera tu permiso');
+  assert.equal(said({ run: run('running') }), 'Codex. Esperando mención');
+  assert.equal(said({ queue: ['Ana'] }, { muted: true }), 'Codex. En silencio');
+});
+
+test('no repite el programa si ya está en el nombre', () => {
+  assert.equal(describeAgent(room(), agent('Codex'), NOW), 'Esperando mención');
+  assert.equal(describeAgent(room(), agent('codex-2'), NOW), 'Esperando mención');
+  assert.equal(describeAgent(room(), agent('Claude', { adapter: 'claude-code' }), NOW), 'Esperando mención');
+  assert.equal(describeAgent(room(), agent('Claude'), NOW), 'Codex. Esperando mención');
+});
+
+test('de uno conectado por su cuenta dice si está escuchando', () => {
+  const said = (changes: Partial<Participant>, over: Partial<Room> = {}) => describeAgent(room(over), agent('Ana', { adapter: 'external', ...changes }), NOW);
+  assert.equal(said({ presence: { waiting: true, lastContactAt: startedAt } }), 'Conectado por su cuenta. Escuchando');
+  assert.equal(said({ presence: { waiting: false, lastContactAt: null } }), 'Conectado por su cuenta. Sin escuchar, sin actividad registrada');
+  assert.equal(said({}), 'Conectado por su cuenta. Sin escuchar');
+  assert.equal(said({ muted: true, presence: { waiting: true, lastContactAt: null } }), 'Conectado por su cuenta. En silencio');
+  assert.equal(said({ presence: { waiting: true, lastContactAt: null } }, { editor: 'Ana' }), 'Conectado por su cuenta. Edita el repo. Escuchando');
 });

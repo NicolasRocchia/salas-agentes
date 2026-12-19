@@ -30,17 +30,6 @@ function whyNotAdded(error: unknown, name: string): string {
   return `No se pudo sumar. ${(error as Error).message} Probá de nuevo.`;
 }
 
-export function AddAgent({ room, primary = false }: { room: Room; primary?: boolean }) {
-  const [open, setOpen] = useState(false);
-
-  return (
-    <>
-      <button className={primary ? 'primary' : 'secondary'} onClick={() => setOpen(true)}>Sumar agente</button>
-      {open && <AddAgentDialog room={room} onClose={() => setOpen(false)} />}
-    </>
-  );
-}
-
 export function AddAgentDialog({ room, onClose }: { room: Room; onClose: () => void }) {
   const [adapters, setAdapters] = useState<Adapters | null>(null);
   const [checking, setChecking] = useState(true);
