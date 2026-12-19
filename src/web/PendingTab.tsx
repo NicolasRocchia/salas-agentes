@@ -13,9 +13,10 @@ const NOTICE_GAP = 8;
 
 interface PendingTabProps {
   room: Room;
+  reviewing: boolean;
   onAnswer: (name: string) => void;
   onShowMessage: (seq: number) => void;
-  onReview: (fromRun: boolean) => void;
+  onReview: (fromRun: string | null) => void;
 }
 
 function sectionWithFocus(list: HTMLElement | null): number | null {
@@ -24,7 +25,7 @@ function sectionWithFocus(list: HTMLElement | null): number | null {
   return Math.max(0, [...list.querySelectorAll('section')].findIndex((section) => section.contains(focused)));
 }
 
-export function PendingTab({ room, onAnswer, onShowMessage, onReview }: PendingTabProps) {
+export function PendingTab({ room, reviewing, onAnswer, onShowMessage, onReview }: PendingTabProps) {
   const { busy, problem, run: act } = useAction();
   const today = useToday();
   const listRef = useRef<HTMLDivElement>(null);
@@ -32,7 +33,8 @@ export function PendingTab({ room, onAnswer, onShowMessage, onReview }: PendingT
   const pending = yourTurnOf(room);
   const { run, asks, files } = pending;
   const shown = pendingKeys(pending).join();
-  const isSettled = useSettling(listRef);
+  // La revisión tapa la lista: lo que cambió mientras tanto recién se ve al volver.
+  const isSettled = useSettling(listRef, `${reviewing}`);
   const [ignored, setIgnored] = useState<Element | null>(null);
   if (ignored && shown === '') setIgnored(null);
   const guardCommits = (event: MouseEvent) => {
@@ -69,7 +71,7 @@ export function PendingTab({ room, onAnswer, onShowMessage, onReview }: PendingT
   return (
     <>
       <div className="pending" ref={listRef} onClickCapture={guardCommits}>
-        {run && <RunRequest key={run.id} room={room} run={run} onReview={() => onReview(true)} />}
+        {run && <RunRequest key={run.id} room={room} run={run} onReview={() => onReview(run.id)} />}
         {asks.map(({ seq, name, text, at }) => (
           <section key={seq} aria-label={`Pedido de ${name}`} tabIndex={-1}>
             <p>
@@ -91,7 +93,7 @@ export function PendingTab({ room, onAnswer, onShowMessage, onReview }: PendingT
         {files > 0 && (
           <section className="pending-files" aria-label="Archivos para aplicar" tabIndex={-1}>
             <span>{describeFiles(files)}</span>
-            <button className="secondary" onClick={() => onReview(false)}>Revisar</button>
+            <button className="secondary" onClick={() => onReview(null)}>Revisar</button>
           </section>
         )}
         {problem && <p className="error" role="alert">{problem}</p>}

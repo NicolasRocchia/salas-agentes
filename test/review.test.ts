@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { diffLines } from '../src/shared/diff.ts';
 import type { PendingChange, PendingChanges } from '../src/shared/types.ts';
 import {
-  afterDiscarding, countLines, describeChange, describeEffect, describeNews, describeRemoved, groupFiles, laterProposal, newsBetween,
+  afterDiscarding, countLines, describeChange, describeClosing, describeEffect, describeNews, describeRemoved, groupFiles, laterProposal, newsBetween,
   openFile, splitPath, startReview, toggleAll, toggleFile, updateReview, whatStops, whyLook,
 } from '../src/web/review.ts';
 
@@ -19,6 +19,14 @@ const mine = file('mio.ts', { committed: 'antes' });
 const groups = (reviewed: ReturnType<typeof startReview>) => groupFiles(reviewed).map(({ title, files }) => [title, files.map(({ path }) => path)]);
 const room = (turn: string | null = null) =>
   ({ turn: turn && { id: 't', agentId: turn, startedAt: '' }, participants: [{ id: 'codi', name: 'Codi' }] }) as Parameters<typeof whatStops>[0];
+
+test('el botón que cierra la revisión avisa si el pedido que la abrió fue reemplazado', () => {
+  assert.equal(describeClosing('uno', { id: 'uno', state: 'pending' }), 'Volver al permiso');
+  assert.equal(describeClosing('uno', { id: 'dos', state: 'pending' }), 'Ver el nuevo permiso');
+  assert.equal(describeClosing('uno', { id: 'uno', state: 'rejected' }), 'Cerrar');
+  assert.equal(describeClosing('uno', null), 'Cerrar');
+  assert.equal(describeClosing(null, { id: 'uno', state: 'pending' }), 'Cerrar');
+});
 
 test('con pocos archivos se abren todos; con muchos, los primeros que hay que mirar bien', () => {
   assert.deepEqual(startReview(view(many(3))).open, ['src/0.ts', 'src/1.ts', 'src/2.ts']);

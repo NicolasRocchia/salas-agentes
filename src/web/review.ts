@@ -1,5 +1,5 @@
 import type { DiffLine } from '../shared/diff.ts';
-import type { CommitProposal, PendingChange, PendingChanges, Room } from '../shared/types.ts';
+import type { CommitProposal, PendingChange, PendingChanges, Room, Run } from '../shared/types.ts';
 import type { CommitDraft } from './draft.ts';
 
 const MAX_OPENED = 3;
@@ -31,6 +31,12 @@ const NO_NEWS: News = { changed: [], added: [], removed: [] };
 const pathOf = ({ path }: PendingChange) => path;
 
 export const countFiles = (total: number): string => (total === 1 ? '1 archivo' : `${total} archivos`);
+
+// Un agente puede reemplazar su pedido mientras la revisión lo tapa.
+export function describeClosing(fromRun: string | null, run: Pick<Run, 'id' | 'state'> | null): string {
+  if (fromRun === null || run?.state !== 'pending') return 'Cerrar';
+  return run.id === fromRun ? 'Volver al permiso' : 'Ver el nuevo permiso';
+}
 
 // De lo más grave a lo menos: en ese orden se listan los archivos y se leen los motivos de cada uno.
 const REASONS: [applies: (file: PendingChange) => boolean, reason: string][] = [

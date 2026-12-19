@@ -4,6 +4,7 @@ import { createFirstRoom, Refusal } from './api.ts';
 import { Chat, type ChatHandle } from './Chat.tsx';
 import { writeCommitDrafts } from './draft.ts';
 import { focusFirst, ROOM_START } from './focus.ts';
+import { describeClosing } from './review.ts';
 import { Review } from './Review.tsx';
 import { RoomList } from './RoomList.tsx';
 import { RoomPanel } from './RoomPanel.tsx';
@@ -25,7 +26,7 @@ const firstControl = (id: string) =>
 interface OpenReview {
   roomId: string;
   shown: boolean;
-  fromRun: boolean;
+  fromRun: string | null;
   opener: Element | null;
 }
 
@@ -152,7 +153,7 @@ export function App() {
     if (reviewing && (active === document.body || !active?.checkVisibility())) focusFirst(['#review-title', ROOM_START]);
   }, [narrow]);
 
-  const openReview = (fromRun: boolean) => {
+  const openReview = (fromRun: string | null) => {
     if (!activeId) return;
     setReview({ roomId: activeId, shown: true, fromRun, opener: document.activeElement });
     setReviewSide('files');
@@ -339,6 +340,7 @@ export function App() {
           tab={tab}
           onTab={pick}
           open={panel.open}
+          reviewing={reviewing}
           className={reviewing ? ' side-closed' : panel.className}
           onClose={() => panel.setOpen(false)}
           onAnswer={(name) => {
@@ -357,7 +359,7 @@ export function App() {
           room={activeRoom}
           shown={review.shown}
           className={!review.shown || (narrow && reviewSide === 'chat') ? ' side-closed' : ''}
-          closeLabel={review.fromRun && activeRoom.run?.state === 'pending' ? 'Volver al permiso' : 'Cerrar'}
+          closeLabel={describeClosing(review.fromRun, activeRoom.run)}
           onAsk={(name, path) => {
             setReviewSide('chat');
             chatRef.current?.askFor(name, path);

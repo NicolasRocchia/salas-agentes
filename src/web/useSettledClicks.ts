@@ -21,6 +21,8 @@ export function useSettling(listRef: RefObject<HTMLElement | null>, version = ''
     const press = () => {
       pressedAtRef.current = performance.now();
     };
+    // Lo que cambió con la ventana minimizada recién se ve al volver.
+    document.addEventListener('visibilitychange', unsettle, { signal });
     list.addEventListener('pointerdown', press, { signal });
     // Con Espacio, el clic recién sale al soltar la tecla. Con Enter sale enseguida, pero lo frenaría la marca de un clic que se arrastró afuera.
     list.addEventListener('keydown', ({ key, repeat }) => (key === ' ' || key === 'Enter') && !repeat && press(), { signal });
