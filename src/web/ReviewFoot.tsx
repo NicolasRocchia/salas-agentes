@@ -44,9 +44,7 @@ export function ReviewFoot({ room, shown, view, stop, busy, problem, onRefresh, 
     // Un campo que quedó vacío no se guarda, y vuelve a seguir a la propuesta.
     setDrafts(readCommitDrafts(room.id));
   };
-  useEffect(() => {
-    if (!shown) showActions();
-  }, [shown]);
+  useEffect(showActions, [shown]);
 
   const goBack = () => {
     showActions();
