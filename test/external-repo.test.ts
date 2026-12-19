@@ -305,3 +305,62 @@ test('una edición que empezó antes de que la persona escribiera no se guarda',
   const edit = { root, path: 'b.txt', base: null, seen: null, content: Buffer.from('b'), reason };
   assert.throws(() => changes.record(before, edit), /escribió mientras tanto/);
 });
+
+test('aplicar despierta al externo que edita, y solo a él', async (t) => {
+  const { ana, beto, request, say, changes, room, rooms, adapter, moderator } = await setUp(t);
+  await request('PUT', 'repo/editor', { agentId: ana.id });
+  const change = async (from: string, to: string) => {
+    say('@Ana cambialo');
+    const { revision } = await ana.call('repo_read', { path: 'a.txt' });
+    assert.ok((await ana.call('repo_edit', { path: 'a.txt', revision, old_text: from, new_text: to, reason })).revision);
+    await ana.call('read');
+    await beto.call('read');
+  };
+  const apply = () => request('POST', 'changes/apply', { token: changes.token(room.id) });
+
+  await change('hola', 'chau');
+  const waiting = ana.call('wait', { timeout: 20 });
+  const other = beto.call('wait', { timeout: 1 });
+  rooms.setRules(room.id, { responders: 'all' });
+  assert.equal((await apply()).status, 200);
+  const { events } = await waiting;
+  assert.equal(events.at(-1).type, 'repo_apply');
+  assert.match(events.at(-1).body, /Le toca a Ana\.$/);
+  assert.deepEqual((await other).events, []);
+  assert.ok((await ana.call('send', { body: 'sigo' })).seq);
+  assert.equal(adapter.turns.length, 0);
+
+  await change('chau', 'otra');
+  moderator.stop(room.id);
+  await ana.call('read');
+  assert.equal((await apply()).status, 200);
+  assert.deepEqual((await ana.call('wait', { timeout: 0 })).events, []);
+  assert.match((await ana.call('send', { body: 'sigo' })).error, /detenida/);
+
+  await change('otra', 'final');
+  await ana.call('room_leave');
+  assert.equal((await apply()).status, 200);
+  const last = rooms.eventsSince(room.id, 0).findLast(({ type }) => type === 'repo_apply')!;
+  assert.deepEqual([last.called, /sin commitear\.$/.test(last.body!)], [[], true]);
+});
+
+test('con una ronda a ciegas abierta, aplicar no convoca al externo ni le muestra las respuestas', async (t) => {
+  const { ana, request, say, changes, room, rooms, adapter, addAgent, events } = await setUp(t);
+  await request('PUT', 'repo/editor', { agentId: ana.id });
+  say('@Ana cambialo');
+  const { revision } = await ana.call('repo_read', { path: 'a.txt' });
+  await ana.call('repo_edit', { path: 'a.txt', revision, old_text: 'hola', new_text: 'chau', reason });
+  addAgent('Claude');
+  addAgent('Otro');
+  adapter.scripts.push(async () => ({ ok: false, exitCode: 1, error: 'falló' }));
+  adapter.scripts.push(async (turn) => void (await turn.say('secreto')));
+  rooms.postMessage({ roomId: room.id, author: 'human', body: '¿qué opinan?', clientId: 'a', blind: true });
+  await until(() => rooms.find(room.id).turn === null && events('turn_end').length === 2);
+  await ana.call('read');
+  assert.equal((await request('POST', 'changes/apply', { token: changes.token(room.id) })).status, 200);
+  const applied = events('repo_apply').at(-1)!;
+  assert.deepEqual(applied.called, []);
+  assert.match(applied.body!, /Para que Ana siga, escribile\.$/);
+  const page = await ana.call('wait', { timeout: 0 });
+  assert.doesNotMatch(JSON.stringify(page), /secreto/);
+});

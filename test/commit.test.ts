@@ -100,7 +100,7 @@ test('el editor propone el mensaje y la persona commitea solo esos archivos', as
   assert.deepEqual(committed(), ['Persona|feat: cambia a', 'Con detalle.', 'M\ta.ts', 'D\tc.ts', 'A\tnuevo/d.ts']);
   assert.equal(git('status', '--porcelain'), 'M  otro.ts\n?? suelto.txt');
   assert.match(events('repo_apply')[0]!.body!, /en la carpeta del repo\.$/);
-  assert.match(events('repo_commit')[0]!.body!, /^Se commiteó [0-9a-f]{7}: feat: cambia a$/);
+  assert.match(events('repo_commit')[0]!.body!, /^Se commiteó [0-9a-f]{7}: “feat: cambia a”\. Le toca a Ana\.$/);
   assert.deepEqual([rooms.find(room.id).pendingChanges, proposal()], [0, null]);
 });
 
@@ -239,7 +239,7 @@ test('al reabrir, dice qué pasó con un commit interrumpido', async (t) => {
   write('a.ts', 'A\n');
   git('commit', '-q', '-am', 'feat: a medias');
   new Changes(db, rooms).recover();
-  assert.match(events('repo_commit')[0]!.body!, /feat: a medias$/);
+  assert.match(events('repo_commit')[0]!.body!, /“feat: a medias”\.$/);
 
   insert();
   write('a.ts', 'otra\n');
@@ -248,4 +248,78 @@ test('al reabrir, dice qué pasó con un commit interrumpido', async (t) => {
   assert.match(events('notice').at(-1)!.body!, /No pude confirmar si el commit se hizo/);
   assert.equal(db.prepare('SELECT COUNT(*) AS total FROM repo_commits').get()!.total, 0);
   assert.ok(existsSync(join(rooms.find(room.id).repo!, 'a.ts')));
+});
+
+test('aplicar le da la palabra solo al editor, sin abrir una ronda', async (t) => {
+  const { inTurn, edit, view, request, events, ended, adapter, addAgent, moderator, rooms, room } = await setUp(t, { 'a.txt': 'uno\n' });
+  addAgent('Beto');
+  await inTurn((turn) => edit(turn, 'a.txt', 'uno', 'dos'));
+  moderator.setRules(room.id, { responders: 'all' }, 'window');
+  const { roundMessages } = rooms.find(room.id);
+  const { token } = await view();
+  assert.equal((await request('POST', 'changes/apply', { token })).status, 200);
+  await ended(2);
+  assert.match(events('repo_apply')[0]!.body!, /sin commitear\. Le toca a Ana\.$/);
+  const ana = rooms.find(room.id).editor!;
+  assert.deepEqual(events('turn_start').map(({ turn }) => turn!.agentId), [ana, ana]);
+  assert.match(adapter.turns.at(-1)!.request.prompt, /Se aplicaron los cambios/);
+  assert.equal(rooms.find(room.id).roundMessages, roundMessages + 1);
+
+  assert.equal((await request('POST', 'changes/apply', { token })).status, 409);
+  assert.equal(events('repo_apply').length, 1);
+  assert.equal(adapter.turns.length, 2);
+});
+
+test('al commitear, el editor se entera una sola vez y ya sabe cómo terminó', async (t) => {
+  const { inTurn, edit, commit, events, ended, adapter, write } = await setUp(t, { 'a.txt': 'uno\n' });
+  await inTurn((turn) => edit(turn, 'a.txt', 'uno', 'dos'));
+  assert.equal((await commit('feat: sale bien')).status, 200);
+  await ended(2);
+  assert.match(adapter.turns.at(-1)!.request.prompt, /Se commiteó [0-9a-f]{7}/);
+  assert.deepEqual([events('repo_apply')[0]!.called, events('repo_commit')[0]!.called.length], [[], 1]);
+
+  write('.git/hooks/pre-commit', '#!/bin/sh\necho "no pasa"\nexit 1\n');
+  await inTurn((turn) => edit(turn, 'a.txt', 'dos', 'tres'));
+  assert.equal((await commit('feat: falla')).status, 200);
+  await ended(4);
+  assert.match(adapter.turns.at(-1)!.request.prompt, /No se commiteó/);
+  assert.match(events('notice').at(-1)!.body!, /no pasa.*Le toca a Ana\.$/);
+  assert.equal(adapter.turns.length, 4);
+});
+
+test('aplicar no reanuda una sala en pausa, detenida, en el tope ni con el editor en silencio', async (t) => {
+  const { inTurn, edit, view, request, events, ended, adapter, moderator, rooms, room } = await setUp(t, { 'a.txt': '0\n' });
+  const ana = rooms.find(room.id).editor!;
+  const applyChange = async (from: string, to: string, prepare: () => void) => {
+    await inTurn((turn) => edit(turn, 'a.txt', from, to));
+    prepare();
+    const { token } = await view();
+    const turns = adapter.turns.length;
+    assert.equal((await request('POST', 'changes/apply', { token })).status, 200);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    assert.equal(adapter.turns.length, turns);
+    return events('repo_apply').at(-1)!;
+  };
+
+  const stopped = await applyChange('0', '1', () => moderator.stop(room.id));
+  assert.deepEqual([stopped.called, rooms.find(room.id).status], [[], 'stopped']);
+  assert.match(stopped.body!, /Para que Ana siga, escribile\.$/);
+
+  const muted = await applyChange('1', '2', () => moderator.setMuted(room.id, ana, true));
+  assert.deepEqual(muted.called, []);
+  assert.match(muted.body!, /Ana está en silencio\.$/);
+  moderator.setMuted(room.id, ana, false);
+
+  const { rules } = rooms.find(room.id);
+  const full = await applyChange('2', '3', () => moderator.setRules(room.id, { maxAgentMessagesPerRound: 1 }, 'window'));
+  assert.deepEqual(full.called, []);
+  assert.match(full.body!, /Para que Ana siga, escribile\.$/);
+  moderator.setRules(room.id, rules, 'window');
+
+  const done = events('turn_end').length;
+  const paused = await applyChange('3', '4', () => rooms.setPaused(room.id, true));
+  assert.deepEqual(paused.called, [ana]);
+  assert.match(paused.body!, /Ana sigue cuando reanudes la sala\.$/);
+  moderator.resume(room.id);
+  await ended(done + 2);
 });

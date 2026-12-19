@@ -9,7 +9,7 @@ import type { BlindState, EventType, Participant, Person, Room, RoomEvent, RoomR
 import { HUMAN_ID, SYSTEM_ID, transaction } from './db.ts';
 import { RequestError } from './errors.ts';
 import { mentionedKeys, nameKey } from '../shared/names.ts';
-import { blindAgents, calledBy } from '../shared/recipients.ts';
+import { blindAgents, calledBy, roundIsFull } from '../shared/recipients.ts';
 import { ENVELOPE_BYTES, MAX_RESPONSE_BYTES, sizeOf } from './response.ts';
 
 export type Notice = { type: 'room'; room: Room } | { type: 'event'; event: RoomEvent };
@@ -158,6 +158,7 @@ function toEvent(row: unknown): RoomEvent {
 
 const READS_REPO = `(a.adapter NOT IN ('human', 'external') OR (a.adapter = 'external' AND ra.reads_repo = 1))`;
 
+const CALLS_AGENTS = `e.type IN ('message', 'run_end', 'repo_apply', 'repo_commit', 'notice')`;
 // Los mensajes de versiones anteriores no dicen a quién convocaron: ahí valen las menciones.
 const CALLED = `COALESCE(json_extract(e.meta, '$.called'), json_extract(e.meta, '$.mentions'), '[]')`;
 
@@ -209,9 +210,6 @@ function describeRules(before: RoomRules, after: RoomRules): string {
   }
   return changes.join(' ');
 }
-
-export const roundIsFull = ({ rules, roundMessages }: Pick<Room, 'rules' | 'roundMessages'>) =>
-  !rules.unlimited && roundMessages >= rules.maxAgentMessagesPerRound;
 
 export function requireOpen(turn: RepoAccess): void {
   const problem = turn.problem?.();
@@ -1118,7 +1116,7 @@ export class Rooms {
       this.#db
         .prepare(
           `SELECT 1 FROM events e, json_each(${CALLED}) AS c
-           WHERE e.room_id = ? AND e.seq > ? AND e.seq <= ? AND e.type IN ('message', 'run_end') AND c.value = ? LIMIT 1`,
+           WHERE e.room_id = ? AND e.seq > ? AND e.seq <= ? AND ${CALLS_AGENTS} AND c.value = ? LIMIT 1`,
         )
         .get(roomId, from, this.#visibleTo(roomId), agentId) !== undefined
     );

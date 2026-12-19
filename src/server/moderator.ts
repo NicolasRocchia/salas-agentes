@@ -1,4 +1,5 @@
 import { passNote } from '../shared/passes.ts';
+import { roundIsFull } from '../shared/recipients.ts';
 import type { AdapterStatus, Participant, RoomEvent, RoomRules, Via } from '../shared/types.ts';
 import type { AgentAdapter, TurnRequest, TurnResult } from './adapters/adapter.ts';
 import { newToken } from './agents.ts';
@@ -8,7 +9,7 @@ import type { Documents } from './documents.ts';
 import { RequestError } from './errors.ts';
 import { buildPrompt, TURN_SYSTEM } from './prompt.ts';
 import { NEWS_FOR_EDITOR } from './runs.ts';
-import { roundIsFull, type Rooms, type Turn, type TurnEnd } from './rooms.ts';
+import type { Rooms, Turn, TurnEnd } from './rooms.ts';
 import type { Runs } from './runs.ts';
 
 type CutReason = 'stopped' | 'skipped' | 'inactive' | 'closing' | 'repo' | 'removed';
@@ -82,6 +83,7 @@ export class Moderator {
       if (notice.event.type === 'message') this.#receive(notice.event);
       else if (notice.event.type === 'retry') this.#retry(notice.event);
       else if (notice.event.type === 'run_end') this.#reportRun(notice.event.roomId);
+      else if (notice.event.called.length > 0) this.#receive(notice.event);
     });
   }
 

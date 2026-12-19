@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { calledByApplying } from '../shared/recipients.ts';
 import { MAX_COMMIT_CHARS, type ChangeKind, type PendingChange, type PendingChanges, type Room } from '../shared/types.ts';
 import { applyChanges, commitChanges, discardChanges } from './api.ts';
 import { Dialog } from './Dialog.tsx';
@@ -98,6 +99,7 @@ function Review({ room, view, outdated, onView, onRefresh, onClose }: ReviewProp
   const { token, head, files } = view;
   const conflicts = files.filter(({ conflict }) => conflict).length;
   const blocked = busy || outdated || room.turn !== null;
+  const { called } = calledByApplying(room);
 
   const finish = (updated: PendingChanges) => {
     onView(updated);
@@ -187,6 +189,7 @@ function Review({ room, view, outdated, onView, onRefresh, onClose }: ReviewProp
           </p>
         )}
         {problem && <p className="error" role="alert">{problem}</p>}
+        {called && !room.paused && <p className="muted">Al aplicar, le avisa a {called.name}.</p>}
         <div className="row">
           <button
             className="primary"

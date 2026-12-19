@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
-import { MAX_COMMIT_CHARS, type ChangeKind, type PendingChange, type PendingChanges } from '../shared/types.ts';
+import { calledByApplying } from '../shared/recipients.ts';
+import { MAX_COMMIT_CHARS, type ChangeKind, type PendingChange, type PendingChanges, type Room } from '../shared/types.ts';
 import { isUnambiguous } from '../shared/unambiguous.ts';
 import { HUMAN_ID, SYSTEM_ID } from './db.ts';
 import { RequestError } from './errors.ts';
@@ -34,6 +35,11 @@ interface Edit extends Entry {
   root: string;
   reason: string;
   seen: string | null;
+}
+
+function callEditor(room: Room): { called: string[]; note: string } {
+  const { called, note } = calledByApplying(room);
+  return { called: called ? [called.id] : [], note: note && ` ${note}` };
 }
 
 function requireMessage(text: string): string {
@@ -253,16 +259,20 @@ export class Changes {
       .run(publication.id, roomId, JSON.stringify(publication));
     try {
       publish(publication, new Map(rows.flatMap(({ path, content }) => (content ? [[path, content]] : []))));
-      this.#rooms.change(roomId, () => {
+      this.#rooms.change(roomId, (room) => {
         this.#db.prepare('DELETE FROM repo_changes WHERE room_id = ?').run(roomId);
         this.#db.prepare(`UPDATE repo_publications SET state = 'applied' WHERE id = ?`).run(publication.id);
         this.#touch(roomId);
         const count = steps.length === 1 ? '1 archivo' : `${steps.length} archivos`;
+        const body = `Se aplicaron los cambios de ${count} en la carpeta del repo`;
+        const files = steps.map(({ path }) => path);
+        if (committing) return { type: 'repo_apply', author: HUMAN_ID, body: `${body}.`, details: { files } };
+        const { called, note } = callEditor(room);
         return {
           type: 'repo_apply',
           author: HUMAN_ID,
-          body: `Se aplicaron los cambios de ${count} en la carpeta del repo${committing ? '' : ', sin commitear'}.`,
-          details: { files: steps.map(({ path }) => path) },
+          body: `${body}, sin commitear.${note}`,
+          details: { files, called },
         };
       });
     } catch (error) {
@@ -331,31 +341,35 @@ export class Changes {
         console.error('No se pudo revisar un commit interrumpido:', error);
         result = { state: 'unknown', output: '' };
       }
-      this.#tellCommit(id, roomId, message, result, 'La app se cerró mientras commiteaba y el commit no está en la rama actual: revisá tu carpeta y la pestaña Cambios.');
+      this.#tellCommit(id, roomId, message, result, true);
     }
   }
 
   // La anotación se borra junto con el aviso: si la app se cae antes, al reabrir se revisa de nuevo.
-  #tellCommit(
-    id: string,
-    roomId: string,
-    message: string,
-    result: CommitResult,
-    where = 'Los cambios quedaron aplicados en tu carpeta, sin commitear.',
-  ): void {
+  #tellCommit(id: string, roomId: string, message: string, result: CommitResult, recovered = false): void {
+    const where = recovered
+      ? 'La app se cerró mientras commiteaba y el commit no está en la rama actual: revisá tu carpeta y la pestaña Cambios.'
+      : 'Los cambios quedaron aplicados en tu carpeta, sin commitear.';
     const said = result.state !== 'done' && result.output ? ` Esto dijo Git (datos): ${JSON.stringify(result.output)}` : '';
-    this.#rooms.change(roomId, () => {
+    this.#rooms.change(roomId, (room) => {
       this.#db.prepare('DELETE FROM repo_commits WHERE id = ?').run(id);
+      const { called, note } = recovered ? { called: [], note: '' } : callEditor(room);
       if (result.state === 'done') {
-        return { type: 'repo_commit', author: HUMAN_ID, body: `Se commiteó ${result.oid.slice(0, 7)}: ${message.split('\n')[0]}` };
+        return {
+          type: 'repo_commit',
+          author: HUMAN_ID,
+          body: `Se commiteó ${result.oid.slice(0, 7)}: “${message.split('\n')[0]}”.${note}`,
+          details: { called },
+        };
       }
       return {
         type: 'notice',
         author: SYSTEM_ID,
         body:
           result.state === 'failed'
-            ? `No se commiteó. ${where}${said}`
-            : `No pude confirmar si el commit se hizo. Miralo con git log antes de commitear de nuevo.${said}`,
+            ? `No se commiteó. ${where}${said}${note}`
+            : `No pude confirmar si el commit se hizo. Miralo con git log antes de commitear de nuevo.${said}${note}`,
+        details: { called },
       };
     });
   }
