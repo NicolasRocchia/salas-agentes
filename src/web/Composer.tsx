@@ -315,6 +315,7 @@ export function Composer({ room, prepared, greeting, onGreetingUsed, onSend }: C
         <p id="blind-help">
           A ciegas: responden sin ver lo que contestan los demás, los que menciones o, si no mencionás a nadie, todos.
         </p>
+        <p>Pausar deja terminar el turno y frena lo que sigue. Detener corta el turno ahora y descarta los turnos que esperaban.</p>
       </div>
       {quiet && <p className="muted quiet-agents" role="status">{quiet}</p>}
       {problem && <p className="error" role="alert">{problem} Tu texto sigue acá.</p>}

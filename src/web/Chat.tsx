@@ -173,12 +173,14 @@ export function Chat({ room, events, panelOpen, sidebarButton, greeting, onGreet
           <button
             className="secondary"
             disabled={busy}
+            title={room.paused ? 'Quita la pausa' : 'Deja terminar el turno y frena lo que sigue'}
             onClick={() => run(() => (room.paused ? resumeRoom : pauseRoom)(room.id))}
           >
             {room.paused ? 'Reanudar' : 'Pausar'}
           </button>
           <button
             className="secondary danger"
+            title="Corta el turno ahora y descarta los turnos que esperaban"
             disabled={busy || room.status === 'stopped'}
             onClick={() => run(() => stopRoom(room.id))}
           >
