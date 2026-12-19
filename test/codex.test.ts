@@ -36,6 +36,8 @@ test('mantiene el aislamiento también al retomar una sesión', async () => {
       'approval_policy="never"',
       'web_search="disabled"',
       'agents.enabled=false',
+      'skills.include_instructions=false',
+      'skills.bundled.enabled=false',
       'features.shell_tool=false',
       'features.unified_exec=false',
     ]) {

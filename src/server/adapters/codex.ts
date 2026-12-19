@@ -99,6 +99,9 @@ function buildArguments(request: TurnRequest): string[] {
     project_doc_max_bytes: 0,
     'agents.enabled': false,
     'agents.max_depth': 0,
+    // Apagar skill_search no saca del prompt el catálogo de skills de la PC. Un "$nombre" en un mensaje todavía inyecta esa skill.
+    'skills.include_instructions': false,
+    'skills.bundled.enabled': false,
     'mcp_servers.salas.url': request.mcpUrl,
     'mcp_servers.salas.bearer_token_env_var': TOKEN_VARIABLE,
     'mcp_servers.salas.required': true,
