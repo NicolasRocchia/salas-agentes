@@ -2,6 +2,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { toNodeHandler } from '@modelcontextprotocol/node';
 import { createMcpHandler, McpServer } from '@modelcontextprotocol/server';
 import * as z from 'zod/v4';
+import manifest from '../../package.json' with { type: 'json' };
 import { MAX_COMMAND_CHARS, MAX_COMMIT_CHARS, MAX_MESSAGE_CHARS } from '../shared/types.ts';
 import { MAX_ASK_CHARS } from './asks.ts';
 import { MAX_ATTACHMENTS } from './attachments.ts';
@@ -20,6 +21,7 @@ import type { Runs } from './runs.ts';
 import { answer, answerImage } from './tool-result.ts';
 import { dueNotice, WaitTasks, type Entrance } from './wait-tasks.ts';
 
+const SERVER_INFO = { name: 'salas', version: manifest.version };
 const DEFAULT_WAIT_SECONDS = 50;
 const MAX_WAIT_SECONDS = 600;
 const WAIT_TIMEOUT =
@@ -140,7 +142,7 @@ export function createMcpEndpoint({ agents, rooms, documents, repos, editor, run
   };
 
   const createTurnServer = (turn: Turn) => {
-    const server = new McpServer({ name: 'salas', version: '0.1.0' }, { instructions: TURN_INSTRUCTIONS });
+    const server = new McpServer(SERVER_INFO, { instructions: TURN_INSTRUCTIONS });
 
     server.registerTool(
       'send',
@@ -430,7 +432,7 @@ export function createMcpEndpoint({ agents, rooms, documents, repos, editor, run
       return { roomId: id, agentId, due };
     };
 
-    const server = new McpServer({ name: 'salas', version: '0.1.0' }, { instructions: INSTRUCTIONS, extensions: [waitTasks.extension(token, parseWait)] });
+    const server = new McpServer(SERVER_INFO, { instructions: INSTRUCTIONS, extensions: [waitTasks.extension(token, parseWait)] });
 
     server.registerTool(
       'rooms_list',

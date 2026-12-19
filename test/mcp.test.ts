@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
+import manifest from '../package.json' with { type: 'json' };
 import { MAX_RESPONSE_BYTES, sizeOf } from '../src/server/response.ts';
 import { startApp, until } from './helpers.ts';
 
@@ -62,6 +63,13 @@ test('rechaza un token inválido, admite que falte Origin y rechaza uno ajeno', 
   assert.equal(await status({ Authorization }), 200);
   assert.equal(await status({ Authorization, Origin: origin }), 200);
   assert.equal(await status({ Authorization, Origin: 'http://otra-web.example' }), 403);
+});
+
+test('el servidor informa la versión de la app', async (t) => {
+  const { origin } = await setUp(t);
+  const params = { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'pruebas', version: '1' } };
+  const { serverInfo } = parseResult(await (await post(origin, {}, { method: 'initialize', params })).text());
+  assert.deepEqual(serverInfo, { name: 'salas', version: manifest.version });
 });
 
 test('el token de un agente no reemplaza el control de origen de la API', async (t) => {
