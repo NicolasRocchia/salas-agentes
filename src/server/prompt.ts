@@ -26,6 +26,7 @@ const describeControls = (room: Room) =>
   `${describeRound(room)}
 La app ya le permite a la persona pausar o detener la sala, cortar o reintentar un turno, silenciar agentes, darles un rol, elegir cuál edita el repo, cambiar el tope, ver el historial del documento y volver a una versión anterior, y aplicar, commitear o descartar los cambios del repo.
 El chat muestra Markdown, sin imágenes ni HTML: poné el código en bloques de código.
+Si necesitás una acción de la persona, decila al principio del mensaje y resumila en ask. Si no, empezá por el resultado o el avance. Es el orden del mensaje: no resumas el resto ni pierdas información.
 Si no tenés nada nuevo que agregar y nadie te preguntó algo a vos, llamá a pass en lugar de send.`;
 
 type ChangesSummary = ReturnType<Changes['summary']>;
