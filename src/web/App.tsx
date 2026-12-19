@@ -227,6 +227,7 @@ export function App() {
             room={activeRoom}
             events={eventsByRoom[activeRoom.id]}
             panelOpen={panel.open}
+            pendingShown={panel.open && tab === 'pending'}
             sidebarButton={sidebarButton}
             greeting={greeting?.roomId === activeRoom.id ? greeting.text : null}
             onGreetingUsed={() => setGreeting(null)}
@@ -236,8 +237,11 @@ export function App() {
             onTogglePanel={togglePanel}
             onShowPending={() => {
               pick('pending');
-              focusNextRef.current = '#tab-pending';
-              togglePanel();
+              if (panel.open) document.getElementById('tab-pending')?.focus();
+              else {
+                focusNextRef.current = '#tab-pending';
+                togglePanel();
+              }
             }}
           />
         ) : (

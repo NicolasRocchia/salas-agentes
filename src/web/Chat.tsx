@@ -33,6 +33,7 @@ interface ChatProps {
   room: Room;
   events: RoomEvent[] | undefined;
   panelOpen: boolean;
+  pendingShown: boolean;
   sidebarButton: ReactNode;
   greeting: string | null;
   onGreetingUsed: () => void;
@@ -43,7 +44,7 @@ interface ChatProps {
   onShowPending: () => void;
 }
 
-export function Chat({ ref, room, events, panelOpen, sidebarButton, greeting, onGreetingUsed, read, onRead, covered, onTogglePanel, onShowPending }: ChatProps) {
+export function Chat({ ref, room, events, panelOpen, pendingShown, sidebarButton, greeting, onGreetingUsed, read, onRead, covered, onTogglePanel, onShowPending }: ChatProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const [prepared, setPrepared] = useState<string[]>([]);
   const [addingAgent, setAddingAgent] = useState(false);
@@ -231,7 +232,7 @@ export function Chat({ ref, room, events, panelOpen, sidebarButton, greeting, on
           ↓ {below}
         </button>
       )}
-      {!panelOpen && <YourTurnBar room={room} onOpen={onShowPending} />}
+      {!pendingShown && <YourTurnBar room={room} onOpen={onShowPending} />}
       <Composer
         room={room}
         prepared={prepared}
