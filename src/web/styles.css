@@ -149,11 +149,11 @@ label { font-size: 13px; color: var(--muted); }
 .agents-button:focus-visible { outline-offset: -2px; }
 .agents { position-anchor: --chat-header; inset: anchor(bottom) anchor(right) auto anchor(left); width: auto; max-height: calc(100dvh - 160px); margin: 0; padding: 8px 12px 8px 24px; overflow-y: auto; border: 0; border-bottom: 1px solid var(--line-strong); background: var(--panel); color: var(--text); font-size: 14px; }
 .agents:focus-visible { outline-offset: -2px; }
-.agents ul { display: grid; grid-template-columns: fit-content(180px) minmax(0, 1fr) auto; gap: 0 16px; margin: 0; padding: 0; list-style: none; overflow-wrap: anywhere; }
-.agents li { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; }
-.agents li > strong { font-weight: 600; }
-.agents li > span { padding: 8px 0; color: var(--muted); }
-.agents .error { grid-column: 1 / -1; }
+.agents > ul { display: grid; grid-template-columns: fit-content(180px) minmax(0, 1fr) auto; gap: 0 16px; margin: 0; padding: 0; list-style: none; overflow-wrap: anywhere; }
+.agents > ul > li { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; }
+.agents > ul > li > strong { font-weight: 600; }
+.agents > ul > li > span { padding: 8px 0; color: var(--muted); }
+.agents > ul .error { grid-column: 1 / -1; }
 .agents > .plain { margin-left: -8px; font-weight: 600; }
 .agent-actions { display: flex; }
 @container (max-width: 640px) {
@@ -167,9 +167,9 @@ label { font-size: 13px; color: var(--muted); }
   .agents { padding: 8px 4px 8px var(--gutter); }
 }
 @container (max-width: 560px) {
-  .agents ul { grid-template-columns: minmax(0, 1fr); }
-  .agents li { padding-top: 8px; }
-  .agents li > span { padding: 0; }
+  .agents > ul { grid-template-columns: minmax(0, 1fr); }
+  .agents > ul > li { padding-top: 8px; }
+  .agents > ul > li > span { padding: 0; }
   .agent-actions { margin-left: -8px; }
 }
 
