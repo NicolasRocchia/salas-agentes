@@ -1,0 +1,112 @@
+import assert from 'node:assert/strict';
+import { test, type TestContext } from 'node:test';
+import { onEnd, openRooms, tempDir } from './helpers.ts';
+
+function openRoom(t: TestContext) {
+  const dir = tempDir(t);
+  let opened = openRooms(dir);
+  onEnd(t, () => opened.db.close());
+  const room = opened.rooms.create('Espera');
+  const managed = ['Ana', 'Beto'].map((name) => opened.agents.ensureManaged(name, 'claude-code', 'haiku'));
+  const external = opened.agents.idByToken(opened.agents.create('Externo').token)!;
+  for (const id of [...managed, external]) opened.rooms.join(room.id, id);
+  opened.rooms.setRules(room.id, { responders: 'mentioned' });
+  const read = () => opened.rooms.readUnread(room.id, external);
+  return {
+    room,
+    external,
+    read,
+    get rooms() {
+      return opened.rooms;
+    },
+    say: (body: string, blind = false) =>
+      opened.rooms.postMessage({ roomId: room.id, author: 'human', body, clientId: crypto.randomUUID(), blind }),
+    reply: (body: string) => opened.rooms.postMessage({ roomId: room.id, author: external, body }),
+    hears: async () => {
+      const page = await opened.rooms.waitForUnread(room.id, external, 0, new AbortController().signal);
+      return page.events.length > 0;
+    },
+    answerBlind() {
+      for (const id of managed) {
+        const turn = opened.rooms.startTurn(room.id, id);
+        opened.rooms.answerTurn(turn, { body: 'Que sí.' });
+        opened.rooms.finishTurn(turn, { markRead: true, details: {} });
+      }
+    },
+    reopen() {
+      opened.db.close();
+      opened = openRooms(dir);
+    },
+  };
+}
+
+type Opened = ReturnType<typeof openRoom>;
+
+const brakes: Record<string, { stop: (opened: Opened) => void; lift: (opened: Opened) => void }> = {
+  'la pausa': {
+    stop: ({ rooms, room }) => rooms.setPaused(room.id, true),
+    lift: ({ rooms, room }) => rooms.setPaused(room.id, false),
+  },
+  'el silencio': {
+    stop: ({ rooms, room, external }) => rooms.setMuted(room.id, external, true),
+    lift: ({ rooms, room, external }) => rooms.setMuted(room.id, external, false),
+  },
+  'el tope': {
+    stop: ({ rooms, room, reply }) => {
+      rooms.setRules(room.id, { maxAgentMessagesPerRound: 1 });
+      reply('empiezo');
+      assert.throws(() => reply('listo'), /tope/);
+    },
+    lift: ({ rooms, room }) => rooms.setRules(room.id, { maxAgentMessagesPerRound: 5 }),
+  },
+  'una ronda a ciegas': {
+    stop: ({ say }) => void say('¿Qué opinan?', true),
+    lift: ({ rooms, room, answerBlind }) => {
+      answerBlind();
+      rooms.settleBlindRound(room.id);
+    },
+  },
+};
+
+for (const [name, { stop, lift }] of Object.entries(brakes)) {
+  test(`si ${name} termina y la app se reinicia antes de avisar, quien esperaba se entera una vez`, async (t) => {
+    const opened = openRoom(t);
+    opened.say('@Externo investigá esto');
+    opened.read();
+    stop(opened);
+    opened.read();
+    assert.equal(await opened.hears(), false);
+
+    lift(opened);
+    opened.reopen();
+    assert.deepEqual([await opened.hears(), await opened.hears()], [true, false]);
+  });
+}
+
+test('si lo vuelven a frenar antes de avisarle, se entera igual', async (t) => {
+  const { rooms, room, say, read, hears } = openRoom(t);
+  say('@Externo investigá esto');
+  read();
+  rooms.setPaused(room.id, true);
+  rooms.setPaused(room.id, false);
+  rooms.setPaused(room.id, true);
+  assert.deepEqual([await hears(), await hears()], [true, false]);
+});
+
+test('lo que se levanta no avisa a quien no puede publicar', async (t) => {
+  const { rooms, room, external, say, read, hears } = openRoom(t);
+  say('hola');
+  read();
+  rooms.setPaused(room.id, true);
+  rooms.setPaused(room.id, false);
+  assert.equal(await hears(), false);
+
+  say('@Externo investigá esto');
+  read();
+  rooms.setPaused(room.id, true);
+  rooms.setMuted(room.id, external, true);
+  rooms.setPaused(room.id, false);
+  assert.equal(await hears(), false);
+  rooms.setMuted(room.id, external, false);
+  assert.equal(await hears(), true);
+});

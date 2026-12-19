@@ -17,6 +17,11 @@ import { ENVELOPE_BYTES, MAX_RESPONSE_BYTES, sizeOf } from './response.ts';
 export type Notice = { type: 'room'; room: Room } | { type: 'event'; event: RoomEvent };
 type Listener = (notice: Notice) => void;
 
+interface Span {
+  since?: number;
+  upTo?: number;
+}
+
 interface BlindRound {
   readonly question: number;
   readonly agents: Map<string, BlindState>;
@@ -175,6 +180,7 @@ const READS_REPO = `(a.adapter NOT IN ('human', 'external') OR (a.adapter = 'ext
 const CALLS_AGENTS = `e.type IN ('message', 'run_end', 'repo_apply', 'repo_commit', 'notice')`;
 // Los mensajes de versiones anteriores no dicen a quién convocaron: ahí valen las menciones.
 const CALLED = `COALESCE(json_extract(e.meta, '$.called'), json_extract(e.meta, '$.mentions'), '[]')`;
+const WOKEN = `EXISTS (SELECT 1 FROM json_each(e.meta, '$.wakes') WHERE value = :agent)`;
 
 interface Held {
   round: number;
@@ -237,6 +243,8 @@ export function requireNotBlind(turn: RepoAccess): void {
     throw new RequestError(409, 'En una ronda a ciegas no se edita ni se piden corridas. Respondé con send.');
   }
 }
+
+const externalsIn = ({ participants }: Room) => participants.filter(({ adapter }) => adapter === 'external').map(({ id }) => id);
 
 const isBusy = ({ agents }: BlindRound) =>
   [...agents.values()].some((state) => state === 'pending' || state === 'thinking');
@@ -442,8 +450,6 @@ export class Rooms {
   readonly #repoUse = new Map<string, { round: number; access: RepoAccess }>();
   // Hasta dónde tiene que llegar wait cuando lo que despertó a un agente no entró en una sola respuesta.
   readonly #unfinished = new Map<string, number>();
-  // Hasta dónde tiene que llegar wait para que un externo convocado se entere de que ya no lo frena el tope.
-  readonly #unblocked = new Map<string, number>();
   readonly #held = new Map<string, Held>();
 
   postMessage(sent: NewMessage): PostResult {
@@ -471,7 +477,7 @@ export class Rooms {
       // La cola que esperaba en el tope es de la ronda anterior: el mensaje de la persona convoca de nuevo.
       started.newRound = message.author === HUMAN_ID && room.status === 'limit';
       const convened = message.blind ? this.#convene(started.newRound ? { ...room, queue: [] } : room, mentions) : null;
-      if (round && !isBusy(round)) started.closing = this.#insertBlindEnd(room, round);
+      if (round && !isBusy(round)) started.closing = this.#insertBlindEnd(room, round, this.#freed(room.id, convened !== null));
       const called = calledBy(room, { author: message.author, mentions, blind: convened !== null });
       const event = this.#insertEvent({
         ...message,
@@ -500,7 +506,7 @@ export class Rooms {
     if (result.created) {
       if (message.author === HUMAN_ID) this.#quotas.reset(message.roomId);
       if (started.newRound) this.queue(message.roomId).clear();
-      if (started.closing) this.#endBlindRound(message.roomId);
+      if (started.closing) this.#blindRounds.delete(message.roomId);
       else if (round) round.dismissed = true;
       if (started.blind) this.#blindRounds.set(message.roomId, started.blind);
       if (started.closing) this.#publish({ type: 'event', event: started.closing });
@@ -534,7 +540,7 @@ export class Rooms {
     return convened;
   }
 
-  #insertBlindEnd({ id, participants }: Room, { agents }: BlindRound): RoomEvent {
+  #insertBlindEnd({ id, participants }: Room, { agents }: BlindRound, wakes: string[]): RoomEvent {
     const left = this.everyone(id).filter((person) => !participants.some(({ id }) => id === person.id));
     const namesOf = (answered: boolean) =>
       [...participants, ...left]
@@ -552,6 +558,7 @@ export class Rooms {
       type: 'notice',
       author: SYSTEM_ID,
       body: `Fin de la ronda a ciegas. ${summary}${missing}`,
+      details: { wakes },
     });
   }
 
@@ -565,14 +572,9 @@ export class Rooms {
     if (!round || isBusy(round)) return;
     const canRetry = [...round.agents.values()].includes('failed');
     if (canRetry && !round.dismissed) return;
-    const event = transaction(this.#db, () => this.#insertBlindEnd(this.#requireRoom(roomId), round));
-    this.#endBlindRound(roomId);
-    this.#publishChange(event);
-  }
-
-  #endBlindRound(roomId: string): void {
+    const event = transaction(this.#db, () => this.#insertBlindEnd(this.#requireRoom(roomId), round, this.#freed(roomId, false)));
     this.#blindRounds.delete(roomId);
-    this.#wakeUnblocked(roomId);
+    this.#publishChange(event);
   }
 
   cancelBlindRound(roomId: string): void {
@@ -605,13 +607,23 @@ export class Rooms {
     return null;
   }
 
-  blockedReason(room: Room, agentId: string): string | null {
+  blockedReason(room: Room, agentId: string, inBlind = this.#blindRounds.has(room.id)): string | null {
     if (room.paused) return 'La sala está en pausa';
     if (room.participants.find(({ id }) => id === agentId)?.muted) return 'Estás en silencio en esta sala';
     if (room.status === 'stopped') return 'La sala está detenida hasta que escriba la persona';
-    if (this.#blindRounds.has(room.id)) return 'Hay una ronda a ciegas en curso';
-    if (!this.#mayAnswer(room.id, agentId)) return NOT_CALLED;
+    if (inBlind) return 'Hay una ronda a ciegas en curso';
+    if (!this.#mayAnswer(room.id, agentId, { upTo: Number.MAX_SAFE_INTEGER })) return NOT_CALLED;
     return room.status === 'limit' || roundIsFull(room) ? LIMIT_REACHED : null;
+  }
+
+  // Va al registro para que una espera se entere aunque la app se reinicie o lo vuelvan a frenar.
+  #freed(roomId: string, inBlind = this.#blindRounds.has(roomId)): string[] {
+    const room = this.#requireRoom(roomId);
+    return externalsIn(room).filter((agentId) => {
+      const reason = this.blockedReason(room, agentId, inBlind);
+      // Con la ronda llena también conviene que lo intente: recién ahí queda registrado el tope, y levantarlo le avisa.
+      return reason === null || (reason === LIMIT_REACHED && room.status !== 'limit');
+    });
   }
 
   queue(roomId: string): Set<string> {
@@ -800,19 +812,13 @@ export class Rooms {
   }
 
   setPaused(roomId: string, paused: boolean): void {
-    this.change(
-      roomId,
-      (room) => {
-        if (room.paused === paused) return null;
-        this.#db.prepare('UPDATE rooms SET paused = ? WHERE id = ?').run(Number(paused), roomId);
-        return paused
-          ? { type: 'pause', author: HUMAN_ID, body: 'Sala en pausa.' }
-          : { type: 'resume', author: HUMAN_ID, body: 'Fin de la pausa.' };
-      },
-      () => {
-        if (!paused) this.#wakeUnblocked(roomId);
-      },
-    );
+    this.change(roomId, (room) => {
+      if (room.paused === paused) return null;
+      this.#db.prepare('UPDATE rooms SET paused = ? WHERE id = ?').run(Number(paused), roomId);
+      return paused
+        ? { type: 'pause', author: HUMAN_ID, body: 'Sala en pausa.' }
+        : { type: 'resume', author: HUMAN_ID, body: 'Fin de la pausa.', details: { wakes: this.#freed(roomId) } };
+    });
   }
 
   stop(roomId: string): void {
@@ -881,14 +887,12 @@ export class Rooms {
       this.#db
         .prepare('UPDATE room_agents SET muted = ? WHERE room_id = ? AND agent_id = ?')
         .run(Number(muted), roomId, agentId);
-      const change = { author: HUMAN_ID, details: { agent: agentId } };
       return muted
-        ? { ...change, type: 'mute', body: `${agent.name} queda en silencio.` }
-        : { ...change, type: 'unmute', body: `${agent.name} puede volver a hablar.` };
+        ? { type: 'mute', author: HUMAN_ID, body: `${agent.name} queda en silencio.`, details: { agent: agentId } }
+        : { type: 'unmute', author: HUMAN_ID, body: `${agent.name} puede volver a hablar.`, details: { agent: agentId, wakes: this.#freed(roomId).filter((id) => id === agentId) } };
     };
     this.change(roomId, save, () => {
       if (muted) this.queue(roomId).delete(agentId);
-      else this.#wakeUnblocked(roomId, agentId);
       const agents = this.#blindRounds.get(roomId)?.agents;
       const state = agents?.get(agentId);
       if (muted && (state === 'pending' || state === 'failed')) agents!.set(agentId, 'skipped');
@@ -910,48 +914,32 @@ export class Rooms {
   }
 
   setRules(roomId: string, changes: Partial<RoomRules>, via: Via = 'unknown'): void {
-    let lifted = false;
-    this.change(
-      roomId,
-      (room) => {
-        const rules = { ...room.rules, ...changes };
-        const body = describeRules(room.rules, rules);
-        if (!body) return null;
-        // Tras reiniciar con tope, puede no haberse consultado todavía el cupo del
-        // documento. Inicializarlo antes del cambio conserva lo gastado al activarlo.
-        if (!room.rules.unlimited && rules.unlimited) {
-          const external = this.#db.prepare(`SELECT ra.agent_id AS id, ra.muted FROM room_agents ra
-            JOIN agents a ON a.id = ra.agent_id WHERE ra.room_id = ? AND a.adapter = 'external'`).all(roomId);
-          for (const { id, muted } of external) {
-            this.#quotas.prepare(roomId, id as string, 'doc_edit', 0, this.#quotaFreeze(room, Boolean(muted)), Math.max(0, 10 - this.editsInRound(roomId, id as string)));
-          }
+    this.change(roomId, (room) => {
+      const rules = { ...room.rules, ...changes };
+      const body = describeRules(room.rules, rules);
+      if (!body) return null;
+      // Tras reiniciar con tope, puede no haberse consultado todavía el cupo del
+      // documento. Inicializarlo antes del cambio conserva lo gastado al activarlo.
+      if (!room.rules.unlimited && rules.unlimited) {
+        const external = this.#db.prepare(`SELECT ra.agent_id AS id, ra.muted FROM room_agents ra
+          JOIN agents a ON a.id = ra.agent_id WHERE ra.room_id = ? AND a.adapter = 'external'`).all(roomId);
+        for (const { id, muted } of external) {
+          this.#quotas.prepare(roomId, id as string, 'doc_edit', 0, this.#quotaFreeze(room, Boolean(muted)), Math.max(0, 10 - this.editsInRound(roomId, id as string)));
         }
-        this.#db.prepare('UPDATE rooms SET rules = ? WHERE id = ?').run(JSON.stringify(rules), roomId);
-        const { roundMessages } = room;
-        lifted = room.status === 'limit' && !roundIsFull({ rules, roundMessages });
-        if (!lifted) {
-          const capped = roundIsFull({ rules, roundMessages }) && !roundIsFull({ rules: room.rules, roundMessages });
-          const after = this.#blindRounds.has(roomId) ? 'cuando termine la ronda a ciegas, el próximo' : 'el próximo';
-          const note = capped ? ` Esta ronda ya llegó a ese número: ${after} agente espera a que escribas.` : '';
-          return { type: 'rules', author: HUMAN_ID, body: `${body}${note}`, details: { via } };
-        }
-        this.#setStatus(roomId, room.turn ? 'running' : 'idle');
-        const next = room.paused ? 'Cuando reanudes, la sala sigue.' : 'La sala ya no espera que escribas.';
-        return { type: 'rules', author: HUMAN_ID, body: `${body} ${next}`, details: { via } };
-      },
-      () => {
-        if (lifted) this.#wakeUnblocked(roomId);
-      },
-    );
-  }
-
-  #wakeUnblocked(roomId: string, only?: string): void {
-    const room = this.find(roomId);
-    const upTo = this.#lastReadable(roomId);
-    for (const { id, adapter } of room.participants) {
-      if (only !== undefined && id !== only) continue;
-      if (adapter === 'external' && this.blockedReason(room, id) === null) this.#unblocked.set(`${roomId}:${id}`, upTo);
-    }
+      }
+      this.#db.prepare('UPDATE rooms SET rules = ? WHERE id = ?').run(JSON.stringify(rules), roomId);
+      const { roundMessages } = room;
+      const lifted = room.status === 'limit' && !roundIsFull({ rules, roundMessages });
+      if (!lifted) {
+        const capped = roundIsFull({ rules, roundMessages }) && !roundIsFull({ rules: room.rules, roundMessages });
+        const after = this.#blindRounds.has(roomId) ? 'cuando termine la ronda a ciegas, el próximo' : 'el próximo';
+        const note = capped ? ` Esta ronda ya llegó a ese número: ${after} agente espera a que escribas.` : '';
+        return { type: 'rules', author: HUMAN_ID, body: `${body}${note}`, details: { via } };
+      }
+      this.#setStatus(roomId, room.turn ? 'running' : 'idle');
+      const next = room.paused ? 'Cuando reanudes, la sala sigue.' : 'La sala ya no espera que escribas.';
+      return { type: 'rules', author: HUMAN_ID, body: `${body} ${next}`, details: { via, wakes: this.#freed(roomId) } };
+    });
   }
 
   setRepo(roomId: string, repo: string | null): void {
@@ -1204,12 +1192,12 @@ export class Rooms {
   }
 
   // Un solo criterio para publicar y para despertar, que solo cuenta lo que el agente no leyó.
-  #mayAnswer(roomId: string, agentId: string, since = 0): boolean {
-    return this.#isCalled(roomId, agentId, since) || this.#owesReply(roomId, agentId, since);
+  #mayAnswer(roomId: string, agentId: string, span: Span): boolean {
+    return this.#isCalled(roomId, agentId, span) || this.#owesReply(roomId, agentId, span);
   }
 
   // De esta ronda, posterior a since y visible.
-  #isCalled(roomId: string, agentId: string, since = 0): boolean {
+  #isCalled(roomId: string, agentId: string, { since = 0, upTo = this.#visibleTo(roomId) }: Span = {}): boolean {
     const from = Math.max(since, this.#roundStart(roomId) - 1);
     return (
       this.#db
@@ -1217,7 +1205,7 @@ export class Rooms {
           `SELECT 1 FROM events e, json_each(${CALLED}) AS c
            WHERE e.room_id = ? AND e.seq > ? AND e.seq <= ? AND ${CALLS_AGENTS} AND c.value = ? LIMIT 1`,
         )
-        .get(roomId, from, this.#visibleTo(roomId), agentId) !== undefined
+        .get(roomId, from, upTo, agentId) !== undefined
     );
   }
 
@@ -1226,13 +1214,13 @@ export class Rooms {
   }
 
   // La persona lo mencionó y después escribió otra cosa: le queda un mensaje para contestar.
-  #owesReply(roomId: string, agentId: string, since = 0): boolean {
+  #owesReply(roomId: string, agentId: string, { since = 0, upTo = this.#visibleTo(roomId) }: Span = {}): boolean {
     const row = this.#db
       .prepare(
         `WITH asked AS (
            SELECT MAX(e.seq) AS seq FROM events e, json_each(${CALLED}) AS c
            WHERE e.room_id = :room AND e.type = 'message' AND e.author = :human AND c.value = :agent
-             AND e.seq > :since AND e.seq <= :visible
+             AND e.seq > :since AND e.seq <= :upTo
              AND EXISTS (SELECT 1 FROM json_each(e.meta, '$.mentions') WHERE value = :agent)
          ), moved AS (
            SELECT MIN(e.seq) AS seq FROM events e, asked
@@ -1247,7 +1235,7 @@ export class Rooms {
            )
          )`,
       )
-      .get({ room: roomId, human: HUMAN_ID, agent: agentId, since, visible: this.#visibleTo(roomId) });
+      .get({ room: roomId, human: HUMAN_ID, agent: agentId, since, upTo });
     return row !== undefined;
   }
 
@@ -1341,8 +1329,29 @@ export class Rooms {
     }
   }
 
-  #waitForUnread(roomId: string, agentId: string, timeoutMs: number, signal: AbortSignal): Promise<Page> {
+  #wasWoken(roomId: string, agentId: string, since: number): boolean {
+    return (
+      this.#db
+        .prepare(`SELECT 1 FROM events e WHERE e.room_id = :room AND e.seq > :since AND ${WOKEN} LIMIT 1`)
+        .get({ room: roomId, since, agent: agentId }) !== undefined
+    );
+  }
+
+  #readNews(roomId: string, agentId: string): Page | null {
+    this.requireMember(roomId, agentId);
+    if (this.#blindRounds.has(roomId)) return null;
     const key = `${roomId}:${agentId}`;
+    // Otra espera del mismo agente pudo haberse llevado los mensajes.
+    const cursor = this.cursor(roomId, agentId);
+    const called = this.#mayAnswer(roomId, agentId, { since: cursor });
+    const unfinished = cursor < (this.#unfinished.get(key) ?? 0);
+    if (!called && !unfinished && !this.#wasWoken(roomId, agentId, cursor)) return null;
+    const page = this.readUnread(roomId, agentId);
+    if (called && page.hasMore) this.#unfinished.set(key, this.#lastReadable(roomId));
+    return page;
+  }
+
+  #waitForUnread(roomId: string, agentId: string, timeoutMs: number, signal: AbortSignal): Promise<Page> {
     return new Promise((resolve, reject) => {
       let settled = false;
       const finish = (settle: () => void) => {
@@ -1359,16 +1368,8 @@ export class Rooms {
         );
       const check = () => {
         try {
-          this.requireMember(roomId, agentId);
-          if (this.#blindRounds.has(roomId)) return;
-          // Otra espera del mismo agente pudo haberse llevado los mensajes.
-          const cursor = this.cursor(roomId, agentId);
-          const called = this.#mayAnswer(roomId, agentId, cursor);
-          const due = Math.max(this.#unfinished.get(key) ?? 0, this.#unblocked.get(key) ?? 0);
-          if (!called && cursor >= due) return;
-          const page = this.readUnread(roomId, agentId);
-          if (called && page.hasMore) this.#unfinished.set(key, this.#lastReadable(roomId));
-          finish(() => resolve(page));
+          const page = this.#readNews(roomId, agentId);
+          if (page) finish(() => resolve(page));
         } catch (error) {
           finish(() => reject(error));
         }
