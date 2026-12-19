@@ -86,11 +86,11 @@ export function Welcome({ trial, problem, onTry, onCreated }: WelcomeProps) {
           </button>
           <button
             type={adapter ? 'button' : 'submit'}
-            className="secondary"
+            className="plain"
             disabled={!name.trim() || locked}
             onClick={adapter ? createEmpty : undefined}
           >
-            Crear sala vacía
+            Crear una sala vacía
           </button>
         </div>
         {(failed || problem) && (
