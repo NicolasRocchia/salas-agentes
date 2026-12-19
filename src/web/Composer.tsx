@@ -3,6 +3,8 @@ import { ADAPTERS } from '../shared/adapters.ts';
 import { mentionedIds, newMentions, recipientsOf } from '../shared/recipients.ts';
 import type { Room } from '../shared/types.ts';
 import { postMessage, uploadImage } from './api.ts';
+import { describeQuiet } from './presence.ts';
+import { useNow } from './useNow.ts';
 
 const MAX_MESSAGE_CHARS = 100_000;
 const MAX_IMAGES = 4;
@@ -107,6 +109,8 @@ export function Composer({ room, prepared, greeting, onGreetingUsed, onSend }: C
   const unavailable = whyNotBlind(room);
   const recipients = recipientsOf(room, draft, blind);
   const mentioned = mentionedIds(room.participants, draft);
+  const now = useNow();
+  const quiet = draft.trim() === '' && images.length === 0 ? null : describeQuiet(room.participants, recipients, mentioned, now);
 
   const changeDraft = (value: string) => {
     setDraft(value);
@@ -303,6 +307,7 @@ export function Composer({ room, prepared, greeting, onGreetingUsed, onSend }: C
             : 'A ciegas: responden sin ver lo que contestan los demás, los que menciones o, si no mencionás a nadie, todos.'}
         </p>
       </div>
+      {quiet && <p className="muted quiet-agents" role="status">{quiet}</p>}
       {problem && <p className="error" role="alert">{problem} Tu texto sigue acá.</p>}
     </form>
   );

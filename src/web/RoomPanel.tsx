@@ -9,8 +9,10 @@ import { cutTurn, removeAgent, setMuted, setReadsRepo, setRules } from './api.ts
 import { ChangesTab } from './ChangesTab.tsx';
 import { Elapsed } from './Elapsed.tsx';
 import { DocumentTab } from './DocumentTab.tsx';
+import { describePresence } from './presence.ts';
 import { Repo } from './Repo.tsx';
 import { useAction } from './useAction.ts';
+import { useNow } from './useNow.ts';
 
 export type PanelTab = 'agents' | 'document' | 'changes';
 
@@ -107,7 +109,6 @@ function AgentCard({ room, agent, open, onToggle }: AgentCardProps) {
   const position = room.queue.indexOf(agent.id);
   const idle = room.rules.responders === 'all' ? 'En espera' : 'Esperando mención';
   const waiting = position === 0 ? 'Sigue' : position > 0 ? 'En cola' : idle;
-  const listening = agent.presence?.waiting ? 'Escuchando' : 'Sin escuchar';
 
   return (
     <li className={turn ? 'agent thinking' : 'agent'}>
@@ -116,7 +117,7 @@ function AgentCard({ room, agent, open, onToggle }: AgentCardProps) {
         <span className="agent-name" style={{ color: agent.color ?? undefined }}>{agent.name}</span>
         <span className="muted">{!turn && (info ? info.label : 'Externo')} {open ? '▾' : '▸'}</span>
         <span className={turn ? 'agent-state agent-line' : 'muted agent-line'}>
-          {turn ? <>Pensando · <Elapsed since={turn.startedAt} /></> : agent.muted ? 'En silencio' : info ? waiting : listening}
+          {turn ? <>Pensando · <Elapsed since={turn.startedAt} /></> : agent.muted ? 'En silencio' : info ? waiting : <Presence agent={agent} />}
           {room.editor === agent.id && ' · Edita el repo'}
         </span>
       </button>
@@ -127,7 +128,6 @@ function AgentCard({ room, agent, open, onToggle }: AgentCardProps) {
       )}
       {open && (
         <div id={`agent-detail-${agent.id}`} className="agent-detail">
-          {!info && <p className="muted"><ExternalState agent={agent} /></p>}
           {agent.role && <p className="agent-role muted">{agent.role}</p>}
           {!info && room.repo && (
             <label className="rule-check">
@@ -172,19 +172,9 @@ function AgentCard({ room, agent, open, onToggle }: AgentCardProps) {
   );
 }
 
-function ExternalState({ agent }: { agent: Participant }) {
-  const presence = agent.presence;
-  if (presence?.waiting) {
-    return <span title="Hay una llamada de espera pendiente en el servidor.">Escuchando</span>;
-  }
-  return (
-    <span>
-      En la sala · sin espera activa
-      {presence?.lastContactAt && (
-        <> · Última llamada iniciada hace <Elapsed since={presence.lastContactAt} /></>
-      )}
-    </span>
-  );
+function Presence({ agent: { presence } }: { agent: Participant }) {
+  const now = useNow();
+  return presence ? describePresence(presence, now) : 'Sin escuchar';
 }
 
 function Rules({ room }: { room: Room }) {

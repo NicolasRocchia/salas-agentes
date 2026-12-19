@@ -1,0 +1,45 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import type { ExternalPresence, Participant } from '../src/shared/types.ts';
+import { describePresence, describeQuiet } from '../src/web/presence.ts';
+
+const NOW = Date.parse('2026-12-19T12:00:00.000Z');
+const ago = (minutes: number) => new Date(NOW - minutes * 60_000).toISOString();
+
+const agent = (name: string, presence?: ExternalPresence): Participant => ({
+  id: name, name, adapter: presence ? 'external' : 'codex', model: null, color: null, muted: false, role: null, ...(presence && { presence }),
+});
+
+test('la actividad se dice en la unidad que corresponde', () => {
+  const said = (minutes: number) => describePresence({ waiting: false, lastContactAt: ago(minutes) }, NOW);
+  assert.equal(describePresence({ waiting: true, lastContactAt: ago(9) }, NOW), 'Escuchando');
+  assert.equal(describePresence({ waiting: false, lastContactAt: null }, NOW), 'Sin escuchar · sin actividad registrada');
+  assert.equal(said(0.5), 'Sin escuchar · última actividad hace menos de 1 min');
+  assert.equal(said(-1), 'Sin escuchar · última actividad hace menos de 1 min');
+  assert.equal(said(3), 'Sin escuchar · última actividad hace 3 min');
+  assert.equal(said(59), 'Sin escuchar · última actividad hace 59 min');
+  assert.equal(said(150), 'Sin escuchar · última actividad hace 2 h');
+  assert.equal(said(24 * 60), 'Sin escuchar · última actividad hace 1 día');
+  assert.equal(said(72 * 60), 'Sin escuchar · última actividad hace 3 días');
+});
+
+test('avisa si a quien le das la palabra no está escuchando', () => {
+  const ana = agent('Ana');
+  const vigia = agent('Vigia', { waiting: false, lastContactAt: ago(6) });
+  const dm = agent('DM', { waiting: false, lastContactAt: null });
+  const visual = agent('Visual', { waiting: false, lastContactAt: ago(4) });
+  const eva = agent('Eva', { waiting: true, lastContactAt: ago(60) });
+  const all = [ana, vigia, dm, visual, eva];
+  const quiet = (called: Participant[], mentioned: Participant[] = []) =>
+    describeQuiet(all, called.map(({ id }) => id), mentioned.map(({ id }) => id), NOW);
+
+  assert.equal(quiet([vigia], [vigia]), 'Vigia no está escuchando. Si no contesta, pedile en su chat que vuelva a leer la sala.');
+  assert.match(quiet([vigia, dm], [vigia, dm])!, /^Vigia y DM no están escuchando\. Si no contestan/);
+  assert.equal(quiet([visual], [visual]), null);
+  assert.equal(quiet([eva], [eva]), null);
+  assert.equal(quiet([ana], [ana]), null);
+  assert.equal(quiet([]), null);
+  assert.equal(quiet(all), null);
+  assert.match(quiet(all, [dm])!, /^DM no está escuchando/);
+  assert.match(quiet([vigia, dm])!, /^Vigia y DM/);
+});
