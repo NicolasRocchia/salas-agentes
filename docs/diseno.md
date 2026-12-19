@@ -226,7 +226,7 @@ El moderador es una cola de turnos por sala: ningún agente lanzado por la app h
 - **Pasar:** el agente no publica nada, lo leído queda leído y no gasta un lugar de la ronda. Se distingue de un turno que terminó sin responder.
 - **Reintentar:** vuelve a poner en la cola al agente cuyo turno falló, sin repetir la ronda. Vale una vez por fallo, mientras ese agente no haya tenido otro turno. No levanta Detener ni el tope.
 - **Silencio:** saca al agente de la cola, solo si se guardó, y deja terminar su turno en curso. Mencionarlo genera un aviso (`notice`), que no despierta a nadie ni cuenta para el tope.
-- **Eventos de control:** los agentes los ven al leer, pero `wait` solo despierta con mensajes e ingresos. La excepción son los externos convocados: Reanudar, o un cambio de reglas que levanta el tope, los despierta una vez si ya pueden publicar.
+- **Eventos de control:** los agentes los ven al leer, pero `wait` solo despierta con mensajes e ingresos. La excepción son los externos convocados: aplicar cambios despierta al que edita, y Reanudar, o un cambio de reglas que levanta el tope, los despierta una vez si ya pueden publicar.
 
 - **Duración:** un turno no tiene tope total. Cada evento que emite el CLI reinicia la cuenta de inactividad.
 - **Tope por ronda:** se cuenta desde el último mensaje del usuario. Al llegar, la sala queda en `limit` y conserva la cola en memoria. Si el usuario sube el número por encima de lo ya contado o marca Sin tope, la sala sigue con esa cola. Si escribe, la cola se descarta y su mensaje convoca a quienes correspondan. Un turno en curso tiene reservado su lugar, así que un externo no puede usar el último.
@@ -364,6 +364,7 @@ Se descartó clonar el repo y usar `git apply`. El clon se desincroniza cuando l
 - **Límites:** 100 ediciones por turno, o el cupo de un externo, y 200 archivos y 10 MB pendientes por sala.
 - **Lo que ve cada agente:** todos los turnos traen la lista de cambios pendientes. Las ediciones no van una por una en los mensajes nuevos.
 - **Aplicar:** solo sin un turno en curso, y solo si los cambios son los que la persona estaba viendo. Si algún archivo cambió en la carpeta desde que se editó, no se aplica nada. No se commitea, salvo que la persona elija **Aplicar y commitear**.
+- **Aviso al editor:** al aplicar, la sala le da la palabra al agente que edita, y solo a él. Con **Aplicar y commitear** lo convoca el resultado del commit, para que sepa cómo terminó. No cuenta como un mensaje de la persona: no abre una ronda, no repone cupos y no saca a la sala de una pausa, una detención o el tope. Si el editor no puede responder, el aviso lo dice. Con una ronda a ciegas abierta no convoca a nadie. Como cualquier convocatoria, vale hasta el próximo mensaje de la persona.
 - **Cómo se escribe:** cada archivo se aparta con un cambio de nombre, se compara con lo esperado y recién entonces se pone el nuevo, sin pisar nada que haya aparecido. Es síncrono, así que no se cruza con otra sala ni con una edición.
 - **Si algo falla:** se deshace solo lo que hizo la app. Si otro programa guardó una versión en el medio, quedan las dos y se avisa. Si la app se cae en el medio, se deshace al reabrirla y los cambios siguen pendientes.
 - **Cambios pendientes:** impiden cambiar el repo. Primero se aplican o se descartan.

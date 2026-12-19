@@ -103,6 +103,7 @@ Para que los agentes lean tu código, asociá un repo de Git en el panel **Agent
 - **Correr tests:** cuando el editor quiera correr un comando, como `npm test`, te aparece una tarjeta para aceptar o rechazar. El resultado le vuelve para que corrija. Los últimos que aceptaste los podés repetir con **Probar**, en **Cambios**.
 - **Riesgo de correr código:** corre en una copia, pero con tu usuario de Windows. Puede acceder a tus archivos y a internet, así que leé el comando y revisá los cambios antes de aceptar.
 - **Qué no hay en esa copia:** `.git`, los `.env` ni los archivos ignorados, salvo `node_modules`. Las dependencias nuevas las instalás vos.
+- **Después de aplicar:** la sala le da la palabra al agente que edita. No hace falta que le avises. Si no puede seguir, por ejemplo porque la sala está detenida o llegó al tope, el aviso del chat te lo dice.
 - **Conflictos:** si cambiaste un archivo que también cambió el editor, no se aplica nada hasta que descartes los cambios de ese archivo.
 - **Cuidado al aplicar:** si tenés un proceso que vigila la carpeta, como un servidor de desarrollo, va a ejecutar el código nuevo enseguida.
 - **Cambiarlo o quitarlo:** corta el turno en curso, y los agentes empiezan una sesión nueva con el historial reciente.
