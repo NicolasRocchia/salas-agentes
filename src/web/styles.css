@@ -11,7 +11,8 @@
   --your-turn: #f2b84b;
   --danger: #ffb3b3;
   --ok: #5fd0ae;
-  font-family: Inter, system-ui, sans-serif;
+  --mono: Consolas, 'Cascadia Mono', monospace;
+  font-family: 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
   font-size: 15px;
   line-height: 1.45;
 }
@@ -26,7 +27,7 @@ a { color: var(--text); }
 :is(textarea, select, input:not([type='checkbox'])):focus-visible { outline-offset: -2px; }
 
 .muted { color: var(--muted); font-size: 13px; font-weight: 400; }
-.mono { font-family: 'JetBrains Mono', Consolas, monospace; }
+.mono { font-family: var(--mono); }
 .error { margin: 0; color: var(--danger); font-size: 13px; }
 .row { display: flex; gap: 8px; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
@@ -129,7 +130,7 @@ label { font-size: 13px; color: var(--muted); }
 .setup-state.ready { color: var(--ok); }
 .setup-state.problem { color: var(--danger); }
 .install-command { display: flex; align-items: center; gap: 8px; }
-.install-command code { flex: 1; min-width: 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); font: 12.5px/1.5 'JetBrains Mono', Consolas, monospace; overflow-wrap: anywhere; user-select: all; }
+.install-command code { flex: 1; min-width: 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); font: 14px/1.5 var(--mono); overflow-wrap: anywhere; user-select: all; }
 .no-agents { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; min-height: 0; padding: 16px var(--gutter); overflow-y: auto; border-bottom: 1px solid var(--line); }
 .no-agents .setup { width: 100%; max-width: 640px; }
 .no-agents h2 { margin: 0; font-size: 15px; font-weight: 600; }
@@ -185,7 +186,7 @@ label { font-size: 13px; color: var(--muted); }
 .message-body blockquote { padding-left: 12px; border-left: 3px solid var(--line-strong); color: var(--muted); }
 .message-body blockquote > * { margin: 4px 0; }
 .message-body hr { border: 0; border-top: 1px solid var(--line); }
-.message-body code { padding: 1px 5px; border-radius: 4px; background: var(--selected); font: 12.5px/1.5 'JetBrains Mono', Consolas, monospace; }
+.message-body code { padding: 1px 5px; border-radius: 4px; background: var(--selected); font: 14px/1.5 var(--mono); }
 .code-block { position: relative; }
 .code-block pre { margin: 0; padding: 12px 84px 12px 14px; overflow-x: auto; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
 .code-block code { padding: 0; background: none; overflow-wrap: normal; }
@@ -232,7 +233,7 @@ label { font-size: 13px; color: var(--muted); }
 .section-title { min-width: 0; overflow-wrap: anywhere; }
 .last-change { display: flex; flex-direction: column; gap: 6px; }
 .warning { display: flex; flex-direction: column; gap: 8px; padding: 12px; border: 1px solid var(--your-turn); border-radius: 8px; }
-.diff { max-height: 260px; padding: 8px 0; overflow: auto; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); font: 12px/1.5 'JetBrains Mono', Consolas, monospace; }
+.diff { max-height: 260px; padding: 8px 0; overflow: auto; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); font: 13px/1.5 var(--mono); }
 .diff > div { padding: 0 10px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .diff .added { background: rgb(95 208 174 / 14%); }
 .diff .removed { background: rgb(255 179 179 / 14%); }
@@ -270,12 +271,12 @@ label { font-size: 13px; color: var(--muted); }
 .run-card { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 6px var(--gutter); border-top: 1px solid var(--line); }
 .run-card > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .run-card .error { flex-basis: 100%; }
-.command-text { font: 12px/1.5 'JetBrains Mono', Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; direction: ltr; unicode-bidi: bidi-override; }
+.command-text { font: 13px/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; direction: ltr; unicode-bidi: bidi-override; }
 .run-requested { margin: 0 -20px; padding: 10px 20px; background: var(--bg); }
 .run-requested .command-text { font-size: 15px; }
 .run-files { margin: 0; padding: 0; list-style: none; font-size: 13px; }
 .run-command { max-width: 100%; padding: 8px 14px; overflow-wrap: anywhere; }
-.run-output { max-height: 320px; margin: 8px 0 0; padding: 10px; overflow: auto; border: 1px solid var(--line); border-radius: 8px; font: 11px/1.5 'JetBrains Mono', Consolas, monospace; }
+.run-output { max-height: 320px; margin: 8px 0 0; padding: 10px; overflow: auto; border: 1px solid var(--line); border-radius: 8px; font: 12px/1.5 var(--mono); }
 .repo-files { color: var(--muted); font-size: 13px; text-align: center; }
 .repo-files ul { margin: 6px 0 0; padding: 0; list-style: none; overflow-wrap: anywhere; }
 
