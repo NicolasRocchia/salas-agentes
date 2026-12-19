@@ -76,6 +76,7 @@ export class Moderator {
   // Recién con el puerto tomado: otra copia de la app abierta puede tener turnos en marcha en la misma base.
   start(): void {
     this.#rooms.closeLostTurns();
+    this.#rooms.closeLostBlindRounds();
     this.#documents.start();
     this.#changes.recover();
     this.#runs.recover();

@@ -14,6 +14,7 @@ function openRoom(t: TestContext) {
   const read = () => opened.rooms.readUnread(room.id, external);
   return {
     room,
+    managed,
     external,
     read,
     get rooms() {
@@ -26,8 +27,8 @@ function openRoom(t: TestContext) {
       const page = await opened.rooms.waitForUnread(room.id, external, 0, new AbortController().signal);
       return page.events.length > 0;
     },
-    answerBlind() {
-      for (const id of managed) {
+    answerBlind(agents = managed) {
+      for (const id of agents) {
         const turn = opened.rooms.startTurn(room.id, id);
         opened.rooms.answerTurn(turn, { body: 'Que sí.' });
         opened.rooms.finishTurn(turn, { markRead: true, details: {} });
@@ -36,6 +37,8 @@ function openRoom(t: TestContext) {
     reopen() {
       opened.db.close();
       opened = openRooms(dir);
+      opened.rooms.closeLostTurns();
+      opened.rooms.closeLostBlindRounds();
     },
   };
 }
@@ -150,4 +153,21 @@ test('si una ronda a ciegas deja la ronda llena, se entera al terminar y otra ve
   say('@Ana gracias');
   assert.equal(await hears(), true);
   reply('listo');
+});
+
+test('si la app se cierra en plena ronda a ciegas, quien esperaba se entera al abrirla, una vez', async (t) => {
+  const opened = openRoom(t);
+  const { managed, say, read, hears, answerBlind, reopen } = opened;
+  say('@Externo investigá esto');
+  read();
+  say('¿Qué opinan?', true);
+  answerBlind(managed.slice(0, 1));
+  read();
+  assert.equal(await hears(), false);
+
+  reopen();
+  assert.deepEqual([await hears(), await hears()], [true, false]);
+  opened.reply('listo');
+  reopen();
+  assert.equal(await hears(), false);
 });

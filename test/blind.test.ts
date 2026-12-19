@@ -453,3 +453,65 @@ test('si no se puede guardar un reintento o un silencio, la ronda queda como est
   rooms.retryTurn(room.id, id);
   await ended(3);
 });
+
+function openWithBlind(t: TestContext) {
+  const dir = tempDir(t);
+  let opened = openRooms(dir);
+  onEnd(t, () => opened.db.close());
+  const { id } = opened.rooms.create('Pruebas');
+  const agents = ['Ana', 'Beto'].map((name) => opened.agents.ensureManaged(name, 'claude-code', 'haiku'));
+  for (const agent of agents) opened.rooms.join(id, agent);
+  return {
+    id,
+    agents,
+    get db() {
+      return opened.db;
+    },
+    get rooms() {
+      return opened.rooms;
+    },
+    say: (body: string, blind = false) => opened.rooms.postMessage({ roomId: id, author: 'human', body, clientId: crypto.randomUUID(), blind }).event,
+    answer(answering = agents) {
+      for (const agent of answering) {
+        const turn = opened.rooms.startTurn(id, agent);
+        opened.rooms.answerTurn(turn, { body: 'Que sí.' });
+        opened.rooms.finishTurn(turn, { markRead: true, details: {} });
+      }
+    },
+    reopen() {
+      opened.db.close();
+      opened = openRooms(dir);
+      opened.rooms.closeLostTurns();
+      opened.rooms.closeLostBlindRounds();
+    },
+    endings: () => opened.rooms.eventsSince(id, 0).flatMap(({ type, body }) => (type === 'notice' && body!.startsWith('Fin de la ronda') ? [body] : [])),
+  };
+}
+
+test('si la app se cierra en plena ronda a ciegas, al abrirla queda anotado que terminó, una sola vez', (t) => {
+  const opened = openWithBlind(t);
+  opened.say('¿Qué opinan?', true);
+  opened.answer(opened.agents.slice(0, 1));
+  opened.say('una cosa más');
+  opened.reopen();
+  opened.reopen();
+  assert.deepEqual(opened.endings(), ['Fin de la ronda a ciegas porque la app se cerró. Respondió Ana.']);
+});
+
+test('una ronda a ciegas que terminó, se detuvo o quedó atrás no se vuelve a cerrar al abrir la app', (t) => {
+  const opened = openWithBlind(t);
+  opened.say('¿Qué opinan?', true);
+  opened.answer();
+  opened.rooms.settleBlindRound(opened.id);
+  opened.say('¿Y de esto?', true);
+  opened.rooms.cancelBlindRound(opened.id);
+  opened.rooms.stop(opened.id);
+  opened.reopen();
+  assert.equal(opened.endings().length, 1);
+
+  opened.say('¿Y de esto otro?', true);
+  opened.db.prepare(`INSERT INTO events (room_id, type, author, body, created_at) VALUES (?, 'message', 'human', 'seguimos', ?)`)
+    .run(opened.id, new Date().toISOString());
+  opened.reopen();
+  assert.equal(opened.endings().length, 1);
+});

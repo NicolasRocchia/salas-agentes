@@ -181,6 +181,8 @@ const CALLS_AGENTS = `e.type IN ('message', 'run_end', 'repo_apply', 'repo_commi
 // Los mensajes de versiones anteriores no dicen a quién convocaron: ahí valen las menciones.
 const CALLED = `COALESCE(json_extract(e.meta, '$.called'), json_extract(e.meta, '$.mentions'), '[]')`;
 const WOKEN = `EXISTS (SELECT 1 FROM json_each(e.meta, '$.wakes') WHERE value = :agent)`;
+// Sin cambiar el texto: al abrir la app se busca en el registro para saber si una ronda terminó.
+const BLIND_END = 'Fin de la ronda a ciegas';
 
 interface Held {
   round: number;
@@ -243,6 +245,9 @@ export function requireNotBlind(turn: RepoAccess): void {
     throw new RequestError(409, 'En una ronda a ciegas no se edita ni se piden corridas. Respondé con send.');
   }
 }
+
+const describeAnswered = (names: string[]) =>
+  names.length === 0 ? 'No respondió nadie.' : `${names.length === 1 ? 'Respondió' : 'Respondieron'} ${listFormat.format(names)}.`;
 
 const externalsIn = ({ participants }: Room) => participants.filter(({ adapter }) => adapter === 'external').map(({ id }) => id);
 
@@ -477,7 +482,8 @@ export class Rooms {
       // La cola que esperaba en el tope es de la ronda anterior: el mensaje de la persona convoca de nuevo.
       started.newRound = message.author === HUMAN_ID && room.status === 'limit';
       const convened = message.blind ? this.#convene(started.newRound ? { ...room, queue: [] } : room, mentions) : null;
-      if (round && !isBusy(round)) started.closing = this.#insertBlindEnd(room, round, this.#freed(room.id, convened !== null));
+      const duringBlind = round !== undefined && isBusy(round);
+      if (round && !duringBlind) started.closing = this.#insertBlindEnd(room, round, this.#freed(room.id, convened !== null));
       const called = calledBy(room, { author: message.author, mentions, blind: convened !== null });
       const wakes = started.newRound && !convened ? this.#freedByNewRound(room, called) : [];
       const event = this.#insertEvent({
@@ -486,6 +492,7 @@ export class Rooms {
         type: 'message',
         details: {
           ...(convened && { blind: true }),
+          ...(duringBlind && { duringBlind }),
           called,
           ...(wakes.length > 0 && { wakes }),
           ...(message.ask && { ask: message.ask }),
@@ -550,16 +557,12 @@ export class Rooms {
         .map(({ name }) => name);
     const answered = namesOf(true);
     const silent = namesOf(false);
-    const summary =
-      answered.length === 0
-        ? 'No respondió nadie.'
-        : `${answered.length === 1 ? 'Respondió' : 'Respondieron'} ${listFormat.format(answered)}.`;
     const missing = answered.length > 0 && silent.length > 0 ? ` Sin respuesta: ${listFormat.format(silent)}.` : '';
     return this.#insertEvent({
       roomId: id,
       type: 'notice',
       author: SYSTEM_ID,
-      body: `Fin de la ronda a ciegas. ${summary}${missing}`,
+      body: `${BLIND_END}. ${describeAnswered(answered)}${missing}`,
       details: { wakes },
     });
   }
@@ -819,6 +822,38 @@ export class Rooms {
         });
         this.#setAgentState(roomId, agentId, 'waiting');
         if (this.#requireRoom(roomId).status === 'running') this.#setStatus(roomId, 'idle');
+      }
+    });
+  }
+
+  closeLostBlindRounds(): void {
+    const lost = this.#db
+      .prepare(
+        `SELECT q.room_id AS roomId, q.seq AS question FROM events q
+         WHERE q.type = 'message' AND q.author = :human AND json_extract(q.meta, '$.blind') AND NOT EXISTS (
+           SELECT 1 FROM events e WHERE e.room_id = q.room_id AND e.seq > q.seq AND (
+             e.type = 'stop'
+             OR (e.type = 'notice' AND e.body LIKE '${BLIND_END}%')
+             -- Las versiones anteriores no anotaban este cierre: si la persona siguió la charla, ya quedó atrás.
+             OR (e.type = 'message' AND e.author = :human AND json_extract(e.meta, '$.duringBlind') IS NULL)
+           )
+         )`,
+      )
+      .all({ human: HUMAN_ID }) as { roomId: string; question: number }[];
+    const answersTo = this.#db.prepare(
+      `SELECT DISTINCT a.name FROM events e JOIN agents a ON a.id = e.author
+       WHERE e.room_id = ? AND e.type = 'message' AND e.author <> ? AND json_extract(e.meta, '$.blind') = ?`,
+    );
+    transaction(this.#db, () => {
+      for (const { roomId, question } of lost) {
+        const answered = answersTo.all(roomId, HUMAN_ID, question).map(({ name }) => name as string);
+        this.#insertEvent({
+          roomId,
+          type: 'notice',
+          author: SYSTEM_ID,
+          body: `${BLIND_END} porque la app se cerró. ${describeAnswered(answered)}`,
+          details: { wakes: this.#freed(roomId) },
+        });
       }
     });
   }
