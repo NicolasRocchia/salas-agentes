@@ -30,14 +30,14 @@ test('configuración por sesión y ningún bypass global de permisos', () => {
   assert.ok(claude.includes('--allowedTools'));
   assert.throws(() => chatArguments('codex', ';exit', request, 'http://127.0.0.1:4310/mcp'));
 });
-test('el chat espera hasta 4 minutos por llamada y su conexión aguanta más que eso', () => {
+test('el chat pide 4 minutos solo si wait no queda en segundo plano, y su conexión aguanta más que eso', () => {
   const url = 'http://127.0.0.1:4310/mcp';
   const claude = chatArguments('claude-code', room, request, url);
   const [server] = Object.values<{ timeout: number }>(JSON.parse(claude[claude.indexOf('--mcp-config') + 1]!).mcpServers);
   const codex = chatArguments('codex', room, request, url);
   const limits = [server!.timeout / 1000, Number(/tool_timeout_sec=(\d+)/.exec(codex.join(' '))![1])];
   for (const [index, args] of [claude, codex].entries()) {
-    const wait = Number(/wait y timeout (\d+)/.exec(args.at(-1)!)![1]);
+    const wait = Number(/escuchando con wait\. Si tu programa no la deja en segundo plano, pedí timeout (\d+) en las siguientes\. /.exec(args.at(-1)!)![1]);
     assert.equal(wait, 240);
     assert.ok(limits[index]! > wait);
   }

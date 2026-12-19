@@ -65,7 +65,7 @@ test('la invitación pide la espera larga solo en Claude Code con el plazo puest
   assert.equal(canWaitLonger('claude-code', undefined), false);
   assert.equal(canWaitLonger('codex', { state: 'same' }), false);
   const base = { room: { id: 'sala-1', name: 'Prueba' }, target, code: 'codigo-1', short: true };
-  assert.match(invitationText({ ...base, longWait: true }), /quedate escuchando con wait y timeout 240, acortándolo [^.]+\. Si una espera se corta con error, recuperá lo que falte con read y since [^.]+ wait sin timeout\. En la sala/);
+  assert.match(invitationText({ ...base, longWait: true }), /quedate escuchando con wait\. Si tu programa no la deja en segundo plano, pedí timeout 240 en las siguientes\. Si una espera se corta con error, recuperá lo que falte con read y since [^.]+ wait sin timeout\. En la sala/);
   assert.match(invitationText(base), /quedate escuchando con wait\. En la sala/);
 });
 
