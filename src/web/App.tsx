@@ -19,6 +19,8 @@ const LAST_ROOM = 'ultima-sala';
 // Con el panel encima, la charla está inerte.
 const AFTER_REVIEW = [ROOM_START, '#tab-pending'];
 const readHash = () => location.hash.slice(1);
+const firstControl = (id: string) =>
+  `#${id} :is(button, input, textarea, select, a[href]):not(:disabled, [tabindex="-1"])`;
 
 interface OpenReview {
   roomId: string;
@@ -32,7 +34,7 @@ export function App() {
   const { readOf, markRead } = useReads(rooms);
   const [selectedId, setSelectedId] = useState(() => readHash() || localStorage.getItem(LAST_ROOM));
   const sidebar = useSide('salas-ocultas', 800);
-  const panel = useSide('panel-oculto', 1200);
+  const panel = useSide('panel-oculto', 1100);
   const [trial, setTrial] = useState<Trial | null>(null);
   const [trialProblem, setTrialProblem] = useState('');
   const [greeting, setGreeting] = useState<{ roomId: string; text: string } | null>(null);
@@ -96,19 +98,22 @@ export function App() {
     setTrialProblem('');
   };
 
-  const releaseFocus = (id: string) => {
-    if (document.getElementById(id)?.contains(document.activeElement)) {
-      document.querySelector<HTMLElement>(`[aria-controls="${id}"]`)?.focus();
+  // El botón de un lateral fijo se va al mostrarlo y vuelve al ocultarlo: el foco pasa de uno al otro.
+  const moveFocus = (id: string, opening: boolean) => {
+    const button = `[aria-controls="${id}"]`;
+    const active = document.activeElement;
+    if (opening ? active?.matches(button) : document.getElementById(id)?.contains(active)) {
+      focusNextRef.current = [opening ? firstControl(id) : button];
     }
   };
   const toggleSidebar = () => {
     if (!sidebar.open && !panel.docked) panel.setOpen(false);
-    if (sidebar.open && sidebar.docked) releaseFocus('room-list');
+    moveFocus('room-list', !sidebar.open);
     sidebar.setOpen(!sidebar.open);
   };
   const togglePanel = () => {
     if (!panel.open && !sidebar.docked) sidebar.setOpen(false);
-    if (panel.open && panel.docked) releaseFocus('room-panel');
+    moveFocus('room-panel', !panel.open);
     panel.setOpen(!panel.open);
   };
   const closeDrawers = () => {
@@ -137,9 +142,9 @@ export function App() {
     const next = focusNextRef.current;
     focusNextRef.current = null;
     if (next) focusFirst(next);
-    else if (drawer) focusFirst([`#${drawer} :is(button, input, textarea, select, a[href]):not(:disabled, [tabindex="-1"])`]);
-    else if (previous) focusFirst([`[aria-controls="${previous}"]`]);
-  }, [drawer, panel.open, reviewing]);
+    else if (drawer && drawer !== previous) focusFirst([firstControl(drawer)]);
+    else if (previous && !drawer) focusFirst([`[aria-controls="${previous}"]`]);
+  }, [drawer, sidebar.open, panel.open, reviewing]);
 
   useEffect(() => {
     // Al cruzar este ancho se esconde una mitad de la revisión, o se van los botones que la eligen.
@@ -203,15 +208,26 @@ export function App() {
         ? ', hay actividad en otra sala'
         : null;
   const chatAlert = pending && (pending.run || pending.asks.length > 0) ? 'pending' : activeRoom && unreadOf(activeRoom, readOf(activeRoom.id)) ? 'news' : null;
-  const sidebarButton = (
+  const sidebarButton = !(sidebar.docked && sidebar.open) && (
     <button
       className="plain"
       aria-expanded={sidebar.open}
       aria-controls="room-list"
-      title="Mostrar u ocultar las salas (Ctrl+B)"
+      title="Mostrar las salas. Ctrl+B las muestra o las oculta."
       onClick={toggleSidebar}
     >
       Salas{elsewhereAlert && <span className={needsElsewhere ? 'side-alert your-turn-mark' : 'side-alert'} role="img" aria-label={elsewhereAlert}> ●</span>}
+    </button>
+  );
+  const panelButton = !(panel.docked && panel.open) && (
+    <button
+      className="plain"
+      aria-expanded={panel.open}
+      aria-controls="room-panel"
+      title="Mostrar el panel. Ctrl+Alt+B lo muestra o lo oculta."
+      onClick={togglePanel}
+    >
+      Panel
     </button>
   );
 
@@ -283,15 +299,14 @@ export function App() {
             room={activeRoom}
             events={eventsByRoom[activeRoom.id]}
             reviewing={reviewing}
-            panelOpen={panel.open}
             pendingShown={panel.open && tab === 'pending' && !reviewing}
             sidebarButton={sidebarButton}
+            panelButton={panelButton}
             greeting={greeting?.roomId === activeRoom.id ? greeting.text : null}
             onGreetingUsed={() => setGreeting(null)}
             read={readOf(activeRoom.id)}
             onRead={markRead}
             covered={drawer !== null || chatHidden}
-            onTogglePanel={togglePanel}
             onShowPending={() => {
               pick('pending');
               if (reviewing) hideReview();
@@ -303,7 +318,7 @@ export function App() {
         ) : (
           rooms && (
             <>
-            <div className="welcome-bar">{sidebarButton}</div>
+            {sidebarButton && <div className="welcome-bar">{sidebarButton}</div>}
             <Welcome
               trial={trial}
               problem={trialProblem}

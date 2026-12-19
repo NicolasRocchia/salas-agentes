@@ -122,6 +122,7 @@ label { font-size: 13px; color: var(--muted); }
 .no-agents h2 { margin: 0; font-size: 15px; font-weight: 600; }
 .no-agents > p { margin: 0; }
 .chat-header { anchor-name: --chat-header; display: flex; align-items: center; gap: 8px; min-height: 76px; padding: 8px 12px 8px 16px; border-bottom: 1px solid var(--line); }
+.chat-header:has(> .chat-title:first-child) { padding-left: 24px; }
 .chat-header h1 { max-width: 100%; margin: 0; overflow: hidden; font-size: 20px; font-weight: 600; line-height: 26px; text-overflow: ellipsis; white-space: nowrap; }
 .chat-title { display: flex; flex: 1; flex-direction: column; align-items: flex-start; min-width: 0; }
 .chat-title > .error { margin-top: 8px; }
@@ -141,7 +142,7 @@ label { font-size: 13px; color: var(--muted); }
 .agents > ul .error { grid-column: 1 / -1; }
 .agents > .plain { margin-left: -8px; font-weight: 600; }
 .agent-actions { display: flex; }
-@container (max-width: 640px) {
+@container (max-width: 590px) {
   .chat-header { display: grid; grid-template: 'salas title title panel' auto 'agents agents actions actions' auto / auto minmax(0, 1fr) auto auto; gap: 0 4px; min-height: 0; padding: 4px 4px 4px calc(var(--gutter) - 8px); }
   .chat-title { display: contents; }
   .chat-header h1 { grid-area: title; align-self: center; font-size: 17px; }
@@ -326,6 +327,7 @@ button.section-title:hover { text-decoration: underline; text-underline-offset: 
 .composer-options { display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; font-size: 14px; }
 .composer-actions { display: flex; gap: 4px; margin-left: auto; }
 .quiet-agents { margin: 0; font-size: 13px; }
+.panel:not(.side-drawer) .tabs { align-items: flex-end; min-height: 76px; }
 .panel:not(.side-drawer) .tabs .small { display: none; }
 .composer > p { margin: 0; }
 .composer-field { position: relative; display: flex; }

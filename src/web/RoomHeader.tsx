@@ -9,11 +9,10 @@ interface RoomHeaderProps {
   room: Room;
   compact: boolean;
   sidebarButton: ReactNode;
-  panelOpen: boolean;
-  onTogglePanel: () => void;
+  panelButton: ReactNode;
 }
 
-export function RoomHeader({ room, compact, sidebarButton, panelOpen, onTogglePanel }: RoomHeaderProps) {
+export function RoomHeader({ room, compact, sidebarButton, panelButton }: RoomHeaderProps) {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const { busy, problem, run } = useAction();
   const agents = room.participants.filter(({ adapter }) => adapter !== 'human');
@@ -58,15 +57,7 @@ export function RoomHeader({ room, compact, sidebarButton, panelOpen, onTogglePa
             Detener
           </button>
         </div>
-        <button
-          className="plain panel-button"
-          aria-expanded={panelOpen}
-          aria-controls="room-panel"
-          title="Mostrar u ocultar el panel (Ctrl+Alt+B)"
-          onClick={onTogglePanel}
-        >
-          Panel
-        </button>
+        {panelButton}
       </header>
       {settingsOpen && <RoomSettings room={room} onClose={() => setSettingsOpen(false)} />}
     </>

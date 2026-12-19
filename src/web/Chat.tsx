@@ -34,19 +34,18 @@ interface ChatProps {
   events: RoomEvent[] | undefined;
   // Con la revisión abierta, la charla queda en una columna angosta al lado.
   reviewing: boolean;
-  panelOpen: boolean;
   pendingShown: boolean;
   sidebarButton: ReactNode;
+  panelButton: ReactNode;
   greeting: string | null;
   onGreetingUsed: () => void;
   read: number | undefined;
   onRead: (roomId: string, seq: number) => void;
   covered: boolean;
-  onTogglePanel: () => void;
   onShowPending: () => void;
 }
 
-export function Chat({ ref, room, events, reviewing, panelOpen, pendingShown, sidebarButton, greeting, onGreetingUsed, read, onRead, covered, onTogglePanel, onShowPending }: ChatProps) {
+export function Chat({ ref, room, events, reviewing, pendingShown, sidebarButton, panelButton, greeting, onGreetingUsed, read, onRead, covered, onShowPending }: ChatProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const [prepared, setPrepared] = useState<Prepared[]>([]);
   const [addingAgent, setAddingAgent] = useState(false);
@@ -170,7 +169,7 @@ export function Chat({ ref, room, events, reviewing, panelOpen, pendingShown, si
 
   return (
     <>
-      <RoomHeader room={room} compact={reviewing} sidebarButton={sidebarButton} panelOpen={panelOpen} onTogglePanel={onTogglePanel} />
+      <RoomHeader room={room} compact={reviewing} sidebarButton={sidebarButton} panelButton={panelButton} />
       {searching && (
         <RoomSearch
           scrollRef={scrollRef}
