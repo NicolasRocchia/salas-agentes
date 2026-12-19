@@ -464,6 +464,7 @@ La app de escritorio avisa lo que pasa en las salas mientras su ventana no está
 - **A ciegas:** en esas rondas el aviso no muestra el pedido, para no adelantar la respuesta.
 - **Permisos:** el aviso no muestra el comando. Se lee entero en su tarjeta antes de aprobarlo.
 - **Clic:** abre la sala y trae la ventana al frente. No aprueba ni cierra nada.
+- **Identidad ante Windows:** la app instalada usa `local.salas-agentes` y la versión del repo, `local.salas-agentes-proyecto`. Electron crea solo un acceso directo en el menú Inicio con la identidad de la app. Si las dos versiones la comparten, Windows elige uno de los accesos y puede mandar el clic a la que no está abierta.
 - **Camino del clic:** cada aviso lleva el id de su sala en `launch`. Windows puede entregar el clic al objeto del aviso o a la app, y Electron atiende cada uno por separado. Los dos terminan en el mismo lugar, y repetirlo no cambia nada.
 - **Texto de los agentes:** se escapa y se le quitan los caracteres que XML no admite. No puede agregar botones ni imágenes al aviso.
 - **Nivel por sala:** todos, solo si me necesitan o nunca. Se guarda en `avisos.json`, en la carpeta de la ventana, y no en la base: es una preferencia de esta PC y no algo que pasó en la sala. Se lee y se cambia solo desde la ventana. Si el archivo no se puede leer, vale «todos».

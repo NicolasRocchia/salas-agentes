@@ -40,7 +40,7 @@ npm install
 npm run acceso-directo
 ```
 
-El último comando crea el acceso directo **Salas** en el escritorio y en el menú Inicio. `npm install` descarga Electron, unos 360 MB en disco. No hay que crear ningún archivo a mano: la carpeta `salas-data/` y la base se crean al abrir la app por primera vez, y no se versionan.
+El último comando crea el acceso directo **Salas (proyecto)** en el escritorio y en el menú Inicio. Se llama distinto para no pisar el de la app instalada. `npm install` descarga Electron, unos 360 MB en disco. No hay que crear ningún archivo a mano: la carpeta `salas-data/` y la base se crean al abrir la app por primera vez, y no se versionan.
 
 ## Actualizar desde el repo
 
@@ -53,9 +53,13 @@ npm install
 
 Después cerrá Salas y volvé a abrirla. Tus salas, mensajes y documentos quedan en `salas-data/`. Si la versión nueva cambia la base, la app la actualiza sola al abrir, y antes deja una copia en `salas-data/respaldos/`. Si algo sale mal, el error dice cómo volver. Si el acceso directo deja de funcionar, volvé a correr `npm run acceso-directo`.
 
+Si venís de una versión anterior a la 0.5.0, corré `npm run acceso-directo` una vez para crear **Salas (proyecto)**. Después borrá el acceso directo **Salas** viejo, pero solo si su destino está en la carpeta de este repo: el de la app instalada se llama igual.
+
+Antes de la 0.5.0, la versión del repo y la instalada se presentaban igual ante Windows, y tocar un aviso de la instalada podía no hacer nada. Si te pasa, actualizá el repo y abrí Salas una vez desde ahí. Si ya no lo usás, borrá del menú Inicio el acceso directo **Electron**, pero solo si su destino está en la carpeta de este repo: otro proyecto puede tener uno con el mismo nombre.
+
 ## Uso
 
-- **Abrir:** doble clic en **Salas**. Prepara la interfaz y arranca el servidor: los cambios del código se ven al reabrir.
+- **Abrir:** doble clic en **Salas (proyecto)**. Prepara la interfaz y arranca el servidor: los cambios del código se ven al reabrir.
 - **Cerrar:** se apaga todo. Si un agente está respondiendo, pregunta antes.
 - **Avisos:** si la ventana no está al frente, Windows avisa cuando un agente te pide algo o quiere correr un comando, y cuando terminan, fallan o llegan al tope. De un agente que entró por su cuenta avisa su primera respuesta, si lo nombraste. Un clic en el aviso abre esa sala. En **Avisos de Windows**, en el panel, elegís para cada sala si querés todos, solo los que te necesitan o ninguno.
 - **Si movés la carpeta del proyecto:** volvé a crear el acceso directo.
