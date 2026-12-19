@@ -10,6 +10,9 @@ Qué cambió en cada versión de Salas, escrito para quien la usa. La más nueva
 - Una sala con algo pendiente se abre en **Te toca**. Si ocultás el panel, una línea sobre el cuadro de texto te lo resume y lo abre.
 - **Responder**, en cada pedido, te deja lista la mención del agente en el cuadro de texto.
 - El panel derecho es más ancho en pantallas grandes.
+- El color ámbar queda solo para lo que te necesita. Los enlaces, la sala elegida, lo que está en curso y los demás botones van en grises, y una corrida que falla, en rojo.
+- En el chat, el nombre y la hora van en una columna a la izquierda, sin el cuadrado con iniciales. Tus mensajes se distinguen por el fondo.
+- La letra es la de Windows, y el código se lee un poco más grande.
 
 ### Corregido
 
