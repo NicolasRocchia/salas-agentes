@@ -8,6 +8,10 @@ Qué cambió en cada versión de Salas, escrito para quien la usa. La más nueva
 
 - Al pie de la lista de salas, un enlace a Pelatech, que se abre en tu navegador.
 
+### Cambiado
+
+- Al aplicar los cambios, la sala le da la palabra sola al agente que edita. Ya no hace falta escribirle que aplicaste, salvo que el aviso del chat lo pida.
+
 ## 0.4.0 - 2026-12-18
 
 ### Agregado
