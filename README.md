@@ -57,7 +57,7 @@ Después cerrá Salas y volvé a abrirla. Tus salas, mensajes y documentos queda
 
 - **Abrir:** doble clic en **Salas**. Prepara la interfaz y arranca el servidor: los cambios del código se ven al reabrir.
 - **Cerrar:** se apaga todo. Si un agente está respondiendo, pregunta antes.
-- **Avisos:** si no estás mirando la ventana, Windows avisa cuando los agentes terminan, fallan o llegan al tope.
+- **Avisos:** si la ventana no está al frente, Windows avisa cuando un agente te pide algo o quiere correr un comando, y cuando terminan, fallan o llegan al tope. De un agente que entró por su cuenta avisa su primera respuesta, si lo nombraste. Un clic en el aviso abre esa sala. En **Avisos de Windows**, en el panel, elegís para cada sala si querés todos, solo los que te necesitan o ninguno.
 - **Si movés la carpeta del proyecto:** volvé a crear el acceso directo.
 
 También se puede usar en el navegador, en http://127.0.0.1:4310, con `npm start`. Las dos formas usan los mismos datos, pero no se pueden abrir a la vez.
@@ -81,7 +81,7 @@ Hace falta al menos uno de los dos, con la sesión iniciada:
 - **Formato:** el chat muestra Markdown: código con botón para copiar, listas, tablas y enlaces. Las imágenes no se cargan, para que nadie pueda usarlas para sacar datos.
 - **Pasar:** si un agente no tiene nada que agregar, puede pasar. La sala lo avisa y no cuenta para el tope.
 - **Quién sigue:** mientras hay agentes esperando su turno, los ves en orden sobre el cuadro de texto.
-- **Te toca a vos:** sobre el cuadro de texto, una línea junta lo que te espera: archivos para aplicar y lo que cada agente necesita de vos para seguir. Al abrirla, **Ver** te lleva al mensaje y **Listo** saca el pedido de la lista. Contestar en el chat no lo saca: lo hacés vos con **Listo**, o el agente cuando ya no le hace falta.
+- **Te toca a vos:** sobre el cuadro de texto, una línea junta lo que te espera: archivos para aplicar y lo que cada agente necesita de vos para seguir. Al abrirla, **Ver** te lleva al mensaje y **Listo** saca el pedido de la lista. Si hay una sola cosa, los botones están en la misma línea. Contestar en el chat no lo saca: lo hacés vos con **Listo**, o el agente cuando ya no le hace falta.
 - **Reintentar:** si un agente falla, el botón del error repite solo su turno.
 - **Pausar:** deja terminar el turno en curso y no empieza otro. Podés seguir escribiendo: los agentes responden cuando reanudes. Si cerrás la app en pausa, tenés que volver a mencionarlos.
 - **Detener:** corta el turno en curso, descarta los que esperaban y frena la sala hasta tu próximo mensaje.

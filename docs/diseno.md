@@ -439,7 +439,28 @@ Tres columnas: las salas, el chat y el panel de la sala, con los agentes, el doc
 - **Novedades:** una sala con mensajes de agentes sin leer se marca en la lista con **Nuevo**, o con **Te escribieron** si alguno menciona a la persona. Se da por leído lo que está dibujado, con la ventana en foco, el chat al final y sin nada que lo tape. Hasta dónde se leyó se guarda en esta PC, por sala.
 - **Al volver a una sala:** una línea marca el primer mensaje nuevo desde la última visita. Si llega uno mientras se lee más arriba, un botón lleva al final.
 - **Para vos:** el mensaje que menciona a la persona se resalta hasta que ella responde.
-- **Te toca a vos:** una línea sobre el campo de mensaje con los archivos para aplicar y los pedidos de los agentes. Si no hay nada, no está. Abierta, cada pedido tiene **Ver**, que lleva a su mensaje, y **Listo**. Nunca tiene Aplicar, porque se aprueba mirando. Los pedidos de corrida no se repiten: ya tienen su tarjeta. Mientras el editor está en su turno no cuenta los archivos, porque todavía puede cambiarlos.
+- **Te toca a vos:** una línea sobre el campo de mensaje con los archivos para aplicar y los pedidos de los agentes. Si no hay nada, no está. Abierta, cada pedido tiene **Ver**, que lleva a su mensaje, y **Listo**. Con una sola cosa pendiente, los botones están en la misma línea. Nunca tiene Aplicar, porque se aprueba mirando. Los pedidos de corrida no se repiten: ya tienen su tarjeta. Mientras el editor está en su turno no cuenta los archivos, porque todavía puede cambiarlos.
+
+## Avisos de Windows
+
+La app de escritorio avisa lo que pasa en las salas mientras su ventana no está al frente.
+
+| Qué pasó | Aviso | ¿Te necesita? |
+|---|---|---|
+| Un agente manda un pedido con `ask` | «Ana te pide algo», con el pedido y la sala | sí |
+| Un agente quiere correr un comando | «Ana pide permiso», con la sala | sí |
+| Un externo contesta al último mensaje de la persona, que lo nombra | «Vigia escribió», una sola vez por mensaje de la persona | no |
+| Termina la charla o falla un agente | el nombre de la sala y lo último que se dijo | no |
+| La sala llega al tope | «Sala: llegó al tope de mensajes» | no |
+
+- **Sin repetir:** si lo último de la charla ya avisó por su cuenta, el final no avisa de nuevo. El tope avisa igual, porque frena la sala, también si todos sus agentes son externos.
+- **Reemplazo:** cada sala tiene un solo aviso de respuestas, y cada agente uno solo de pedidos. El nuevo quita al anterior.
+- **A ciegas:** en esas rondas el aviso no muestra el pedido, para no adelantar la respuesta.
+- **Permisos:** el aviso no muestra el comando. Se lee entero en su tarjeta antes de aprobarlo.
+- **Clic:** abre la sala y trae la ventana al frente. No aprueba ni cierra nada.
+- **Camino del clic:** cada aviso lleva el id de su sala en `launch`. Windows puede entregar el clic al objeto del aviso o a la app, y Electron atiende cada uno por separado. Los dos terminan en el mismo lugar, y repetirlo no cambia nada.
+- **Texto de los agentes:** se escapa y se le quitan los caracteres que XML no admite. No puede agregar botones ni imágenes al aviso.
+- **Nivel por sala:** todos, solo si me necesitan o nunca. Se guarda en `avisos.json`, en la carpeta de la ventana, y no en la base: es una preferencia de esta PC y no algo que pasó en la sala. Se lee y se cambia solo desde la ventana. Si el archivo no se puede leer, vale «todos».
 
 ## Markdown en el chat
 
