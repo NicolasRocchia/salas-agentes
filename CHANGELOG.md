@@ -6,6 +6,7 @@ Qué cambió en cada versión de Salas, escrito para quien la usa. La más nueva
 
 ### Agregado
 
+- Un chat conectado de Claude Code ya no gasta uso mientras nadie lo llama. Queda libre para que le escribas y se despierta solo cuando le das la palabra. Hace falta un Claude Code actualizado; los demás programas escuchan como antes.
 - Si volvés a una sala y lo nuevo no entra en la pantalla, **↑ Ir a lo nuevo** te lleva al primer mensaje que no viste.
 
 ### Cambiado
@@ -13,6 +14,7 @@ Qué cambió en cada versión de Salas, escrito para quien la usa. La más nueva
 - Con más de tres agentes en una sala, debajo del título dice primero cuántos son.
 - En **Te toca**, **Responder**, **Ver** y **Revisar** andan siempre, aunque la lista acabe de cambiar.
 - Cuando un comando termina con código 0, el aviso dice **terminó sin error (código 0)** en lugar de «terminó bien». Ese código no confirma que se haya ejecutado algún test, y a los agentes ya no les llega como si los tests hubieran pasado.
+- En **Sumar agente**, **Actualizar conexión** pasó a **Ver detalles**: un Claude Code actualizado ya no la necesita.
 
 ### Corregido
 
@@ -20,7 +22,8 @@ Qué cambió en cada versión de Salas, escrito para quien la usa. La más nueva
 - En **Te toca**, un clic dado justo cuando cambiaba la lista se perdía sin aviso. Ahora te dice que no lo tomó.
 - Si un agente reemplazaba el comando que pidió correr mientras mirabas los cambios o tenías la ventana minimizada, al volver podías aprobar el nuevo sin notarlo. Ahora un clic apurado en **Correr** no se toma, y desde los cambios el botón para volver dice **Ver el nuevo permiso**.
 - Si mencionabas a un chat conectado mientras estaba ocupado y enseguida escribías otra cosa, ese chat podía no enterarse. Ahora lo ve apenas termina.
-- Si un chat conectado tenía una respuesta pendiente, ahora se entera solo cuando le quitás el silencio o termina la ronda a ciegas que lo frenaba. Antes había que volver a mencionarlo.
+- Si un chat conectado tenía una respuesta pendiente, ahora se entera solo cuando le quitás el silencio, termina la ronda a ciegas que lo frenaba o levantás el tope hablándole a otro, aunque cierres Salas en el medio. Antes había que volver a mencionarlo.
+- Si cerrabas Salas en plena ronda a ciegas, al abrirla la charla no decía que había terminado. Ahora lo dice, y quiénes alcanzaron a responder.
 - Si la PC se suspendía mientras un agente trabajaba o corría un comando, al volver la app lo cortaba. Ahora lo deja seguir.
 
 ## 0.6.0 - 2026-12-19
