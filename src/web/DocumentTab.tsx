@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { DocumentBackup, DocumentFile, DocumentView, Room } from '../shared/types.ts';
 import { deleteBackups, discardFile, importFile, restoreVersion } from './api.ts';
+import { isSecondClick } from './clicks.ts';
 import { CopyButton } from './CopyButton.tsx';
 import { Diff } from './Diff.tsx';
 import { DocumentEditor } from './DocumentEditor.tsx';
@@ -120,7 +121,14 @@ function Backups({ roomId, view, load }: BackupsProps) {
               </li>
             ))}
           </ul>
-          <button className="small" disabled={busy} onClick={() => (confirming ? remove(backups) : setConfirming(true))}>
+          <button
+            className="small"
+            disabled={busy}
+            onClick={(event) => {
+              if (!confirming) setConfirming(true);
+              else if (!isSecondClick(event)) void remove(backups);
+            }}
+          >
             {confirming ? `Sí, borrar los ${backups.length}` : 'Borrar todos'}
           </button>
           {problem && <p className="error" role="alert">{problem}</p>}
@@ -162,9 +170,10 @@ function ChangedFile({ roomId, view, file, load }: ChangedFileProps) {
       <button
         className="small"
         disabled={busy}
-        onClick={() =>
-          confirming ? run(() => load(() => discardFile(roomId, fingerprint))) : setConfirming(true)
-        }
+        onClick={(event) => {
+          if (!confirming) setConfirming(true);
+          else if (!isSecondClick(event)) void run(() => load(() => discardFile(roomId, fingerprint)));
+        }}
       >
         {confirming ? 'Sí, perder lo que cambié en el archivo' : 'Descartarlos'}
       </button>

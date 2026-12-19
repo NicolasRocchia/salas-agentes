@@ -1,5 +1,6 @@
 import type { Room } from '../shared/types.ts';
 import { answerRun, cutTurn } from './api.ts';
+import { isSecondClick } from './clicks.ts';
 import { Command } from './Command.tsx';
 import { Elapsed } from './Elapsed.tsx';
 import { describeStatus } from './statusText.ts';
@@ -41,7 +42,7 @@ function Cut({ label, onCut }: { label: string; onCut: () => Promise<unknown> })
   const { busy, problem, run } = useAction();
   return (
     <>
-      <button className="plain" disabled={busy} onClick={() => run(onCut)}>{label}</button>
+      <button className="plain" disabled={busy} onClick={(event) => !isSecondClick(event) && run(onCut)}>{label}</button>
       {problem && <p className="error" role="alert">{problem}</p>}
     </>
   );

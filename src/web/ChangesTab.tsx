@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useState, type MouseEvent } from 'react';
 import { calledByApplying } from '../shared/recipients.ts';
 import { MAX_COMMIT_CHARS, type ChangeKind, type PendingChange, type PendingChanges, type Room } from '../shared/types.ts';
 import { applyChanges, commitChanges, discardChanges } from './api.ts';
+import { isSecondClick } from './clicks.ts';
 import { Dialog } from './Dialog.tsx';
 import { Diff } from './Diff.tsx';
 import { LastRun } from './LastRun.tsx';
@@ -109,10 +110,10 @@ function Review({ room, view, outdated, onView, onRefresh, onClose }: ReviewProp
 
   // Lleva el token: si los cambios se actualizan, hay que volver a confirmar.
   const confirmationOf = (path = '') => `${token}:${path}`;
-  const discard = (path?: string) =>
-    confirming === confirmationOf(path)
-      ? run(async () => finish(await discardChanges(room.id, token, path)))
-      : setConfirming(confirmationOf(path));
+  const discard = (event: MouseEvent, path?: string) => {
+    if (confirming !== confirmationOf(path)) setConfirming(confirmationOf(path));
+    else if (!isSecondClick(event)) void run(async () => finish(await discardChanges(room.id, token, path)));
+  };
 
   return (
     <Dialog titleId="changes-title" wide onClose={onClose}>
@@ -132,7 +133,7 @@ function Review({ room, view, outdated, onView, onRefresh, onClose }: ReviewProp
                   className="small"
                   disabled={blocked}
                   aria-label={`${confirming === confirmationOf(file.path) ? 'Sí, descartar' : 'Descartar'} los cambios de ${file.path}`}
-                  onClick={() => discard(file.path)}
+                  onClick={(event) => discard(event, file.path)}
                 >
                   {confirming === confirmationOf(file.path) ? 'Sí, descartar' : 'Descartar'}
                 </button>
@@ -205,7 +206,7 @@ function Review({ room, view, outdated, onView, onRefresh, onClose }: ReviewProp
           >
             Aplicar y commitear
           </button>
-          <button className="secondary danger" disabled={blocked} onClick={() => discard()}>
+          <button className="secondary danger" disabled={blocked} onClick={discard}>
             {confirming === confirmationOf() ? 'Sí, descartar todo' : 'Descartar todo'}
           </button>
           <button className="secondary" onClick={onClose}>Cerrar</button>
