@@ -6,7 +6,7 @@ const isNamedAfter = (name: string, { agentName }: AdapterInfo) => name.toLowerC
 
 function describeWait({ queue, run, rules }: Room, agentId: string): string {
   const position = queue.indexOf(agentId);
-  if (position === 0) return 'Sigue';
+  if (position === 0) return 'Primero en la cola';
   if (position > 0) return 'En cola';
   if (run?.state === 'pending' && run.requestedBy === agentId) return 'Espera tu permiso';
   return rules.responders === 'all' ? 'En espera' : 'Esperando mención';

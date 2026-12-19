@@ -22,11 +22,11 @@ interface PendingImage {
 const draftKey = (roomId: string) => `borrador:${roomId}`;
 
 function whyNotBlind({ turn, queue, status, run, participants }: Room): string | null {
-  if (turn || (queue.length > 0 && status !== 'limit')) return queue.length > 0 ? 'cuando terminen los turnos' : 'cuando termine el turno';
-  if (run?.state === 'running') return 'cuando termine la corrida';
+  if (turn || (queue.length > 0 && status !== 'limit')) return queue.length > 0 ? 'hay turnos sin terminar' : 'hay un turno en curso';
+  if (run?.state === 'running') return 'hay una corrida en curso';
   const launched = participants.filter(({ adapter }) => Object.hasOwn(ADAPTERS, adapter));
-  if (launched.length < 2) return 'con 2 agentes de la app';
-  return launched.filter(({ muted }) => !muted).length < 2 ? 'con 2 agentes de la app sin silenciar' : null;
+  if (launched.length < 2) return 'hacen falta 2 agentes de la app';
+  return launched.filter(({ muted }) => !muted).length < 2 ? 'hacen falta 2 agentes de la app sin silenciar' : null;
 }
 
 interface ComposerProps {

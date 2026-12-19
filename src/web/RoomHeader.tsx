@@ -45,7 +45,7 @@ export function RoomHeader({ room, sidebarButton, panelOpen, onTogglePanel }: Ro
           </button>
           <button
             className="plain danger"
-            title="Corta el turno ahora y descarta los turnos que esperaban"
+            title="Corta el turno ahora, descarta los que esperaban y frena la sala hasta que escribas"
             disabled={busy || room.status === 'stopped'}
             onClick={() => run(() => stopRoom(room.id))}
           >

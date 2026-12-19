@@ -49,7 +49,7 @@ export function rowSummary(room: Parameters<typeof yourTurnOf>[0]): string | nul
 
 export const describeFiles = (files: number): string => `${files === 1 ? '1 archivo' : `${files} archivos`} para aplicar`;
 
-const describeRun = ({ requesterName }: Run): string => `${requesterName} pide correr un comando`;
+const describeRun = ({ requesterName }: Run): string => `${requesterName} pide permiso para correr un comando`;
 
 function describeAsks(asks: OpenAsk[]): string {
   return asks.length === 1

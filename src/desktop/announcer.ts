@@ -53,7 +53,7 @@ export function watchRooms(rooms: Rooms, announce: (announcement: Announcement) 
     const { roomId, type, author, authorName, body, ask, blind } = event;
     const { name, participants } = rooms.find(roomId);
     if (type === 'run_request') {
-      announce({ roomId, replaces: `${roomId} corrida`, needsPerson: true, title: `${authorName} pide permiso`, body: name });
+      announce({ roomId, replaces: `${roomId} corrida`, needsPerson: true, title: `${authorName} pide permiso para correr un comando`, body: name });
       return;
     }
     const isExternal = participants.some(({ id, adapter }) => id === author && adapter === 'external');

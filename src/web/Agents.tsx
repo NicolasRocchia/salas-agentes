@@ -25,7 +25,12 @@ export function Agents({ room, agents }: { room: Room; agents: Participant[] }) 
   return (
     <>
       {agents.length > 0 && (
-        <button className="agents-button" aria-label={`Agentes: ${names}`} popoverTarget={LIST_ID}>
+        <button
+          className="agents-button"
+          aria-label={`Agentes: ${names}`}
+          title="Ver cómo está cada agente, silenciarlo, cambiarle el rol o sumar otro"
+          popoverTarget={LIST_ID}
+        >
           <span>{names}</span>
           <svg aria-hidden="true" width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" strokeWidth="1.4">
             <path d="M1.5 3.5 5 7l3.5-3.5" />

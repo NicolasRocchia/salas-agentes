@@ -148,7 +148,7 @@ test('la respuesta que sigue a un permiso avisa al terminar', async (t) => {
   say('@Ana seguí');
   await until(() => announced.length === 2);
   assert.deepEqual(announced.map(({ title, body }) => [title, body]), [
-    ['Ana pide permiso', 'Pruebas'],
+    ['Ana pide permiso para correr un comando', 'Pruebas'],
     ['Pruebas', 'Ana: Mientras, terminé el resumen.'],
   ]);
 });

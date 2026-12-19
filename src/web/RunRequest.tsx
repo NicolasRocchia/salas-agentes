@@ -25,7 +25,7 @@ export function RunRequest({ room, run, onShowChanges }: RunRequestProps) {
 
   return (
     <section aria-labelledby="run-title" tabIndex={-1}>
-      <h2 id="run-title">{run.requesterName} pide correr este comando</h2>
+      <h2 id="run-title">{run.requesterName} pide permiso para correr este comando</h2>
       <div className="run-requested"><Command text={run.command} /></div>
       <p>Motivo: {run.reason}</p>
       {stale ? (

@@ -302,8 +302,8 @@ test('la línea sobre el campo resume lo que espera a la persona', () => {
   assert.equal(summarize(yourTurnOf({ ...one, turn: { id: 't', agentId: 'ana', startedAt: '' } })), 'Ana te pide: Elegir A o B');
   const asking = { ...one, run: { id: 'corrida', state: 'pending', requesterName: 'Beto' } as never };
   const running = { ...one, run: { state: 'running', requesterName: 'Beto' } as never };
-  assert.equal(summarize(yourTurnOf(asking)), 'Beto pide correr un comando · Ana te pide: Elegir A o B · 9 archivos para aplicar');
-  assert.match(announce(yourTurnOf(asking)), /^Te toca a vos: Beto pide correr un comando\. /);
+  assert.equal(summarize(yourTurnOf(asking)), 'Beto pide permiso para correr un comando · Ana te pide: Elegir A o B · 9 archivos para aplicar');
+  assert.match(announce(yourTurnOf(asking)), /^Te toca a vos: Beto pide permiso para correr un comando\. /);
   assert.equal(summarize(yourTurnOf(running)), summarize(yourTurnOf(one)), 'una corrida en curso no espera a nadie');
   assert.deepEqual([room, one, asking, running].map((each) => pendingKeys(yourTurnOf(each))), [[], ['1', 'files'], ['corrida', '1', 'files'], ['1', 'files']]);
   const two = { ...room, asks: [ask(1, 'ana', 'x'), ask(2, 'beto', 'y')] };

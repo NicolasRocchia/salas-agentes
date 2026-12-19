@@ -76,7 +76,11 @@ export function PendingTab({ room, onAnswer, onShowMessage, onShowChanges }: Pen
         </section>
       )}
       {problem && <p className="error" role="alert">{problem}</p>}
-      {shown === '' && <p className="muted">Nada por ahora.</p>}
+      {shown === '' && (
+        <p className="muted">
+          Nada por ahora. Acá aparecen los comandos para aprobar, los pedidos de los agentes y los archivos para aplicar.
+        </p>
+      )}
     </div>
   );
 }

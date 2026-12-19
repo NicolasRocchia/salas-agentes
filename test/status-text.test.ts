@@ -67,7 +67,7 @@ test('de cada agente de la app dice qué hace ahora', () => {
   assert.equal(said(), 'Codex. Esperando mención');
   assert.equal(said({ rules: { ...rules, responders: 'all' } }), 'Codex. En espera');
   assert.equal(said({ turn }), 'Codex. Pensando');
-  assert.equal(said({ queue: ['Ana', 'Beto'] }), 'Codex. Sigue');
+  assert.equal(said({ queue: ['Ana', 'Beto'] }), 'Codex. Primero en la cola');
   assert.equal(said({ queue: ['Beto', 'Ana'] }), 'Codex. En cola');
   assert.equal(said({ run: run('pending'), editor: 'Ana' }), 'Codex. Edita el repo. Espera tu permiso');
   assert.equal(said({ run: run('running') }), 'Codex. Esperando mención');

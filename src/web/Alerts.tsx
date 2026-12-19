@@ -36,9 +36,9 @@ export function Alerts({ roomId }: { roomId: string }) {
         {Object.entries(LEVELS).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
       </select>
       <p id="alert-level-help" className="muted">
-        Salen solo si la ventana de Salas no está al frente. «Si me necesitan» es cuando un agente te pide algo o quiere
-        correr un comando. Las respuestas, los errores y el tope de mensajes avisan solo con la primera opción. Si no ves
-        ninguno, revisá las notificaciones en la configuración de Windows.
+        Salen solo si la ventana de Salas no está al frente. «Solo si me necesitan» avisa cuando un agente te pide algo o
+        quiere correr un comando. «Si me necesitan o responden» suma las respuestas, los errores y el tope de mensajes. Si
+        no ves ninguno, revisá las notificaciones en la configuración de Windows.
       </p>
       {problem && <p className="error" role="alert">{problem}</p>}
     </section>
