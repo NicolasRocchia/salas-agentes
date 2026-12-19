@@ -119,7 +119,6 @@ export class Moderator {
 
   stop(roomId: string): void {
     this.#rooms.queue(roomId).clear();
-    this.#rooms.cancelBlindRound(roomId);
     this.#rooms.stop(roomId);
     const active = this.#active.get(roomId);
     if (active?.turn.open) this.#cut(active, 'stopped');

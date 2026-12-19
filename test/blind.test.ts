@@ -504,7 +504,6 @@ test('una ronda a ciegas que terminó, se detuvo o quedó atrás no se vuelve a 
   opened.answer();
   opened.rooms.settleBlindRound(opened.id);
   opened.say('¿Y de esto?', true);
-  opened.rooms.cancelBlindRound(opened.id);
   opened.rooms.stop(opened.id);
   opened.reopen();
   assert.equal(opened.endings().length, 1);

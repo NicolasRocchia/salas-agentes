@@ -105,6 +105,11 @@ export class Agents {
     });
   }
 
+  taskSecret(id: string): string | undefined {
+    const agent = this.#db.prepare('SELECT token_hash AS hash FROM agents WHERE id = ?').get(id);
+    return (agent?.hash as string | null | undefined) ?? undefined;
+  }
+
   idByToken(token: string): string | undefined {
     const agent = this.#db.prepare('SELECT id FROM agents WHERE token_hash = ?').get(hashToken(token));
     return agent?.id as string | undefined;

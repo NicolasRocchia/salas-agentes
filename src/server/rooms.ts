@@ -181,6 +181,9 @@ const CALLS_AGENTS = `e.type IN ('message', 'run_end', 'repo_apply', 'repo_commi
 // Los mensajes de versiones anteriores no dicen a quién convocaron: ahí valen las menciones.
 const CALLED = `COALESCE(json_extract(e.meta, '$.called'), json_extract(e.meta, '$.mentions'), '[]')`;
 const WOKEN = `EXISTS (SELECT 1 FROM json_each(e.meta, '$.wakes') WHERE value = :agent)`;
+// Lo que se dice durante una ronda a ciegas lo avisa su final.
+const WAKES = `(${WOKEN} OR (${CALLS_AGENTS} AND json_extract(e.meta, '$.duringBlind') IS NULL
+  AND EXISTS (SELECT 1 FROM json_each(${CALLED}) WHERE value = :agent)))`;
 // Sin cambiar el texto: al abrir la app se busca en el registro para saber si una ronda terminó.
 const BLIND_END = 'Fin de la ronda a ciegas';
 
@@ -483,7 +486,7 @@ export class Rooms {
       started.newRound = message.author === HUMAN_ID && room.status === 'limit';
       const convened = message.blind ? this.#convene(started.newRound ? { ...room, queue: [] } : room, mentions) : null;
       const duringBlind = round !== undefined && isBusy(round);
-      if (round && !duringBlind) started.closing = this.#insertBlindEnd(room, round, this.#freed(room.id, convened !== null));
+      if (round && !duringBlind) started.closing = this.#insertBlindEnd(room, round, convened !== null);
       const called = calledBy(room, { author: message.author, mentions, blind: convened !== null });
       const wakes = started.newRound && !convened ? this.#freedByNewRound(room, called) : [];
       const event = this.#insertEvent({
@@ -549,7 +552,7 @@ export class Rooms {
     return convened;
   }
 
-  #insertBlindEnd({ id, participants }: Room, { agents }: BlindRound, wakes: string[]): RoomEvent {
+  #insertBlindEnd({ id, participants }: Room, { question, agents }: BlindRound, startsAnother = false): RoomEvent {
     const left = this.everyone(id).filter((person) => !participants.some(({ id }) => id === person.id));
     const namesOf = (answered: boolean) =>
       [...participants, ...left]
@@ -563,7 +566,7 @@ export class Rooms {
       type: 'notice',
       author: SYSTEM_ID,
       body: `${BLIND_END}. ${describeAnswered(answered)}${missing}`,
-      details: { wakes },
+      details: { wakes: this.#wokenByBlindEnd(id, question, startsAnother) },
     });
   }
 
@@ -577,13 +580,9 @@ export class Rooms {
     if (!round || isBusy(round)) return;
     const canRetry = [...round.agents.values()].includes('failed');
     if (canRetry && !round.dismissed) return;
-    const event = transaction(this.#db, () => this.#insertBlindEnd(this.#requireRoom(roomId), round, this.#freed(roomId, false)));
+    const event = transaction(this.#db, () => this.#insertBlindEnd(this.#requireRoom(roomId), round));
     this.#blindRounds.delete(roomId);
     this.#publishChange(event);
-  }
-
-  cancelBlindRound(roomId: string): void {
-    this.#blindRounds.delete(roomId);
   }
 
   requireNoBlindRound(roomId: string): void {
@@ -639,6 +638,15 @@ export class Rooms {
         && this.blockedReason(room, agentId) === LIMIT_REACHED
         && this.#owesReply(room.id, agentId, { moved: Number.MAX_SAFE_INTEGER }),
     );
+  }
+
+  // Todavía no lo pudo leer: se entera cuando la ronda termina, aunque otra cosa lo frene.
+  #calledInBlind(room: Room, question: number): string[] {
+    return externalsIn(room).filter((agentId) => this.#mayAnswer(room.id, agentId, { since: question, upTo: Number.MAX_SAFE_INTEGER }));
+  }
+
+  #wokenByBlindEnd(roomId: string, question: number, startsAnother = false): string[] {
+    return [...new Set([...this.#freed(roomId, startsAnother), ...this.#calledInBlind(this.#requireRoom(roomId), question)])];
   }
 
   queue(roomId: string): Set<string> {
@@ -852,7 +860,7 @@ export class Rooms {
           type: 'notice',
           author: SYSTEM_ID,
           body: `${BLIND_END} porque la app se cerró. ${describeAnswered(answered)}`,
-          details: { wakes: this.#freed(roomId) },
+          details: { wakes: this.#wokenByBlindEnd(roomId, question) },
         });
       }
     });
@@ -869,10 +877,13 @@ export class Rooms {
   }
 
   stop(roomId: string): void {
+    const round = this.#blindRounds.get(roomId);
+    this.#blindRounds.delete(roomId);
     this.change(roomId, (room) => {
       if (room.status === 'stopped') return null;
       this.#setStatus(roomId, 'stopped');
-      return { type: 'stop', author: HUMAN_ID, body: 'Sala detenida.' };
+      const details = round && { wakes: this.#calledInBlind(room, round.question) };
+      return { type: 'stop', author: HUMAN_ID, body: 'Sala detenida.', details };
     });
   }
 
@@ -1366,9 +1377,32 @@ export class Rooms {
     this.#external.touch(roomId, agentId);
   }
 
+  startListening(roomId: string, agentId: string): () => void {
+    return this.#external.beginWait(roomId, agentId);
+  }
+
+  joinSeq(roomId: string, agentId: string): number {
+    const row = this.#db
+      .prepare(`SELECT COALESCE(MAX(seq), 0) AS seq FROM events WHERE room_id = ? AND type = 'join' AND author = ?`)
+      .get(roomId, agentId);
+    return row!.seq as number;
+  }
+
+  lastSeq(roomId: string): number {
+    return this.#db.prepare('SELECT COALESCE(MAX(seq), 0) AS seq FROM events WHERE room_id = ?').get(roomId)!.seq as number;
+  }
+
+  // Solo mira el registro, que no cambia: preguntar de nuevo da siempre lo mismo.
+  newsAt(roomId: string, agentId: string, since: number): number | null {
+    const news = this.#db
+      .prepare(`SELECT e.created_at AS at FROM events e WHERE e.room_id = :room AND e.seq > :since AND ${WAKES} ORDER BY e.seq LIMIT 1`)
+      .get({ room: roomId, since, agent: agentId });
+    return news ? Date.parse(news.at as string) : null;
+  }
+
   async waitForUnread(roomId: string, agentId: string, timeoutMs: number, signal: AbortSignal): Promise<Page> {
     this.requireMember(roomId, agentId);
-    const end = this.#external.beginWait(roomId, agentId);
+    const end = this.startListening(roomId, agentId);
     try {
       return await this.#waitForUnread(roomId, agentId, timeoutMs, signal);
     } finally {
@@ -1384,17 +1418,25 @@ export class Rooms {
     );
   }
 
-  #readNews(roomId: string, agentId: string): Page | null {
+  hasNews(roomId: string, agentId: string): boolean {
+    return this.#newsFor(roomId, agentId) !== null;
+  }
+
+  #newsFor(roomId: string, agentId: string): { called: boolean } | null {
     this.requireMember(roomId, agentId);
     if (this.#blindRounds.has(roomId)) return null;
-    const key = `${roomId}:${agentId}`;
     // Otra espera del mismo agente pudo haberse llevado los mensajes.
     const cursor = this.cursor(roomId, agentId);
     const called = this.#mayAnswer(roomId, agentId, { since: cursor });
-    const unfinished = cursor < (this.#unfinished.get(key) ?? 0);
-    if (!called && !unfinished && !this.#wasWoken(roomId, agentId, cursor)) return null;
+    const unfinished = cursor < (this.#unfinished.get(`${roomId}:${agentId}`) ?? 0);
+    return called || unfinished || this.#wasWoken(roomId, agentId, cursor) ? { called } : null;
+  }
+
+  #readNews(roomId: string, agentId: string): Page | null {
+    const news = this.#newsFor(roomId, agentId);
+    if (!news) return null;
     const page = this.readUnread(roomId, agentId);
-    if (called && page.hasMore) this.#unfinished.set(key, this.#lastReadable(roomId));
+    if (news.called && page.hasMore) this.#unfinished.set(`${roomId}:${agentId}`, this.#lastReadable(roomId));
     return page;
   }
 

@@ -35,7 +35,7 @@ export function createRemoteApp(options: RemoteOptions): FastifyInstance {
   });
 
   const repos = new Repos(rooms, changes);
-  const mcp = createMcpEndpoint({ agents, rooms, documents, repos, editor: new RepoEditor(repos, changes), runs, invitations: options.invitations ?? new Invitations() });
+  const mcp = createMcpEndpoint({ agents, rooms, documents, repos, editor: new RepoEditor(repos, changes), runs, invitations: options.invitations ?? new Invitations(), entrance: 'remote' });
   app.addHook('preClose', () => mcp.close());
 
   // Que el token exista no alcanza: cualquiera obtiene una key entrando por la entrada local.

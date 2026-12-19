@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
 import { createRemoteApp } from '../src/server/remote.ts';
 import { startServer } from '../src/server/server.ts';
-import { freePort, onEnd, tempDir, upgradeStatus } from './helpers.ts';
+import { callWithTasks, freePort, onEnd, tempDir, upgradeStatus, type TaskCaller } from './helpers.ts';
 import { setUp } from './moderator-setup.ts';
 
 async function callMcp(origin: string, headers: Record<string, string>, name = 'rooms_list', args: object = {}) {
@@ -78,6 +78,34 @@ test('con su token, un agente remoto entra a la sala', async (t) => {
   const { status } = await callMcp(remote, bearer(token), 'room_join', { room: room.id });
   assert.equal(status, 200);
   assert.ok(rooms.find(room.id).participants.some((participant) => participant.id === id));
+});
+
+test('por la entrada remota, una espera se consulta cada 10 segundos y solo con el token de su agente', async (t) => {
+  const { remote, agents, rooms, room } = await setUpRemote(t);
+  const grok = agents.create('Grok', true);
+  const other = agents.create('Otro', true);
+  for (const { id } of [grok, other]) rooms.join(room.id, id);
+  const { result: task } = await callWithTasks(remote, 'tools/call', { name: 'wait', arguments: { room: room.id } }, 'wait', grok);
+  assert.deepEqual([task.status, task.pollIntervalMs], ['working', 10_000]);
+  const check = ({ token }: { token: string }) => callWithTasks(remote, 'tasks/get', { taskId: task.taskId }, task.taskId, { token });
+  assert.equal((await check(other)).error.code, -32602);
+  assert.equal((await check(grok)).result.status, 'working');
+});
+
+test('una espera solo se consulta y se cancela por la entrada por la que se pidió', async (t) => {
+  const { remote, origin, agents, rooms, room } = await setUpRemote(t);
+  const grok = agents.create('Grok', true);
+  rooms.join(room.id, grok.id);
+  type Entrance = { at: string; caller: TaskCaller; args: Record<string, string> };
+  const byRemote: Entrance = { at: remote, caller: grok, args: { room: room.id } };
+  const byLocal: Entrance = { at: origin, caller: {}, args: { room: room.id, key: grok.token } };
+  for (const [here, there] of [[byRemote, byLocal], [byLocal, byRemote]] as const) {
+    const { result } = await callWithTasks(here.at, 'tools/call', { name: 'wait', arguments: here.args }, 'wait', here.caller);
+    const ask = ({ at, caller }: Entrance, method: string) => callWithTasks(at, method, { taskId: result.taskId }, result.taskId, caller);
+    assert.equal((await ask(there, 'tasks/get')).error.code, -32602);
+    assert.equal((await ask(there, 'tasks/cancel')).error.code, -32602);
+    assert.equal((await ask(here, 'tasks/get')).result.status, 'working');
+  }
 });
 
 test('el token de un turno no sirve en la entrada remota', async (t) => {

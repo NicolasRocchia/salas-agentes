@@ -171,3 +171,85 @@ test('si la app se cierra en plena ronda a ciegas, quien esperaba se entera al a
   reopen();
   assert.equal(await hears(), false);
 });
+
+test('lo que se dice durante una ronda a ciegas lo avisa su final, y solo a quien convoca', (t) => {
+  const { rooms, room, managed, external, say, answerBlind } = openRoom(t);
+  const listenedFrom = rooms.lastSeq(room.id);
+  const hears = (since: number) => rooms.newsAt(room.id, external, since) !== null;
+  say('¿Qué opinan?', true);
+  answerBlind(managed.slice(0, 1));
+  say('@Ana una cosa más');
+  answerBlind(managed.slice(1));
+  rooms.settleBlindRound(room.id);
+  assert.equal(hears(listenedFrom), false);
+
+  say('¿Y de esto?', true);
+  const during = rooms.lastSeq(room.id);
+  say('@Externo fijate esto cuando terminen');
+  assert.deepEqual([hears(listenedFrom), hears(during)], [false, false]);
+  answerBlind();
+  rooms.settleBlindRound(room.id);
+  assert.deepEqual([hears(listenedFrom), hears(during)], [true, true]);
+});
+
+test('quien fue convocado durante una ronda a ciegas se entera cuando termina, aunque algo lo frene', (t) => {
+  const endings: Record<string, (opened: ReturnType<typeof openRoom>) => void> = {
+    'responden todos': ({ rooms, room, answerBlind }) => {
+      answerBlind();
+      rooms.settleBlindRound(room.id);
+    },
+    'se cierra la app': ({ reopen }) => reopen(),
+    'se detiene la sala': ({ rooms, room }) => rooms.stop(room.id),
+    'empieza otra ronda a ciegas': ({ managed, answerBlind, say }) => {
+      answerBlind(managed);
+      say('¿Y de esto?', true);
+    },
+  };
+  for (const [name, end] of Object.entries(endings)) {
+    const opened = openRoom(t);
+    const { room, external, say } = opened;
+    const since = opened.rooms.lastSeq(room.id);
+    say('¿Qué opinan?', true);
+    say('@Externo fijate esto cuando terminen');
+    opened.rooms.setPaused(room.id, true);
+    assert.equal(opened.rooms.newsAt(room.id, external, since), null, name);
+    opened.rooms.setPaused(room.id, false);
+    opened.rooms.setPaused(room.id, true);
+    end(opened);
+    assert.notEqual(opened.rooms.newsAt(room.id, external, since), null, name);
+  }
+});
+
+test('si una ronda a ciegas termina porque empieza otra, no avisa a quien sigue sin poder publicar', (t) => {
+  const { rooms, room, external, say, read, answerBlind } = openRoom(t);
+  say('@Externo investigá esto');
+  read();
+  say('¿Qué opinan?', true);
+  answerBlind();
+  const since = rooms.lastSeq(room.id);
+  say('¿Y de esto?', true);
+  assert.equal(rooms.newsAt(room.id, external, since), null);
+  answerBlind();
+  rooms.settleBlindRound(room.id);
+  assert.notEqual(rooms.newsAt(room.id, external, since), null);
+});
+
+test('quitarle el silencio a uno no avisa a los demás', (t) => {
+  const { rooms, room, managed, external, say, read } = openRoom(t);
+  say('@Externo investigá esto');
+  read();
+  const since = rooms.lastSeq(room.id);
+  rooms.setMuted(room.id, managed[0]!, true);
+  rooms.setMuted(room.id, managed[0]!, false);
+  assert.equal(rooms.newsAt(room.id, external, since), null);
+});
+
+test('una convocatoria sigue contando aunque después empiece una ronda a ciegas', (t) => {
+  const { rooms, room, external, say } = openRoom(t);
+  const since = rooms.lastSeq(room.id);
+  say('@Externo hola');
+  const at = rooms.newsAt(room.id, external, since);
+  assert.notEqual(at, null);
+  say('¿Qué opinan?', true);
+  assert.equal(rooms.newsAt(room.id, external, since), at);
+});

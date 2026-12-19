@@ -124,6 +124,36 @@ async function launchApp(t: TestContext, extraHosts: string[], adapters: AgentAd
   return { app, db, agents, rooms, documents, changes, runs, moderator, dir, port, host, origin: `http://${host}` };
 }
 
+const TASKS_VERSION = '2026-07-28';
+
+export interface TaskCaller {
+  token?: string;
+  capable?: boolean;
+}
+
+export async function callWithTasks(origin: string, method: string, params: object, name: string, { token, capable = true }: TaskCaller = {}): Promise<Record<string, any>> {
+  const _meta = {
+    'io.modelcontextprotocol/protocolVersion': TASKS_VERSION,
+    'io.modelcontextprotocol/clientInfo': { name: 'pruebas', version: '1' },
+    'io.modelcontextprotocol/clientCapabilities': capable ? { extensions: { 'io.modelcontextprotocol/tasks': {} } } : {},
+  };
+  const response = await fetch(`${origin}/mcp`, {
+    method: 'POST',
+    headers: {
+      Connection: 'close',
+      'Content-Type': 'application/json',
+      Accept: 'application/json, text/event-stream',
+      'MCP-Protocol-Version': TASKS_VERSION,
+      'Mcp-Method': method,
+      'Mcp-Name': name,
+      ...(token && { Authorization: `Bearer ${token}` }),
+    },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params: { ...params, _meta } }),
+  });
+  const text = await response.text();
+  return JSON.parse(text.startsWith('{') ? text : /^data: (\{.*)$/m.exec(text)![1]!);
+}
+
 export function upgradeStatus(url: string, headers: Record<string, string>): Promise<number> {
   return new Promise((resolve, reject) => {
     const attempt = request(url, {
