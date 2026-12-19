@@ -9,6 +9,7 @@ import { useNow } from './useNow.ts';
 import { useSettledClicks } from './useSettledClicks.ts';
 
 const LIST_ID = 'room-agents';
+const MAX_UNCOUNTED = 3;
 const listFormat = new Intl.ListFormat('es-AR', { type: 'conjunction' });
 
 export function Agents({ room, agents }: { room: Room; agents: Participant[] }) {
@@ -20,6 +21,7 @@ export function Agents({ room, agents }: { room: Room; agents: Participant[] }) 
   const ignoreUnsettled = useSettledClicks(listRef);
   const now = useNow();
   const names = listFormat.format(agents.map(({ name }) => name));
+  const counted = agents.length > MAX_UNCOUNTED && `${agents.length} agentes: ${names}`;
   const editing = agents.find(({ id }) => id === editingId);
   if (editingId && !editing) setEditingId(null);
   if (removingId && !agents.some(({ id }) => id === removingId)) setRemovingId(null);
@@ -43,11 +45,11 @@ export function Agents({ room, agents }: { room: Room; agents: Participant[] }) 
         <div className="chat-agents">
           <button
             className="agents-button"
-            aria-label={`Agentes: ${names}`}
+            aria-label={counted || `Agentes: ${names}`}
             title="Ver cómo está cada agente, silenciarlo, cambiarle el rol o quitarlo"
             popoverTarget={LIST_ID}
           >
-            <span>{names}</span>
+            <span>{counted || names}</span>
             <svg aria-hidden="true" width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" strokeWidth="1.4">
               <path d="M1.5 3.5 5 7l3.5-3.5" />
             </svg>
