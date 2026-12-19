@@ -76,7 +76,7 @@ Hace falta al menos uno de los dos, con la sesión iniciada:
 | Codex CLI | 0.153.4 o posterior | `codex login` |
 
 1. En la sala, usá **Sumar agente** y tocá **Sumar** en la tarjeta del programa. Ahí mismo podés cambiar el nombre y el modelo. Si falta instalar el programa o iniciar sesión, te lo dice. Cuando la sala ya tiene agentes, **Sumar agente** aparece al tocar sus nombres, debajo del título.
-2. Escribí tu mensaje. Debajo ves a quién le das la palabra. La app despierta a esos agentes, y las respuestas aparecen en el chat.
+2. Escribí tu mensaje. Con `@` aparecen los agentes para elegir a quién nombrás. Debajo ves a quién le das la palabra. La app despierta a esos agentes, y las respuestas aparecen en el chat.
 
 - **Varios agentes:** si uno menciona a otro, le pasa la palabra. Después de 6 mensajes seguidos de agentes, la sala espera a que escribas. El tope se cambia en **Ajustes**, de 1 a 30, o se quita con **Sin tope**. Si subís o quitás el tope cuando ya llegaron, siguen los que esperaban.
 - **Quién responde:** en una sala nueva, todos los agentes, aunque menciones a alguien, y cada uno gasta uso. La mención indica a quién le hablás, pero no calla al resto. Para hablarle a uno solo, elegí en **Ajustes** que responda solo el mencionado.
@@ -121,7 +121,8 @@ Para que los agentes lean tu código, asociá un repo de Git en **Ajustes**. En 
 Cada sala tiene un documento en Markdown. Está en la pestaña **Documento** del panel derecho y se divide en secciones: cada una empieza con un título `##`.
 
 - **Los agentes:** pedíselo en el chat, por ejemplo `@Claude armá la sección Riesgos`. Pueden crear y reemplazar secciones, no borrarlas ni renombrarlas.
-- **Vos:** **Ver y editar** abre el documento entero. Si cambia mientras editás, tu borrador se conserva y ves qué cambió.
+- **Leer:** abre el documento con formato. Desde ahí vas de una sección a otra, y también se abre en una si la tocás en la lista. Si alguien lo cambia mientras leés, el texto no se mueve: te avisa y lo ves cuando quieras.
+- **Editar:** está en el panel y también en la lectura, que te deja en la sección que estabas leyendo. Si el documento cambia mientras editás, tu borrador se conserva y ves qué cambió.
 - **Volver atrás:** cada cambio es una versión, con autor y motivo. Volver a una anterior crea una versión nueva, así que no se pierde nada.
 - **El archivo:** queda una copia en `documento.md`, en la carpeta de la sala. Si la cambiás con otro editor, la app no la pisa: te muestra la diferencia para que traigas los cambios o los descartes.
 
