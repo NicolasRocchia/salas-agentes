@@ -11,6 +11,7 @@ const MAX_MESSAGE_CHARS = 100_000;
 const MAX_IMAGES = 4;
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 const IMAGE_TYPES = 'image/png,image/jpeg,image/webp,image/gif';
+const BLIND_HELP = 'Responden sin ver lo que contestan los demás: los que menciones o, si no mencionás a nadie, todos.';
 
 interface PendingImage {
   key: string;
@@ -21,11 +22,11 @@ interface PendingImage {
 const draftKey = (roomId: string) => `borrador:${roomId}`;
 
 function whyNotBlind({ turn, queue, status, run, participants }: Room): string | null {
-  if (turn || (queue.length > 0 && status !== 'limit')) return 'disponible cuando terminen los turnos';
-  if (run?.state === 'running') return 'disponible cuando termine la corrida';
+  if (turn || (queue.length > 0 && status !== 'limit')) return queue.length > 0 ? 'cuando terminen los turnos' : 'cuando termine el turno';
+  if (run?.state === 'running') return 'cuando termine la corrida';
   const launched = participants.filter(({ adapter }) => Object.hasOwn(ADAPTERS, adapter));
-  if (launched.length < 2) return 'necesita 2 agentes de la app';
-  return launched.filter(({ muted }) => !muted).length < 2 ? 'necesita 2 agentes de la app sin silenciar' : null;
+  if (launched.length < 2) return 'con 2 agentes de la app';
+  return launched.filter(({ muted }) => !muted).length < 2 ? 'con 2 agentes de la app sin silenciar' : null;
 }
 
 interface ComposerProps {
@@ -47,7 +48,6 @@ export function Composer({ room, prepared, greeting, onGreetingUsed, onSend }: C
   }, []);
   const [sending, setSending] = useState(false);
   const [problem, setProblem] = useState('');
-  const [helpOpen, setHelpOpen] = useState(false);
   const [blind, setBlind] = useState(false);
   const [images, setImages] = useState<PendingImage[]>([]);
   const attemptRef = useRef<{ body: string; clientId: string; blind: boolean; attachments: string[] } | null>(null);
@@ -218,106 +218,87 @@ export function Composer({ room, prepared, greeting, onGreetingUsed, onSend }: C
           ))}
         </ul>
       )}
-      <div className="row">
-        <textarea
-          id="message"
-          ref={inputRef}
-          autoFocus
-          rows={1}
-          maxLength={MAX_MESSAGE_CHARS}
-          placeholder="Escribí a la sala…"
-          value={draft}
-          readOnly={sending}
-          onChange={(event) => changeDraft(event.target.value)}
-          onKeyDown={onKeyDown}
-          onPaste={(event) => {
-            if (!sending && addImages([...event.clipboardData.files])) event.preventDefault();
-          }}
-        />
-        <input
-          ref={fileRef}
-          type="file"
-          accept={IMAGE_TYPES}
-          multiple
-          hidden
-          onChange={(event) => {
-            addImages([...(event.target.files ?? [])]);
-            event.target.value = '';
-          }}
-        />
-        <button
-          type="button"
-          className="secondary"
-          disabled={sending || images.length >= MAX_IMAGES}
-          title={`Adjuntar imágenes PNG, JPEG, WEBP o GIF, hasta ${MAX_IMAGES} de 5 MB`}
-          onClick={() => fileRef.current?.click()}
-        >
-          Imagen
-        </button>
-        <button type="submit" className="primary" disabled={!canSend} title={uploading ? 'Esperá a que terminen de subir las imágenes' : undefined}>
-          Enviar
-        </button>
-      </div>
+      <textarea
+        id="message"
+        ref={inputRef}
+        autoFocus
+        rows={1}
+        maxLength={MAX_MESSAGE_CHARS}
+        placeholder="Escribí a la sala…"
+        value={draft}
+        readOnly={sending}
+        onChange={(event) => changeDraft(event.target.value)}
+        onKeyDown={onKeyDown}
+        onPaste={(event) => {
+          if (!sending && addImages([...event.clipboardData.files])) event.preventDefault();
+        }}
+      />
+      <input
+        ref={fileRef}
+        type="file"
+        accept={IMAGE_TYPES}
+        multiple
+        hidden
+        onChange={(event) => {
+          addImages([...(event.target.files ?? [])]);
+          event.target.value = '';
+        }}
+      />
       <div className="composer-options">
-      <div className="audience">
         {agents.length > 0 && (
-          <span className="muted" role="status">
-            {recipients.length > 0 ? 'Le das la palabra a' : 'No le das la palabra a nadie. Tocá un nombre:'}
-          </span>
+          <div className="audience">
+            <span role="status">{recipients.length > 0 ? 'Le das la palabra a' : 'Darle la palabra a'}</span>
+            {agents.map((agent) => {
+              const { id, name } = agent;
+              const isMentioned = mentioned.includes(id);
+              const isCalled = recipients.includes(id);
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  className={isCalled ? 'plain reaches' : 'plain'}
+                  disabled={sending}
+                  aria-pressed={isMentioned}
+                  title={describeChip({ room, agent, mentioned: isMentioned, blind, anyMentioned: agents.some((other) => mentioned.includes(other.id)) })}
+                  aria-label={`Mencionar a ${name}${isCalled ? ', le das la palabra' : ''}`}
+                  onClick={() => mention(name)}
+                >
+                  {isCalled && <span aria-hidden="true">✓ </span>}
+                  {name}
+                </button>
+              );
+            })}
+          </div>
         )}
-        {agents.map((agent) => {
-          const { id, name } = agent;
-          const isMentioned = mentioned.includes(id);
-          const isCalled = recipients.includes(id);
-          return (
-            <button
-              key={id}
-              type="button"
-              className={isMentioned ? 'small chosen' : isCalled ? 'small reaches' : 'small'}
-              disabled={sending}
-              aria-pressed={isMentioned}
-              title={describeChip({ room, agent, mentioned: isMentioned, blind, anyMentioned: agents.some((other) => mentioned.includes(other.id)) })}
-              aria-label={`Mencionar a ${name}${isCalled ? ', le das la palabra' : ''}`}
-              onClick={() => mention(name)}
-            >
-              {isCalled && <span aria-hidden="true">✓ </span>}
-              {name}
-            </button>
-          );
-        })}
-      </div>
-      <div className="blind-option">
-        <label>
+        <label className="blind-option" title={BLIND_HELP}>
           <input
             type="checkbox"
             checked={blind}
             disabled={sending || (unavailable !== null && !blind)}
-            aria-describedby="blind-why blind-help"
+            aria-description={BLIND_HELP}
             onChange={(event) => setBlind(event.target.checked)}
           />
-          A ciegas
+          A ciegas{unavailable && `, ${unavailable}`}
         </label>
-        {unavailable && <span id="blind-why" className="muted blind-why">{unavailable}</span>}
-        <button
-          type="button"
-          className="small help-toggle"
-          aria-expanded={helpOpen}
-          aria-controls="composer-help"
-          aria-label="Ayuda para escribir"
-          title="Ayuda para escribir"
-          onClick={() => setHelpOpen(!helpOpen)}
-        >
-          <span className="help-long">Ayuda</span>
-          <span className="help-short">?</span>
-        </button>
-      </div>
-      </div>
-      <div id="composer-help" className={helpOpen ? 'composer-help muted' : 'sr-only'}>
-        <p>Usá @ para darle el turno a un agente. Enter envía, Shift+Enter agrega una línea. Podés pegar o arrastrar imágenes.</p>
-        <p id="blind-help">
-          A ciegas: responden sin ver lo que contestan los demás, los que menciones o, si no mencionás a nadie, todos.
-        </p>
-        <p>Pausar deja terminar el turno y frena lo que sigue. Detener corta el turno ahora y descarta los turnos que esperaban.</p>
+        <div className="composer-actions">
+          <button
+            type="button"
+            className="plain"
+            disabled={sending || images.length >= MAX_IMAGES}
+            title={`Adjuntar imágenes PNG, JPEG, WEBP o GIF, hasta ${MAX_IMAGES} de 5 MB. También podés pegarlas o arrastrarlas.`}
+            onClick={() => fileRef.current?.click()}
+          >
+            Imagen
+          </button>
+          <button
+            type="submit"
+            className="primary"
+            disabled={!canSend}
+            title={uploading ? 'Esperá a que terminen de subir las imágenes' : 'Enter envía. Shift+Enter agrega una línea.'}
+          >
+            Enviar
+          </button>
+        </div>
       </div>
       {quiet && <p className="muted quiet-agents" role="status">{quiet}</p>}
       {problem && <p className="error" role="alert">{problem} Tu texto sigue acá.</p>}

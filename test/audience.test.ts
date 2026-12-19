@@ -51,11 +51,11 @@ test('cada nombre explica por qué le das la palabra', () => {
       room: { rules: { responders, maxAgentMessagesPerRound: 6, unlimited: false } },
       agent: { name: 'Ana', adapter: 'codex', muted: false }, mentioned: false, blind: false, anyMentioned: false, ...over,
     });
-  assert.equal(said({}), 'Darle la palabra a Ana');
+  assert.equal(said({}), 'Darle la palabra a Ana. También podés escribir @Ana');
   assert.equal(said({ mentioned: true, anyMentioned: true }), 'Ya le das la palabra. Para quitarla, borrá su @');
   assert.equal(said({ mentioned: true, anyMentioned: true }, 'all'), 'Responden todos por las reglas de la sala');
   assert.equal(said({ blind: true }, 'all'), 'A ciegas responden todos los agentes de la app');
-  assert.equal(said({ blind: true, anyMentioned: true }, 'all'), 'Darle la palabra a Ana');
+  assert.equal(said({ blind: true, anyMentioned: true }, 'all'), 'Darle la palabra a Ana. También podés escribir @Ana');
   assert.equal(said({ blind: true, agent: { name: 'DM', adapter: 'external', muted: false } }), 'A ciegas responden solo los agentes de la app');
   assert.equal(said({ agent: { name: 'Ana', adapter: 'codex', muted: true } }, 'all'), 'Ana está en silencio');
 });
