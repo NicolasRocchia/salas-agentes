@@ -12,6 +12,12 @@ export interface CommitDraft {
   over: string | null;
 }
 
+export interface CommitDrafts {
+  draft: CommitDraft | null;
+  // Lo que había escrito la persona antes de elegir la propuesta del agente.
+  replaced: CommitDraft | null;
+}
+
 const key = (roomId: string) => `documento:${roomId}`;
 const commitKey = (roomId: string) => `commit:${roomId}`;
 
@@ -33,11 +39,13 @@ export function writeDraft(roomId: string, draft: Draft | null): void {
   for (const notify of watchers) notify();
 }
 
-export function readCommitDraft(roomId: string): CommitDraft | null {
-  return JSON.parse(localStorage.getItem(commitKey(roomId)) ?? 'null');
+export function readCommitDrafts(roomId: string): CommitDrafts {
+  const { replaced = null, ...draft } = JSON.parse(localStorage.getItem(commitKey(roomId)) ?? '{}');
+  return { draft: draft.text ? draft : null, replaced };
 }
 
-export function writeCommitDraft(roomId: string, draft: CommitDraft | null): void {
-  if (draft?.text.trim()) localStorage.setItem(commitKey(roomId), JSON.stringify(draft));
+export function writeCommitDrafts(roomId: string, { draft, replaced }: CommitDrafts): void {
+  const written = draft?.text.trim() ? draft : null;
+  if (written || replaced) localStorage.setItem(commitKey(roomId), JSON.stringify({ ...written, replaced }));
   else localStorage.removeItem(commitKey(roomId));
 }

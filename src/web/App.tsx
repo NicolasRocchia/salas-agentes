@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type MouseEvent } from 'react';
 import type { AdapterId } from '../shared/adapters.ts';
 import { createFirstRoom, Refusal } from './api.ts';
 import { Chat, type ChatHandle } from './Chat.tsx';
-import { writeCommitDraft } from './draft.ts';
+import { writeCommitDrafts } from './draft.ts';
 import { focusFirst, ROOM_START } from './focus.ts';
 import { Review } from './Review.tsx';
 import { RoomList } from './RoomList.tsx';
@@ -158,7 +158,7 @@ export function App() {
   };
   // La respuesta puede llegar cuando la persona ya está en otra sala, o revisando los cambios de otra.
   const endReview = (roomId: string) => {
-    writeCommitDraft(roomId, null);
+    writeCommitDrafts(roomId, { draft: null, replaced: null });
     setReview((current) => {
       if (current?.roomId !== roomId) return current;
       if (current.shown) focusNextRef.current = AFTER_REVIEW;

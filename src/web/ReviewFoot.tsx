@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { calledByApplying } from '../shared/recipients.ts';
 import { MAX_COMMIT_CHARS, type PendingChanges, type Room } from '../shared/types.ts';
-import { readCommitDraft, writeCommitDraft } from './draft.ts';
+import { readCommitDrafts, writeCommitDrafts, type CommitDraft, type CommitDrafts } from './draft.ts';
 import { countFiles, describeEffect, describeNews, laterProposal, type Stop } from './review.ts';
 import { useSettledClicks } from './useSettledClicks.ts';
 
@@ -26,7 +26,7 @@ export function ReviewFoot({ room, shown, view, stop, busy, problem, onRefresh, 
   const [discarding, setDiscarding] = useState<string | null>(null);
   const mode = committing ? 'commit' : discarding === token ? 'discard' : 'actions';
   // Mientras la persona no escriba, el campo sigue a la propuesta del agente.
-  const [draft, setDraft] = useState(() => readCommitDraft(room.id));
+  const [{ draft, replaced }, setDrafts] = useState(() => readCommitDrafts(room.id));
   // La propuesta vale para una versión de los cambios: descartar un archivo la borra de la sala.
   const lastProposalRef = useRef(room.proposal);
   if (room.proposal) lastProposalRef.current = room.proposal;
@@ -42,7 +42,7 @@ export function ReviewFoot({ room, shown, view, stop, busy, problem, onRefresh, 
     setCommitting(false);
     setDiscarding(null);
     // Un campo que quedó vacío no se guarda, y vuelve a seguir a la propuesta.
-    setDraft(readCommitDraft(room.id));
+    setDrafts(readCommitDrafts(room.id));
   };
   useEffect(() => {
     if (!shown) showActions();
@@ -52,16 +52,17 @@ export function ReviewFoot({ room, shown, view, stop, busy, problem, onRefresh, 
     showActions();
     requestAnimationFrame(() => footRef.current?.querySelector<HTMLElement>(`[data-opens="${mode}"]`)?.focus());
   };
-  const write = (text: string) => {
-    const next = { text, over: draft ? draft.over : (proposal?.message ?? null) };
-    setDraft(next);
-    writeCommitDraft(room.id, next);
+  const keep = (next: CommitDrafts) => {
+    setDrafts(next);
+    writeCommitDrafts(room.id, next);
   };
-  const takeLater = () => {
-    setDraft(null);
-    writeCommitDraft(room.id, null);
+  const write = (text: string) => keep({ draft: { text, over: draft ? draft.over : (proposal?.message ?? null) }, replaced });
+  const switchTo = (next: CommitDraft | null) => {
+    keep({ draft: next, replaced: draft });
     document.getElementById('commit-message')?.focus();
   };
+  // Si la persona ya había retocado esa propuesta, vuelve su versión.
+  const takeLater = () => switchTo(replaced?.over === later?.message ? replaced : null);
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.key !== 'Escape' || mode === 'actions') return;
     event.stopPropagation();
@@ -104,6 +105,9 @@ export function ReviewFoot({ room, shown, view, stop, busy, problem, onRefresh, 
               {later.by} propuso otro mensaje: “{later.message.split('\n')[0]}”.{' '}
               <button className="small" disabled={busy} onClick={takeLater}>Usar ese</button>
             </p>
+          )}
+          {!later && replaced && (
+            <p><button className="small" disabled={busy} onClick={() => switchTo(replaced)}>Volver a mi mensaje</button></p>
           )}
         </>
       )}
