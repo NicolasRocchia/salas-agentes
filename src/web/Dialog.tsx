@@ -6,11 +6,12 @@ interface DialogProps {
   describedBy?: string;
   wide?: boolean;
   medium?: boolean;
+  reader?: boolean;
   onClose: () => void;
   children: ReactNode;
 }
 
-export function Dialog({ titleId, describedBy, wide, medium, onClose, children }: DialogProps) {
+export function Dialog({ titleId, describedBy, wide, medium, reader, onClose, children }: DialogProps) {
   const ref = useRef<HTMLDialogElement>(null);
   const [opener] = useState(() => document.activeElement);
 
@@ -31,7 +32,7 @@ export function Dialog({ titleId, describedBy, wide, medium, onClose, children }
   };
 
   return (
-    <dialog ref={ref} className={wide ? 'dialog wide' : medium ? 'dialog medium' : 'dialog'} aria-labelledby={titleId} aria-describedby={describedBy} onClose={closeOwn}>
+    <dialog ref={ref} className={`dialog${wide ? ' wide' : medium ? ' medium' : reader ? ' reader' : ''}`} aria-labelledby={titleId} aria-describedby={describedBy} onClose={closeOwn}>
       {children}
     </dialog>
   );

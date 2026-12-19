@@ -5,11 +5,12 @@ import { dateTimeFormat } from './days.ts';
 import { Dialog } from './Dialog.tsx';
 import { Diff } from './Diff.tsx';
 import { useAction } from './useAction.ts';
+import type { LoadDocument } from './useDocument.ts';
 
 interface DocumentHistoryProps {
   roomId: string;
   view: DocumentView;
-  load: (request: () => Promise<DocumentView>) => Promise<void>;
+  load: LoadDocument;
   onClose: () => void;
 }
 

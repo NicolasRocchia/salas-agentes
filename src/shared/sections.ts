@@ -31,3 +31,28 @@ export function parseSections(content: string): { sections: Section[]; unclosedF
   if (sections[0]!.text.trim() === '') sections.shift();
   return { sections, unclosedFence: fence !== null };
 }
+
+// Solo lo que Markdown toma seguro por una definición: cualquier otra cosa quedaría a la vista en todas las secciones.
+const LINK_DEFINITION =
+  /^ {0,3}\[(?!\^|\s*\])[^\\[\]\n]+\]:[ \t]*(?:<https?:\/\/[^\s<>]+>|https?:\/\/[^\s<>()]+)(?:[ \t]+(?:"[^"\\\n]*"|'[^'\\\n]*'))?[ \t]*$/gim;
+
+export const linkDefinitions = (content: string) => (content.match(LINK_DEFINITION) ?? []).join('\n');
+
+// Los renglones en blanco del comienzo no forman una sección, pero ocupan lugar en el texto.
+const startOf = (content: string, sections: Section[]) => content.length - sections.reduce((total, { text }) => total + text.length, 0);
+
+export function offsetOf(content: string, title: string | null): number {
+  const { sections } = parseSections(content);
+  let offset = startOf(content, sections);
+  for (const section of sections) {
+    if (sectionKey(section.title) === sectionKey(title)) return offset;
+    offset += section.text.length;
+  }
+  return 0;
+}
+
+export function titleAt(content: string, offset: number): string | null {
+  const { sections } = parseSections(content);
+  let end = startOf(content, sections);
+  return (sections.find(({ text }) => (end += text.length) > offset) ?? sections.at(-1))?.title ?? null;
+}

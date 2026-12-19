@@ -1,15 +1,23 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { offsetOf, titleAt } from '../shared/sections.ts';
 import type { DocumentView } from '../shared/types.ts';
 import { fetchDocument, saveDocument } from './api.ts';
-import { Dialog } from './Dialog.tsx';
 import { Diff } from './Diff.tsx';
+import type { DocumentPlace } from './DocumentWindow.tsx';
 import { readDraft, writeDraft, type Draft } from './draft.ts';
 import { useAction } from './useAction.ts';
+import type { LoadDocument } from './useDocument.ts';
+import { useSettledClicks } from './useSettledClicks.ts';
 
 interface DocumentEditorProps {
   roomId: string;
-  view: DocumentView;
-  load: (request: () => Promise<DocumentView>) => Promise<void>;
+  // La versión que la persona estaba leyendo: de ahí parte si no tiene un borrador.
+  from: DocumentView;
+  latest: DocumentView;
+  section: DocumentPlace['section'];
+  load: LoadDocument;
+  onRead: (section: string | null) => void;
+  onSaved: (saved: DocumentView, section: string | null) => void;
   onClose: () => void;
 }
 
@@ -19,38 +27,75 @@ const draftOf = ({ content, version }: DocumentView): Draft => ({
   baseVersion: version,
 });
 
-export function DocumentEditor({ roomId, view, load, onClose }: DocumentEditorProps) {
-  const [draft, setDraft] = useState(() => readDraft(roomId) ?? draftOf(view));
+function startAt({ text, baseContent }: Draft, section: DocumentPlace['section']): number {
+  if (section !== undefined || text === baseContent) return offsetOf(text, section ?? null);
+  let change = 0;
+  while (change < text.length && text[change] === baseContent[change]) change++;
+  return change;
+}
+
+export function DocumentEditor({ roomId, from, latest, section, load, onRead, onSaved, onClose }: DocumentEditorProps) {
+  const [draft, setDraft] = useState(() => readDraft(roomId) ?? draftOf(from));
   const { busy, problem, run } = useAction();
-  const outdated = draft.baseVersion !== view.version;
+  const textRef = useRef<HTMLTextAreaElement>(null);
+  const buttonsRef = useRef<HTMLDivElement>(null);
+  const ignoreUnsettled = useSettledClicks(buttonsRef, `${latest.version}`);
+  const outdated = draft.baseVersion < latest.version;
   const edited = draft.text !== draft.baseContent;
+
+  // Un cuadro después: recién ahí la ventana está abierta y el campo tiene el texto nuevo. Al recibir el foco, se desplaza hasta el cursor.
+  const placeCaret = (offset: number) =>
+    requestAnimationFrame(() => {
+      textRef.current?.setSelectionRange(offset, offset);
+      textRef.current?.focus();
+    });
+  useEffect(() => {
+    const frame = placeCaret(startAt(draft, section));
+    return () => cancelAnimationFrame(frame);
+  }, []);
 
   const change = (next: Draft) => {
     setDraft(next);
     writeDraft(roomId, next);
   };
+  const sectionHere = () => titleAt(draft.text, textRef.current!.selectionStart);
+  const startOver = () => {
+    const next = draftOf(latest);
+    placeCaret(offsetOf(next.text, sectionHere()));
+    change(next);
+  };
 
-  const save = (baseVersion: number) =>
-    run(async () => {
+  const save = (baseVersion: number) => {
+    const here = sectionHere();
+    return run(async () => {
+      let saved: DocumentView;
       try {
-        await load(() => saveDocument(roomId, { content: draft.text, baseVersion }));
+        saved = await load(() => saveDocument(roomId, { content: draft.text, baseVersion }));
       } catch (error) {
         // Si fue un conflicto, hace falta la versión nueva para mostrar qué cambió.
         load(() => fetchDocument(roomId)).catch(() => {});
         throw error;
       }
-      writeDraft(roomId, null);
-      onClose();
+      // Si cerró antes de la respuesta, pudo volver a abrirlo y seguir escribiendo.
+      const kept = readDraft(roomId);
+      if (kept?.text === draft.text && kept.baseVersion === draft.baseVersion) writeDraft(roomId, null);
+      onSaved(saved, here);
     });
+  };
 
   return (
-    <Dialog titleId="editor-title" wide onClose={onClose}>
-      <div className="dialog-form">
-        <h2 id="editor-title">Documento · versión {draft.baseVersion}</h2>
+    <>
+      <div className="reader-head">
+        <h2 id="document-title">Editar · versión {draft.baseVersion}</h2>
+        <button className="plain" disabled={busy} onClick={() => onRead(sectionHere())}>Volver a leer</button>
+        <button className="plain" onClick={onClose}>Cerrar</button>
+      </div>
+      <div className="editor">
         <label htmlFor="document-text">Cada línea que empieza con ## abre una sección.</label>
         <textarea
           id="document-text"
-          className="document-text mono"
+          ref={textRef}
+          className="mono"
           value={draft.text}
           readOnly={busy}
           spellCheck={false}
@@ -60,34 +105,35 @@ export function DocumentEditor({ roomId, view, load, onClose }: DocumentEditorPr
           <div className="warning">
             <p role="alert">
               {edited
-                ? `Mientras editabas, el documento pasó a la versión ${view.version}. Esto es lo que cambió; si guardás, tu texto lo reemplaza.`
-                : `El documento pasó a la versión ${view.version}.`}
+                ? `El documento pasó a la versión ${latest.version}. Esto es lo que cambió; si guardás, tu texto lo reemplaza.`
+                : `El documento pasó a la versión ${latest.version}.`}
             </p>
-            <Diff before={draft.baseContent} after={view.content} />
+            <Diff before={draft.baseContent} after={latest.content} />
           </div>
         )}
         {problem && <p className="error" role="alert">{problem}</p>}
         <div className="row">
-          {outdated ? (
-            <>
-              {edited && (
-                <button className="secondary" disabled={busy} onClick={() => save(view.version)}>
-                  Reemplazar con mi texto
+          <div ref={buttonsRef} className="editor-buttons" onClickCapture={ignoreUnsettled}>
+            {outdated ? (
+              <>
+                {edited && (
+                  <button className="secondary" disabled={busy} onClick={() => save(latest.version)}>
+                    Reemplazar con mi texto
+                  </button>
+                )}
+                <button className={edited ? 'secondary' : 'primary'} disabled={busy} onClick={startOver}>
+                  {edited ? 'Descartar mi borrador' : 'Ver la versión nueva'}
                 </button>
-              )}
-              <button className={edited ? 'secondary' : 'primary'} disabled={busy} onClick={() => change(draftOf(view))}>
-                {edited ? 'Descartar mi borrador' : 'Ver la versión nueva'}
+              </>
+            ) : (
+              <button className="primary" disabled={busy || !edited} onClick={() => save(draft.baseVersion)}>
+                Guardar
               </button>
-            </>
-          ) : (
-            <button className="primary" disabled={busy || !edited} onClick={() => save(draft.baseVersion)}>
-              Guardar
-            </button>
-          )}
-          <button className="secondary" onClick={onClose}>Cerrar</button>
+            )}
+          </div>
+          {edited && <p className="muted">Si salís sin guardar, tu borrador queda en esta PC.</p>}
         </div>
-        {edited && <p className="muted">Si cerrás, tu borrador queda guardado en esta PC.</p>}
       </div>
-    </Dialog>
+    </>
   );
 }

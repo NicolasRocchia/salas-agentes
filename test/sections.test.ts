@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { normalizeText, replaceSection, validateDocument } from '../src/server/sections.ts';
 import { diffLines } from '../src/shared/diff.ts';
-import { parseSections } from '../src/shared/sections.ts';
+import { linkDefinitions, offsetOf, parseSections, titleAt } from '../src/shared/sections.ts';
 
 const titles = (content: string) => parseSections(content).sections.map(({ title }) => title);
 
@@ -12,6 +12,27 @@ test('separa por ## y respeta los bloques de código y los subtítulos', () => {
   assert.equal(parseSections(content).sections.map(({ text }) => text).join(''), content);
   assert.deepEqual(titles(normalizeText('\uFEFF## Uno\r\na\r\n## Dos\r\n')), ['Uno', 'Dos']);
   assert.deepEqual(titles(''), []);
+});
+
+test('ubica una sección en el texto y dice en cuál está una posición', () => {
+  const content = '# Plan\n\n## Uno\na\n\n## Dos\nb';
+  const at = content.indexOf('## Dos');
+  assert.deepEqual([offsetOf(content, 'dos'), offsetOf(content, null), offsetOf(content, 'No está')], [at, 0, 0]);
+  assert.deepEqual([0, at - 1, at, content.length].map((offset) => titleAt(content, offset)), [null, 'Uno', 'Dos', 'Dos']);
+  assert.equal(titleAt('', 0), null);
+  const spaced = '\n\n## Uno\na\n## Dos\nb';
+  assert.equal(offsetOf(spaced, 'Dos'), spaced.indexOf('## Dos'), 'cuentan los renglones en blanco del comienzo');
+  assert.deepEqual([0, spaced.indexOf('a'), spaced.indexOf('b')].map((offset) => titleAt(spaced, offset)), ['Uno', 'Uno', 'Dos']);
+});
+
+test('junta los enlaces definidos en todo el documento, y nada que se vería', () => {
+  const links = ['[guia]: https://example.com/manual', '  [Otra guía]: <https://example.com/b> "Título"', "[c]: http://example.com 'C'  "];
+  const text = [
+    '[nota]: esto es un texto', '[ ]: https://example.com', '[^1]: https://example.com', '- [x]: https://example.com', '    [d]: https://example.com',
+    '[e]: https://example.com y algo más', '[f]: https://example.com/a(b', '[g]: <https://example.com', '[h]: otra.md', 'Ver [i]: https://example.com',
+  ];
+  assert.equal(linkDefinitions(`## Uno\n${[...text, ...links].join('\n')}\n\n## Dos\nb`), links.join('\n'));
+  assert.equal(linkDefinitions('## Uno\na'), '');
 });
 
 test('rechaza documentos con secciones repetidas, bloques sin cerrar o demasiado largos', () => {

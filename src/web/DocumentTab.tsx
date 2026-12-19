@@ -5,21 +5,23 @@ import { isSecondClick } from './clicks.ts';
 import { CopyButton } from './CopyButton.tsx';
 import { dateTimeFormat } from './days.ts';
 import { Diff } from './Diff.tsx';
-import { DocumentEditor } from './DocumentEditor.tsx';
 import { DocumentHistory } from './DocumentHistory.tsx';
-import { readDraft } from './draft.ts';
+import { DocumentWindow, type DocumentPlace } from './DocumentWindow.tsx';
+import { useHasDraft } from './draft.ts';
 import { useAction } from './useAction.ts';
-import { useDocument } from './useDocument.ts';
+import { useDocument, type LoadDocument } from './useDocument.ts';
 
 export function DocumentTab({ room }: { room: Room }) {
   const { view, failed, load } = useDocument(room.id, room.documentVersion);
-  const [open, setOpen] = useState<'editor' | 'history' | null>(null);
+  const [place, setPlace] = useState<DocumentPlace | null>(null);
+  const [history, setHistory] = useState(false);
   const { busy, problem, run } = useAction();
+  const hasDraft = useHasDraft(room.id);
 
   if (!view) return <p className="muted" role="status">{failed ? 'No se pudo leer el documento.' : 'Cargando…'}</p>;
 
   const { version, last, sections, file } = view;
-  const close = () => setOpen(null);
+  const empty = sections.length === 0;
 
   return (
     <>
@@ -28,6 +30,12 @@ export function DocumentTab({ room }: { room: Room }) {
         <p className="muted">
           {last ? `Versión ${version} · último cambio de ${last.authorName}` : 'Todavía está vacío. Escribilo vos o pedíselo a un agente.'}
         </p>
+      </div>
+      <div className="row">
+        {!empty && <button className="primary" onClick={() => setPlace({ editing: false, section: sections[0]!.title })}>Leer</button>}
+        <button className={empty ? 'primary' : 'secondary'} onClick={() => setPlace({ editing: true })}>
+          {hasDraft ? 'Seguir con mi borrador' : empty ? 'Escribir' : 'Editar'}
+        </button>
       </div>
       {file.state === 'changed' && <ChangedFile roomId={room.id} view={view} file={file} load={load} />}
       {file.state === 'outdated' && (
@@ -38,7 +46,9 @@ export function DocumentTab({ room }: { room: Room }) {
       <ul className="section-list">
         {sections.map((section) => (
           <li key={section.title ?? ''}>
-            <span className="section-title">{section.title ?? 'Antes del primer título'}</span>
+            <button className="section-title" title="Leer esta sección" onClick={() => setPlace({ editing: false, section: section.title })}>
+              {section.title ?? 'Antes del primer título'}
+            </button>
             <span className="muted" style={{ color: section.authorColor ?? undefined }}>
               {section.authorName}{section.version === version && ' · recién'}
             </span>
@@ -53,9 +63,6 @@ export function DocumentTab({ room }: { room: Room }) {
         </section>
       )}
       {problem && <p className="error" role="alert">{problem}</p>}
-      <button className="primary" onClick={() => setOpen('editor')}>
-        {readDraft(room.id) ? 'Seguir con mi borrador' : 'Ver y editar'}
-      </button>
       {last && (
         <>
           <button
@@ -67,13 +74,13 @@ export function DocumentTab({ room }: { room: Room }) {
           >
             {version === 1 ? 'Deshacer y dejarlo vacío' : `Volver a la versión ${version - 1}`}
           </button>
-          <button className="secondary" onClick={() => setOpen('history')}>Historial</button>
+          <button className="secondary" onClick={() => setHistory(true)}>Historial</button>
         </>
       )}
       <CopyButton text={view.path} label="Copiar ruta del archivo" />
       <Backups roomId={room.id} view={view} load={load} />
-      {open === 'editor' && <DocumentEditor roomId={room.id} view={view} load={load} onClose={close} />}
-      {open === 'history' && <DocumentHistory roomId={room.id} view={view} load={load} onClose={close} />}
+      {place && <DocumentWindow roomId={room.id} view={view} start={place} load={load} onClose={() => setPlace(null)} />}
+      {history && <DocumentHistory roomId={room.id} view={view} load={load} onClose={() => setHistory(false)} />}
     </>
   );
 }
@@ -83,7 +90,7 @@ const sizeLabel = (bytes: number) => (bytes < 1024 ? `${bytes} B` : `${(bytes / 
 interface BackupsProps {
   roomId: string;
   view: DocumentView;
-  load: (request: () => Promise<DocumentView>) => Promise<void>;
+  load: LoadDocument;
 }
 
 function Backups({ roomId, view, load }: BackupsProps) {
@@ -143,7 +150,7 @@ interface ChangedFileProps {
   roomId: string;
   view: DocumentView;
   file: Extract<DocumentFile, { state: 'changed' }>;
-  load: (request: () => Promise<DocumentView>) => Promise<void>;
+  load: LoadDocument;
 }
 
 function ChangedFile({ roomId, view, file, load }: ChangedFileProps) {

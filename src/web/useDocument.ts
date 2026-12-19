@@ -4,23 +4,23 @@ import { fetchDocument } from './api.ts';
 
 const OUTDATED_POLL_MS = 5_000;
 
+export type LoadDocument = (request: () => Promise<DocumentView>) => Promise<DocumentView>;
+
 export function useDocument(roomId: string, version: number) {
   const [view, setView] = useState<DocumentView | null>(null);
   const [failed, setFailed] = useState(false);
   const latestRef = useRef(0);
 
-  const load = useCallback(
-    async (request: () => Promise<DocumentView>) => {
-      const attempt = ++latestRef.current;
-      const loaded = await request();
-      // Una respuesta vieja no puede hacer retroceder lo que ya se ve.
-      if (attempt === latestRef.current) {
-        setView(loaded);
-        setFailed(false);
-      }
-    },
-    [],
-  );
+  const load: LoadDocument = useCallback(async (request) => {
+    const attempt = ++latestRef.current;
+    const loaded = await request();
+    // Una respuesta vieja no puede hacer retroceder lo que ya se ve.
+    if (attempt === latestRef.current) {
+      setView(loaded);
+      setFailed(false);
+    }
+    return loaded;
+  }, []);
 
   const refresh = useCallback(() => {
     load(() => fetchDocument(roomId)).catch(() => setFailed(true));
