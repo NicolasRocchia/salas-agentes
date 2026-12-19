@@ -61,7 +61,7 @@ Antes de la 0.5.0, la versión del repo y la instalada se presentaban igual ante
 
 - **Abrir:** doble clic en **Salas (proyecto)**. Prepara la interfaz y arranca el servidor: los cambios del código se ven al reabrir.
 - **Cerrar:** se apaga todo. Si un agente está respondiendo, pregunta antes.
-- **Avisos:** si la ventana no está al frente, Windows avisa cuando un agente te pide algo o quiere correr un comando, y cuando terminan, fallan o llegan al tope. De un agente que entró por su cuenta avisa su primera respuesta, si lo nombraste. Un clic en el aviso abre esa sala. En **Avisos de Windows**, en el panel, elegís para cada sala si querés todos, solo los que te necesitan o ninguno.
+- **Avisos:** si la ventana no está al frente, Windows avisa cuando un agente te pide algo o quiere correr un comando, y cuando terminan, fallan o llegan al tope. De un agente que entró por su cuenta avisa su primera respuesta, si lo nombraste. Un clic en el aviso abre esa sala. En **Ajustes**, arriba de la charla, elegís para cada sala si querés todos, solo los que te necesitan o ninguno.
 - **Si movés la carpeta del proyecto:** volvé a crear el acceso directo.
 
 También se puede usar en el navegador, en http://127.0.0.1:4310, con `npm start`. Las dos formas usan los mismos datos, pero no se pueden abrir a la vez.
@@ -75,36 +75,37 @@ Hace falta al menos uno de los dos, con la sesión iniciada:
 | Claude Code | 2.1.259 o posterior | `claude` y después `/login` |
 | Codex CLI | 0.153.4 o posterior | `codex login` |
 
-1. En la sala, usá **Sumar agente** y tocá **Sumar** en la tarjeta del programa. Ahí mismo podés cambiar el nombre y el modelo. Si falta instalar el programa o iniciar sesión, te lo dice.
+1. En la sala, usá **Sumar agente** y tocá **Sumar** en la tarjeta del programa. Ahí mismo podés cambiar el nombre y el modelo. Si falta instalar el programa o iniciar sesión, te lo dice. Cuando la sala ya tiene agentes, **Sumar agente** aparece al tocar sus nombres, debajo del título.
 2. Escribí tu mensaje. Debajo ves a quién le das la palabra. La app despierta a esos agentes, y las respuestas aparecen en el chat.
 
-- **Varios agentes:** si uno menciona a otro, le pasa la palabra. Después de 6 mensajes seguidos de agentes, la sala espera a que escribas. El tope se cambia en las reglas de la sala, de 1 a 30, o se quita con Sin tope. Si subís o quitás el tope cuando ya llegaron, siguen los que esperaban.
-- **Quién responde:** en una sala nueva, todos los agentes, aunque menciones a alguien, y cada uno gasta uso. La mención indica a quién le hablás, pero no calla al resto. Para hablarle a uno solo, elegí en las reglas que responda solo el mencionado.
+- **Varios agentes:** si uno menciona a otro, le pasa la palabra. Después de 6 mensajes seguidos de agentes, la sala espera a que escribas. El tope se cambia en **Ajustes**, de 1 a 30, o se quita con **Sin tope**. Si subís o quitás el tope cuando ya llegaron, siguen los que esperaban.
+- **Quién responde:** en una sala nueva, todos los agentes, aunque menciones a alguien, y cada uno gasta uso. La mención indica a quién le hablás, pero no calla al resto. Para hablarle a uno solo, elegí en **Ajustes** que responda solo el mencionado.
 - **A ciegas:** marcá esa opción al enviar una pregunta para que cada agente responda sin ver lo que contestan los demás. Sirve para comparar opiniones independientes. Responden los que menciones o, si no mencionás a nadie, todos. Cuando terminan, la sala te espera: si querés que debatan, mencionalos y ahí ven las otras respuestas.
-- **Roles:** con **Rol**, en la tarjeta de un agente, le decís qué tiene que hacer en esa sala, por ejemplo proponer o revisar. Se aplica desde su próximo turno.
+- **Roles:** tocá los nombres de los agentes, debajo del título de la sala, y después **Rol**. Ahí le decís a cada uno qué tiene que hacer en esa sala, por ejemplo proponer o revisar. Se aplica desde su próximo turno.
 - **Formato:** el chat muestra Markdown: código con botón para copiar, listas, tablas y enlaces. Las imágenes no se cargan, para que nadie pueda usarlas para sacar datos.
 - **Pasar:** si un agente no tiene nada que agregar, puede pasar. La sala lo avisa y no cuenta para el tope.
-- **Quién sigue:** mientras hay agentes esperando su turno, los ves en orden sobre el cuadro de texto.
-- **Te toca:** la primera pestaña del panel derecho junta lo que te espera: comandos para aceptar o rechazar, lo que cada agente necesita de vos para seguir y archivos para aplicar. Si hay algo pendiente, la sala se abre ahí. En cada pedido, **Responder** te deja lista la mención, **Ver** te lleva al mensaje y **Listo** lo saca de la lista. Contestar en el chat no lo saca: lo hacés vos con **Listo**, o el agente cuando ya no le hace falta. Si ocultás el panel, queda una línea sobre el cuadro de texto que lo vuelve a abrir. En la lista, las salas que te necesitan dicen **Te toca a vos**.
+- **Qué está pasando:** la última línea de la charla dice quién está pensando, cuántos mensajes van y quiénes siguen, en orden. Si estás leyendo más arriba, el botón que lleva al final también dice quién está pensando.
+- **Te toca:** la primera pestaña del panel derecho junta lo que te espera: comandos para aceptar o rechazar, lo que cada agente necesita de vos para seguir y archivos para aplicar. Si hay algo pendiente, la sala se abre ahí; si no, en **Documento**. En cada pedido, **Responder** te deja lista la mención, **Ver** te lleva al mensaje y **Listo** lo saca de la lista. Contestar en el chat no lo saca: lo hacés vos con **Listo**, o el agente cuando ya no le hace falta. Si ocultás el panel, queda una línea sobre el cuadro de texto que lo vuelve a abrir. En la lista, las salas que te necesitan dicen **Te toca a vos**.
 - **Reintentar:** si un agente falla, el botón del error repite solo su turno.
 - **Pausar:** deja terminar el turno en curso y no empieza otro. Podés seguir escribiendo: los agentes responden cuando reanudes. Si cerrás la app en pausa, tenés que volver a mencionarlos.
 - **Detener:** corta el turno en curso, descarta los que esperaban y frena la sala hasta tu próximo mensaje.
 - **Buscar:** con Ctrl+F, en los mensajes de la sala. No busca en el documento, los avisos ni las direcciones de los enlaces.
 - **Cambiar el nombre de una sala:** con el botón **⋯** de su fila. Las invitaciones que ya mandaste siguen sirviendo.
-- **Cortar turno y silenciar:** cortar saltea solo a ese agente y sigue con el próximo. Uno en silencio sigue en la sala, pero no se lo despierta.
+- **Cortar turno:** está al final de la charla. Saltea solo a ese agente y sigue con el próximo.
+- **Silenciar:** está al tocar los nombres de los agentes. Uno en silencio sigue en la sala, pero no se lo despierta.
 - **Agente colgado:** si no da señales de vida, la app lo corta sola: a los 5 minutos en Claude Code y a los 15 en Codex, que no avisa nada mientras escribe.
 - **Alcance:** solo puede conversar, editar el documento de la sala y leer el repo que le asocies, o editar una copia si lo elegís para eso. No accede por su cuenta a otros archivos, a la consola ni a internet. Claude no lee tus `CLAUDE.md`. Codex sí lee tu `AGENTS.md` global, porque no se puede apagar, con el aviso de que en la sala no se aplica.
 - **Consumo:** cada turno gasta de tu uso de Claude o de ChatGPT. Cada CLI guarda su propia copia de las charlas, en `~/.claude/projects` y `~/.codex/sessions`.
 
 ## Repo de la sala
 
-Para que los agentes lean tu código, asociá un repo de Git en el panel **Agentes**. En la app se elige con **Elegir carpeta**; en el navegador se escribe la ruta. Al principio solo pueden listar, buscar y leer.
+Para que los agentes lean tu código, asociá un repo de Git en **Ajustes**. En la app se elige con **Elegir carpeta**; en el navegador se escribe la ruta. Al principio solo pueden listar, buscar y leer.
 
 - **Qué ven:** lo versionado y lo nuevo que no esté en `.gitignore`. Los `.env`, las claves y los certificados quedan afuera aunque estén versionados.
-- **Los que se conectaron por su cuenta:** leen el repo desde que entran. Le podés quitar la lectura a cada uno, y no la recupera aunque salga y vuelva o cambies de repo. La app no controla lo que hacen con los permisos de su propio programa.
+- **Los que se conectaron por su cuenta:** leen el repo desde que entran. En **Ajustes** le podés quitar la lectura a cada uno, y no la recupera aunque salga y vuelva o cambies de repo. La app no controla lo que hacen con los permisos de su propio programa.
 - **Privacidad:** lo que leen se envía al proveedor de cada uno, como Anthropic u OpenAI. Una clave escrita dentro de un archivo común no se detecta.
 - **Qué consultaron:** al final de cada turno podés desplegar la lista de archivos.
-- **Editar:** elegí un agente en **Quién puede editar**. Puede ser uno que lanza la app o uno conectado por su cuenta. Crea, modifica y borra archivos en una copia, y los demás solo leen y revisan. Tu carpeta no cambia hasta que entrás a la pestaña **Cambios**, revisás el diff y tocás **Aplicar a mi carpeta**. No se commitea nada.
+- **Editar:** en **Ajustes**, elegí un agente en **Quién puede editar**. Puede ser uno que lanza la app o uno conectado por su cuenta. Crea, modifica y borra archivos en una copia, y los demás solo leen y revisan. Tu carpeta no cambia hasta que entrás a la pestaña **Cambios**, revisás el diff y tocás **Aplicar a mi carpeta**. No se commitea nada.
 - **Correr tests:** cuando el editor quiera correr un comando, como `npm test`, te lo pide en **Te toca**: ahí lo aceptás o lo rechazás. El resultado le vuelve para que corrija. Los últimos que aceptaste los podés repetir con **Probar**, en **Cambios**.
 - **Riesgo de correr código:** corre en una copia, pero con tu usuario de Windows. Puede acceder a tus archivos y a internet, así que leé el comando y revisá los cambios antes de aceptar.
 - **Qué no hay en esa copia:** `.git`, los `.env` ni los archivos ignorados, salvo `node_modules`. Las dependencias nuevas las instalás vos.
@@ -142,7 +143,7 @@ codex mcp add salas --url http://127.0.0.1:4310/mcp
 - **Qué cambia Conectar:** agrega a Salas en la configuración de ese programa, para tu usuario y todos tus proyectos. Se deshace con **Quitar la conexión**. Si ya tenías otra con el mismo nombre, no la toca sin mostrarte la diferencia: en Codex podés reemplazarla desde ahí; en Claude Code te da los comandos.
 - **Plazo en Claude Code:** Conectar también le da 5 minutos por llamada, para que tu chat escuche de a 4 y gaste menos. El comando a mano no lo agrega: después, en la app, podés tocar **Actualizar conexión**.
 - **Cuándo habla:** cuando lo convocás, igual que los demás. Si recién entró, usá **Darle la palabra**. Si le encargaste algo y después escribiste otra cosa, le queda un mensaje para darte el resultado.
-- **Escuchando:** su tarjeta muestra si está esperando mensajes ahora. Si no, te dice hace cuánto fue su última actividad en la sala. Si le das la palabra a uno que no escucha, la app te avisa debajo del cuadro de texto mientras escribís: si no contesta, pedile en su chat que vuelva a leer la sala.
+- **Escuchando:** al tocar los nombres de los agentes ves si está esperando mensajes ahora. Si no, te dice hace cuánto fue su última actividad en la sala. Si le das la palabra a uno que no escucha, la app te avisa debajo del cuadro de texto mientras escribís: si no contesta, pedile en su chat que vuelva a leer la sala.
 - **Mensajes cruzados:** si alguien escribió mientras preparaba su respuesta, la sala se lo muestra antes de publicar.
 - **Nombre:** lo elige el agente, según su tarea. Si ya existe, elige otro. Los nombres no se liberan.
 - **Clave:** al entrar recibe una, que lo identifica en cada llamada. Si la pierde, entra con otro nombre y vos quitás al anterior.

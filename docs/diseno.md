@@ -418,16 +418,17 @@ Se eligió correr sin aislamiento, con el usuario de Windows de la persona. Se p
 
 ## Interfaz
 
-Tres columnas: las salas, el chat y el panel de la sala, con lo que espera a la persona, los agentes, el documento y los cambios.
+Tres columnas: las salas, el chat y el panel de la sala, con lo que espera a la persona, el documento y los cambios.
 
 - **Ocultar:** **Salas** y **Panel**, en la cabecera del chat, muestran u ocultan cada lateral. También con Ctrl+B y Ctrl+Alt+B. La elección se guarda y vale al reabrir la app.
 - **Ventana chica:** con menos de 1200 px de ancho el panel se abre como cajón sobre el chat; con menos de 800, también las salas. Un cajón oscurece el fondo, deja inactivo lo de atrás y se cierra con Esc, con un clic afuera o al elegir una sala. Abrir uno cierra el otro, y no cambia lo elegido para la ventana grande.
-- **Agentes:** una fila por agente, con su estado. Un clic muestra el rol y las acciones. **Cortar turno** queda a la vista mientras responde.
-- **Repo y Reglas:** plegados, con su valor a la vista.
+- **Cabecera:** los botones van sin recuadro y el título, en un renglón. Con menos de 640 px para la charla pasa a dos filas, para no achicar el título.
+- **Agentes:** sus nombres van debajo del título. Al tocarlos se abre una lista sobre la charla, con el estado de cada uno, **Silenciar**, **Rol**, **Quitar** y **Sumar agente**. El rol se lee al tocar **Rol**.
+- **Ajustes:** un botón de la cabecera abre una ventana con el repo, las reglas y los avisos de Windows, sin plegar. Es el único lugar donde se decide si un externo puede leer el repo.
 - **Pestañas del panel:** Tab entra en la elegida y las flechas, Inicio y Fin cambian de pestaña. **Cerrar** está fuera del grupo.
-- **Con qué pestaña abre una sala:** en **Te toca** si algo espera a la persona. Si no, en la última que ella usó entre Agentes y Documento. Lo que llega con la sala abierta cambia a **Te toca** solo si el panel está en Agentes, ella no eligió otra pestaña en esa visita y no está usando el panel, con el mouse, el teclado o un diálogo abierto. En los demás casos alcanza con el número de la pestaña.
+- **Con qué pestaña abre una sala:** en **Te toca** si algo espera a la persona. Si no, en **Documento**. Lo que llega con la sala abierta cambia a **Te toca**, salvo que ella haya elegido una pestaña en esa visita o esté usando el panel, con el mouse, el teclado o un diálogo abierto. En esos casos alcanza con el número de la pestaña.
 - **Escritura:** debajo del campo se ve a quién se le da la palabra, junto a la casilla **A ciegas**. Si la casilla no está disponible, el motivo se lee al lado. La ayuda se abre con un botón.
-- **Quién escucha:** la fila de un agente externo dice si está escuchando o hace cuánto fue su última actividad. Es lo que registra el servidor, al ingresar, al empezar cada llamada y al terminar una espera: no prueba que haya leído, que esté trabajando ni que se haya desconectado. Vive en memoria, así que al reabrir la app dice «sin actividad registrada».
+- **Quién escucha:** en la lista de agentes, la fila de un externo dice si está escuchando o hace cuánto fue su última actividad. Es lo que registra el servidor, al ingresar, al empezar cada llamada y al terminar una espera: no prueba que haya leído, que esté trabajando ni que se haya desconectado. Vive en memoria, así que al reabrir la app dice «sin actividad registrada».
 - **Aviso de que no escucha:** al escribir, si se le da la palabra a un externo sin espera activa ni actividad en los últimos 5 minutos. Si responden todos, solo cuando está mencionado o cuando nadie más puede contestar: uno que se fue no tiene que avisar en cada mensaje. No frena el envío. Los 5 minutos son un punto de partida, sin medir.
 - **Cerrar la app:** pregunta solo si un agente está respondiendo. Con agentes escuchando no pregunta, porque casi siempre hay alguno y la respuesta se volvería automática.
 - **Darle la palabra:** el botón junto al aviso de ingreso de un agente aparece solo si la persona ya escribió en la sala.
@@ -447,12 +448,15 @@ Tres columnas: las salas, el chat y el panel de la sala, con lo que espera a la 
 - **Salas que te necesitan:** la lista las marca con **Te toca a vos** y qué hay: permisos, pedidos y archivos, en ese orden, porque los primeros frenan a un agente. Usa el mismo cálculo que la pestaña **Te toca**. Se va al resolverlo, no al leer, y tapa a **Nuevo** y **Te escribieron**. La lista no se reordena.
 - **Novedades:** una sala con mensajes de agentes sin leer se marca en la lista con **Nuevo**, o con **Te escribieron** si alguno menciona a la persona. Se da por leído lo que está dibujado, con la ventana en foco, el chat al final y sin nada que lo tape. Hasta dónde se leyó se guarda en esta PC, por sala.
 - **Días:** una línea dice **Hoy**, **Ayer** o la fecha antes de lo primero que se ve de cada día. Se recalcula sola a medianoche.
-- **Al volver a una sala:** una línea marca el primer mensaje nuevo desde la última visita. Si llega uno mientras se lee más arriba, un botón lleva al final.
+- **Al volver a una sala:** una línea marca el primer mensaje nuevo desde la última visita.
+- **Al leer más arriba:** un botón lleva al final cuando hay mensajes nuevos, un agente está pensando o corre un comando, y dice qué es. La pausa y el tope no lo muestran: pueden durar horas, y taparía la charla todo ese tiempo.
 - **Para vos:** el mensaje que menciona a la persona se resalta hasta que ella responde.
 - **Te toca:** la primera pestaña del panel junta lo que espera a la persona: la corrida que pide permiso, los pedidos de los agentes y los archivos para aplicar, en ese orden. El número dice cuántas cosas son. El permiso muestra el comando entero, el motivo y los archivos, con **Correr** y **Rechazar**. Cada pedido tiene **Responder**, que prepara la mención en el campo, **Ver**, que lleva a su mensaje, y **Listo**, que lo cierra. Los archivos solo tienen **Revisar**, porque se aprueban mirando. Mientras el editor está en su turno no los cuenta, porque todavía puede cambiarlos.
 - **Con el panel oculto:** una línea sobre el campo de mensaje, **Te toca a vos**, resume lo que espera y abre el panel en esa pestaña. Con el panel abierto no se repite.
-- **Clics que llegan tarde:** al abrir **Te toca**, y cada vez que algo aparece, cambia o se va, sus botones ignoran los clics durante medio segundo. Un agente puede reemplazar su pedido justo cuando la persona va a tocar **Correr**, y ella aceptaría un comando que no leyó. Un doble clic en lo que abre o cierra un lateral cuenta una sola vez, para que el segundo no caiga en lo que quedó ahí, como **Detener**. Y un Enter que sigue apretado no envía el mensaje: puede venir del botón que llevó el foco al campo.
-- **Corrida en curso:** se ve en la charla, con el tiempo que lleva y **Cortar**. No espera nada de la persona, así que no está en **Te toca**.
+- **Clics que llegan tarde:** al abrir **Te toca** o la lista de agentes, y cada vez que algo aparece, cambia o se va, sus botones ignoran los clics durante medio segundo. Un agente puede reemplazar su pedido justo cuando la persona va a tocar **Correr**, y ella aceptaría un comando que no leyó. Por eso la lista dice **Pensando** sin el tiempo: si cambiara cada segundo, sus botones no responderían nunca. Un doble clic en lo que abre o cierra un lateral cuenta una sola vez, para que el segundo no caiga en lo que quedó ahí. Y un Enter que sigue apretado no envía el mensaje: puede venir del botón que llevó el foco al campo.
+- **Estado de la sala:** es la última línea de la charla. Dice quién está pensando y hace cuánto, con **Cortar turno**, cuántos mensajes van, quién sigue y si la ronda es a ciegas. Con la sala en pausa, detenida o en el tope dice cómo seguir: lo que pasó ya lo cuenta el aviso que está arriba.
+- **Corrida en curso:** tiene su línea al final de la charla, con el comando, el tiempo que lleva y **Cortar**. No espera nada de la persona, así que no está en **Te toca**.
+- **Ventanas:** al cerrar una, el foco vuelve a donde estaba.
 
 ## Avisos de Windows
 
