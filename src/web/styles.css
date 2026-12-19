@@ -266,11 +266,7 @@ label { font-size: 13px; color: var(--muted); }
 .agent-role { flex-basis: 100%; white-space: pre-wrap; overflow-wrap: anywhere; }
 .role-text { resize: vertical; }
 .agent-actions { display: flex; flex-flow: row wrap; gap: 6px; }
-.rules, .fold-body { display: flex; flex-direction: column; gap: 8px; min-width: 0; overflow-wrap: anywhere; }
-.rules { border-top: 1px solid var(--line); }
-.rules + .rules { margin-top: -12px; }
-.fold-head { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; padding: 0; border: 0; background: transparent; font-weight: 600; text-align: left; }
-.fold-summary { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rules { display: flex; flex-direction: column; gap: 8px; min-width: 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
 
 .repo-path { overflow-wrap: anywhere; font-size: 13px; }
 .repo-form { display: flex; flex-direction: column; gap: 8px; }
@@ -333,9 +329,9 @@ label { font-size: 13px; color: var(--muted); }
 .audience .small { border-color: var(--line-strong); color: var(--muted); }
 .audience .reaches, .audience .chosen { border-color: var(--control); background: var(--selected); color: var(--text); }
 .audience .chosen { border-color: var(--text); font-weight: 700; }
-.add-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.add-block { display: flex; flex-direction: column; gap: 10px; margin-top: 12px; padding-top: 16px; border-top: 1px solid var(--line); }
-.add-block h3 { margin: 0; }
+.dialog-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.dialog-block { display: flex; flex-direction: column; gap: 10px; margin-top: 12px; padding-top: 16px; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.dialog-block h3 { margin: 0; }
 .agent-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); align-items: start; gap: 12px; margin: 0; padding: 0; list-style: none; }
 .agent-cards .primary { width: 100%; }
 .agent-cards .small { align-self: flex-start; }

@@ -1,18 +1,15 @@
 import { useState, type KeyboardEvent } from 'react';
 import { ADAPTERS, type AdapterId } from '../shared/adapters.ts';
-import { MAX_MESSAGES_PER_ROUND, type Participant, type Room, type RoomRules } from '../shared/types.ts';
+import type { Participant, Room } from '../shared/types.ts';
 import { AddAgent } from './AddAgent.tsx';
-import { Alerts } from './Alerts.tsx';
-import { Fold } from './Fold.tsx';
 import { AgentRole } from './AgentRole.tsx';
-import { cutTurn, removeAgent, setMuted, setReadsRepo, setRules } from './api.ts';
+import { cutTurn, removeAgent, setMuted } from './api.ts';
 import { ChangesTab } from './ChangesTab.tsx';
 import { Elapsed } from './Elapsed.tsx';
 import { DocumentTab } from './DocumentTab.tsx';
 import type { PanelTab } from './panelTab.ts';
 import { PendingTab } from './PendingTab.tsx';
 import { describePresence } from './presence.ts';
-import { Repo } from './Repo.tsx';
 import { useAction } from './useAction.ts';
 import { useNow } from './useNow.ts';
 import { pendingKeys, yourTurnOf } from './yourTurn.ts';
@@ -97,9 +94,6 @@ function AgentsTab({ room }: { room: Room }) {
         ))}
       </ul>
       <AddAgent room={room} />
-      <Repo room={room} />
-      <Rules key={room.rules.maxAgentMessagesPerRound} room={room} />
-      <Alerts key={room.id} roomId={room.id} />
     </>
   );
 }
@@ -139,17 +133,6 @@ function AgentCard({ room, agent, open, onToggle }: AgentCardProps) {
       {open && (
         <div id={`agent-detail-${agent.id}`} className="agent-detail">
           {agent.role && <p className="agent-role muted">{agent.role}</p>}
-          {!info && room.repo && (
-            <label className="rule-check">
-              <input
-                type="checkbox"
-                checked={agent.readsRepo ?? false}
-                disabled={busy || room.editor === agent.id}
-                onChange={() => run(() => setReadsRepo(room.id, agent.id, !agent.readsRepo))}
-              />
-              {room.editor === agent.id ? 'Lee porque edita el repo' : 'Puede leer el repo'}
-            </label>
-          )}
           <div className="agent-actions">
             <button
               className="small"
@@ -185,66 +168,4 @@ function AgentCard({ room, agent, open, onToggle }: AgentCardProps) {
 function Presence({ agent: { presence } }: { agent: Participant }) {
   const now = useNow();
   return presence ? describePresence(presence, now) : 'Sin escuchar';
-}
-
-function Rules({ room }: { room: Room }) {
-  const { responders, maxAgentMessagesPerRound, unlimited } = room.rules;
-  const [limit, setLimit] = useState(String(maxAgentMessagesPerRound));
-  const { busy, problem, run } = useAction();
-
-  const save = (changes: Partial<RoomRules>) => run(() => setRules(room.id, changes));
-
-  const saveLimit = () => {
-    const value = Number(limit);
-    if (Number.isInteger(value) && value >= 1 && value <= MAX_MESSAGES_PER_ROUND) {
-      if (value !== maxAgentMessagesPerRound) void save({ maxAgentMessagesPerRound: value });
-    } else setLimit(String(maxAgentMessagesPerRound));
-  };
-
-  return (
-    <Fold
-      id="rules-fold"
-      title="Reglas"
-      summary={`${responders === 'all' ? 'responden todos' : 'solo el mencionado'} · ${unlimited ? 'sin tope' : `tope ${maxAgentMessagesPerRound}`}`}
-    >
-      <label htmlFor="rule-responders">Quién responde</label>
-      <select
-        id="rule-responders"
-        value={responders}
-        disabled={busy}
-        onChange={(event) => save({ responders: event.target.value as RoomRules['responders'] })}
-      >
-        <option value="mentioned">Solo el mencionado</option>
-        <option value="all">Todos, aunque mencione a alguien</option>
-      </select>
-      <label htmlFor="rule-limit">Máximo de mensajes entre todos los agentes antes de esperarte (1 a {MAX_MESSAGES_PER_ROUND})</label>
-      <input
-        id="rule-limit"
-        type="number"
-        min={1}
-        max={MAX_MESSAGES_PER_ROUND}
-        value={limit}
-        disabled={unlimited}
-        onChange={(event) => setLimit(event.target.value)}
-        onBlur={saveLimit}
-        onKeyDown={(event: KeyboardEvent) => event.key === 'Enter' && saveLimit()}
-      />
-      <label className="rule-check">
-        <input
-          type="checkbox"
-          checked={unlimited}
-          disabled={busy}
-          aria-describedby="rule-unlimited-help"
-          onChange={(event) => save({ unlimited: event.target.checked })}
-        />
-        Sin tope
-      </label>
-      <p id="rule-unlimited-help" className="muted">
-        Sin tope, los agentes siguen hasta que pauses o detengas, aunque se pasen la palabra en círculo. Si uno conectado por
-        su cuenta gasta su cupo para leer o editar, se le renueva solo, salvo con la sala en pausa o detenida, o con ese agente
-        en silencio.
-      </p>
-      {problem && <p className="error" role="alert">{problem}</p>}
-    </Fold>
-  );
 }

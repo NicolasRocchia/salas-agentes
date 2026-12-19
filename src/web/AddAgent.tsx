@@ -118,13 +118,13 @@ export function AddAgentDialog({ room, onClose }: { room: Room; onClose: () => v
   return (
     <Dialog titleId="add-agent-title" medium onClose={onClose}>
       <div className="dialog-form add-agent">
-        <div className="add-head">
+        <div className="dialog-head">
           <h2 id="add-agent-title">Sumar un agente</h2>
           <button className="small" disabled={busy} onClick={onClose}>Cerrar</button>
         </div>
         <p className="muted">Sumá una IA para conversar y trabajar en esta sala.</p>
 
-        <section className="add-block" aria-labelledby="add-new-title">
+        <section className="dialog-block" aria-labelledby="add-new-title">
           <h3 id="add-new-title">Agregar un agente nuevo</h3>
           <p className="muted">Responde desde Salas cuando le toca. No necesitás mantener otro chat abierto.</p>
           {failed && (
@@ -159,7 +159,7 @@ export function AddAgentDialog({ room, onClose }: { room: Room; onClose: () => v
           </details>
         </section>
 
-        <section className="add-block" aria-labelledby="add-existing-title">
+        <section className="dialog-block" aria-labelledby="add-existing-title">
           <h3 id="add-existing-title">¿Ya tenés un chat abierto que querés traer?</h3>
           {options ? <ExistingChat room={room} options={options} /> : waitingOptions}
         </section>

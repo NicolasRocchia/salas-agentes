@@ -1,7 +1,6 @@
 import { useRef, useState, type FormEvent } from 'react';
 import type { Room } from '../shared/types.ts';
 import { Dialog } from './Dialog.tsx';
-import { Fold } from './Fold.tsx';
 import { pickFolder, setEditor, setReadsRepo, setRepo } from './api.ts';
 import { useAction } from './useAction.ts';
 
@@ -18,7 +17,6 @@ export function Repo({ room }: { room: Room }) {
   const editor = externals.find(({ id }) => id === room.editor);
 
   const agents = room.participants.filter(({ adapter }) => adapter !== 'human');
-  const readers = agents.filter(({ adapter, readsRepo }) => adapter !== 'external' || readsRepo);
   const nextReaders = agents.filter(({ adapter, repoAllowed }) => adapter !== 'external' || repoAllowed).map(({ name }) => name);
   const willRead = useRef(0);
   willRead.current = nextReaders.length + room.absentReaders.length;
@@ -44,12 +42,9 @@ export function Repo({ room }: { room: Room }) {
     else void use(path.trim());
   };
 
-  const summary = room.repo
-    ? `${folderOf(room.repo)} · ${editorName ? `edita ${editorName}` : 'solo lectura'} · ${readers.length === 1 ? 'lee 1' : `leen ${readers.length}`}`
-    : 'Sin repo';
-
   return (
-    <Fold id="repo-fold" title="Repo" summary={summary}>
+    <section className="dialog-block" aria-labelledby="repo-title">
+      <h3 id="repo-title">Repo</h3>
       {room.repo ? (
         <>
           <p className="repo-path mono">{room.repo}</p>
@@ -151,6 +146,6 @@ export function Repo({ room }: { room: Room }) {
           </div>
         </Dialog>
       )}
-    </Fold>
+    </section>
   );
 }
