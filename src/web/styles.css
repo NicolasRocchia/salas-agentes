@@ -152,6 +152,7 @@ label { font-size: 13px; color: var(--muted); }
 ::highlight(search-found) { background-color: var(--accent); color: var(--bg); }
 .message.for-you { margin: -8px -12px; padding: 8px 12px; border-radius: 8px; box-shadow: inset 3px 0 var(--text); }
 .new-line { color: var(--text); font-weight: 600; }
+.day-line { font-weight: 600; }
 .jump-new { align-self: center; margin: -44px 0 8px; position: relative; z-index: 1; background: var(--selected); }
 .avatar {
   flex: none;

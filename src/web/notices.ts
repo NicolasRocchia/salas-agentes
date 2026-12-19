@@ -15,12 +15,12 @@ export function lastOwnSeq(events: RoomEvent[]): number {
 
 const passOf = (event: RoomEvent): string | null => (event.type === 'turn_end' ? passedName(event.body) : null);
 
-const isShown = (event: RoomEvent): boolean =>
+export const isShown = (event: RoomEvent, notice: string | null = describeNotice(event)): boolean =>
   event.type === 'message' ||
   event.type === 'error' ||
   event.repoFiles.length > 0 ||
   event.repoChanged.length > 0 ||
-  Boolean(describeNotice(event));
+  Boolean(notice);
 
 export function groupPasses(events: RoomEvent[]): Map<number, string | null> {
   const notices = new Map<number, string | null>();

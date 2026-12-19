@@ -2,9 +2,9 @@ import { Fragment, useEffect, useLayoutEffect, useRef, useState, type MouseEvent
 import type { Room } from '../shared/types.ts';
 import { closeAsks } from './api.ts';
 import { useAction } from './useAction.ts';
+import { describeMoment } from './days.ts';
+import { useToday } from './useNow.ts';
 import { announce, describeFiles, summarize, yourTurnOf, type OpenAsk } from './yourTurn.ts';
-
-const timeFormat = new Intl.DateTimeFormat('es-AR', { hour: '2-digit', minute: '2-digit' });
 
 interface YourTurnBarProps {
   room: Room;
@@ -26,6 +26,7 @@ function ignoreDoubleClick(event: MouseEvent) {
 export function YourTurnBar({ room, onShowChanges, onShowMessage }: YourTurnBarProps) {
   const [open, setOpen] = useState(false);
   const { busy, problem, run } = useAction();
+  const today = useToday();
   const barRef = useRef<HTMLElement>(null);
   const pending = yourTurnOf(room);
   const { files, asks } = pending;
@@ -86,7 +87,7 @@ export function YourTurnBar({ room, onShowChanges, onShowMessage }: YourTurnBarP
                 <li key={ask.seq}>
                   <span>
                     <strong>{ask.name} te pide:</strong> <bdi>{ask.text}</bdi>{' '}
-                    <time className="muted" dateTime={ask.at}>{timeFormat.format(new Date(ask.at))}</time>
+                    <time className="muted" dateTime={ask.at}>{describeMoment(Date.parse(ask.at), today)}</time>
                   </span>
                   {answer(ask)}
                 </li>

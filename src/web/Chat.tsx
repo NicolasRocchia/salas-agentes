@@ -3,6 +3,7 @@ import type { Room, RoomEvent, Via } from '../shared/types.ts';
 import { AddAgentDialog } from './AddAgent.tsx';
 import { attachmentUrl, pauseRoom, resumeRoom, retryTurn, stopRoom } from './api.ts';
 import { Composer } from './Composer.tsx';
+import { daysOf, describeDay } from './days.ts';
 import { initialsByName, initialsOf } from './initials.ts';
 import { MessageBody } from './MessageBody.tsx';
 import { mentionable, type Mentionable } from './mentions.ts';
@@ -12,6 +13,7 @@ import { RunCard } from './RunCard.tsx';
 import { firstNewSeq, isForYou, lastShownSeq } from './unread.ts';
 import { StatusBar } from './StatusBar.tsx';
 import { useAction } from './useAction.ts';
+import { useToday } from './useNow.ts';
 import { isAskOpen } from './yourTurn.ts';
 import { YourTurnBar } from './YourTurnBar.tsx';
 
@@ -44,6 +46,8 @@ export function Chat({ room, events, panelOpen, sidebarButton, greeting, onGreet
   const names = room.participants.map(({ name }) => name).join('\n');
   const initials = useMemo(() => initialsByName(names.split('\n')), [names]);
   const notices = useMemo(() => groupPasses(events ?? []), [events]);
+  const days = useMemo(() => daysOf(events ?? [], notices), [events, notices]);
+  const today = useToday();
   const answeredUpTo = useMemo(() => lastOwnSeq(events ?? []), [events]);
   const [opened, setOpened] = useState<Record<number, boolean>>({});
   const unread = read !== undefined && room.lastMessageSeq > read;
@@ -212,6 +216,7 @@ export function Chat({ room, events, panelOpen, sidebarButton, greeting, onGreet
         <div className="message-list">
           {events?.map((event) => (
             <Fragment key={event.seq}>
+              {days.has(event.seq) && <div className="notice day-line"><span>{describeDay(days.get(event.seq)!, today)}</span></div>}
               {event.seq === newFrom && <div className="notice new-line"><span>Nuevo desde tu última visita</span></div>}
               <EventItem
                 event={event}
