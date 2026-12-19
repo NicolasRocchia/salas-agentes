@@ -14,12 +14,13 @@ import { StatusLine } from './StatusLine.tsx';
 import { describeActivity } from './statusText.ts';
 import { firstNewSeq, isForYou, lastShownSeq } from './unread.ts';
 import { useAction } from './useAction.ts';
+import { useNewAbove } from './useNewAbove.ts';
 import { useToday } from './useNow.ts';
 import { isAskOpen } from './yourTurn.ts';
 import { YourTurnBar } from './YourTurnBar.tsx';
 
 const END_MARGIN = 16;
-// Lo que ocupa el botón que lleva al final, que flota sobre la charla.
+// Lo que ocupan los botones que llevan al final y a lo nuevo, que flotan sobre la charla.
 const JUMP_HEIGHT = 56;
 
 export interface ChatHandle {
@@ -58,6 +59,7 @@ export function Chat({ ref, room, events, reviewing, pendingShown, sidebarButton
   const [readAtVisit, setReadAtVisit] = useState(() => (unread ? read : null));
   const [atEnd, setAtEnd] = useState(true);
   const newFrom = useMemo(() => firstNewSeq(events ?? [], readAtVisit, answeredUpTo), [events, readAtVisit, answeredUpTo]);
+  const { lineRef, newAbove } = useNewAbove(scrollRef, newFrom, covered);
   const visitRef = useRef({ read, unread });
   visitRef.current = { read, unread };
 
@@ -129,7 +131,7 @@ export function Chat({ ref, room, events, reviewing, pendingShown, sidebarButton
       if (!message) return;
       goToRef.current = null;
       const frame = scroller!.getBoundingClientRect();
-      const toTop = message.getBoundingClientRect().top - frame.top - END_MARGIN;
+      const toTop = message.getBoundingClientRect().top - frame.top - JUMP_HEIGHT;
       const toAsk = message.querySelector('.message-ask')!.getBoundingClientRect().bottom - frame.bottom + JUMP_HEIGHT;
       scroller!.scrollTop = Math.min(-1, scroller!.scrollTop + Math.max(toTop, toAsk));
       message.focus({ preventScroll: true });
@@ -166,6 +168,12 @@ export function Chat({ ref, room, events, reviewing, pendingShown, sidebarButton
   const mentioned = JSON.stringify(room.participants.map(({ name, adapter, color }) => ({ name, adapter, color })));
   const people = useMemo(() => mentionable(JSON.parse(mentioned)), [mentioned]);
   const below = [unread && 'Mensajes nuevos', describeActivity(room)].filter(Boolean).join('. ');
+  const goToNew = () => {
+    const scroller = scrollRef.current!;
+    const toTop = lineRef.current!.getBoundingClientRect().top - scroller.getBoundingClientRect().top - END_MARGIN;
+    scroller.scrollTop = Math.min(-1, scroller.scrollTop + toTop);
+    scroller.focus({ preventScroll: true });
+  };
 
   return (
     <>
@@ -189,6 +197,7 @@ export function Chat({ ref, room, events, reviewing, pendingShown, sidebarButton
         </section>
       )}
       {addingAgent && <AddAgentDialog room={room} onClose={() => setAddingAgent(false)} />}
+      {newAbove && !searching && <button className="small jump-new up" onClick={goToNew}>↑ Ir a lo nuevo</button>}
       <div
         className="messages"
         ref={scrollRef}
@@ -201,7 +210,7 @@ export function Chat({ ref, room, events, reviewing, pendingShown, sidebarButton
           {events?.map((event) => (
             <Fragment key={event.seq}>
               {days.has(event.seq) && <div className="notice day-line"><span>{describeDay(days.get(event.seq)!, today)}</span></div>}
-              {event.seq === newFrom && <div className="notice new-line"><span>Nuevo desde tu última visita</span></div>}
+              {event.seq === newFrom && <div className="notice new-line" ref={lineRef}><span>Nuevo desde tu última visita</span></div>}
               <EventItem
                 event={event}
                 notice={notices.get(event.seq)}
