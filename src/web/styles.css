@@ -53,6 +53,9 @@ label { font-size: 13px; color: var(--muted); }
 .small { flex: none; min-height: 36px; padding: 0 12px; border: 1px solid var(--control); border-radius: 6px; background: transparent; font-size: 13px; font-weight: 500; }
 .layout { display: flex; height: 100dvh; }
 .side-closed { display: none !important; }
+/* Si la ventana se achica con un diálogo abierto en el panel, ocultarlo con él dejaría la página bloqueada. */
+.side-closed:has(dialog[open]) { display: flex !important; position: fixed; visibility: hidden; }
+.side-closed dialog[open] { visibility: visible; }
 .side-drawer { position: fixed; inset-block: 0; z-index: 2; max-width: calc(100vw - 48px); box-shadow: 0 0 40px rgb(0 0 0 / 60%); }
 .sidebar.side-drawer { left: 0; }
 .panel.side-drawer { right: 0; width: 372px; }
