@@ -188,7 +188,8 @@ export function Composer({ room, prepared, greeting, onGreetingUsed, onSend }: C
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return;
     event.preventDefault();
-    void send();
+    // El Enter que activó un botón puede seguir apretado cuando el foco llega al campo.
+    if (!event.repeat) void send();
   };
 
   return (
