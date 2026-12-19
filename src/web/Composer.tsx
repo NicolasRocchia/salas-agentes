@@ -270,16 +270,18 @@ export function Composer({ room, prepared, greeting, onGreetingUsed, onSend }: C
             })}
           </div>
         )}
-        <label className="blind-option" title={BLIND_HELP}>
-          <input
-            type="checkbox"
-            checked={blind}
-            disabled={sending || (unavailable !== null && !blind)}
-            aria-description={BLIND_HELP}
-            onChange={(event) => setBlind(event.target.checked)}
-          />
-          A ciegas{unavailable && `, ${unavailable}`}
-        </label>
+        <div className="blind-slot">
+          <label className="blind-option" title={BLIND_HELP}>
+            <input
+              type="checkbox"
+              checked={blind}
+              disabled={sending || (unavailable !== null && !blind)}
+              aria-description={BLIND_HELP}
+              onChange={(event) => setBlind(event.target.checked)}
+            />
+            <span>A ciegas{unavailable && ` (${unavailable})`}</span>
+          </label>
+        </div>
         <div className="composer-actions">
           <button
             type="button"

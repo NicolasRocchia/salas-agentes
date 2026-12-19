@@ -329,7 +329,9 @@ label { font-size: 13px; color: var(--muted); }
 .panel:not(.side-drawer) .tabs .small { display: none; }
 .composer > p { margin: 0; }
 .composer textarea { field-sizing: content; max-height: 200px; resize: none; }
-.blind-option { display: flex; flex: 1 1 180px; max-width: max-content; align-items: center; gap: 8px; min-height: 44px; color: var(--text); cursor: pointer; }
+/* Ancho fijo: si cambiara con el motivo, el campo saltaría al empezar y al terminar cada turno. */
+.blind-slot { flex: 0 1 190px; min-width: 0; }
+.blind-option { display: flex; width: fit-content; align-items: center; gap: 8px; min-height: 44px; color: var(--text); cursor: pointer; }
 .blind-option:has(:disabled) { color: var(--muted); cursor: default; }
 .repo-readers label, .rule-check { display: flex; align-items: center; gap: 8px; min-height: 32px; color: var(--text); font-weight: 600; cursor: pointer; }
 .repo-readers label:has(:disabled), .rule-check:has(:disabled) { cursor: default; opacity: 0.5; }
