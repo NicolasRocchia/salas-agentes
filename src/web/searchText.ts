@@ -17,11 +17,11 @@ export function readMessage(message: Element): MessageText {
   const parts: Part[] = [];
   let text = '';
   let block: Element | null = null;
-  for (const root of message.querySelectorAll('.message-author > span:first-child, .message-body')) {
+  for (const root of message.querySelectorAll('.message-author > span:first-child, .message-body, .message-ask')) {
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
     for (let node = walker.nextNode() as Text | null; node; node = walker.nextNode() as Text | null) {
       const parent = node.parentElement!;
-      if (parent.closest('button')) continue;
+      if (parent.closest('button, .ask-state')) continue;
       const own = parent.closest(BLOCKS);
       // Dos párrafos seguidos no forman una palabra.
       if (text && own !== block) text += '\n';

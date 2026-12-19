@@ -110,6 +110,8 @@ export const pauseRoom = (roomId: string) => request<Room>(`/api/rooms/${roomId}
 
 export const resumeRoom = (roomId: string) => request<Room>(`/api/rooms/${roomId}/resume`, {});
 
+export const closeAsks = (roomId: string, seqs: number[]) => request<Room>(`/api/rooms/${roomId}/asks/done`, { seqs });
+
 export const cutTurn = (roomId: string, turnId: string) =>
   request<Room>(`/api/rooms/${roomId}/turns/${turnId}/cut`, {});
 

@@ -1,4 +1,4 @@
-import type { Person, RoomEvent, Run } from '../shared/types.ts';
+import type { Ask, Person, RoomEvent, Run } from '../shared/types.ts';
 import { SYSTEM_ID } from './db.ts';
 
 export const kindOf = (participant: Person | undefined) =>
@@ -13,6 +13,8 @@ export const describeRun = (run: Run, repoVersion: number) => ({
   same_changes_as_now: run.repoVersion === repoVersion,
 });
 
+export const describeAsk = ({ seq, text }: Ask) => ({ seq, ask: text });
+
 export function describeEvents(people: Person[], agentId: string, events: RoomEvent[]) {
   const byId = new Map(people.map((person) => [person.id, person]));
   return events.map((event) => ({
@@ -26,6 +28,7 @@ export function describeEvents(people: Person[], agentId: string, events: RoomEv
     ...(event.blind && { blind: true }),
     ...(event.document && event.document),
     ...(event.body !== null && { [event.document ? 'reason' : 'body']: event.body }),
+    ...(event.ask !== null && { ask: event.ask }),
     ...(event.attachments.length > 0 && { attachments: event.attachments }),
     ...(event.mentions.length > 0 && {
       mentions: event.mentions.map((id) => byId.get(id)?.name ?? id),

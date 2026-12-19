@@ -332,6 +332,7 @@ export class Moderator {
         this.#documents.summary(room.id),
         this.#changes.summary(room.id),
         this.#runs.recent(room.id),
+        this.#rooms.askForTurn(turn),
       ),
       model: agent.model,
       workdir: this.#rooms.workdir(room.id),

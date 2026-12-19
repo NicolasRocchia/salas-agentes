@@ -221,6 +221,26 @@ export async function createApp(options: AppOptions): Promise<FastifyInstance> {
     },
   );
 
+  app.post<{ Params: { id: string }; Body: { seqs: number[] } }>(
+    '/api/rooms/:id/asks/done',
+    {
+      schema: {
+        body: {
+          type: 'object',
+          required: ['seqs'],
+          properties: {
+            seqs: { type: 'array', minItems: 1, maxItems: 100, items: { type: 'integer', minimum: 1, maximum: Number.MAX_SAFE_INTEGER } },
+          },
+        },
+      },
+    },
+    async (request) => {
+      const { id } = rooms.find(request.params.id);
+      rooms.closeAsks(id, request.body.seqs);
+      return rooms.find(id);
+    },
+  );
+
   // En un contexto propio: el cuerpo binario de 5 MB vale solo para subir imágenes.
   await app.register(async (uploads) => {
     uploads.setErrorHandler((error: Error & { code?: string }, _request, reply) => {

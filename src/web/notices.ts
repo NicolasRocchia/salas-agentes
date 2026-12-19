@@ -2,7 +2,7 @@ import { passedName, passesNote } from '../shared/passes.ts';
 import type { RoomEvent } from '../shared/types.ts';
 
 export function describeNotice({ type, authorName, body, document, readsRepo }: RoomEvent): string | null {
-  if (type === 'repo_edit') return null;
+  if (type === 'repo_edit' || type === 'ask_done') return null;
   if (type === 'join') return readsRepo ? `${authorName} entró a la sala. Puede leer el repo.` : `${authorName} entró a la sala`;
   if (!document) return body;
   const place = document.section === null ? 'el documento' : `la sección ${document.section}`;

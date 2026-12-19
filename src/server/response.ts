@@ -1,7 +1,7 @@
 // Codex recorta el medio de lo que pasa de 10.000 tokens, que cuenta como bytes / 4 del texto serializado dos veces.
 export const MAX_RESPONSE_BYTES = 36_000;
 // Lugar para los campos que rodean al contenido.
-export const ENVELOPE_BYTES = 1_000;
+export const ENVELOPE_BYTES = 1_500;
 
 export const sizeOf = (value: unknown) => Buffer.byteLength(JSON.stringify(JSON.stringify(value)));
 

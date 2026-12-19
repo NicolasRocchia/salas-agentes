@@ -26,6 +26,7 @@ const event = (type: EventType, authorName: string, fields: Partial<RoomEvent> =
   repoChanged: [],
   readsRepo: false,
   called: [],
+  ask: null,
   via: null,
   createdAt: '2026-12-18T12:00:00.000Z',
   ...fields,

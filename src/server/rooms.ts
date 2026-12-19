@@ -1,3 +1,4 @@
+import { AskLog, normalizeAsk } from './asks.ts';
 import { Attachments, type PreparedImage } from './attachments.ts';
 import { ExternalActivity } from './external-activity.ts';
 import { ExternalQuotas, type QuotaFreeze, type QuotaResource } from './external-quotas.ts';
@@ -5,7 +6,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdirSync, rmdirSync } from 'node:fs';
 import { join } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
-import type { BlindState, EventType, Participant, Person, Room, RoomEvent, RoomRules, RoomStatus, Run, Via } from '../shared/types.ts';
+import type { Ask, BlindState, EventType, Participant, Person, Room, RoomEvent, RoomRules, RoomStatus, Run, Via } from '../shared/types.ts';
 import { HUMAN_ID, SYSTEM_ID, transaction } from './db.ts';
 import { RequestError } from './errors.ts';
 import { mentionedKeys, nameKey } from '../shared/names.ts';
@@ -84,12 +85,16 @@ interface NewMessage {
   mentions?: string[];
   blind?: boolean;
   attachments?: string[];
+  ask?: string;
 }
+
+const withAsk = <T extends { ask?: string }>(message: T): T =>
+  message.ask === undefined ? message : { ...message, ask: normalizeAsk(message.ask) };
 
 type PostResult = { event: RoomEvent; created: boolean };
 type Rejection = { rejected: string; limitEvent: RoomEvent | null };
 
-type TurnReply = Pick<NewMessage, 'body' | 'mentions'> & { images?: { repo: string; images: PreparedImage[] } };
+type TurnReply = Pick<NewMessage, 'body' | 'mentions' | 'ask'> & { images?: { repo: string; images: PreparedImage[] } };
 
 export interface NewEvent {
   roomId: string;
@@ -136,11 +141,11 @@ const LIMIT_REACHED = 'Los agentes llegaron al tope de la ronda y la sala espera
 // Una pausa o un cambio de regla no justifican que un agente externo gaste un turno en leerlos.
 const WAKES_AGENTS = `e.type IN ('message', 'join')`;
 
-type EventRow = Omit<RoomEvent, 'mentions' | 'attachments' | 'document' | 'turn' | 'blind' | 'repoFiles' | 'repoChanged' | 'called' | 'via'> & { meta: string | null };
+type EventRow = Omit<RoomEvent, 'mentions' | 'attachments' | 'document' | 'turn' | 'blind' | 'repoFiles' | 'repoChanged' | 'called' | 'ask' | 'via'> & { meta: string | null };
 
 function toEvent(row: unknown): RoomEvent {
   const { meta, ...event } = row as EventRow;
-  const { mentions = [], attachments = [], version, section, turnId, agent, blind, repoFiles = [], repoChanged = [], called = [], via = null, readsRepo = false } = JSON.parse(meta ?? '{}');
+  const { mentions = [], attachments = [], version, section, turnId, agent, blind, repoFiles = [], repoChanged = [], called = [], ask = null, via = null, readsRepo = false } = JSON.parse(meta ?? '{}');
   return {
     ...event,
     mentions,
@@ -151,6 +156,7 @@ function toEvent(row: unknown): RoomEvent {
     repoFiles,
     repoChanged,
     called,
+    ask,
     via,
     readsRepo,
   };
@@ -167,6 +173,7 @@ interface Held {
   // Hasta dónde llegaba el aviso: con el cursor ahí o después, el agente ya lo leyó.
   upTo: number;
   body: string;
+  ask: string | null;
 }
 
 function takePage(
@@ -235,11 +242,13 @@ export class Rooms {
   readonly #blindRounds = new Map<string, BlindRound>();
   readonly #quotas = new ExternalQuotas();
 
+  readonly #asks: AskLog;
   readonly attachments: Attachments;
 
   constructor(db: DatabaseSync, workdirRoot: string) {
     this.#db = db;
     this.#workdirRoot = workdirRoot;
+    this.#asks = new AskLog(db);
     this.attachments = new Attachments(db);
     this.attachments.pruneUnsent();
   }
@@ -361,6 +370,44 @@ export class Rooms {
     this.#external.forget(roomId, agentId);
   }
 
+  closeAsks(roomId: string, seqs: number[]): void {
+    this.change(roomId, ({ asks, participants }) => {
+      const closed = asks.filter(({ seq }) => seqs.includes(seq));
+      if (closed.length === 0) return null;
+      const names = listFormat.format(closed.map(({ agentId }) => participants.find(({ id }) => id === agentId)!.name));
+      const body = closed.length === 1 ? `El pedido de ${names} está listo.` : `Los pedidos de ${names} están listos.`;
+      return { type: 'ask_done', author: HUMAN_ID, body, details: { closes: closed.map(({ seq }) => seq) } };
+    });
+  }
+
+  withdrawAsk(roomId: string, agentId: string, seq: number): void {
+    if (!this.#asks.wasOpenedBy(roomId, agentId, seq)) {
+      throw new RequestError(404, 'Ese seq no es de un pedido tuyo en esta sala. Tu pedido abierto, si tenés uno, figura en open_ask.');
+    }
+    this.change(roomId, ({ asks, participants }) => {
+      if (!asks.some((ask) => ask.seq === seq)) return null;
+      const { name } = participants.find(({ id }) => id === agentId)!;
+      return { type: 'ask_done', author: agentId, body: `${name} retiró su pedido.`, details: { closes: [seq] } };
+    });
+  }
+
+  withdrawAskInTurn(turn: Turn, seq: number): void {
+    requireOpen(turn);
+    this.withdrawAsk(turn.roomId, turn.agentId, seq);
+  }
+
+  askForTurn({ roomId, agentId, frontier }: Turn): Ask | null {
+    return this.#askOf(roomId, agentId, frontier);
+  }
+
+  askForExternal(roomId: string, agentId: string): Ask | null {
+    return this.#askOf(roomId, agentId, this.#visibleTo(roomId));
+  }
+
+  #askOf(roomId: string, agentId: string, upTo: number): Ask | null {
+    return this.#asks.open(roomId, upTo).find((ask) => ask.agentId === agentId) ?? null;
+  }
+
   everyone(roomId: string): Person[] {
     return this.#db
       .prepare(
@@ -391,7 +438,8 @@ export class Rooms {
   readonly #unblocked = new Map<string, number>();
   readonly #held = new Map<string, Held>();
 
-  postMessage(message: NewMessage): PostResult {
+  postMessage(sent: NewMessage): PostResult {
+    const message = withAsk(sent);
     const round = message.author === HUMAN_ID ? this.#blindRounds.get(message.roomId) : undefined;
     const started = { blind: null as BlindRound | null, closing: null as RoomEvent | null, newRound: false };
     const result = transaction(this.#db, (): PostResult | Rejection => {
@@ -399,7 +447,7 @@ export class Rooms {
       const previous = message.clientId && this.#findByClientId(message, message.clientId);
       if (previous) {
         const sameImages = String(previous.attachments.map(({ id }) => id)) === String(message.attachments ?? []);
-        if (previous.body !== message.body || previous.blind !== Boolean(message.blind) || !sameImages) {
+        if (previous.body !== message.body || previous.blind !== Boolean(message.blind) || previous.ask !== (message.ask ?? null) || !sameImages) {
           throw new RequestError(409, 'Ese client_id ya se usó con otro mensaje.');
         }
         return { event: previous, created: false };
@@ -421,7 +469,12 @@ export class Rooms {
         ...message,
         mentions,
         type: 'message',
-        details: { ...(convened && { blind: true }), called, ...(attached.length > 0 && { attachments: attached }) },
+        details: {
+          ...(convened && { blind: true }),
+          called,
+          ...(message.ask && { ask: message.ask }),
+          ...(attached.length > 0 && { attachments: attached }),
+        },
       });
       this.attachments.attach(ids, event.seq);
       if (convened) {
@@ -596,7 +649,8 @@ export class Rooms {
     return turn;
   }
 
-  answerTurn(turn: Turn, reply: TurnReply): RoomEvent {
+  answerTurn(turn: Turn, sent: TurnReply): RoomEvent {
+    const reply = withAsk(sent);
     const { event, created } = transaction(this.#db, () => {
       requireOpen(turn);
       const message: NewMessage = { ...reply, roomId: turn.roomId, author: turn.agentId, clientId: turn.id };
@@ -605,7 +659,7 @@ export class Rooms {
       if (previous) {
         const hashes = this.attachments.hashesOf(previous.attachments.map(({ id }) => id));
         const sameImages = String(hashes) === String(images.map(({ sha256 }) => sha256));
-        if (previous.body === reply.body && sameImages) return { event: previous, created: false };
+        if (previous.body === reply.body && previous.ask === (reply.ask ?? null) && sameImages) return { event: previous, created: false };
         throw new RequestError(409, 'Ya respondiste en este turno. Terminá sin agregar nada.');
       }
       if (turn.passed) throw new RequestError(409, 'Ya pasaste en este turno. Terminá sin agregar nada.');
@@ -618,7 +672,7 @@ export class Rooms {
       const mentions = this.#resolveMentions(room.participants, message);
       const called = calledBy(room, { author: turn.agentId, mentions, blind: turn.blind !== null });
       const attachments = images.map(({ id, mime, bytes }) => ({ id, mime, bytes }));
-      const details = { turnId: turn.id, blind: turn.blind?.question, called, ...(attachments.length > 0 && { attachments }) };
+      const details = { turnId: turn.id, blind: turn.blind?.question, called, ...(reply.ask && { ask: reply.ask }), ...(attachments.length > 0 && { attachments }) };
       const event = this.#insertEvent({ ...message, mentions, type: 'message', details });
       if (images.length > 0) this.attachments.saveSent(room.id, turn.agentId, images, event.seq);
       this.#markRead(turn);
@@ -1165,13 +1219,14 @@ export class Rooms {
     return this.attachments.read(roomId, id, this.#visibleTo(roomId), agentId);
   }
 
-  postAsExternal(message: NewMessage): PostResult | { missed: Page } {
+  postAsExternal(sent: NewMessage): PostResult | { missed: Page } {
+    const message = withAsk(sent);
     const missed = this.#missedBy(message);
     return missed ? { missed } : this.postMessage(message);
   }
 
   #missedBy(message: NewMessage): Page | null {
-    const { roomId, author, clientId, body } = message;
+    const { roomId, author, clientId, body, ask = null } = message;
     if (clientId !== undefined && this.#findByClientId(message, clientId)) return null;
     // Si está frenado, lo rechaza postMessage, que además registra el tope.
     if (this.blockedReason(this.#requireRoom(roomId), author)) return null;
@@ -1182,11 +1237,11 @@ export class Rooms {
     const key = `${roomId}:${author}`;
     const round = this.#roundStart(roomId);
     const held = this.#held.get(key);
-    const isRetry = held?.body === body && cursor < held.upTo;
+    const isRetry = held?.body === body && held.ask === ask && cursor < held.upTo;
     if (held?.round === round && !isRetry) return null;
 
     const page = this.pageForExternal(roomId, cursor);
-    this.#held.set(key, { round, upTo: page.nextCursor, body });
+    this.#held.set(key, { round, upTo: page.nextCursor, body, ask });
     return page;
   }
 
@@ -1288,7 +1343,7 @@ export class Rooms {
   }
 
   #toRoom(row: unknown): Room {
-    const { commitMessage, commitBy, ...room } = row as Omit<Room, 'paused' | 'rules' | 'roundMessages' | 'participants' | 'turn' | 'blind' | 'queue' | 'documentVersion' | 'lastMessageSeq' | 'lastMentionSeq' | 'commands' | 'run' | 'proposal'> & {
+    const { commitMessage, commitBy, ...room } = row as Omit<Room, 'paused' | 'rules' | 'roundMessages' | 'participants' | 'turn' | 'blind' | 'queue' | 'documentVersion' | 'lastMessageSeq' | 'lastMentionSeq' | 'commands' | 'run' | 'proposal' | 'asks'> & {
       paused: number;
       rules: string;
       commitMessage: string | null;
@@ -1331,6 +1386,7 @@ export class Rooms {
       commands: this.#acceptedCommands(room.id, room.repo),
       run: run ?? null,
       proposal: commitMessage !== null && commitBy !== null ? { message: commitMessage, by: commitBy } : null,
+      asks: this.#asks.open(room.id),
       roundMessages: this.#agentMessagesInRound(room.id),
       participants: participants.map(({ readsRepo, ...participant }) => ({
         ...participant,

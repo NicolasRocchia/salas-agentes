@@ -12,8 +12,12 @@ import { RunCard } from './RunCard.tsx';
 import { firstNewSeq, isForYou, lastShownSeq } from './unread.ts';
 import { StatusBar } from './StatusBar.tsx';
 import { useAction } from './useAction.ts';
+import { isAskOpen } from './yourTurn.ts';
+import { YourTurnBar } from './YourTurnBar.tsx';
 
 const END_MARGIN = 16;
+// Lo que ocupa «Mensajes nuevos», que flota sobre el final del chat.
+const JUMP_HEIGHT = 56;
 const timeFormat = new Intl.DateTimeFormat('es-AR', { hour: '2-digit', minute: '2-digit' });
 const dateTimeFormat = new Intl.DateTimeFormat('es-AR', { dateStyle: 'short', timeStyle: 'short' });
 
@@ -99,6 +103,30 @@ export function Chat({ room, events, panelOpen, sidebarButton, greeting, onGreet
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [covered]);
+
+  const [asked, setAsked] = useState<{ seq: number } | null>(null);
+  const loaded = events !== undefined;
+  const goToRef = useRef<number | null>(null);
+  const showAsked = (seq: number) => {
+    goToRef.current = seq;
+    setOpened((before) => ({ ...before, [seq]: true }));
+    setAsked({ seq });
+  };
+  useEffect(() => {
+    // Un cuadro después: desplegar un mensaje largo le suma el botón «Ver menos» y corre el pedido.
+    const waiting = requestAnimationFrame(() => {
+      const scroller = scrollRef.current;
+      const message = goToRef.current && scroller?.querySelector<HTMLElement>(`[data-seq="${goToRef.current}"]`);
+      if (!message) return;
+      goToRef.current = null;
+      const frame = scroller!.getBoundingClientRect();
+      const toTop = message.getBoundingClientRect().top - frame.top - END_MARGIN;
+      const toAsk = message.querySelector('.message-ask')!.getBoundingClientRect().bottom - frame.bottom + JUMP_HEIGHT;
+      scroller!.scrollTop = Math.min(-1, scroller!.scrollTop + Math.max(toTop, toAsk));
+      message.focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(waiting);
+  }, [asked, loaded]);
 
   const shownUpTo = useMemo(() => lastShownSeq(events), [events]);
   const markReadRef = useRef(() => {});
@@ -202,6 +230,8 @@ export function Chat({ room, events, panelOpen, sidebarButton, greeting, onGreet
                 }
                 forYou={isForYou(event, answeredUpTo)}
                 found={event.seq === found?.seq}
+                askOpen={event.ask !== null && isAskOpen(room, event.seq)}
+                asked={event.seq === asked?.seq}
               />
             </Fragment>
           ))}
@@ -220,6 +250,7 @@ export function Chat({ room, events, panelOpen, sidebarButton, greeting, onGreet
       )}
       <RunCard room={room} onShowChanges={onShowChanges} />
       <StatusBar room={room} />
+      <YourTurnBar room={room} onShowChanges={onShowChanges} onShowMessage={showAsked} />
       <Composer
         room={room}
         prepared={prepared}
@@ -309,13 +340,15 @@ interface EventItemProps {
   onOpen: (open: boolean) => void;
   forYou: boolean;
   found: boolean;
+  askOpen: boolean;
+  asked: boolean;
   initials: string;
   agentName: string | undefined;
   onRetry: (() => Promise<unknown>) | null;
   onAddress: (() => void) | null;
 }
 
-function EventItem({ event, notice, people, foldable, open, onOpen, forYou, found, initials, agentName, onRetry, onAddress }: EventItemProps) {
+function EventItem({ event, notice, people, foldable, open, onOpen, forYou, found, askOpen, asked, initials, agentName, onRetry, onAddress }: EventItemProps) {
   const sentAt = new Date(event.createdAt);
   const color = event.authorColor ?? undefined;
   if (event.type !== 'message') {
@@ -338,8 +371,9 @@ function EventItem({ event, notice, people, foldable, open, onOpen, forYou, foun
   }
   return (
     <article
-      className={`message${event.author === 'human' ? ' own' : forYou ? ' for-you' : ''}${found ? ' found' : ''}`}
+      className={`message${event.author === 'human' ? ' own' : forYou ? ' for-you' : ''}${found || (asked && askOpen) ? ' found' : ''}`}
       data-seq={event.seq}
+      tabIndex={asked ? -1 : undefined}
     >
       <div className="avatar" style={{ background: color }} aria-hidden="true">{initials}</div>
       <div className="message-content">
@@ -359,6 +393,11 @@ function EventItem({ event, notice, people, foldable, open, onOpen, forYou, foun
           <div className="message-images">
             {event.attachments.map(({ id }) => <AttachedImage key={id} url={attachmentUrl(event.roomId, id)} />)}
           </div>
+        )}
+        {event.ask !== null && (
+          <p className={askOpen ? 'message-ask' : 'message-ask closed'}>
+            <strong>Te pide:</strong> <bdi>{event.ask}</bdi>{!askOpen && <span className="ask-state"> · Cerrado</span>}
+          </p>
         )}
       </div>
     </article>

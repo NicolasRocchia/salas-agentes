@@ -49,6 +49,7 @@ export type EventType =
   | 'run_end'
   | 'role'
   | 'notice'
+  | 'ask_done'
   | 'doc_patch'
   | 'error';
 
@@ -110,6 +111,13 @@ export interface CommitProposal {
   by: string;
 }
 
+export interface Ask {
+  seq: number;
+  agentId: string;
+  text: string;
+  at: string;
+}
+
 export interface FirstRoom {
   room: Room;
   agentName: string;
@@ -132,6 +140,7 @@ export interface Room {
   commands: string[];
   run: Run | null;
   proposal: CommitProposal | null;
+  asks: Ask[];
   repoVersion: number;
   pendingChanges: number;
   documentVersion: number;
@@ -164,6 +173,7 @@ export interface RoomEvent {
   repoFiles: string[];
   repoChanged: string[];
   called: string[];
+  ask: string | null;
   via: Via | null;
   readsRepo: boolean;
   createdAt: string;
