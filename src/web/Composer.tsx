@@ -128,6 +128,7 @@ export function Composer({ room, prepared, greeting, onGreetingUsed, onSend }: C
     const inserted = before + left + text + right;
     if (inserted.length + after.length > MAX_MESSAGE_CHARS) {
       setProblem('No entra la mención: el mensaje ya tiene el largo máximo.');
+      inputRef.current?.focus();
       return;
     }
     setProblem('');
@@ -135,20 +136,19 @@ export function Composer({ room, prepared, greeting, onGreetingUsed, onSend }: C
     caretRef.current = inserted.length;
   };
 
+  const focusAt = (position: number) => {
+    inputRef.current?.focus();
+    inputRef.current?.setSelectionRange(position, position);
+  };
+
   const mention = (name: string) => {
-    const input = inputRef.current;
-    if (newMentions(draft, [`@${name}`]).length === 0) {
-      input?.focus();
-      input?.setSelectionRange(draft.length, draft.length);
-      return;
-    }
-    insertText(`@${name}`, input?.selectionStart ?? draft.length);
+    if (newMentions(draft, [`@${name}`]).length === 0) focusAt(draft.length);
+    else insertText(`@${name}`, inputRef.current?.selectionStart ?? draft.length);
   };
 
   useLayoutEffect(() => {
     if (caretRef.current === null) return;
-    inputRef.current?.focus();
-    inputRef.current?.setSelectionRange(caretRef.current, caretRef.current);
+    focusAt(caretRef.current);
     caretRef.current = null;
   }, [draft]);
 
@@ -158,6 +158,7 @@ export function Composer({ room, prepared, greeting, onGreetingUsed, onSend }: C
     usedRef.current = prepared.length;
     const fresh = newMentions(draft, pending);
     if (fresh.length > 0) insertText(fresh.join(' '), draft.length);
+    else focusAt(draft.length);
   }, [prepared, sending]);
 
   const send = async () => {

@@ -9,39 +9,46 @@ import { cutTurn, removeAgent, setMuted, setReadsRepo, setRules } from './api.ts
 import { ChangesTab } from './ChangesTab.tsx';
 import { Elapsed } from './Elapsed.tsx';
 import { DocumentTab } from './DocumentTab.tsx';
+import type { PanelTab } from './panelTab.ts';
+import { PendingTab } from './PendingTab.tsx';
 import { describePresence } from './presence.ts';
 import { Repo } from './Repo.tsx';
 import { useAction } from './useAction.ts';
 import { useNow } from './useNow.ts';
+import { pendingKeys, yourTurnOf } from './yourTurn.ts';
 
-export type PanelTab = 'agents' | 'document' | 'changes';
-
-const TABS: Record<PanelTab, string> = { agents: 'Agentes', document: 'Documento', changes: 'Cambios' };
+const TABS: Record<PanelTab, string> = { pending: 'Te toca', agents: 'Agentes', document: 'Documento', changes: 'Cambios' };
 
 interface RoomPanelProps {
   room: Room;
   tab: PanelTab;
   onTab: (tab: PanelTab) => void;
+  open: boolean;
   className: string;
   onClose: () => void;
+  onAnswer: (name: string) => void;
+  onShowMessage: (seq: number) => void;
 }
 
-export function RoomPanel({ room, tab: wantedTab, onTab, className, onClose }: RoomPanelProps) {
+export function RoomPanel({ room, tab: wantedTab, onTab, open, className, onClose, onAnswer, onShowMessage }: RoomPanelProps) {
   const tabs = (Object.keys(TABS) as PanelTab[]).filter(
     (id) => id !== 'changes' || room.editor !== null || room.pendingChanges > 0,
   );
   const tab = tabs.includes(wantedTab) ? wantedTab : 'agents';
+  const waiting = pendingKeys(yourTurnOf(room)).length;
+  const goTo = (next: PanelTab) => {
+    onTab(next);
+    document.getElementById(`tab-${next}`)?.focus();
+  };
   const onTabKey = (event: KeyboardEvent) => {
     const at = tabs.indexOf(tab);
     const target = { ArrowRight: at + 1, ArrowLeft: at - 1, Home: 0, End: -1 }[event.key];
     if (target === undefined) return;
     event.preventDefault();
-    const next = tabs.at(target % tabs.length)!;
-    onTab(next);
-    document.getElementById(`tab-${next}`)?.focus();
+    goTo(tabs.at(target % tabs.length)!);
   };
   return (
-    <aside id="room-panel" className={`panel${className}`} aria-label="Agentes, documento y cambios">
+    <aside id="room-panel" className={`panel${className}`} aria-label="Te toca, agentes, documento y cambios">
       <div className="tabs">
         <div className="tab-list" role="tablist" aria-label="Panel de la sala" onKeyDown={onTabKey}>
           {tabs.map((id) => (
@@ -54,13 +61,16 @@ export function RoomPanel({ room, tab: wantedTab, onTab, className, onClose }: R
               aria-controls="panel-content"
               onClick={() => onTab(id)}
             >
-              {TABS[id]}{id === 'changes' && room.pendingChanges > 0 && ` (${room.pendingChanges})`}
+              {TABS[id]}{id === 'pending' && waiting > 0 && <span className="tab-count"> {waiting}</span>}
             </button>
           ))}
         </div>
         <button className="small" title="Ocultar el panel (Ctrl+Alt+B)" onClick={onClose}>Cerrar</button>
       </div>
       <div id="panel-content" className="panel-content" role="tabpanel" aria-labelledby={`tab-${tab}`}>
+        {tab === 'pending' && open && (
+          <PendingTab room={room} onAnswer={onAnswer} onShowMessage={onShowMessage} onShowChanges={() => goTo('changes')} />
+        )}
         {tab === 'agents' && <AgentsTab room={room} />}
         {tab === 'document' && <DocumentTab room={room} />}
         {tab === 'changes' && <ChangesTab room={room} />}

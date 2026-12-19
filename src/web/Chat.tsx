@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
 import type { Room, RoomEvent, Via } from '../shared/types.ts';
 import { AddAgentDialog } from './AddAgent.tsx';
 import { attachmentUrl, pauseRoom, resumeRoom, retryTurn, stopRoom } from './api.ts';
@@ -23,7 +23,13 @@ const JUMP_HEIGHT = 56;
 const timeFormat = new Intl.DateTimeFormat('es-AR', { hour: '2-digit', minute: '2-digit' });
 const dateTimeFormat = new Intl.DateTimeFormat('es-AR', { dateStyle: 'short', timeStyle: 'short' });
 
+export interface ChatHandle {
+  showMessage: (seq: number) => void;
+  answer: (name: string) => void;
+}
+
 interface ChatProps {
+  ref: Ref<ChatHandle>;
   room: Room;
   events: RoomEvent[] | undefined;
   panelOpen: boolean;
@@ -34,10 +40,10 @@ interface ChatProps {
   onRead: (roomId: string, seq: number) => void;
   covered: boolean;
   onTogglePanel: () => void;
-  onShowChanges: () => void;
+  onShowPending: () => void;
 }
 
-export function Chat({ room, events, panelOpen, sidebarButton, greeting, onGreetingUsed, read, onRead, covered, onTogglePanel, onShowChanges }: ChatProps) {
+export function Chat({ ref, room, events, panelOpen, sidebarButton, greeting, onGreetingUsed, read, onRead, covered, onTogglePanel, onShowPending }: ChatProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const [prepared, setPrepared] = useState<string[]>([]);
   const [addingAgent, setAddingAgent] = useState(false);
@@ -131,6 +137,11 @@ export function Chat({ room, events, panelOpen, sidebarButton, greeting, onGreet
     });
     return () => cancelAnimationFrame(waiting);
   }, [asked, loaded]);
+  useImperativeHandle(
+    ref,
+    () => ({ showMessage: showAsked, answer: (name) => setPrepared((before) => [...before, `@${name},`]) }),
+    [],
+  );
 
   const shownUpTo = useMemo(() => lastShownSeq(events), [events]);
   const markReadRef = useRef(() => {});
@@ -255,9 +266,9 @@ export function Chat({ room, events, panelOpen, sidebarButton, greeting, onGreet
           ↓ Mensajes nuevos
         </button>
       )}
-      <RunCard room={room} onShowChanges={onShowChanges} />
+      {room.run?.state === 'running' && <RunCard room={room} run={room.run} />}
       <StatusBar room={room} />
-      <YourTurnBar room={room} onShowChanges={onShowChanges} onShowMessage={showAsked} />
+      {!panelOpen && <YourTurnBar room={room} onOpen={onShowPending} />}
       <Composer
         room={room}
         prepared={prepared}

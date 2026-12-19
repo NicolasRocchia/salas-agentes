@@ -1,0 +1,82 @@
+import { useLayoutEffect, useRef } from 'react';
+import type { Room } from '../shared/types.ts';
+import { closeAsks } from './api.ts';
+import { describeMoment } from './days.ts';
+import { RunRequest } from './RunRequest.tsx';
+import { useAction } from './useAction.ts';
+import { useToday } from './useNow.ts';
+import { useSettledClicks } from './useSettledClicks.ts';
+import { describeFiles, pendingKeys, yourTurnOf } from './yourTurn.ts';
+
+interface PendingTabProps {
+  room: Room;
+  onAnswer: (name: string) => void;
+  onShowMessage: (seq: number) => void;
+  onShowChanges: () => void;
+}
+
+function sectionWithFocus(list: HTMLElement | null): number | null {
+  const focused = document.activeElement;
+  if (!list?.contains(focused)) return null;
+  return Math.max(0, [...list.querySelectorAll('section')].findIndex((section) => section.contains(focused)));
+}
+
+export function PendingTab({ room, onAnswer, onShowMessage, onShowChanges }: PendingTabProps) {
+  const { busy, problem, run: act } = useAction();
+  const today = useToday();
+  const listRef = useRef<HTMLDivElement>(null);
+  const pending = yourTurnOf(room);
+  const { run, asks, files } = pending;
+  const shown = pendingKeys(pending).join();
+  const ignoreUnsettled = useSettledClicks(listRef);
+  // Se mira antes de que React quite la sección: después, el foco ya se perdió.
+  const focusedAt = sectionWithFocus(listRef.current);
+
+  useLayoutEffect(() => {
+    const list = listRef.current!;
+    if (focusedAt === null || list.contains(document.activeElement)) return;
+    const sections = list.querySelectorAll('section');
+    if (sections.length > 0) sections[Math.min(focusedAt, sections.length - 1)]!.focus();
+    else {
+      document.getElementById('tab-pending')?.focus();
+      // Con el panel encima de la charla el campo no recibe foco, y queda en la pestaña.
+      document.querySelector<HTMLElement>('.composer textarea')?.focus();
+    }
+  }, [shown]);
+
+  const done = (seqs: number[]) => {
+    if (!busy) void act(() => closeAsks(room.id, seqs));
+  };
+
+  return (
+    <div className="pending" ref={listRef} onClickCapture={ignoreUnsettled}>
+      {run && <RunRequest key={run.id} room={room} run={run} onShowChanges={onShowChanges} />}
+      {asks.map(({ seq, name, text, at }) => (
+        <section key={seq} aria-label={`Pedido de ${name}`} tabIndex={-1}>
+          <p>
+            <strong>{name} te pide:</strong> <bdi>{text}</bdi>{' '}
+            <time className="muted" dateTime={at}>{describeMoment(Date.parse(at), today)}</time>
+          </p>
+          <div className="pending-actions">
+            <button className="secondary" aria-label={`Responder a ${name}`} onClick={() => onAnswer(name)}>Responder</button>
+            <button className="plain" aria-label={`Ver el mensaje de ${name}`} onClick={() => onShowMessage(seq)}>Ver</button>
+            <button className="plain" aria-label={`Listo, el pedido de ${name}`} aria-disabled={busy} onClick={() => done([seq])}>Listo</button>
+          </div>
+        </section>
+      ))}
+      {asks.length > 1 && (
+        <div className="pending-all">
+          <button className="plain" aria-disabled={busy} onClick={() => done(asks.map(({ seq }) => seq))}>Listo todo</button>
+        </div>
+      )}
+      {files > 0 && (
+        <section className="pending-files" aria-label="Archivos para aplicar" tabIndex={-1}>
+          <span>{describeFiles(files)}</span>
+          <button className="secondary" onClick={onShowChanges}>Revisar</button>
+        </section>
+      )}
+      {problem && <p className="error" role="alert">{problem}</p>}
+      {shown === '' && <p className="muted">Nada por ahora.</p>}
+    </div>
+  );
+}

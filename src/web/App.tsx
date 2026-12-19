@@ -1,15 +1,16 @@
 import { useEffect, useRef, useState, type MouseEvent } from 'react';
 import type { AdapterId } from '../shared/adapters.ts';
 import { createFirstRoom, Refusal } from './api.ts';
-import { Chat } from './Chat.tsx';
+import { Chat, type ChatHandle } from './Chat.tsx';
 import { RoomList } from './RoomList.tsx';
-import { RoomPanel, type PanelTab } from './RoomPanel.tsx';
+import { RoomPanel } from './RoomPanel.tsx';
 import { unreadOf } from './unread.ts';
 import { useLiveRooms } from './useLiveRooms.ts';
+import { usePanelTab } from './usePanelTab.ts';
 import { useReads } from './useReads.ts';
 import { useSide } from './useSide.ts';
 import { Welcome, type Trial } from './Welcome.tsx';
-import { rowSummary } from './yourTurn.ts';
+import { announce, pendingKeys, rowSummary, yourTurnOf } from './yourTurn.ts';
 
 const LAST_ROOM = 'ultima-sala';
 const readHash = () => location.hash.slice(1);
@@ -20,7 +21,6 @@ export function App() {
   const [selectedId, setSelectedId] = useState(() => readHash() || localStorage.getItem(LAST_ROOM));
   const sidebar = useSide('salas-ocultas', 800);
   const panel = useSide('panel-oculto', 1200);
-  const [panelTab, setPanelTab] = useState<PanelTab>('agents');
   const [trial, setTrial] = useState<Trial | null>(null);
   const [trialProblem, setTrialProblem] = useState('');
   const [greeting, setGreeting] = useState<{ roomId: string; text: string } | null>(null);
@@ -30,6 +30,9 @@ export function App() {
   roomsRef.current = rooms;
   const activeRoom = trial ? undefined : (rooms?.find((room) => room.id === selectedId) ?? rooms?.[0]);
   const activeId = activeRoom?.id;
+  const pending = activeRoom && yourTurnOf(activeRoom);
+  const { tab, pick } = usePanelTab(activeId, pending ? pendingKeys(pending) : []);
+  const chatRef = useRef<ChatHandle>(null);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -103,19 +106,24 @@ export function App() {
   };
   const drawer = !sidebar.docked && sidebar.open ? 'room-list' : !panel.docked && panel.open ? 'room-panel' : null;
   const previousDrawerRef = useRef<string | null>(null);
-  const focusComposerRef = useRef(false);
+  const focusNextRef = useRef<string | null>(null);
+  const leavePanel = (target: string) => {
+    if (panel.docked) return;
+    focusNextRef.current = target;
+    panel.setOpen(false);
+  };
 
   useEffect(() => {
     const previous = previousDrawerRef.current;
     previousDrawerRef.current = drawer;
-    const selector = drawer
-      ? `#${drawer} :is(button, input, textarea, select, a[href]):not(:disabled, [tabindex="-1"])`
-      : focusComposerRef.current
-        ? '.composer textarea'
-        : previous && `[aria-controls="${previous}"]`;
-    focusComposerRef.current = false;
+    const selector =
+      focusNextRef.current ??
+      (drawer
+        ? `#${drawer} :is(button, input, textarea, select, a[href]):not(:disabled, [tabindex="-1"])`
+        : previous && `[aria-controls="${previous}"]`);
+    focusNextRef.current = null;
     if (selector) document.querySelector<HTMLElement>(selector)?.focus();
-  }, [drawer]);
+  }, [drawer, panel.open]);
 
   const shortcutsRef = useRef({ toggleSidebar, togglePanel, closeDrawers });
   shortcutsRef.current = { toggleSidebar, togglePanel, closeDrawers };
@@ -175,6 +183,7 @@ export function App() {
 
   return (
     <div className="layout" onClickCapture={ignoreRepeatedClick}>
+      <div className="sr-only" role="status">{pending && announce(pending)}</div>
       {drawer && <div className="side-backdrop" onClick={closeDrawers} />}
       <RoomList
         className={sidebar.className}
@@ -189,7 +198,7 @@ export function App() {
           location.hash = id;
           setSelectedId(id);
           if (!sidebar.docked) {
-            focusComposerRef.current = sidebar.open;
+            if (sidebar.open) focusNextRef.current = '.composer textarea';
             sidebar.setOpen(false);
           }
         }}
@@ -200,7 +209,7 @@ export function App() {
           location.hash = room.id;
           setSelectedId(room.id);
           if (!sidebar.docked) {
-            focusComposerRef.current = sidebar.open;
+            if (sidebar.open) focusNextRef.current = '.composer textarea';
             sidebar.setOpen(false);
           }
         }}
@@ -214,6 +223,7 @@ export function App() {
         {activeRoom ? (
           <Chat
             key={activeRoom.id}
+            ref={chatRef}
             room={activeRoom}
             events={eventsByRoom[activeRoom.id]}
             panelOpen={panel.open}
@@ -224,9 +234,10 @@ export function App() {
             onRead={markRead}
             covered={drawer !== null}
             onTogglePanel={togglePanel}
-            onShowChanges={() => {
-              setPanelTab('changes');
-              if (!panel.open) togglePanel();
+            onShowPending={() => {
+              pick('pending');
+              focusNextRef.current = '#tab-pending';
+              togglePanel();
             }}
           />
         ) : (
@@ -250,10 +261,19 @@ export function App() {
         <RoomPanel
           key={activeRoom.id}
           room={activeRoom}
-          tab={panelTab}
-          onTab={setPanelTab}
+          tab={tab}
+          onTab={pick}
+          open={panel.open}
           className={panel.className}
           onClose={() => panel.setOpen(false)}
+          onAnswer={(name) => {
+            leavePanel('.composer textarea');
+            chatRef.current?.answer(name);
+          }}
+          onShowMessage={(seq) => {
+            leavePanel('.messages');
+            chatRef.current?.showMessage(seq);
+          }}
         />
       )}
     </div>

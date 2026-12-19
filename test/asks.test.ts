@@ -5,7 +5,7 @@ import { normalizeAsk, openAsks, type AskChange } from '../src/server/asks.ts';
 import { openDatabase, transaction } from '../src/server/db.ts';
 import { MAX_RESPONSE_BYTES, sizeOf } from '../src/server/response.ts';
 import { Rooms } from '../src/server/rooms.ts';
-import { announce, isAskOpen, rowSummary, summarize, yourTurnOf } from '../src/web/yourTurn.ts';
+import { announce, isAskOpen, pendingKeys, rowSummary, summarize, yourTurnOf } from '../src/web/yourTurn.ts';
 import { setUp as setUpRoom, type Json } from './moderator-setup.ts';
 
 async function setUp(t: TestContext) {
@@ -289,17 +289,23 @@ test('una transacción deshecha no deja un pedido, aunque se reutilice su seq', 
   }
 });
 
-test('la barra resume lo que espera a la persona', () => {
+test('la línea sobre el campo resume lo que espera a la persona', () => {
   const participants = [{ id: 'ana', name: 'Ana' }, { id: 'beto', name: 'Beto' }] as never;
   const ask = (seq: number, agentId: string, text: string) => ({ seq, agentId, text, at: '' });
-  const room = { participants, asks: [], pendingChanges: 0, editor: 'ana', turn: null };
+  const room = { participants, asks: [], pendingChanges: 0, editor: 'ana', turn: null, run: null };
   assert.equal(summarize(yourTurnOf(room)), '');
   assert.equal(announce(yourTurnOf(room)), '');
   assert.equal(summarize(yourTurnOf({ ...room, pendingChanges: 1 })), '1 archivo para aplicar');
   const one = { ...room, pendingChanges: 9, asks: [ask(1, 'ana', 'Elegir A o B')] };
-  assert.equal(summarize(yourTurnOf(one)), '9 archivos para aplicar · Ana te pide: Elegir A o B');
+  assert.equal(summarize(yourTurnOf(one)), 'Ana te pide: Elegir A o B · 9 archivos para aplicar');
   assert.equal(announce(yourTurnOf(one)), announce(yourTurnOf({ ...one, pendingChanges: 10 })));
   assert.equal(summarize(yourTurnOf({ ...one, turn: { id: 't', agentId: 'ana', startedAt: '' } })), 'Ana te pide: Elegir A o B');
+  const asking = { ...one, run: { id: 'corrida', state: 'pending', requesterName: 'Beto' } as never };
+  const running = { ...one, run: { state: 'running', requesterName: 'Beto' } as never };
+  assert.equal(summarize(yourTurnOf(asking)), 'Beto pide correr un comando · Ana te pide: Elegir A o B · 9 archivos para aplicar');
+  assert.match(announce(yourTurnOf(asking)), /^Te toca a vos: Beto pide correr un comando\. /);
+  assert.equal(summarize(yourTurnOf(running)), summarize(yourTurnOf(one)), 'una corrida en curso no espera a nadie');
+  assert.deepEqual([room, one, asking, running].map((each) => pendingKeys(yourTurnOf(each))), [[], ['1', 'files'], ['corrida', '1', 'files'], ['1', 'files']]);
   const two = { ...room, asks: [ask(1, 'ana', 'x'), ask(2, 'beto', 'y')] };
   assert.equal(summarize(yourTurnOf(two)), '2 pedidos: Ana y Beto');
   assert.deepEqual([1, 3, 8].map((seq) => isAskOpen({ asks: two.asks, lastMessageSeq: 7 }, seq)), [true, false, true]);
