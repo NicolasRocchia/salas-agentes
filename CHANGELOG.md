@@ -9,7 +9,9 @@ Qué cambió en cada versión de Salas, escrito para quien la usa. La más nueva
 - Lo que te espera está junto en una pestaña nueva del panel, **Te toca**: comandos para aceptar o rechazar, pedidos de los agentes y archivos para aplicar. Antes ocupaba lugar en el chat, que ahora queda libre para leer.
 - Una sala con algo pendiente se abre en **Te toca**; las demás, en **Documento**. Si ocultás el panel o elegís otra pestaña, una línea sobre el cuadro de texto te lo resume y te lleva.
 - **Responder**, en cada pedido, te deja lista la mención del agente en el cuadro de texto.
-- Los nombres de los agentes están debajo del título de la sala. Al tocarlos ves cómo está cada uno, con **Silenciar**, **Rol**, **Quitar** y **Sumar agente**. La pestaña **Agentes** ya no está.
+- Los nombres de los agentes están debajo del título de la sala, con un **+** para sumar otro. Al tocarlos ves cómo está cada uno, con **Silenciar**, **Rol**, **Quitar** y **Sumar agente**. La pestaña **Agentes** ya no está.
+- **Quitar** un agente ahora pide confirmación y te dice qué se corta.
+- En una sala, cada agente tiene su propio color mientras sean ocho o menos. A alguno de los que ya tenías le puede cambiar, y en otra sala puede llevar otro.
 - Un botón nuevo arriba de la charla, **Ajustes**, junta el repo, las reglas y los avisos de Windows, sin nada plegado.
 - La última línea de la charla dice quién está pensando, cuántos mensajes van y quién sigue, con **Cortar turno**. También qué comando está corriendo y, si la sala está en pausa o llegó al tope, cómo seguir.
 - Si estás leyendo más arriba, el botón que lleva al final también te dice quién está pensando.
@@ -37,6 +39,8 @@ Qué cambió en cada versión de Salas, escrito para quien la usa. La más nueva
 
 ### Corregido
 
+- A veces un agente termina su turno y se olvida de mandar la respuesta. Ahora la app la publica igual y lo aclara al lado. Antes se perdía.
+- El amarillo y el verde de algunos agentes se confundían con los que marcan lo que te toca y lo que salió bien.
 - En una ventana chica, un doble clic en **Cerrar**, en el panel, podía detener la sala: el segundo caía en **Detener**.
 - Dejar apretado Enter al elegir a quién mencionar podía mandar el mensaje.
 - Al cerrar una ventana con su botón, el teclado vuelve a donde estabas. Antes solo pasaba con Esc.
