@@ -1,8 +1,10 @@
-import type { Room, Run } from '../shared/types.ts';
+import type { PendingChange, Room, Run } from '../shared/types.ts';
 import { answerRun, approveRun } from './api.ts';
 import { Command } from './Command.tsx';
 import { useAction } from './useAction.ts';
 import { useChanges } from './useChanges.ts';
+
+const MAX_LISTED = 8;
 
 interface RunRequestProps {
   room: Room;
@@ -14,6 +16,7 @@ export function RunRequest({ room, run, onShowChanges }: RunRequestProps) {
   const { busy, problem, run: act } = useAction();
   const { view, failed } = useChanges(room);
   const files = view?.files ?? [];
+  const listed = files.length > MAX_LISTED ? files.filter(({ sensitive }) => sensitive) : files;
   const stale = run.repoVersion !== room.repoVersion;
 
   const answer = (send: () => Promise<unknown>) => {
@@ -32,15 +35,12 @@ export function RunRequest({ room, run, onShowChanges }: RunRequestProps) {
           <p className="muted">
             Corre en una copia de tu carpeta como está ahora{view && files.length === 0 ? '. No hay cambios pendientes.' : ', más estos cambios:'}
           </p>
-          {files.length > 0 && (
-            <ul className="run-files">
-              {files.map(({ path, sensitive }) => (
-                <li key={path}>
-                  <span className="mono">{path}</span>
-                  {sensitive && <span className="sensitive"> · puede cambiar lo que se ejecuta: revisalo bien</span>}
-                </li>
-              ))}
-            </ul>
+          {listed.length > 0 && <RunFiles files={listed} />}
+          {listed.length < files.length && (
+            <details>
+              <summary>Ver los {files.length} archivos</summary>
+              <RunFiles files={files} />
+            </details>
           )}
           {failed && <p className="error" role="alert">No se pudieron leer los cambios.</p>}
           <p className="muted">Usa tu usuario de Windows: puede acceder a tus archivos y a internet.</p>
@@ -62,5 +62,18 @@ export function RunRequest({ room, run, onShowChanges }: RunRequestProps) {
         {files.length > 0 && <button className="plain" onClick={onShowChanges}>Ver cambios</button>}
       </div>
     </section>
+  );
+}
+
+function RunFiles({ files }: { files: PendingChange[] }) {
+  return (
+    <ul className="run-files">
+      {files.map(({ path, sensitive }) => (
+        <li key={path}>
+          <span className="mono">{path}</span>
+          {sensitive && <span className="sensitive"> · puede cambiar lo que se ejecuta: revisalo bien</span>}
+        </li>
+      ))}
+    </ul>
   );
 }
