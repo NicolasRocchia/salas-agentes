@@ -55,7 +55,7 @@ Después cerrá Salas y volvé a abrirla. Tus salas, mensajes y documentos queda
 
 Si venís de una versión anterior a la 0.5.0, corré `npm run acceso-directo` una vez para crear **Salas (proyecto)**. Después borrá el acceso directo **Salas** viejo, pero solo si su destino está en la carpeta de este repo: el de la app instalada se llama igual.
 
-Antes de la 0.5.0, la versión del repo y la instalada se presentaban igual ante Windows, y tocar un aviso de la instalada podía no hacer nada. Si te pasa, actualizá el repo y abrí Salas una vez desde ahí. Si ya no lo usás, borrá del menú Inicio el acceso directo **Electron**, pero solo si su destino está en la carpeta de este repo: otro proyecto puede tener uno con el mismo nombre.
+Antes de la 0.5.0, la versión del repo y la instalada se presentaban igual ante Windows, y tocar un aviso de la instalada podía no hacer nada. Si te pasa, borrá del menú Inicio el acceso directo **Electron**, pero solo si su destino está en la carpeta de este repo: otro proyecto puede tener uno con el mismo nombre. Si todavía usás la versión del repo, actualizala antes: una anterior lo vuelve a crear igual.
 
 ## Uso
 
