@@ -7,6 +7,7 @@ Qué cambió en cada versión de Salas, escrito para quien la usa. La más nueva
 ### Agregado
 
 - Al pie de la lista de salas, un enlace a Pelatech, que se abre en tu navegador.
+- Una línea sobre el cuadro de texto, **Te toca a vos**, junta los archivos para aplicar y lo que cada agente necesita de vos. Se abre para ver el detalle, ir al mensaje o marcarlo como listo.
 
 ### Cambiado
 
