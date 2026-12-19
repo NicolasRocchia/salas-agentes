@@ -1,10 +1,13 @@
 import { createHash } from 'node:crypto';
 import type { Connection, Difference } from '../../shared/connections.ts';
+import { CALL_LIMIT_SECONDS } from '../../shared/listening.ts';
 
 export interface Wanted {
   name: string;
   url: string;
 }
+
+const CLAUDE_TIMEOUT_MS = CALL_LIMIT_SECONDS * 1000;
 
 export interface CliOutput {
   exitCode: number | null;
@@ -90,7 +93,10 @@ export function readClaudeConfig(text: string | null, wanted: Wanted): Connectio
   const entry = servers[name];
   if (!isRecord(entry)) return different(entry, null, [], wanted);
   const fields = extra(entry, ['type', 'url']);
-  if (entry.type === 'http' && entry.url === url && fields.length === 0) return { state: 'same' };
+  if (entry.type === 'http' && entry.url === url) {
+    if (fields.length === 0) return { state: 'outdated' };
+    if (fields.length === 1 && entry.timeout === CLAUDE_TIMEOUT_MS) return { state: 'same' };
+  }
   return different(entry, entry, entry.type === 'http' ? fields : ['type', ...fields], wanted);
 }
 
@@ -120,8 +126,10 @@ export function readCodexGet({ exitCode, stdout, stderr }: CliOutput, wanted: Wa
   return different(entry, transport, shown, wanted);
 }
 
+// mcp add no tiene opción de plazo. Ninguno de los dos pisa una entrada que ya existe.
 export const CLAUDE_CONNECTION = {
-  add: ({ name, url }: Wanted) => ['mcp', 'add', '--scope', 'user', '--transport', 'http', name, url],
+  add: ({ name, url }: Wanted) => ['mcp', 'add-json', '--scope', 'user', name, JSON.stringify({ type: 'http', url, timeout: CLAUDE_TIMEOUT_MS })],
+  addPrevious: ({ name, url }: Wanted) => ['mcp', 'add', '--scope', 'user', '--transport', 'http', name, url],
   remove: ({ name }: Wanted) => ['mcp', 'remove', '--scope', 'user', name],
 };
 

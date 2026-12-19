@@ -103,7 +103,7 @@ export class Connections {
     return this.#once(adapter, `connect:${seen ?? ''}`, async () => {
       const { label } = ADAPTERS[adapter];
       const before = await this.#read(adapter);
-      if (before.state === 'same') return before;
+      if (before.state === 'same' || before.state === 'outdated') return before;
       if (before.state === 'missing-program') throw new RequestError(409, `Falta instalar ${label} en esta PC.`);
       if (before.state === 'unreadable') throw new RequestError(409, `No pude revisar la configuración de ${label}. No se cambió nada.`);
       if (before.state === 'different') {
@@ -114,12 +114,24 @@ export class Connections {
     });
   }
 
+  update(adapter: AdapterId): Promise<ProgramConnection> {
+    return this.#once(adapter, 'update', async () => {
+      const { label } = ADAPTERS[adapter];
+      const program = await this.#io.findProgram(adapter);
+      if (!program) throw new RequestError(409, `Falta instalar ${label} en esta PC.`);
+      const before = await this.#read(adapter);
+      if (before.state === 'same') return before;
+      if (before.state !== 'outdated') throw new RequestError(409, `La conexión de ${label} cambió mientras mirabas esto. No se cambió nada.`);
+      return this.#track(() => this.#replacePrevious(adapter, program));
+    });
+  }
+
   remove(adapter: AdapterId): Promise<ProgramConnection> {
     return this.#once(adapter, 'remove', async () => {
       const { label } = ADAPTERS[adapter];
       const before = await this.#read(adapter);
       if (before.state === 'absent') return before;
-      if (before.state !== 'same') throw new RequestError(409, `La conexión de ${label} no es la que escribe Salas. No se quitó nada.`);
+      if (before.state !== 'same' && before.state !== 'outdated') throw new RequestError(409, `La conexión de ${label} no es la que escribe Salas. No se quitó nada.`);
       return this.#write(adapter, (adapter === 'codex' ? CODEX_CONNECTION : CLAUDE_CONNECTION).remove(this.#wanted), 'absent');
     });
   }
@@ -136,14 +148,42 @@ export class Connections {
   async #write(adapter: AdapterId, args: string[], expected: 'same' | 'absent'): Promise<ProgramConnection> {
     const program = await this.#io.findProgram(adapter);
     if (!program) throw new RequestError(409, `Falta instalar ${ADAPTERS[adapter].label} en esta PC.`);
-    if (this.#closing) throw new RequestError(409, 'Salas se está cerrando. No se cambió nada.');
-    const writing = this.#io.run(program, args, { adapter, writes: true }).catch(() => undefined);
-    this.#writing.add(writing);
-    await writing;
-    this.#writing.delete(writing);
+    await this.#track(() => this.#run(adapter, program, args));
     const after = await this.#read(adapter);
     if (after.state !== expected) throw new RequestError(409, `${ADAPTERS[adapter].label} no aplicó el cambio.`);
     return after;
+  }
+
+  async #run(adapter: AdapterId, program: Program, args: string[]): Promise<void> {
+    await this.#io.run(program, args, { adapter, writes: true }).catch(() => undefined);
+  }
+
+  async #track<T>(task: () => Promise<T>): Promise<T> {
+    if (this.#closing) throw new RequestError(409, 'Salas se está cerrando. No se cambió nada.');
+    const writing = task();
+    this.#writing.add(writing);
+    try {
+      return await writing;
+    } finally {
+      this.#writing.delete(writing);
+    }
+  }
+
+  // Claude Code no deja modificar una entrada: hay que quitarla y agregarla. Solo se repone sobre una ausencia confirmada.
+  async #replacePrevious(adapter: AdapterId, program: Program): Promise<ProgramConnection> {
+    await this.#run(adapter, program, CLAUDE_CONNECTION.remove(this.#wanted));
+    let now = await this.#read(adapter);
+    for (const add of [CLAUDE_CONNECTION.add, CLAUDE_CONNECTION.addPrevious]) {
+      if (now.state !== 'absent') break;
+      await this.#run(adapter, program, add(this.#wanted));
+      now = await this.#read(adapter);
+    }
+    if (now.state === 'same') return now;
+    const { label } = ADAPTERS[adapter];
+    if (now.state === 'outdated') throw new RequestError(409, `${label} no aplicó el cambio. La conexión quedó como estaba.`);
+    if (now.state === 'absent') throw new RequestError(409, `${label} quedó sin la conexión a Salas. Tocá Conectar para agregarla.`);
+    if (now.state === 'different') throw new RequestError(409, `La conexión de ${label} cambió en el medio. Salas no tocó la nueva: revisala.`);
+    throw new RequestError(409, `No pude volver a revisar la configuración de ${label}. Puede haber quedado sin la conexión a Salas.`);
   }
 
   async #read(adapter: AdapterId): Promise<ProgramConnection> {

@@ -47,8 +47,16 @@ test('Claude Code: lo que no se entiende es ilegible, nunca inexistente', () => 
 });
 
 test('Claude Code: es la misma solo si coincide entera', () => {
-  assert.equal(stateOf(readClaudeConfig(claude({ salas: { type: 'http', url: wanted.url } }), wanted)), 'same');
-  assert.equal(stateOf(readClaudeConfig(claude({ salas: { url: wanted.url, type: 'http' }, otra: { command: 'x' } }), wanted)), 'same');
+  const ours = { type: 'http', url: wanted.url, timeout: 300_000 };
+  assert.equal(stateOf(readClaudeConfig(claude({ salas: ours }), wanted)), 'same');
+  assert.equal(stateOf(readClaudeConfig(claude({ salas: { timeout: 300_000, url: wanted.url, type: 'http' }, otra: { command: 'x' } }), wanted)), 'same');
+  assert.equal(stateOf(readClaudeConfig(claude({ salas: { type: 'http', url: wanted.url } }), wanted)), 'outdated');
+  for (const entry of [
+    { ...ours, timeout: 600_000 }, { ...ours, timeout: '300000' }, { ...ours, timeout: null }, { ...ours, headers: {} },
+    { ...ours, type: 'sse' }, { url: wanted.url }, { type: 'http', url: `${wanted.url}/` },
+  ]) {
+    assert.equal(stateOf(readClaudeConfig(claude({ salas: entry }), wanted)), 'different', JSON.stringify(entry));
+  }
 
   const otherPort = readClaudeConfig(claude({ salas: { type: 'http', url: 'http://127.0.0.1:4320/mcp' } }), wanted);
   assert.deepEqual({ ...otherPort, seen: '' }, { state: 'different', difference: 'server', address: 'http://127.0.0.1:4320', fields: [], unknownFields: 0, seen: '' });

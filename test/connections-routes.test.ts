@@ -73,6 +73,10 @@ test('desde la ventana se lee, se conecta y se quita', async (t) => {
   assert.deepEqual(await json('/api/connections/codex', { body: { action: 'remove' } }), { state: 'absent' });
   assert.equal(store.codex, null);
 
+  const nothing = await call('/api/connections/codex', { body: { action: 'update' } });
+  assert.equal(nothing.status, 409);
+  assert.equal(store.codex, null);
+
   const missing = await call('/api/connections/claude-code', { body: { action: 'connect' } });
   assert.equal(missing.status, 409);
   assert.match(((await missing.json()) as { message: string }).message, /Falta instalar Claude Code/);

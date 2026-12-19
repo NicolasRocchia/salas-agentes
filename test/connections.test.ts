@@ -9,7 +9,11 @@ import { Connections, nativeConnectionsIO, type ConnectionsIO } from '../src/ser
 import { tempDir, until } from './helpers.ts';
 
 const wanted = { name: 'salas', url: 'http://127.0.0.1:4310/mcp' };
-const OURS = { type: 'http', url: wanted.url };
+const PREVIOUS = { type: 'http', url: wanted.url };
+const OURS = { ...PREVIOUS, timeout: 300_000 };
+const ADD = `claude-code mcp add-json --scope user salas ${JSON.stringify(OURS)}`;
+const ADD_PREVIOUS = `claude-code mcp add --scope user --transport http salas ${wanted.url}`;
+const REMOVE = 'claude-code mcp remove --scope user salas';
 const done: CliOutput = { exitCode: 0, stdout: '', stderr: '' };
 
 interface Fake {
@@ -20,10 +24,11 @@ interface Fake {
   installed: Set<AdapterId>;
   failWrites: boolean;
   gate: Promise<void> | null;
+  intercept: ((call: string) => CliOutput | undefined) | null;
 }
 
 function fake(): Fake {
-  const state: Fake = { calls: [], claude: null, codex: null, installed: new Set(['claude-code', 'codex']), failWrites: false, gate: null, io: null! };
+  const state: Fake = { calls: [], claude: null, codex: null, installed: new Set(['claude-code', 'codex']), failWrites: false, gate: null, intercept: null, io: null! };
   const codexEntry = (url: unknown, extra: object = {}) => ({
     name: 'salas',
     enabled: true,
@@ -41,6 +46,8 @@ function fake(): Fake {
       state.calls.push([command, ...args].join(' '));
       await state.gate;
       const action = args[1];
+      const intercepted = state.intercept?.([command, ...args].join(' '));
+      if (intercepted) return intercepted;
       if (command === 'codex' && action === 'get') {
         if (state.codex === 'broken') return { exitCode: 1, stdout: '', stderr: 'Error: failed to load bootstrap configuration' };
         if (state.codex === null) return { exitCode: 1, stdout: '', stderr: "Error: No MCP server named 'salas' found.\n" };
@@ -51,7 +58,7 @@ function fake(): Fake {
       if (action === 'remove') state[target] = null;
       else if (target === 'codex') state.codex = { url: args[4] };
       else if (state.claude !== null) return { exitCode: 1, stdout: '', stderr: 'MCP server salas already exists in user config' };
-      else state.claude = { type: 'http', url: args[7] };
+      else state.claude = action === 'add-json' ? JSON.parse(args[5]!) : { type: 'http', url: args[7] };
       return done;
     },
   };
@@ -74,7 +81,7 @@ test('conectar agrega la conexión cuando no existe y no escribe si ya es la mis
   await new Connections(wanted, state.io).connect('claude-code');
   await new Connections(wanted, state.io).connect('codex');
   assert.deepEqual(writes(state), [
-    'claude-code mcp add --scope user --transport http salas http://127.0.0.1:4310/mcp',
+    ADD,
     'codex mcp add salas --url http://127.0.0.1:4310/mcp',
   ]);
 });
@@ -123,16 +130,121 @@ test('una conexión distinta no se reemplaza en Claude Code, y en Codex solo con
   assert.equal(writes(state).length, 1);
 });
 
+const failed: CliOutput = { exitCode: 1, stdout: '', stderr: '' };
+
+test('conectar no actualiza una conexión anterior; actualizar le agrega el plazo', async () => {
+  const state = fake();
+  const connections = new Connections(wanted, state.io);
+  state.claude = { ...PREVIOUS };
+  assert.deepEqual(await connections.connect('claude-code'), { state: 'outdated' });
+  assert.deepEqual(writes(state), []);
+  assert.deepEqual(await connections.update('claude-code'), { state: 'same' });
+  assert.deepEqual(state.claude, OURS);
+  assert.deepEqual(writes(state), [REMOVE, ADD]);
+  assert.deepEqual(await connections.update('claude-code'), { state: 'same' });
+  assert.equal(writes(state).length, 2);
+});
+
+test('actualizar no toca una conexión ajena, ausente o ilegible', async () => {
+  const state = fake();
+  const connections = new Connections(wanted, state.io);
+  for (const entry of [{ ...PREVIOUS, timeout: 600_000 }, { ...PREVIOUS, headers: { Authorization: 'x' } }, null, 'broken'] as const) {
+    state.claude = entry;
+    await assert.rejects(connections.update('claude-code'), /No se cambió nada/);
+    assert.equal(state.claude, entry);
+  }
+  state.codex = { url: wanted.url };
+  assert.deepEqual(await connections.update('codex'), { state: 'same' });
+  assert.deepEqual(writes(state), []);
+});
+
+test('si actualizar falla en el medio, repone la anterior solo si no quedó ninguna, y dice cómo quedó', async () => {
+  const foreign = { type: 'http', url: 'http://127.0.0.1:9/mcp' };
+  const run = async (intercept: (call: string, state: Fake) => CliOutput | undefined) => {
+    const state = fake();
+    state.claude = { ...PREVIOUS };
+    state.intercept = (call) => intercept(call, state);
+    const result = await new Connections(wanted, state.io).update('claude-code').catch((error: Error) => error.message);
+    return { state, result };
+  };
+
+  const notRemoved = await run((call) => (call === REMOVE ? failed : undefined));
+  assert.match(String(notRemoved.result), /quedó como estaba/);
+  assert.deepEqual(writes(notRemoved.state), [REMOVE]);
+
+  const restored = await run((call) => (call === ADD ? failed : undefined));
+  assert.match(String(restored.result), /quedó como estaba/);
+  assert.deepEqual(restored.state.claude, PREVIOUS);
+
+  const lost = await run((call) => (call === REMOVE ? undefined : failed));
+  assert.match(String(lost.result), /quedó sin la conexión a Salas\. Tocá Conectar/);
+  assert.deepEqual(writes(lost.state), [REMOVE, ADD, ADD_PREVIOUS]);
+
+  for (const trigger of [REMOVE, ADD]) {
+    const replaced = await run((call, state) => {
+      if (call !== trigger) return undefined;
+      state.claude = foreign;
+      return failed;
+    });
+    assert.match(String(replaced.result), /cambió en el medio/);
+    assert.deepEqual(replaced.state.claude, foreign);
+    assert.equal(writes(replaced.state).at(-1), trigger);
+
+    const unreadable = await run((call, state) => {
+      if (call !== trigger) return undefined;
+      state.claude = 'broken';
+      return failed;
+    });
+    assert.match(String(unreadable.result), /Puede haber quedado sin la conexión/);
+    assert.equal(writes(unreadable.state).at(-1), trigger);
+  }
+
+  const addedWithError = await run((call, state) => {
+    if (call !== ADD) return undefined;
+    state.claude = { ...OURS };
+    return failed;
+  });
+  assert.deepEqual(addedWithError.result, { state: 'same' });
+});
+
+test('cerrar entre quitar y agregar deja terminar la actualización y no empieza otra', async () => {
+  const state = fake();
+  state.claude = { ...PREVIOUS };
+  const connections = new Connections(wanted, state.io);
+  let open = () => {};
+  const gate = new Promise<void>((resolve) => (open = resolve));
+  state.intercept = (call) => {
+    if (call === REMOVE) state.gate = gate;
+    return undefined;
+  };
+  const updating = connections.update('claude-code');
+  await until(() => writes(state).length === 2);
+  assert.equal(state.claude, null);
+  let closed = false;
+  const closing = connections.close().then(() => (closed = true));
+  await setImmediate();
+  assert.equal(closed, false);
+  open();
+  await closing;
+  assert.deepEqual(await updating, { state: 'same' });
+  assert.deepEqual(writes(state), [REMOVE, ADD]);
+  state.claude = { ...PREVIOUS };
+  await assert.rejects(connections.update('claude-code'), /se está cerrando/);
+  assert.equal(writes(state).length, 2);
+});
+
 test('quitar solo borra la conexión que escribe Salas', async () => {
   const state = fake();
   const connections = new Connections(wanted, state.io);
   assert.deepEqual(await connections.remove('codex'), { state: 'absent' });
   assert.deepEqual(writes(state), []);
-  state.claude = { ...OURS };
   state.codex = { url: wanted.url };
-  assert.deepEqual(await connections.remove('claude-code'), { state: 'absent' });
+  for (const entry of [OURS, PREVIOUS]) {
+    state.claude = { ...entry };
+    assert.deepEqual(await connections.remove('claude-code'), { state: 'absent' });
+  }
   assert.deepEqual(await connections.remove('codex'), { state: 'absent' });
-  assert.deepEqual(writes(state), ['claude-code mcp remove --scope user salas', 'codex mcp remove salas']);
+  assert.deepEqual(writes(state), [REMOVE, REMOVE, 'codex mcp remove salas']);
 });
 
 test('si el programa no aplica el cambio, lo dice sin repetir su salida', async () => {

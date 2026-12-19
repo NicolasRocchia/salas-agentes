@@ -8,7 +8,13 @@ import { CopyButton } from './CopyButton.tsx';
 import { Dialog } from './Dialog.tsx';
 
 type Conflict = Extract<Connection, { state: 'different' }>;
-type Action = 'connect' | 'remove';
+type Action = 'connect' | 'update' | 'remove';
+
+const WORKING: Record<Action, string> = {
+  connect: 'Conectando…',
+  update: 'Actualizando la conexión…',
+  remove: 'Quitando la conexión…',
+};
 
 const SLOW_MS = 30_000;
 
@@ -73,7 +79,7 @@ function ProgramRow({ adapter, target, onState }: ProgramRowProps) {
   const [working, setWorking] = useState<Action | null>(null);
   const [slow, setSlow] = useState(false);
   const [problem, setProblem] = useState('');
-  const [fresh, setFresh] = useState(false);
+  const [justDone, setJustDone] = useState<'connect' | 'update'>();
   const [removing, setRemoving] = useState(false);
   const [conflict, setConflict] = useState<Conflict | null>(null);
   const row = useRef<HTMLElement>(null);
@@ -105,12 +111,12 @@ function ProgramRow({ adapter, target, onState }: ProgramRowProps) {
     setRemoving(false);
     setConflict(null);
     setProblem('');
-    setFresh(false);
+    setJustDone(undefined);
     setWorking(action);
     onState(adapter, null);
     try {
       const after = await changeConnection(adapter, action, seen);
-      setFresh(action === 'connect' && after.state === 'same');
+      if (action !== 'remove' && after.state === 'same') setJustDone(action);
     } catch (error) {
       const { message } = error as Error;
       setProblem(action === 'connect' ? `No se pudo conectar: ${message}` : message);
@@ -122,14 +128,15 @@ function ProgramRow({ adapter, target, onState }: ProgramRowProps) {
   };
 
   const status = working
-    ? working === 'connect' ? 'Conectando…' : 'Quitando la conexión…'
+    ? WORKING[working]
     : checking ? 'Comprobando…'
-    : failed ? `No pude consultar la conexión de ${label}.` : describeConnection(adapter, state, target, fresh);
+    : failed ? `No pude consultar la conexión de ${label}.` : describeConnection(adapter, state, target, justDone);
   const shown = working || failed ? null : state;
+  const connected = shown?.state === 'same' || shown?.state === 'outdated';
 
   return (
     <section ref={row} tabIndex={-1} className="program-connection" aria-label={`Conexión de ${label}`}>
-      <p role="status" className={shown?.state === 'same' && !checking ? 'invitation-state joined' : 'invitation-state'}>{status}</p>
+      <p role="status" className={connected && !checking ? 'invitation-state joined' : 'invitation-state'}>{status}</p>
       {pending && slow && (
         <p role="status" className="muted">
           Está tardando más de lo normal. Puede que {label} no responda. Podés seguir usando Salas; si no termina en unos
@@ -148,13 +155,27 @@ function ProgramRow({ adapter, target, onState }: ProgramRowProps) {
           <details>
             <summary>Ver detalles</summary>
             <p className="muted">Dirección: <span className="mono">{target.url}</span></p>
-            <CommandRow label="Hace lo mismo que este comando" command={commandFor(adapter, 'add', target)} />
+            <CommandRow
+              label={adapter === 'claude-code' ? 'Para conectarlo a mano, con la espera corta' : 'Hace lo mismo que este comando'}
+              command={commandFor(adapter, 'add', target)}
+            />
             <CommandRow label="Para deshacerlo" command={commandFor(adapter, 'remove', target)} />
             {adapter === 'claude-code' && <p className="muted">Claude Code guarda una copia de su configuración cada vez que se cambia.</p>}
           </details>
         </>
       )}
-      {shown?.state === 'same' && (
+      {shown?.state === 'outdated' && (
+        <>
+          <p className="muted">
+            Actualizá el plazo para que tu chat pueda escuchar de a 4 minutos. Así gasta menos. Vale para los chats que abras
+            después.
+          </p>
+          <div className="row">
+            <button type="button" className="secondary" onClick={() => void change('update')}>Actualizar conexión</button>
+          </div>
+        </>
+      )}
+      {connected && (
         <details>
           <summary>Ver detalles</summary>
           <p className="muted">Si tu chat no ve a Salas, puede que ese proyecto use otra configuración.</p>

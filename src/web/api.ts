@@ -80,7 +80,7 @@ export interface ChatOptions {
 
 export const fetchConnection = (adapter: AdapterId) => request<ProgramConnection>(`/api/connections/${adapter}`);
 
-export const changeConnection = (adapter: AdapterId, action: 'connect' | 'remove', seen?: string) =>
+export const changeConnection = (adapter: AdapterId, action: 'connect' | 'update' | 'remove', seen?: string) =>
   request<ProgramConnection>(`/api/connections/${adapter}`, { action, ...(seen && { seen }) });
 
 export const fetchChatOptions = () => request<ChatOptions>('/api/chats/options');

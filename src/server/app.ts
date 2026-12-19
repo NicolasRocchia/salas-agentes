@@ -279,7 +279,7 @@ export async function createApp(options: AppOptions): Promise<FastifyInstance> {
     reply.header('Cache-Control', 'no-store').send(await requireConnections(request).read(request.params.adapter)),
   );
 
-  app.post<{ Params: { adapter: AdapterId }; Body: { action: 'connect' | 'remove'; seen?: string } }>(
+  app.post<{ Params: { adapter: AdapterId }; Body: { action: 'connect' | 'update' | 'remove'; seen?: string } }>(
     '/api/connections/:adapter',
     {
       schema: {
@@ -288,14 +288,15 @@ export async function createApp(options: AppOptions): Promise<FastifyInstance> {
           type: 'object',
           additionalProperties: false,
           required: ['action'],
-          properties: { action: { enum: ['connect', 'remove'] }, seen: { type: 'string', pattern: '^[a-f0-9]{64}$' } },
+          properties: { action: { enum: ['connect', 'update', 'remove'] }, seen: { type: 'string', pattern: '^[a-f0-9]{64}$' } },
         },
       },
     },
     async (request, reply) => {
       const service = requireConnections(request);
       const { action, seen } = request.body;
-      const state = await (action === 'connect' ? service.connect(request.params.adapter, seen) : service.remove(request.params.adapter));
+      const { adapter } = request.params;
+      const state = await (action === 'connect' ? service.connect(adapter, seen) : service[action](adapter));
       return reply.header('Cache-Control', 'no-store').send(state);
     },
   );

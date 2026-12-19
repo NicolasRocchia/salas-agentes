@@ -4,7 +4,7 @@ import type { ProgramConnection } from '../shared/connections.ts';
 import { MCP_SERVER_NAME } from '../shared/network.ts';
 import type { AdapterStatus, Room } from '../shared/types.ts';
 import { openLocalChat, type ChatOptions } from './api.ts';
-import { canShorten } from './connectionText.ts';
+import { canShorten, canWaitLonger } from './connectionText.ts';
 import { InvitationState } from './InvitationState.tsx';
 import { isWaiting } from './invitation.ts';
 import { invitationText } from './invitationText.ts';
@@ -120,7 +120,7 @@ export function ExistingChat({ room, options }: { room: Room; options: ChatOptio
   const target = { name: MCP_SERVER_NAME, url: url ?? '' };
   const configured = ADAPTER_IDS.filter((adapter) => canShorten(connections[adapter]));
   const chosen = program && configured.includes(program) ? program : '';
-  const textFor = (code: string) => invitationText({ room, target, code, short: chosen !== '' });
+  const textFor = (code: string) => invitationText({ room, target, code, short: chosen !== '', longWait: chosen !== '' && canWaitLonger(chosen, connections[chosen]) });
   const latestTextFor = useRef(textFor);
   latestTextFor.current = textFor;
   if (!url) return <p>No hay una dirección local para conectarse.</p>;

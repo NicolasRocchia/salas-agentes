@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { canShorten, commandFor, describeConnection, describeDifference } from '../src/web/connectionText.ts';
+import { canShorten, canWaitLonger, commandFor, describeConnection, describeDifference } from '../src/web/connectionText.ts';
 import { invitationText } from '../src/web/invitationText.ts';
 
 const target = { name: 'salas', url: 'http://127.0.0.1:4310/mcp' };
@@ -11,7 +11,9 @@ test('cada estado de la conexión tiene su texto, y configurado nunca se confund
   assert.equal(describeConnection('codex', { state: 'missing-program' }, target), 'Falta instalar Codex en esta PC.');
   assert.match(describeConnection('claude-code', { state: 'absent' }, target), /Falta conectar Claude Code a Salas/);
   assert.equal(describeConnection('claude-code', { state: 'same' }, target), '✓ Claude Code está configurado para usar Salas.');
-  assert.match(describeConnection('claude-code', { state: 'same' }, target, true), /^✓ Claude Code quedó conectado\. Pegá la invitación/);
+  assert.match(describeConnection('claude-code', { state: 'same' }, target, 'connect'), /^✓ Claude Code quedó conectado\. Pegá la invitación/);
+  assert.match(describeConnection('claude-code', { state: 'same' }, target, 'update'), /^✓ Claude Code quedó actualizado\. Elegilo en «¿Dónde la vas a pegar\?» y pegá la invitación en un chat nuevo\.$/);
+  assert.match(describeConnection('claude-code', { state: 'outdated' }, target), /^✓ Claude Code está configurado para usar Salas, pero/);
   assert.match(describeConnection('codex', { ...conflict, difference: 'server', address: 'https://x.com', fields: [] }, target), /llamada "salas", pero es distinta/);
   assert.equal(describeConnection('codex', { state: 'unreadable' }, target), 'No pude revisar la configuración de Codex.');
   for (const state of ['absent', 'same', 'unreadable', 'missing-program'] as const) {
@@ -50,10 +52,21 @@ test('los comandos usan el nombre y la dirección de esta instalación', () => {
 
 test('la invitación corta solo vale con la conexión comprobada', () => {
   assert.equal(canShorten({ state: 'same' }), true);
+  assert.equal(canShorten({ state: 'outdated' }), true);
   for (const state of ['absent', 'unreadable', 'missing-program'] as const) assert.equal(canShorten({ state }), false);
   assert.equal(canShorten({ ...conflict, difference: 'fields', address: 'http://127.0.0.1:4310', fields: ['headers'] }), false);
   assert.equal(canShorten(null), false);
   assert.equal(canShorten(undefined), false);
+});
+
+test('la invitación pide la espera larga solo en Claude Code con el plazo puesto', () => {
+  assert.equal(canWaitLonger('claude-code', { state: 'same' }), true);
+  assert.equal(canWaitLonger('claude-code', { state: 'outdated' }), false);
+  assert.equal(canWaitLonger('claude-code', undefined), false);
+  assert.equal(canWaitLonger('codex', { state: 'same' }), false);
+  const base = { room: { id: 'sala-1', name: 'Prueba' }, target, code: 'codigo-1', short: true };
+  assert.match(invitationText({ ...base, longWait: true }), /quedate escuchando con wait y timeout 240, acortándolo [^.]+\. Si una espera se corta con error, recuperá lo que falte con read y since [^.]+ wait sin timeout\. En la sala/);
+  assert.match(invitationText(base), /quedate escuchando con wait\. En la sala/);
 });
 
 test('la invitación corta solo saca la explicación para configurar el servidor', () => {

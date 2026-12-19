@@ -21,7 +21,7 @@ const COMMANDS: Record<AdapterId, { add: (target: Target) => string; remove: (ta
 
 export const commandFor = (adapter: AdapterId, action: 'add' | 'remove' | 'get', target: Target) => COMMANDS[adapter][action](target);
 
-export function describeConnection(adapter: AdapterId, connection: ProgramConnection | null, { name }: Target, fresh = false): string {
+export function describeConnection(adapter: AdapterId, connection: ProgramConnection | null, { name }: Target, justDone?: 'connect' | 'update'): string {
   const { label } = ADAPTERS[adapter];
   switch (connection?.state) {
     case undefined:
@@ -31,9 +31,11 @@ export function describeConnection(adapter: AdapterId, connection: ProgramConnec
     case 'absent':
       return `Falta conectar ${label} a Salas. Se hace una sola vez.`;
     case 'same':
-      return fresh
-        ? `✓ ${label} quedó conectado. Pegá la invitación en tu chat. Si todavía no ve a Salas, abrí uno nuevo y pegala ahí.`
-        : `✓ ${label} está configurado para usar Salas.`;
+      if (justDone === 'connect') return `✓ ${label} quedó conectado. Pegá la invitación en tu chat. Si todavía no ve a Salas, abrí uno nuevo y pegala ahí.`;
+      if (justDone === 'update') return `✓ ${label} quedó actualizado. Elegilo en «¿Dónde la vas a pegar?» y pegá la invitación en un chat nuevo.`;
+      return `✓ ${label} está configurado para usar Salas.`;
+    case 'outdated':
+      return `✓ ${label} está configurado para usar Salas, pero la conexión se puede mejorar.`;
     case 'different':
       return `${label} ya tiene una conexión llamada "${name}", pero es distinta.`;
     case 'unreadable':
@@ -59,4 +61,8 @@ export function describeDifference({ difference, address, fields, unknownFields 
 }
 
 // La invitación completa sirve en cualquier programa; la corta, solo donde la conexión ya está.
-export const canShorten = (connection: ProgramConnection | null | undefined) => connection?.state === 'same';
+export const canShorten = (connection: ProgramConnection | null | undefined) =>
+  connection?.state === 'same' || connection?.state === 'outdated';
+
+export const canWaitLonger = (adapter: AdapterId, connection: ProgramConnection | null | undefined) =>
+  adapter === 'claude-code' && connection?.state === 'same';
