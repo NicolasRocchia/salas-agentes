@@ -500,7 +500,7 @@ export class Rooms {
     if (result.created) {
       if (message.author === HUMAN_ID) this.#quotas.reset(message.roomId);
       if (started.newRound) this.queue(message.roomId).clear();
-      if (started.closing) this.#blindRounds.delete(message.roomId);
+      if (started.closing) this.#endBlindRound(message.roomId);
       else if (round) round.dismissed = true;
       if (started.blind) this.#blindRounds.set(message.roomId, started.blind);
       if (started.closing) this.#publish({ type: 'event', event: started.closing });
@@ -566,8 +566,13 @@ export class Rooms {
     const canRetry = [...round.agents.values()].includes('failed');
     if (canRetry && !round.dismissed) return;
     const event = transaction(this.#db, () => this.#insertBlindEnd(this.#requireRoom(roomId), round));
-    this.#blindRounds.delete(roomId);
+    this.#endBlindRound(roomId);
     this.#publishChange(event);
+  }
+
+  #endBlindRound(roomId: string): void {
+    this.#blindRounds.delete(roomId);
+    this.#wakeUnblocked(roomId);
   }
 
   cancelBlindRound(roomId: string): void {
@@ -883,6 +888,7 @@ export class Rooms {
     };
     this.change(roomId, save, () => {
       if (muted) this.queue(roomId).delete(agentId);
+      else this.#wakeUnblocked(roomId, agentId);
       const agents = this.#blindRounds.get(roomId)?.agents;
       const state = agents?.get(agentId);
       if (muted && (state === 'pending' || state === 'failed')) agents!.set(agentId, 'skipped');
@@ -939,10 +945,11 @@ export class Rooms {
     );
   }
 
-  #wakeUnblocked(roomId: string): void {
+  #wakeUnblocked(roomId: string, only?: string): void {
     const room = this.find(roomId);
     const upTo = this.#lastReadable(roomId);
     for (const { id, adapter } of room.participants) {
+      if (only !== undefined && id !== only) continue;
       if (adapter === 'external' && this.blockedReason(room, id) === null) this.#unblocked.set(`${roomId}:${id}`, upTo);
     }
   }

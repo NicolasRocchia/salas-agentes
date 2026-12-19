@@ -693,6 +693,65 @@ test('un externo que espera frenado por el tope se entera una vez cuando lo quit
   assert.deepEqual((await rooms.waitForUnread(room.id, external, 100, new AbortController().signal)).events, []);
 });
 
+test('un externo que espera en silencio se entera cuando se lo quitás, si todavía puede contestar', async (t) => {
+  const { rooms, room, external, agents, post, say, act } = await setUp(t);
+  rooms.setRules(room.id, { responders: 'mentioned' });
+  const other = agents.idByToken(agents.create('Otro').token)!;
+  rooms.join(room.id, other);
+  say('@Externo hola');
+  await act('PATCH', `agents/${external}`, { muted: true });
+  assert.throws(() => post('callado'), /en silencio/);
+  for (const id of [external, other]) rooms.readUnread(room.id, id);
+  const wait = (id: string, ms: number) => rooms.waitForUnread(room.id, id, ms, new AbortController().signal);
+  const waiting = [wait(external, 3000), wait(other, 100)];
+  await act('PATCH', `agents/${external}`, { muted: false });
+  assert.deepEqual((await Promise.all(waiting)).map(({ events }) => events.length), [1, 0]);
+  post('ahora sí');
+});
+
+test('una ronda a ciegas no despierta a un externo, y al terminar le avisa si todavía puede contestar', async (t) => {
+  const { adapter, rooms, room, external, addAgent, post, say, act } = await setUp(t);
+  rooms.setRules(room.id, { responders: 'mentioned' });
+  addAgent('Ana');
+  addAgent('Beto');
+  const wait = (ms: number) => rooms.waitForUnread(room.id, external, ms, new AbortController().signal);
+  const startBlindRound = async () => {
+    const turns = adapter.turns.length;
+    let finish = () => {};
+    adapter.scripts.push(
+      async (turn) => void (await turn.say('primera')),
+      async (turn) => {
+        await new Promise<void>((resolve) => (finish = resolve));
+        await turn.say('segunda');
+      },
+    );
+    rooms.postMessage({ roomId: room.id, author: 'human', body: '¿Qué opinan?', clientId: crypto.randomUUID(), blind: true });
+    await until(() => adapter.turns.length === turns + 2);
+    return () => finish();
+  };
+
+  say('@Externo investigá esto');
+  rooms.readUnread(room.id, external);
+  const finishFirst = await startBlindRound();
+  assert.throws(() => post('terminé'), /ronda a ciegas/);
+  assert.deepEqual((await wait(50)).events, []);
+  const first = wait(3000);
+  finishFirst();
+  assert.match((await first).events.at(-1)!.body!, /^Fin de la ronda a ciegas/);
+  post('terminé');
+
+  say('@Externo otra cosa');
+  rooms.readUnread(room.id, external);
+  for (const muted of [true, false]) await act('PATCH', `agents/${external}`, { muted });
+  say('@Externo un encargo más');
+  const finishSecond = await startBlindRound();
+  assert.deepEqual((await wait(50)).events, []);
+  const second = wait(3000);
+  finishSecond();
+  assert.ok((await second).events.some(({ body }) => body === '@Externo un encargo más'));
+  post('listo');
+});
+
 test('si levantás el tope en pausa, el externo se entera recién al reanudar', async (t) => {
   const { rooms, room, external, post, say, act } = await setUp(t);
   await act('PATCH', 'rules', { maxAgentMessagesPerRound: 1 });
