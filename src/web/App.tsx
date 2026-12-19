@@ -171,6 +171,8 @@ export function App() {
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
+      // Enter apretado vuelve a tocar el botón: confirmaría solo en los que piden confirmación cambiando de nombre.
+      if (event.key === 'Enter' && event.repeat && event.target instanceof HTMLButtonElement) event.preventDefault();
       if (document.querySelector('dialog[open], :popover-open')) return;
       const shortcuts = shortcutsRef.current;
       if (event.key === 'Escape') {
