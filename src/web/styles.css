@@ -284,8 +284,8 @@ label { font-size: 13px; color: var(--muted); }
 .setup-command .small { grid-area: 1 / 2 / span 2; }
 
 .your-turn { border-top: 1px solid var(--line); }
-.your-turn-summary { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 40px; padding: 8px var(--gutter); border: 0; background: transparent; text-align: left; }
-.your-turn-summary:focus-visible { outline-offset: -2px; }
+.your-turn-line { display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 4px var(--gutter); }
+.your-turn-summary { display: flex; flex: 1; align-items: center; gap: 8px; min-width: 0; min-height: 40px; padding: 0; border: 0; background: transparent; text-align: left; }
 .your-turn-summary strong { flex: none; color: var(--accent); }
 .your-turn-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .your-turn ul { display: flex; flex-direction: column; gap: 8px; max-height: 33dvh; margin: 0; padding: 4px var(--gutter) 12px; overflow-y: auto; list-style: none; }
