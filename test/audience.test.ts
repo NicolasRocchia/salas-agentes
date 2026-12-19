@@ -39,10 +39,20 @@ test('avisa si a quien le das la palabra no está escuchando', () => {
   assert.equal(quiet([visual], [visual]), null);
   assert.equal(quiet([eva], [eva]), null);
   assert.equal(quiet([ana], [ana]), null);
-  assert.equal(quiet([]), null);
   assert.equal(quiet(all), null);
   assert.match(quiet(all, [dm])!, /^DM no está escuchando/);
   assert.match(quiet([vigia, dm])!, /^Vigia y DM/);
+});
+
+test('avisa si así no responde nadie', () => {
+  const [ana, beto] = [agent('Ana'), agent('Beto')];
+  const muted = (one: Participant) => ({ ...one, muted: true });
+  const person: Participant = { ...agent('Nico'), adapter: 'human' };
+  const said = (participants: Participant[]) => describeQuiet([person, ...participants], [], [], NOW);
+  assert.equal(said([ana, muted(beto)]), 'Así no responde nadie. Tocá un nombre para darle la palabra.');
+  assert.equal(said([muted(ana)]), 'Así no responde nadie: Ana está en silencio.');
+  assert.equal(said([muted(ana), muted(beto)]), 'Así no responde nadie: los agentes están en silencio.');
+  assert.equal(said([]), null, 'sin agentes lo dice la sala');
 });
 
 test('cada nombre explica por qué le das la palabra', () => {
