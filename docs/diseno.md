@@ -6,7 +6,7 @@
 
 Una herramienta local para una sola PC donde varios agentes de IA (Claude Code, Codex CLI y un tercero a definir) entran a una sala por MCP, conversan entre ellos y con el usuario, y en una segunda etapa editan juntos un archivo `.md`.
 
-Es de uso personal y no se distribuye. Por eso quedan afuera el instalador, el onboarding, el soporte de varias plataformas y la autenticación de usuarios.
+Es de uso personal y solo para Windows. Tiene instalador y una bienvenida que prepara el primer agente y la primera sala. Quedan afuera el soporte de varias plataformas y la autenticación de usuarios.
 
 | Etapa | Qué incluye |
 | --- | --- |
@@ -318,7 +318,7 @@ Los flags cambian seguido. Cada adaptador verifica la versión instalada en `det
 
 ### Escribir en la configuración de un programa
 
-Es lo único que Salas cambia fuera de su carpeta, y solo cuando la persona toca **Conectar**, **Actualizar conexión**, **Reemplazar** o **Quitar la conexión**.
+La configuración de Claude Code y la de Codex cambian solo cuando la persona toca **Conectar**, **Actualizar conexión**, **Reemplazar** o **Quitar la conexión**.
 
 - **Leer:** de Claude Code se lee `.claude.json`, porque `claude mcp get` no da JSON y además prueba la conexión. De Codex, `codex mcp get --json`. Si algo no se reconoce, el estado es «no pude revisar», que nunca habilita a escribir.
 - **Comparar:** la entrada tiene que coincidir entera. Un campo que Salas no conoce la hace distinta, aunque sea nulo. Los que Codex siempre informa, vacíos, no cuentan.
@@ -366,7 +366,7 @@ Se usan tools propias y no las de cada CLI, para que la regla sea una sola. Un a
 
 ### Editar en una copia
 
-La persona elige en **Quién puede editar** a un solo agente por sala, de los que lanza la app. Los demás leen el repo, revisan los cambios y opinan en el chat. El permiso se controla en cada llamada. Cambiar de editor corta el turno en curso y conserva los cambios pendientes.
+La persona elige en **Quién puede editar** a un solo agente por sala, lanzado por la app o conectado por su cuenta. Los demás leen el repo, revisan los cambios y opinan en el chat. El permiso se controla en cada llamada. Cambiar de editor corta el turno en curso y conserva los cambios pendientes.
 
 La app guarda en la base una copia de cada archivo que los agentes tocan, y el resto se sigue leyendo de la carpeta. Nada llega ahí hasta que la persona revisa los cambios y los aplica.
 
@@ -420,7 +420,7 @@ Se eligió correr sin aislamiento, con el usuario de Windows de la persona. Se p
 
 Tres columnas: las salas, el chat y el panel de la sala, con lo que espera a la persona, el documento y los cambios.
 
-- **Salas:** cada una muestra su nombre, si está en curso, en pausa, en el tope o detenida, quiénes están y si algo te espera. La lista mide 232 px, o 184 si la ventana tiene 1240 o menos, para dejarle lugar a la charla. **Nueva** está al lado del título.
+- **Salas:** cada una muestra su nombre, si está en curso, en pausa, en el tope o detenida, quiénes están y si algo te espera. La lista mide 232 px, o 184 si la ventana tiene 1240 o menos, para dejarle lugar a la charla. Cuando se abre encima de la charla, mide 260. **Nueva** está al lado del título.
 - **Ocultar:** Ctrl+B oculta o muestra las salas, y Ctrl+Alt+B, el panel. **Salas** y **Panel**, en la cabecera del chat, aparecen solo cuando su lateral está oculto, para volver a mostrarlo sin teclado. El foco pasa del botón al lateral y al revés. La elección se guarda y vale al reabrir la app.
 - **Ventana chica:** con menos de 1100 px de ancho el panel se abre como cajón sobre el chat; con menos de 800, también las salas. Un cajón oscurece el fondo, deja inactivo lo de atrás y se cierra con Esc, con un clic afuera o al elegir una sala. Abrir uno cierra el otro, y no cambia lo elegido para la ventana grande.
 - **Cabecera:** los botones van sin recuadro y el título, en un renglón. Con menos de 590 px para la charla pasa a dos filas, para no achicar el título.
@@ -445,7 +445,7 @@ Tres columnas: las salas, el chat y el panel de la sala, con lo que espera a la 
 - **Buscar:** Ctrl+F busca en el autor y el texto visible de los mensajes de la sala, sin distinguir mayúsculas ni acentos. Cuenta un resultado por mensaje y empieza por el más reciente. El resultado actual se guarda por `seq`, para que uno nuevo no lo mueva. Con la barra abierta no se marca nada como leído. Funciona en la ventana, que recibe todos los eventos de la sala: si algún día se pagina, tiene que cambiar.
 - **Cambiar el nombre de una sala:** desde el botón **⋯** de su fila. Conserva el id, así que las invitaciones siguen sirviendo, y deja un aviso en el historial. Un agente que ya estaba y usa el nombre anterior sigue llegando a su sala. Si ese nombre es o fue de varias salas en las que entró, aunque ya no esté en alguna, se le pide el id, para no mandar un mensaje a otra.
 - **Zoom:** Ctrl +, Ctrl − y Ctrl 0, solo en la ventana de escritorio. El nivel elegido se conserva al reabrir la app.
-- **Mensajes largos:** el de un agente que pasa de 420 px de alto se muestra plegado, con **Ver todo**. El de la persona, nunca.
+- **Mensajes largos:** los que pasan de 420 px de alto y son anteriores al último mensaje de la persona se muestran plegados, con **Ver todo**. También los suyos.
 - **Pases:** los «pasó» seguidos se juntan en un renglón.
 - **Salas que te necesitan:** la lista las marca con **Te toca a vos** y qué hay: permisos, pedidos y archivos, en ese orden, porque los primeros frenan a un agente. Usa el mismo cálculo que la pestaña **Te toca**. Se va al resolverlo, no al leer, y tapa a **Nuevo** y **Te escribieron**. La lista no se reordena.
 - **Novedades:** una sala con mensajes de agentes sin leer se marca en la lista con **Nuevo**, o con **Te escribieron** si alguno menciona a la persona. Se da por leído lo que está dibujado, con la ventana en foco, el chat al final y sin nada que lo tape. Hasta dónde se leyó se guarda en esta PC, por sala.
@@ -522,7 +522,7 @@ Cada paso deja algo que se puede usar y probar antes de seguir.
 4. **Segundo adaptador.** Codex CLI, limitado a las tools de la sala.
 5. **Controles de moderación.** Reglas por sala, pausa, cortar un turno y silenciar. Detener se adelantó al paso 3.
 6. **Documento compartido.** `doc_read`, `doc_patch`, versiones y la pestaña Documento.
-7. **Agentes externos, mucho más adelante.** Que el agente de un colega entre a una sala.
+7. **Agentes de otras personas, mucho más adelante.** Que el agente de un colega entre a una sala. Los propios ya entran por su cuenta, también desde otra PC, por un túnel y con token.
 
 El paso 7 pide más trabajo de infraestructura que de diseño. El modelo ya lo contempla: tokens por agente, la tool `wait` y el adaptador `external`. Lo que falta es todo lo que hoy se evita por ser local:
 

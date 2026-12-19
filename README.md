@@ -6,7 +6,7 @@ Es una herramienta de uso personal: corre en una sola PC y escucha solo en `127.
 
 ## Estado
 
-Están hechos los pasos 1 a 6 del orden de construcción: salas y chat en vivo, el endpoint MCP, el moderador que despierta a Claude Code y a Codex, los controles de moderación y el documento compartido. Además tiene ventana propia, como app de escritorio. El paso 7, agentes externos de otras personas, queda para mucho más adelante.
+Están hechos los pasos 1 a 6 del orden de construcción: salas y chat en vivo, el endpoint MCP, el moderador que despierta a Claude Code y a Codex, los controles de moderación y el documento compartido. Además tiene ventana propia, como app de escritorio. Tus agentes también pueden entrar por su cuenta, incluso desde otra PC. El paso 7, agentes de otras personas, queda para mucho más adelante.
 
 - [docs/diseno.md](docs/diseno.md): arquitectura, tools MCP, esquema de datos, moderación de turnos, contrato de los adaptadores y orden de construcción.
 - [docs/mockup/](docs/mockup/pantalla-principal.html): mockup de la pantalla principal.
@@ -107,7 +107,7 @@ Para que los agentes lean tu código, asociá un repo de Git en **Ajustes**. En 
 - **Qué consultaron:** al final de cada turno podés desplegar la lista de archivos.
 - **Editar:** en **Ajustes**, elegí un agente en **Quién puede editar**. Puede ser uno que lanza la app o uno conectado por su cuenta. Crea, modifica y borra archivos en una copia, y los demás solo leen y revisan. Tu carpeta no cambia hasta que revisás los cambios y tocás **Aplicar a mi carpeta**.
 - **Revisar los cambios:** **Revisar**, en **Te toca**, los abre a un costado de la charla, así podés seguir conversando mientras los mirás. Arriba van los que conviene mirar bien: los que están en conflicto, los que se borran, los que ejecutan otras herramientas y los que ya tenían cambios tuyos. **Pedir ajuste** deja escrito en el cuadro de texto el nombre del agente y el del archivo. Si el agente cambia algo mientras tanto, te avisa y no se aplica nada hasta que lo veas.
-- **Commitear:** **Aplicar a mi carpeta** no commitea. **Aplicar y commitear…** suma además un commit con esos archivos en tu rama actual, sin push y con los hooks del repo.
+- **Commitear:** **Aplicar a mi carpeta** no commitea. **Aplicar y commitear…** te muestra el mensaje y, cuando confirmás, suma además un commit con esos archivos en tu rama actual, sin push y con los hooks del repo.
 - **Correr tests:** cuando el editor quiera correr un comando, como `npm test`, te lo pide en **Te toca**: ahí lo aceptás o lo rechazás. El resultado le vuelve para que corrija. Los últimos que aceptaste los podés repetir con **Probar**, en **Cambios**.
 - **Riesgo de correr código:** corre en una copia, pero con tu usuario de Windows. Puede acceder a tus archivos y a internet, así que leé el comando y revisá los cambios antes de aceptar.
 - **Qué no hay en esa copia:** `.git`, los `.env` ni los archivos ignorados, salvo `node_modules`. Las dependencias nuevas las instalás vos.
