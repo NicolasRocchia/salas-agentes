@@ -1,10 +1,11 @@
 import { isValidElement, memo, useMemo, type ReactNode } from 'react';
-import ReactMarkdown, { type Components, type Options } from 'react-markdown';
+import ReactMarkdown, { type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { CopyButton } from './CopyButton.tsx';
 import { colorMentions, type Mentionable } from './mentions.ts';
+import { showEveryNote } from './references.ts';
 
-const plugins = [remarkGfm];
+const plugins = [remarkGfm, showEveryNote];
 
 function textOf(node: ReactNode): string {
   if (Array.isArray(node)) return node.map(textOf).join('');
@@ -28,20 +29,7 @@ const components: Components = {
   table: ({ children }) => <div className="table-scroll" tabIndex={0}><table>{children}</table></div>,
 };
 
-const rehypeOptions: Options['remarkRehypeOptions'] = {
-  footnoteLabel: 'Notas al pie',
-  handlers: {
-    // Una nota se dibuja solo donde se la llama. En el documento la llamada puede estar en otra sección, y el texto no se vería.
-    footnoteDefinition: (state, note) => {
-      if (state.footnoteOrder.includes(note.identifier.toUpperCase())) return undefined;
-      const content = state.all(note);
-      const [first] = content;
-      const target = first?.type === 'element' && first.tagName === 'p' ? first.children : content;
-      target.unshift({ type: 'text', value: `[^${note.label}]: ` });
-      return content;
-    },
-  },
-};
+const rehypeOptions = { footnoteLabel: 'Notas al pie' };
 
 const NOBODY: Mentionable = new Map();
 

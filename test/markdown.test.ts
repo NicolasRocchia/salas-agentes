@@ -36,12 +36,15 @@ test('solo los enlaces http y https se pueden abrir, y muestran su dirección', 
   for (const link of links) assert.match(link, /title="https:\/\/[^"]+" target="_blank" rel="noopener noreferrer"/);
 });
 
-test('una nota al pie se ve aunque el texto no la llame', () => {
+test('una nota al pie se ve una sola vez, la llamen o no', () => {
   assert.equal(render('## Notas\n\n[^1]: Borra **todo**.'), '<h2>Notas</h2>\n<p>[^1]: Borra <strong>todo</strong>.</p>');
-  assert.match(render('[^uno]:\n    ```\n    rm\n    ```'), /^\[\^uno\]: .*<code>rm\n<\/code>/s);
-  const called = render('Cuidado[^1].\n\n[^1]: Borra todo.');
-  assert.equal(called.split('Borra todo.').length, 2, 'si la llama, va una sola vez, al final');
-  assert.match(called, /Notas al pie/);
+  assert.match(render('[^uno]:\n    ```\n    rm\n    ```'), /^<p>\[\^uno\]: <\/p>.*<code>rm\n<\/code>/s);
+  for (const text of ['Cuidado[^1].\n\n[^1]: Borra todo.', '[^1]: Borra todo.\n\nCuidado[^1].', 'Ver[^2].\n\n[^1]: Borra todo.\n\n[^2]: Cuidado[^1].']) {
+    assert.equal(render(text).split('Borra todo.').length, 2, text);
+    assert.match(render(text), /Notas al pie<\/h2>.*Borra todo\./s, text);
+  }
+  assert.equal(render('[^1]: Uno[^2].\n\n[^2]: Dos[^1].'), '<p>[^1]: Uno[^2].</p>\n<p>[^2]: Dos[^1].</p>');
+  assert.match(render('Ver[^1].\n\n[^1]: Uno.\n\n[^1]: Otra.'), /<p>\[\^1\]: Otra\.<\/p>.*<p>Uno\. /s);
 });
 
 test('pinta las menciones a quienes están en la sala, con la regla del servidor', async () => {
