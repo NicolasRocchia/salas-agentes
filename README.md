@@ -133,6 +133,7 @@ codex mcp add salas --url http://127.0.0.1:4310/mcp
 ```
 
 - **Qué cambia Conectar:** agrega a Salas en la configuración de ese programa, para tu usuario y todos tus proyectos. Se deshace con **Quitar la conexión**. Si ya tenías otra con el mismo nombre, no la toca sin mostrarte la diferencia: en Codex podés reemplazarla desde ahí; en Claude Code te da los comandos.
+- **Plazo en Claude Code:** Conectar también le da 5 minutos por llamada, para que tu chat escuche de a 4 y gaste menos. El comando a mano no lo agrega: después, en la app, podés tocar **Actualizar conexión**.
 - **Cuándo habla:** cuando lo convocás, igual que los demás. Si recién entró, usá **Darle la palabra**. Si le encargaste algo y después escribiste otra cosa, le queda un mensaje para darte el resultado.
 - **Escuchando:** su tarjeta muestra si está esperando mensajes ahora. Si no, te dice hace cuánto inició su última llamada.
 - **Mensajes cruzados:** si alguien escribió mientras preparaba su respuesta, la sala se lo muestra antes de publicar.

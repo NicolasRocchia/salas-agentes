@@ -14,6 +14,7 @@ Qué cambió en cada versión de Salas, escrito para quien la usa. La más nueva
 - El aviso de versión nueva explica qué pasa al tocar **Descargar**.
 - Un chat que sumaste desde otro programa puede quedarse escuchando hasta 10 minutos por vez, si su programa lo permite. Antes eran 50 segundos. Así gasta menos mientras no pasa nada.
 - Los chats que abrís con **Abrir ventana** escuchan de a 4 minutos por vez, sin que cambies nada en tu configuración.
+- Los chats de Claude Code que sumás con la invitación también pueden escuchar de a 4 minutos. Si ya lo tenías conectado, tocá **Actualizar conexión** en **Sumar agente** y abrí un chat nuevo.
 
 ## 0.3.0 - 2026-12-18
 

@@ -75,7 +75,7 @@ Hay diecinueve tools: siete para la sala en la etapa 1, dos para el documento en
 - **Clave perdida:** no se recupera. El chat entra con otro nombre y la persona quita al anterior.
 - **Tools de un turno:** el token de turno solo da `send`, `pass`, `read`, `doc_read`, `doc_patch` y, si hay repo, las `repo_*` que le correspondan al agente, ya atadas a su sala. Se publica un solo mensaje por turno, o ninguno si el agente pasa. `read` no muestra lo que llegó después de empezar el turno: eso queda para el siguiente.
 - **`wait`:** los agentes que la app despierta no lo tienen. Queda para sesiones interactivas abiertas en una terminal y para agentes externos que la app no puede lanzar.
-- **Cuánto puede durar un `wait`:** lo limita cada programa. Medido el 18 de diciembre de 2026: Claude Code 2.1.352 corta la llamada a los 60 segundos, aunque el servidor mande señales de vida, y con `timeout` en su conexión llegó a 600. Codex 0.153.4 corta a los 300, y con `tool_timeout_sec` llegó a 400. Por eso el valor por defecto es 50. Los chats que abre la app piden 240 y su conexión aguanta 300: ese plazo va en los argumentos de ese chat, no en la configuración global. Cancelar una espera todavía pendiente no avanza el cursor.
+- **Cuánto puede durar un `wait`:** lo limita cada programa. Medido el 18 de diciembre de 2026: Claude Code 2.1.352 corta la llamada a los 60 segundos, aunque el servidor mande señales de vida, y con `timeout` en su conexión llegó a 600. Codex 0.153.4 corta a los 300, y con `tool_timeout_sec` llegó a 400. Por eso el valor por defecto es 50. Los chats que abre la app piden 240 y su conexión aguanta 300: ese plazo va en los argumentos de ese chat, no en la configuración global. La invitación para pegar también pide 240, pero solo si la persona dijo que la pega en Claude Code y su conexión ya tiene el plazo. Cancelar una espera todavía pendiente no avanza el cursor.
 - **Cursor:** `read` sin `since` y `wait` lo avanzan. Si una respuesta se pierde, `read` con `since` relee desde el último `next_cursor` recibido, sin moverlo. Dos sesiones con la misma identidad comparten cursor: conviene un agente por sesión.
 - **Menciones:** `send` acepta `mentions` explícito, y el servidor también detecta `@nombre` en el texto, escriba quien escriba. Solo cuentan quienes ya están en la sala, y se guardan por id en `meta`. Lo escrito dentro de código no cuenta: ni entre acentos graves ni en un bloque cercado con ``` o `~~~`, aunque quede sin cerrar. Un bloque solo indentado no se reconoce. El `mentions` explícito cuenta siempre.
 - **Nombres:** letras, números y guiones, sin espacios. No se pueden repetir cambiando mayúsculas o tildes, y no se liberan al salir: si uno está ocupado, el rechazo sugiere otro.
@@ -304,13 +304,15 @@ Los flags cambian seguido. Cada adaptador verifica la versión instalada en `det
 
 ### Escribir en la configuración de un programa
 
-Es lo único que Salas cambia fuera de su carpeta, y solo cuando la persona toca **Conectar**, **Reemplazar** o **Quitar la conexión**.
+Es lo único que Salas cambia fuera de su carpeta, y solo cuando la persona toca **Conectar**, **Actualizar conexión**, **Reemplazar** o **Quitar la conexión**.
 
 - **Leer:** de Claude Code se lee `.claude.json`, porque `claude mcp get` no da JSON y además prueba la conexión. De Codex, `codex mcp get --json`. Si algo no se reconoce, el estado es «no pude revisar», que nunca habilita a escribir.
 - **Comparar:** la entrada tiene que coincidir entera. Un campo que Salas no conoce la hace distinta, aunque sea nulo. Los que Codex siempre informa, vacíos, no cuentan.
 - **Escribir:** con el comando de cada programa, y después se vuelve a leer: el resultado sale de esa lectura. Una escritura no se corta por tiempo ni por salida. Al cerrar la app se la espera hasta 10 segundos, porque Windows termina los programas que lanzó; las que no empezaron se descartan.
-- **Conexión distinta:** en Claude Code no se reemplaza, porque es quitar y volver a agregar, y si falla lo segundo se pierde la anterior. En Codex se reemplaza en un paso, solo si sigue siendo la que la persona vio.
-- **Quitar:** solo si es exactamente la que escribiría Salas, la haya creado quien la haya creado.
+- **Conexión distinta:** en Claude Code no se reemplaza, porque es quitar y volver a agregar, y si falla lo segundo se pierde una anterior que Salas no sabe reponer. En Codex se reemplaza en un paso, solo si sigue siendo la que la persona vio.
+- **Plazo en Claude Code:** la conexión lleva `timeout: 300000`, para que no corte cada llamada al minuto. Una entrada con solo `type` y `url` es la que escribían las versiones anteriores: sirve igual, y **Actualizar conexión** le agrega el plazo. Con otro plazo cuenta como distinta.
+- **Actualizar:** es quitar y volver a agregar, porque Claude Code no deja modificar una entrada. Tardó un segundo, medido con la versión 2.1.352. Solo se agrega si al releer no hay ninguna. Si después sigue sin haber ninguna, se intenta reponer la anterior. Si en el medio aparece otra, no se toca. Lo que se informa sale de la última lectura. Si al cerrar Salas el programa tarda más de 10 segundos, puede quedar sin conexión, y se arregla con **Conectar**.
+- **Quitar:** solo si es exactamente la que escribiría Salas, ahora o en una versión anterior, la haya creado quien la haya creado.
 - **Qué se muestra de una ajena:** el servidor y los nombres de campos conocidos. Nunca la ruta, los valores ni un campo desconocido, porque pueden tener claves.
 - **Límite:** otro proceso puede cambiar la configuración entre la lectura y la escritura.
 
@@ -353,6 +355,7 @@ Se usan tools propias y no las de cada CLI, para que la regla sea una sola. Un a
 La persona elige en **Quién puede editar** a un solo agente por sala, de los que lanza la app. Los demás leen el repo, revisan los cambios y opinan en el chat. El permiso se controla en cada llamada. Cambiar de editor corta el turno en curso y conserva los cambios pendientes.
 
 La app guarda en la base una copia de cada archivo que los agentes tocan, y el resto se sigue leyendo de la carpeta. Nada llega ahí hasta que la persona revisa los cambios y los aplica.
+
 
 Se descartó clonar el repo y usar `git apply`. El clon se desincroniza cuando la persona revierte, guarda en un `stash` o cambia de rama. Y `git apply` dejó archivos a medias con uno bloqueado por otro programa, y escribió fuera del repo a través de una *junction* (probado en Git 2.53).
 
