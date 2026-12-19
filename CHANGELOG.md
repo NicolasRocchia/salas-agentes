@@ -15,6 +15,9 @@ Qué cambió en cada versión de Salas, escrito para quien la usa. La más nueva
 - Si estás leyendo más arriba, el botón que lleva al final también te dice quién está pensando.
 - El cuadro de texto ocupa todo el ancho de la charla. Debajo están los agentes, con ✓ en los que reciben la palabra, **A ciegas**, **Imagen** y **Enviar**.
 - El botón **Ayuda** ya no está: lo que explicaba aparece al pasar el mouse por cada control.
+- La lista de salas es más angosta y no tiene recuadros, para que la charla gane lugar. **Nueva** está al lado del título, y para cambiar tu nombre lo tocás al pie.
+- El panel derecho queda fijo desde 1100 px de ancho. Antes hacían falta 1200.
+- **Salas** y **Panel**, arriba de la charla, aparecen solo cuando su lateral está oculto. Para ocultarlos en una ventana grande, usá Ctrl+B y Ctrl+Alt+B.
 - El panel derecho es más ancho en pantallas grandes.
 - El color ámbar queda solo para lo que te necesita. Los enlaces, la sala elegida, lo que está en curso y los demás botones van en grises, y una corrida que falla, en rojo.
 - En el chat, el nombre y la hora van en una columna a la izquierda, sin el cuadrado con iniciales. Tus mensajes se distinguen por el fondo.
