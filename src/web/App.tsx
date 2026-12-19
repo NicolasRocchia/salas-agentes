@@ -3,6 +3,7 @@ import type { AdapterId } from '../shared/adapters.ts';
 import { createFirstRoom, Refusal } from './api.ts';
 import { Chat, type ChatHandle } from './Chat.tsx';
 import { writeCommitDraft } from './draft.ts';
+import { focusFirst, ROOM_START } from './focus.ts';
 import { Review } from './Review.tsx';
 import { RoomList } from './RoomList.tsx';
 import { RoomPanel } from './RoomPanel.tsx';
@@ -15,7 +16,6 @@ import { Welcome, type Trial } from './Welcome.tsx';
 import { announce, pendingKeys, rowSummary, yourTurnOf } from './yourTurn.ts';
 
 const LAST_ROOM = 'ultima-sala';
-const ROOM_START = '.no-agents .primary, .composer textarea';
 // Con el panel encima, la charla está inerte.
 const AFTER_REVIEW = [ROOM_START, '#tab-pending'];
 const readHash = () => location.hash.slice(1);
@@ -25,16 +25,6 @@ interface OpenReview {
   shown: boolean;
   fromRun: boolean;
   opener: Element | null;
-}
-
-// Uno escondido, inerte o que ya no está no recibe el foco: se prueba con el que sigue.
-function focusFirst(targets: (string | Element | null)[]) {
-  for (const target of targets) {
-    const element = typeof target === 'string' ? document.querySelector(target) : target;
-    if (!(element instanceof HTMLElement)) continue;
-    element.focus();
-    if (document.activeElement === element) return;
-  }
 }
 
 export function App() {

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode, type SyntheticEvent } from 'react';
+import { focusFirst, ROOM_START } from './focus.ts';
 
 interface DialogProps {
   titleId: string;
@@ -19,6 +20,8 @@ export function Dialog({ titleId, describedBy, wide, medium, onClose, children }
     ref.current?.querySelector<HTMLElement>('[data-initial-focus]')?.focus();
     return () => {
       if (opener instanceof HTMLElement) opener.focus({ preventScroll: true });
+      // El botón que la abrió pudo desaparecer, o quedar en un lateral que se ocultó. Con el panel encima, la charla está inerte.
+      if (document.activeElement === document.body) focusFirst([ROOM_START, '#room-panel [aria-selected="true"]']);
     };
   }, []);
 
