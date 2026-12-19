@@ -9,6 +9,14 @@ interface Chip {
   anyMentioned: boolean;
 }
 
+const listFormat = new Intl.ListFormat('es-AR', { type: 'conjunction' });
+const MAX_NAMED = 2;
+
+export function describeRecipients(names: string[]): string {
+  const shown = names.length > MAX_NAMED + 1 ? [...names.slice(0, MAX_NAMED), `${names.length - MAX_NAMED} más`] : names;
+  return `Le das la palabra a ${listFormat.format(shown)}`;
+}
+
 export function describeChip({ room, agent, mentioned, blind, anyMentioned }: Chip): string {
   if (agent.muted) return `${agent.name} está en silencio`;
   if (blind && !Object.hasOwn(ADAPTERS, agent.adapter)) return 'A ciegas responden solo los agentes de la app';

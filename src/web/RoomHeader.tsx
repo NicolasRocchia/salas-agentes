@@ -7,25 +7,31 @@ import { useAction } from './useAction.ts';
 
 interface RoomHeaderProps {
   room: Room;
+  compact: boolean;
   sidebarButton: ReactNode;
   panelOpen: boolean;
   onTogglePanel: () => void;
 }
 
-export function RoomHeader({ room, sidebarButton, panelOpen, onTogglePanel }: RoomHeaderProps) {
+export function RoomHeader({ room, compact, sidebarButton, panelOpen, onTogglePanel }: RoomHeaderProps) {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const { busy, problem, run } = useAction();
   const agents = room.participants.filter(({ adapter }) => adapter !== 'human');
+
+  const title = (
+    <div className="chat-title">
+      <h1 title={room.name}>{room.name}</h1>
+      <Agents room={room} agents={agents} />
+      {problem && <p className="error" role="alert">{problem}</p>}
+    </div>
+  );
+  if (compact) return <header className="chat-header compact">{title}</header>;
 
   return (
     <>
       <header className="chat-header">
         {sidebarButton}
-        <div className="chat-title">
-          <h1 title={room.name}>{room.name}</h1>
-          <Agents room={room} agents={agents} />
-          {problem && <p className="error" role="alert">{problem}</p>}
-        </div>
+        {title}
         <div className="chat-actions">
           <button
             className="plain"

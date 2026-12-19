@@ -9,10 +9,10 @@ const MAX_LISTED = 8;
 interface RunRequestProps {
   room: Room;
   run: Run;
-  onShowChanges: () => void;
+  onReview: () => void;
 }
 
-export function RunRequest({ room, run, onShowChanges }: RunRequestProps) {
+export function RunRequest({ room, run, onReview }: RunRequestProps) {
   const { busy, problem, run: act } = useAction();
   const { view, failed } = useChanges(room);
   const files = view?.files ?? [];
@@ -59,7 +59,7 @@ export function RunRequest({ room, run, onShowChanges }: RunRequestProps) {
         <button className="secondary" aria-disabled={busy} onClick={() => answer(() => answerRun(room.id, run.id, 'reject'))}>
           Rechazar
         </button>
-        {files.length > 0 && <button className="plain" onClick={onShowChanges}>Ver cambios</button>}
+        {files.length > 0 && <button className="plain" onClick={onReview}>Ver cambios</button>}
       </div>
     </section>
   );

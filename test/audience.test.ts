@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { ExternalPresence, Participant } from '../src/shared/types.ts';
-import { describeChip } from '../src/web/audience.ts';
+import { describeChip, describeRecipients } from '../src/web/audience.ts';
 import { describePresence, describeQuiet } from '../src/web/presence.ts';
 
 const NOW = Date.parse('2026-12-19T12:00:00.000Z');
@@ -53,6 +53,12 @@ test('avisa si así no responde nadie', () => {
   assert.equal(said([muted(ana)]), 'Así no responde nadie: Ana está en silencio.');
   assert.equal(said([muted(ana), muted(beto)]), 'Así no responde nadie: los agentes están en silencio.');
   assert.equal(said([]), null, 'sin agentes lo dice la sala');
+});
+
+test('en poco lugar nombra a los primeros y cuenta el resto', () => {
+  assert.equal(describeRecipients(['Ana']), 'Le das la palabra a Ana');
+  assert.equal(describeRecipients(['Ana', 'Beto', 'Eva']), 'Le das la palabra a Ana, Beto y Eva');
+  assert.equal(describeRecipients(['Ana', 'Beto', 'Eva', 'Dora']), 'Le das la palabra a Ana, Beto y 2 más');
 });
 
 test('cada nombre explica por qué le das la palabra', () => {

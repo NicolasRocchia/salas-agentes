@@ -7,6 +7,7 @@ import { dateTimeFormat, daysOf, describeDay, timeFormat } from './days.ts';
 import { MessageBody } from './MessageBody.tsx';
 import { mentionable, type Mentionable } from './mentions.ts';
 import { describeNotice, groupPasses, lastOwnSeq } from './notices.ts';
+import type { Prepared } from './prepared.ts';
 import { RoomHeader } from './RoomHeader.tsx';
 import { RoomSearch, type Found } from './RoomSearch.tsx';
 import { StatusLine } from './StatusLine.tsx';
@@ -24,12 +25,15 @@ const JUMP_HEIGHT = 56;
 export interface ChatHandle {
   showMessage: (seq: number) => void;
   answer: (name: string) => void;
+  askFor: (name: string, path: string) => void;
 }
 
 interface ChatProps {
   ref: Ref<ChatHandle>;
   room: Room;
   events: RoomEvent[] | undefined;
+  // Con la revisión abierta, la charla queda en una columna angosta al lado.
+  reviewing: boolean;
   panelOpen: boolean;
   pendingShown: boolean;
   sidebarButton: ReactNode;
@@ -42,9 +46,9 @@ interface ChatProps {
   onShowPending: () => void;
 }
 
-export function Chat({ ref, room, events, panelOpen, pendingShown, sidebarButton, greeting, onGreetingUsed, read, onRead, covered, onTogglePanel, onShowPending }: ChatProps) {
+export function Chat({ ref, room, events, reviewing, panelOpen, pendingShown, sidebarButton, greeting, onGreetingUsed, read, onRead, covered, onTogglePanel, onShowPending }: ChatProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
-  const [prepared, setPrepared] = useState<string[]>([]);
+  const [prepared, setPrepared] = useState<Prepared[]>([]);
   const [addingAgent, setAddingAgent] = useState(false);
   const notices = useMemo(() => groupPasses(events ?? []), [events]);
   const days = useMemo(() => daysOf(events ?? [], notices), [events, notices]);
@@ -135,7 +139,11 @@ export function Chat({ ref, room, events, panelOpen, pendingShown, sidebarButton
   }, [asked, loaded]);
   useImperativeHandle(
     ref,
-    () => ({ showMessage: showAsked, answer: (name) => setPrepared((before) => [...before, `@${name},`]) }),
+    () => ({
+      showMessage: showAsked,
+      answer: (name) => setPrepared((before) => [...before, { mention: `@${name},` }]),
+      askFor: (name, path) => setPrepared((before) => [...before, { name, path }]),
+    }),
     [],
   );
 
@@ -162,7 +170,7 @@ export function Chat({ ref, room, events, panelOpen, pendingShown, sidebarButton
 
   return (
     <>
-      <RoomHeader room={room} sidebarButton={sidebarButton} panelOpen={panelOpen} onTogglePanel={onTogglePanel} />
+      <RoomHeader room={room} compact={reviewing} sidebarButton={sidebarButton} panelOpen={panelOpen} onTogglePanel={onTogglePanel} />
       {searching && (
         <RoomSearch
           scrollRef={scrollRef}
@@ -206,7 +214,7 @@ export function Chat({ ref, room, events, panelOpen, pendingShown, sidebarButton
                 onRetry={canRetry(room, events, event) ? () => retryTurn(room.id, event.turn!.id) : null}
                 onAddress={
                   isNewcomer(room, events, event)
-                    ? () => setPrepared((before) => [...before, greetingFor(event)])
+                    ? () => setPrepared((before) => [...before, { mention: greetingFor(event) }])
                     : null
                 }
                 forYou={isForYou(event, answeredUpTo)}
@@ -230,9 +238,10 @@ export function Chat({ ref, room, events, panelOpen, pendingShown, sidebarButton
           ↓ {below}
         </button>
       )}
-      {!pendingShown && <YourTurnBar room={room} onOpen={onShowPending} />}
+      {!pendingShown && <YourTurnBar room={room} reviewing={reviewing} onOpen={onShowPending} />}
       <Composer
         room={room}
+        compact={reviewing}
         prepared={prepared}
         greeting={greeting}
         onGreetingUsed={onGreetingUsed}

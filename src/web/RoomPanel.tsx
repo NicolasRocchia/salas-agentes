@@ -17,9 +17,10 @@ interface RoomPanelProps {
   onClose: () => void;
   onAnswer: (name: string) => void;
   onShowMessage: (seq: number) => void;
+  onReview: (fromRun: boolean) => void;
 }
 
-export function RoomPanel({ room, tab: wantedTab, onTab, open, className, onClose, onAnswer, onShowMessage }: RoomPanelProps) {
+export function RoomPanel({ room, tab: wantedTab, onTab, open, className, onClose, onAnswer, onShowMessage, onReview }: RoomPanelProps) {
   const tabs = (Object.keys(TABS) as PanelTab[]).filter(
     (id) => id !== 'changes' || room.editor !== null || room.pendingChanges > 0,
   );
@@ -58,10 +59,10 @@ export function RoomPanel({ room, tab: wantedTab, onTab, open, className, onClos
       </div>
       <div id="panel-content" className="panel-content" role="tabpanel" aria-labelledby={`tab-${tab}`}>
         {tab === 'pending' && open && (
-          <PendingTab room={room} onAnswer={onAnswer} onShowMessage={onShowMessage} onShowChanges={() => goTo('changes')} />
+          <PendingTab room={room} onAnswer={onAnswer} onShowMessage={onShowMessage} onReview={onReview} />
         )}
         {tab === 'document' && <DocumentTab room={room} />}
-        {tab === 'changes' && <ChangesTab room={room} />}
+        {tab === 'changes' && <ChangesTab room={room} onReview={() => onReview(false)} />}
       </div>
     </aside>
   );

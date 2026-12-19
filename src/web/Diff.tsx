@@ -1,13 +1,13 @@
-import { useMemo } from 'react';
+import { memo, useMemo } from 'react';
 import { diffLines, type DiffLine } from '../shared/diff.ts';
 
 const SIGNS: Record<DiffLine['kind'], string> = { same: ' ', added: '+', removed: '−', gap: ' ' };
 
+const isEqual = (lines: DiffLine[]) => lines.every(({ kind }) => kind === 'same' || kind === 'gap');
+
 export function Diff({ before, after }: { before: string; after: string }) {
   const lines = useMemo(() => diffLines(before, after), [before, after]);
-  if (lines.every(({ kind }) => kind === 'same' || kind === 'gap')) {
-    return <p className="muted">No hay líneas distintas.</p>;
-  }
+  if (isEqual(lines)) return <p className="muted">No hay líneas distintas.</p>;
   return (
     <div className="diff" tabIndex={0} role="region" aria-label="Diferencia">
       {lines.map((line, index) => (
@@ -16,3 +16,19 @@ export function Diff({ before, after }: { before: string; after: string }) {
     </div>
   );
 }
+
+// Sin barra propia: la que se desplaza es la pantalla que lo contiene.
+export const NumberedDiff = memo(function NumberedDiff({ lines }: { lines: DiffLine[] }) {
+  if (isEqual(lines)) return <p className="muted">No hay líneas distintas.</p>;
+  return (
+    <div className="diff numbered">
+      {lines.map(({ kind, text, number }, index) => (
+        <div key={index} className={kind}>
+          <span className="line-number" aria-hidden="true">{number}</span>
+          <span className="line-sign">{SIGNS[kind]}</span>
+          <span>{text}</span>
+        </div>
+      ))}
+    </div>
+  );
+});

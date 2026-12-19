@@ -2,19 +2,40 @@ import { useEffect, useRef, useState, type MouseEvent } from 'react';
 import type { AdapterId } from '../shared/adapters.ts';
 import { createFirstRoom, Refusal } from './api.ts';
 import { Chat, type ChatHandle } from './Chat.tsx';
+import { writeCommitDraft } from './draft.ts';
+import { Review } from './Review.tsx';
 import { RoomList } from './RoomList.tsx';
 import { RoomPanel } from './RoomPanel.tsx';
 import { unreadOf } from './unread.ts';
 import { useLiveRooms } from './useLiveRooms.ts';
 import { usePanelTab } from './usePanelTab.ts';
 import { useReads } from './useReads.ts';
-import { useSide } from './useSide.ts';
+import { useMedia, useSide } from './useSide.ts';
 import { Welcome, type Trial } from './Welcome.tsx';
 import { announce, pendingKeys, rowSummary, yourTurnOf } from './yourTurn.ts';
 
 const LAST_ROOM = 'ultima-sala';
 const ROOM_START = '.no-agents .primary, .composer textarea';
+// Con el panel encima, la charla está inerte.
+const AFTER_REVIEW = [ROOM_START, '#tab-pending'];
 const readHash = () => location.hash.slice(1);
+
+interface OpenReview {
+  roomId: string;
+  shown: boolean;
+  fromRun: boolean;
+  opener: Element | null;
+}
+
+// Uno escondido, inerte o que ya no está no recibe el foco: se prueba con el que sigue.
+function focusFirst(targets: (string | Element | null)[]) {
+  for (const target of targets) {
+    const element = typeof target === 'string' ? document.querySelector(target) : target;
+    if (!(element instanceof HTMLElement)) continue;
+    element.focus();
+    if (document.activeElement === element) return;
+  }
+}
 
 export function App() {
   const { rooms, eventsByRoom, connected, addRooms, subscribe } = useLiveRooms();
@@ -34,6 +55,12 @@ export function App() {
   const pending = activeRoom && yourTurnOf(activeRoom);
   const { tab, pick } = usePanelTab(activeId, pending ? pendingKeys(pending) : []);
   const chatRef = useRef<ChatHandle>(null);
+  const [review, setReview] = useState<OpenReview | null>(null);
+  const [reviewSide, setReviewSide] = useState<'files' | 'chat'>('files');
+  const narrow = useMedia('(max-width: 900px)');
+  if (review && review.roomId !== activeId) setReview(null);
+  const reviewing = review?.roomId === activeId && review?.shown === true;
+  const chatHidden = reviewing && narrow && reviewSide === 'files';
 
   useEffect(() => {
     mountedRef.current = true;
@@ -98,48 +125,75 @@ export function App() {
     if (!sidebar.docked) sidebar.setOpen(false);
     if (!panel.docked) panel.setOpen(false);
   };
-  const sides = `${sidebar.open} ${panel.open}`;
+  const sides = `${sidebar.open} ${panel.open} ${reviewing} ${reviewSide}`;
   const sidesBeforeRef = useRef(sides);
   // Si un clic abrió o cerró un lateral, el segundo de un doble clic cae en lo que quedó en ese lugar.
   const ignoreRepeatedClick = (event: MouseEvent) => {
     if (event.detail < 2) sidesBeforeRef.current = sides;
     else if (sidesBeforeRef.current !== sides) event.stopPropagation();
   };
-  const drawer = !sidebar.docked && sidebar.open ? 'room-list' : !panel.docked && panel.open ? 'room-panel' : null;
+  const drawer = reviewing ? null : !sidebar.docked && sidebar.open ? 'room-list' : !panel.docked && panel.open ? 'room-panel' : null;
   const previousDrawerRef = useRef<string | null>(null);
-  const focusNextRef = useRef<string | null>(null);
+  const focusNextRef = useRef<(string | Element | null)[] | null>(null);
   const leavePanel = (target: string) => {
     if (panel.docked) return;
-    focusNextRef.current = target;
+    focusNextRef.current = [target];
     panel.setOpen(false);
   };
 
   useEffect(() => {
     const previous = previousDrawerRef.current;
     previousDrawerRef.current = drawer;
-    const selector =
-      focusNextRef.current ??
-      (drawer
-        ? `#${drawer} :is(button, input, textarea, select, a[href]):not(:disabled, [tabindex="-1"])`
-        : previous && `[aria-controls="${previous}"]`);
+    const next = focusNextRef.current;
     focusNextRef.current = null;
-    if (selector) document.querySelector<HTMLElement>(selector)?.focus();
-  }, [drawer, panel.open]);
+    if (next) focusFirst(next);
+    else if (drawer) focusFirst([`#${drawer} :is(button, input, textarea, select, a[href]):not(:disabled, [tabindex="-1"])`]);
+    else if (previous) focusFirst([`[aria-controls="${previous}"]`]);
+  }, [drawer, panel.open, reviewing]);
 
-  const shortcutsRef = useRef({ toggleSidebar, togglePanel, closeDrawers });
-  shortcutsRef.current = { toggleSidebar, togglePanel, closeDrawers };
+  useEffect(() => {
+    // Al cruzar este ancho se esconde una mitad de la revisión, o se van los botones que la eligen.
+    const active = document.activeElement;
+    if (reviewing && (active === document.body || !active?.checkVisibility())) focusFirst(['#review-title', ROOM_START]);
+  }, [narrow]);
+
+  const openReview = (fromRun: boolean) => {
+    if (!activeId) return;
+    setReview({ roomId: activeId, shown: true, fromRun, opener: document.activeElement });
+    setReviewSide('files');
+  };
+  const hideReview = () => {
+    focusNextRef.current = [review!.opener, ...AFTER_REVIEW];
+    setReview({ ...review!, shown: false });
+  };
+  // La respuesta puede llegar cuando la persona ya está en otra sala, o revisando los cambios de otra.
+  const endReview = (roomId: string) => {
+    writeCommitDraft(roomId, null);
+    setReview((current) => {
+      if (current?.roomId !== roomId) return current;
+      if (current.shown) focusNextRef.current = AFTER_REVIEW;
+      return null;
+    });
+  };
+
+  const shortcutsRef = useRef({ reviewing, toggleSidebar, togglePanel, closeDrawers, hideReview });
+  shortcutsRef.current = { reviewing, toggleSidebar, togglePanel, closeDrawers, hideReview };
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (document.querySelector('dialog[open], :popover-open')) return;
+      const shortcuts = shortcutsRef.current;
       if (event.key === 'Escape') {
-        if (!(event.target instanceof Element && event.target.closest('form'))) shortcutsRef.current.closeDrawers();
+        if (event.target instanceof Element && event.target.closest('form')) return;
+        if (shortcuts.reviewing) shortcuts.hideReview();
+        else shortcuts.closeDrawers();
         return;
       }
       if (!event.ctrlKey || event.shiftKey || event.metaKey || event.key.toLowerCase() !== 'b') return;
       event.preventDefault();
-      if (event.altKey) shortcutsRef.current.togglePanel();
-      else shortcutsRef.current.toggleSidebar();
+      if (shortcuts.reviewing) return;
+      if (event.altKey) shortcuts.togglePanel();
+      else shortcuts.toggleSidebar();
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
@@ -156,6 +210,7 @@ export function App() {
       : busyElsewhere
         ? ', hay actividad en otra sala'
         : null;
+  const chatAlert = pending && (pending.run || pending.asks.length > 0) ? 'pending' : activeRoom && unreadOf(activeRoom, readOf(activeRoom.id)) ? 'news' : null;
   const sidebarButton = (
     <button
       className="plain"
@@ -183,11 +238,19 @@ export function App() {
   }, [connected, activeId, subscribe]);
 
   return (
-    <div className="layout" onClickCapture={ignoreRepeatedClick}>
+    <div className={reviewing ? 'layout reviewing' : 'layout'} onClickCapture={ignoreRepeatedClick}>
       <div className="sr-only" role="status">{pending && announce(pending)}</div>
+      {reviewing && narrow && (
+        <div className="review-views" role="group" aria-label="Qué ver">
+          <button aria-pressed={reviewSide === 'files'} onClick={() => setReviewSide('files')}>Archivos</button>
+          <button aria-pressed={reviewSide === 'chat'} onClick={() => setReviewSide('chat')}>
+            Charla{chatAlert && <span className={chatAlert === 'pending' ? 'side-alert your-turn-mark' : 'side-alert'} role="img" aria-label={chatAlert === 'pending' ? ', te toca a vos' : ', hay mensajes nuevos'}> ●</span>}
+          </button>
+        </div>
+      )}
       {drawer && <div className="side-backdrop" onClick={closeDrawers} />}
       <RoomList
-        className={sidebar.className}
+        className={reviewing ? ' side-closed' : sidebar.className}
         inert={drawer === 'room-panel'}
         rooms={rooms ?? []}
         activeId={activeId}
@@ -199,7 +262,7 @@ export function App() {
           location.hash = id;
           setSelectedId(id);
           if (!sidebar.docked) {
-            if (sidebar.open) focusNextRef.current = ROOM_START;
+            if (sidebar.open) focusNextRef.current = [ROOM_START];
             sidebar.setOpen(false);
           }
         }}
@@ -210,12 +273,12 @@ export function App() {
           location.hash = room.id;
           setSelectedId(room.id);
           if (!sidebar.docked) {
-            if (sidebar.open) focusNextRef.current = ROOM_START;
+            if (sidebar.open) focusNextRef.current = [ROOM_START];
             sidebar.setOpen(false);
           }
         }}
       />
-      <main className="main" inert={drawer !== null}>
+      <main className={chatHidden ? 'main side-closed' : 'main'} inert={drawer !== null}>
         {!connected && (
           <div className="offline" role="status">
             {rooms ? 'Sin conexión con el servidor. Reintentando…' : 'Conectando con el servidor…'}
@@ -227,22 +290,22 @@ export function App() {
             ref={chatRef}
             room={activeRoom}
             events={eventsByRoom[activeRoom.id]}
+            reviewing={reviewing}
             panelOpen={panel.open}
-            pendingShown={panel.open && tab === 'pending'}
+            pendingShown={panel.open && tab === 'pending' && !reviewing}
             sidebarButton={sidebarButton}
             greeting={greeting?.roomId === activeRoom.id ? greeting.text : null}
             onGreetingUsed={() => setGreeting(null)}
             read={readOf(activeRoom.id)}
             onRead={markRead}
-            covered={drawer !== null}
+            covered={drawer !== null || chatHidden}
             onTogglePanel={togglePanel}
             onShowPending={() => {
               pick('pending');
-              if (panel.open) document.getElementById('tab-pending')?.focus();
-              else {
-                focusNextRef.current = '#tab-pending';
-                togglePanel();
-              }
+              if (reviewing) hideReview();
+              else if (panel.open) document.getElementById('tab-pending')?.focus();
+              focusNextRef.current = ['#tab-pending'];
+              if (!panel.open) togglePanel();
             }}
           />
         ) : (
@@ -269,7 +332,7 @@ export function App() {
           tab={tab}
           onTab={pick}
           open={panel.open}
-          className={panel.className}
+          className={reviewing ? ' side-closed' : panel.className}
           onClose={() => panel.setOpen(false)}
           onAnswer={(name) => {
             leavePanel('.composer textarea');
@@ -279,6 +342,21 @@ export function App() {
             leavePanel('.messages');
             chatRef.current?.showMessage(seq);
           }}
+          onReview={openReview}
+        />
+      )}
+      {activeRoom && review && (
+        <Review
+          room={activeRoom}
+          shown={review.shown}
+          className={!review.shown || (narrow && reviewSide === 'chat') ? ' side-closed' : ''}
+          closeLabel={review.fromRun && activeRoom.run?.state === 'pending' ? 'Volver al permiso' : 'Cerrar'}
+          onAsk={(name, path) => {
+            setReviewSide('chat');
+            chatRef.current?.askFor(name, path);
+          }}
+          onClose={hideReview}
+          onDone={() => endReview(activeRoom.id)}
         />
       )}
     </div>

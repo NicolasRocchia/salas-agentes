@@ -3,7 +3,8 @@ import { ADAPTERS } from '../shared/adapters.ts';
 import { mentionedIds, newMentions, recipientsOf } from '../shared/recipients.ts';
 import type { Room } from '../shared/types.ts';
 import { postMessage, uploadImage } from './api.ts';
-import { describeChip } from './audience.ts';
+import { describeChip, describeRecipients } from './audience.ts';
+import { prepare, type Prepared } from './prepared.ts';
 import { describeQuiet } from './presence.ts';
 import { useNow } from './useNow.ts';
 
@@ -11,6 +12,7 @@ const MAX_MESSAGE_CHARS = 100_000;
 const MAX_IMAGES = 4;
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 const IMAGE_TYPES = 'image/png,image/jpeg,image/webp,image/gif';
+const listFormat = new Intl.ListFormat('es-AR', { type: 'conjunction' });
 const BLIND_HELP = 'Responden sin ver lo que contestan los demás: los que menciones o, si no mencionás a nadie, todos.';
 
 interface PendingImage {
@@ -31,14 +33,15 @@ function whyNotBlind({ turn, queue, status, run, participants }: Room): string |
 
 interface ComposerProps {
   room: Room;
+  compact: boolean;
   // Solo crece: así no se pierde lo que se pidió durante un envío.
-  prepared: string[];
+  prepared: Prepared[];
   greeting: string | null;
   onGreetingUsed: () => void;
   onSend: () => void;
 }
 
-export function Composer({ room, prepared, greeting, onGreetingUsed, onSend }: ComposerProps) {
+export function Composer({ room, compact, prepared, greeting, onGreetingUsed, onSend }: ComposerProps) {
   const roomId = room.id;
   const [draft, setDraft] = useState(() => localStorage.getItem(draftKey(roomId)) ?? greeting ?? '');
   useEffect(() => {
@@ -112,6 +115,8 @@ export function Composer({ room, prepared, greeting, onGreetingUsed, onSend }: C
   const recipients = recipientsOf(room, draft, blind);
   const mentioned = mentionedIds(room.participants, draft);
   const agents = room.participants.filter(({ adapter }) => adapter !== 'human');
+  const called = agents.filter(({ id }) => recipients.includes(id)).map(({ name }) => name);
+  const inWords = compact && called.length > 0;
   const now = useNow();
   const quiet = draft.trim() === '' && images.length === 0 ? null : describeQuiet(room.participants, recipients, mentioned, now);
 
@@ -120,20 +125,24 @@ export function Composer({ room, prepared, greeting, onGreetingUsed, onSend }: C
     localStorage.setItem(draftKey(roomId), value);
   };
 
+  const write = (next: string, caret: number) => {
+    if (next.length > MAX_MESSAGE_CHARS) {
+      setProblem('No entra: el mensaje ya tiene el largo máximo.');
+      inputRef.current?.focus();
+      return;
+    }
+    setProblem('');
+    changeDraft(next);
+    caretRef.current = caret;
+  };
+
   const insertText = (text: string, position: number) => {
     const before = draft.slice(0, position);
     const after = draft.slice(position);
     const left = before && !/\s$/.test(before) ? ' ' : '';
     const right = /^\s/.test(after) ? '' : ' ';
     const inserted = before + left + text + right;
-    if (inserted.length + after.length > MAX_MESSAGE_CHARS) {
-      setProblem('No entra la mención: el mensaje ya tiene el largo máximo.');
-      inputRef.current?.focus();
-      return;
-    }
-    setProblem('');
-    changeDraft(inserted + after);
-    caretRef.current = inserted.length;
+    write(inserted + after, inserted.length);
   };
 
   const focusAt = (position: number) => {
@@ -156,9 +165,9 @@ export function Composer({ room, prepared, greeting, onGreetingUsed, onSend }: C
     const pending = prepared.slice(usedRef.current);
     if (sending || pending.length === 0) return;
     usedRef.current = prepared.length;
-    const fresh = newMentions(draft, pending);
-    if (fresh.length > 0) insertText(fresh.join(' '), draft.length);
-    else focusAt(draft.length);
+    const next = pending.reduce(prepare, draft);
+    if (next === draft) focusAt(draft.length);
+    else write(next, next.length);
   }, [prepared, sending]);
 
   const send = async () => {
@@ -245,7 +254,8 @@ export function Composer({ room, prepared, greeting, onGreetingUsed, onSend }: C
         }}
       />
       <div className="composer-options">
-        {agents.length > 0 && (
+        {inWords && <p className="audience" role="status" title={listFormat.format(called)}>{describeRecipients(called)}</p>}
+        {agents.length > 0 && !inWords && (
           <div className="audience">
             <span role="status">{recipients.length > 0 ? 'Le das la palabra a' : 'Darle la palabra a'}</span>
             {agents.map((agent) => {
@@ -270,18 +280,20 @@ export function Composer({ room, prepared, greeting, onGreetingUsed, onSend }: C
             })}
           </div>
         )}
-        <div className="blind-slot">
-          <label className="blind-option" title={BLIND_HELP}>
-            <input
-              type="checkbox"
-              checked={blind}
-              disabled={sending || (unavailable !== null && !blind)}
-              aria-description={BLIND_HELP}
-              onChange={(event) => setBlind(event.target.checked)}
-            />
-            <span>A ciegas{unavailable && ` (${unavailable})`}</span>
-          </label>
-        </div>
+        {(!compact || blind) && (
+          <div className="blind-slot">
+            <label className="blind-option" title={BLIND_HELP}>
+              <input
+                type="checkbox"
+                checked={blind}
+                disabled={sending || (unavailable !== null && !blind)}
+                aria-description={BLIND_HELP}
+                onChange={(event) => setBlind(event.target.checked)}
+              />
+              <span>A ciegas{unavailable && ` (${unavailable})`}</span>
+            </label>
+          </div>
+        )}
         <div className="composer-actions">
           <button
             type="button"

@@ -5,26 +5,30 @@ import { fetchChanges } from './api.ts';
 export function useChanges({ id, repoVersion }: Room) {
   const [view, setView] = useState<PendingChanges | null>(null);
   const [failed, setFailed] = useState(false);
+  const askedRef = useRef(0);
+  const shownRef = useRef(0);
 
-  const latest = useRef(0);
-
-  const refresh = useCallback(async () => {
-    const request = ++latest.current;
-    try {
-      const fetched = await fetchChanges(id);
-      if (request !== latest.current) return;
-      setView(fetched);
+  // Una respuesta vieja no puede tapar la de un pedido posterior.
+  const load = useCallback(async (request: () => Promise<PendingChanges>) => {
+    const attempt = ++askedRef.current;
+    const loaded = await request();
+    if (attempt > shownRef.current) {
+      shownRef.current = attempt;
+      setView(loaded);
       setFailed(false);
-    } catch {
-      if (request === latest.current) setFailed(true);
     }
-  }, [id]);
+    return loaded;
+  }, []);
+
+  const refresh = useCallback(() => {
+    load(() => fetchChanges(id)).catch(() => setFailed(true));
+  }, [load, id]);
 
   useEffect(() => {
-    void refresh();
+    refresh();
     window.addEventListener('focus', refresh);
     return () => window.removeEventListener('focus', refresh);
   }, [refresh, repoVersion]);
 
-  return { view, setView, failed };
+  return { view, load, failed };
 }
