@@ -6,7 +6,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdirSync, rmdirSync } from 'node:fs';
 import { join } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
-import type { Ask, BlindState, EventType, Participant, Person, Room, RoomEvent, RoomRules, RoomStatus, Run, Via } from '../shared/types.ts';
+import { MAX_MESSAGE_CHARS, type Ask, type BlindState, type EventType, type Participant, type Person, type Room, type RoomEvent, type RoomRules, type RoomStatus, type Run, type Via } from '../shared/types.ts';
 import { HUMAN_ID, SYSTEM_ID, transaction } from './db.ts';
 import { RequestError } from './errors.ts';
 import { mentionedKeys, nameKey } from '../shared/names.ts';
@@ -91,10 +91,17 @@ interface NewMessage {
 const withAsk = <T extends { ask?: string }>(message: T): T =>
   message.ask === undefined ? message : { ...message, ask: normalizeAsk(message.ask) };
 
+const CUT_NOTE = '\n\n(La app cortó este mensaje: era más largo de lo que entra en uno.)';
+const CUT_MENTION = /@[\p{L}\p{N}_-]*$/u;
+const withinLimit = (body: string) =>
+  body.length <= MAX_MESSAGE_CHARS
+    ? body
+    : body.slice(0, MAX_MESSAGE_CHARS - CUT_NOTE.length).replace(CUT_MENTION, '') + CUT_NOTE;
+
 type PostResult = { event: RoomEvent; created: boolean };
 type Rejection = { rejected: string; limitEvent: RoomEvent | null };
 
-type TurnReply = Pick<NewMessage, 'body' | 'mentions' | 'ask'> & { images?: { repo: string; images: PreparedImage[] } };
+type TurnReply = Pick<NewMessage, 'body' | 'mentions' | 'ask'> & { images?: { repo: string; images: PreparedImage[] }; unsent?: boolean };
 
 export interface NewEvent {
   roomId: string;
@@ -141,11 +148,11 @@ const LIMIT_REACHED = 'Los agentes llegaron al tope de la ronda y la sala espera
 // Una pausa o un cambio de regla no justifican que un agente externo gaste un turno en leerlos.
 const WAKES_AGENTS = `e.type IN ('message', 'join')`;
 
-type EventRow = Omit<RoomEvent, 'mentions' | 'attachments' | 'document' | 'turn' | 'blind' | 'repoFiles' | 'repoChanged' | 'called' | 'ask' | 'via'> & { meta: string | null };
+type EventRow = Omit<RoomEvent, 'mentions' | 'attachments' | 'document' | 'turn' | 'blind' | 'unsent' | 'repoFiles' | 'repoChanged' | 'called' | 'ask' | 'via'> & { meta: string | null };
 
 function toEvent(row: unknown): RoomEvent {
   const { meta, ...event } = row as EventRow;
-  const { mentions = [], attachments = [], version, section, turnId, agent, blind, repoFiles = [], repoChanged = [], called = [], ask = null, via = null, readsRepo = false } = JSON.parse(meta ?? '{}');
+  const { mentions = [], attachments = [], version, section, turnId, agent, blind, unsent, repoFiles = [], repoChanged = [], called = [], ask = null, via = null, readsRepo = false } = JSON.parse(meta ?? '{}');
   return {
     ...event,
     mentions,
@@ -153,6 +160,7 @@ function toEvent(row: unknown): RoomEvent {
     document: event.type === 'doc_patch' ? { version, section } : null,
     turn: turnId && agent ? { id: turnId, agentId: agent } : null,
     blind: Boolean(blind),
+    unsent: Boolean(unsent),
     repoFiles,
     repoChanged,
     called,
@@ -654,12 +662,13 @@ export class Rooms {
     const { event, created } = transaction(this.#db, () => {
       requireOpen(turn);
       const message: NewMessage = { ...reply, roomId: turn.roomId, author: turn.agentId, clientId: turn.id };
+      const body = withinLimit(reply.body);
       const images = reply.images?.images ?? [];
       const previous = this.#findByClientId(message, turn.id);
       if (previous) {
         const hashes = this.attachments.hashesOf(previous.attachments.map(({ id }) => id));
         const sameImages = String(hashes) === String(images.map(({ sha256 }) => sha256));
-        if (previous.body === reply.body && previous.ask === (reply.ask ?? null) && sameImages) return { event: previous, created: false };
+        if (previous.body === body && previous.ask === (reply.ask ?? null) && sameImages) return { event: previous, created: false };
         throw new RequestError(409, 'Ya respondiste en este turno. Terminá sin agregar nada.');
       }
       if (turn.passed) throw new RequestError(409, 'Ya pasaste en este turno. Terminá sin agregar nada.');
@@ -669,11 +678,19 @@ export class Rooms {
         if (room.repo !== reply.images.repo) throw new RequestError(409, 'El repo de la sala cambió mientras leías las imágenes: no se publicó.');
         if (!this.#isMember(room.id, turn.agentId)) throw new RequestError(409, 'Ya no estás en esa sala: no se publicó.');
       }
+      // Con el texto entero: las menciones que quedan después del corte también dan la palabra.
       const mentions = this.#resolveMentions(room.participants, message);
       const called = calledBy(room, { author: turn.agentId, mentions, blind: turn.blind !== null });
       const attachments = images.map(({ id, mime, bytes }) => ({ id, mime, bytes }));
-      const details = { turnId: turn.id, blind: turn.blind?.question, called, ...(reply.ask && { ask: reply.ask }), ...(attachments.length > 0 && { attachments }) };
-      const event = this.#insertEvent({ ...message, mentions, type: 'message', details });
+      const details = {
+        turnId: turn.id,
+        blind: turn.blind?.question,
+        called,
+        ...(reply.ask && { ask: reply.ask }),
+        ...(attachments.length > 0 && { attachments }),
+        ...(reply.unsent && { unsent: true }),
+      };
+      const event = this.#insertEvent({ ...message, body, mentions, type: 'message', details });
       if (images.length > 0) this.attachments.saveSent(room.id, turn.agentId, images, event.seq);
       this.#markRead(turn);
       return { event, created: true };

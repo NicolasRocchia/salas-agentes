@@ -83,8 +83,12 @@ export class CliProcess {
 }
 
 export function cleanResult(result: TurnResult, token: string): TurnResult {
-  if (!result.error) return result;
-  return { ...result, error: result.error.replaceAll(token, '•••').slice(0, MAX_ERROR_CHARS) };
+  const hide = (text: string) => text.replaceAll(token, '•••');
+  return {
+    ...result,
+    ...(result.error && { error: hide(result.error).slice(0, MAX_ERROR_CHARS) }),
+    ...(result.finalText && { finalText: hide(result.finalText) }),
+  };
 }
 
 export async function readVersion({ command, prefix }: Program): Promise<string> {

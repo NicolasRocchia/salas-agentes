@@ -21,6 +21,7 @@ const event = (type: EventType, authorName: string, fields: Partial<RoomEvent> =
   document: null,
   turn: null,
   blind: false,
+  unsent: false,
   repoFiles: [],
   repoChanged: [],
   readsRepo: false,

@@ -14,10 +14,14 @@ const missing = new ClaudeCodeAdapter(() => null);
 
 test('informa la sesión y el resultado, y el comando no lleva el token', async () => {
   const { events, result } = await runAdapter(fake, { prompt: 'línea 1\nlínea "2" áé', sessionId: 'abc', model: 'sonnet' });
-  assert.deepEqual(result, { ok: true, exitCode: 0, usage: { sessionCostUsd: 0.5 } });
+  assert.deepEqual(result, { ok: true, finalText: 'línea 1\nlínea "2" áé', exitCode: 0, usage: { sessionCostUsd: 0.5 } });
   assert.ok(events.some((event) => event.type === 'session' && event.sessionId === 'abc'));
   assert.match(commandOf(events), /--model sonnet --resume abc/);
   assert.doesNotMatch(commandOf(events), /secreto/);
+});
+
+test('el texto con que cierra el turno llega sin el token', async () => {
+  assert.equal((await runAdapter(fake, { prompt: 'mi clave es salas_secreto' })).result.finalText, 'mi clave es •••');
 });
 
 test('reconoce la sesión perdida y la falta de inicio de sesión', async () => {

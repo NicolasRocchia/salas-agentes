@@ -12,6 +12,8 @@ export interface TurnRequest {
 
 export interface TurnResult {
   ok: boolean;
+  // El último mensaje que escribió el agente, si cerró el turno con él y no con una tool.
+  finalText?: string;
   error?: string;
   sessionLost?: boolean;
   exitCode: number | null;

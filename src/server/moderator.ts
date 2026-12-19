@@ -280,6 +280,7 @@ export class Moderator {
     let end: TurnEnd;
     try {
       const attempt = await this.#attemptTurn(active);
+      this.#publishUnsent(active, attempt);
       end = this.#describeEnd(active, attempt, Math.round(performance.now() - start));
     } catch (error) {
       console.error('Falló un turno:', error);
@@ -354,6 +355,11 @@ export class Moderator {
       clearTimeout(inactivity);
     }
     throw new Error(`El adaptador ${adapter.id} terminó sin resultado.`);
+  }
+
+  #publishUnsent({ turn, cut }: ActiveTurn, { ok, finalText = '' }: Attempt): void {
+    if (!ok || cut || turn.answered || turn.passed || !finalText.trim()) return;
+    this.#rooms.answerTurn(turn, { body: finalText, unsent: true });
   }
 
   #describeEnd({ turn, adapter, cut }: ActiveTurn, attempt: Attempt, durationMs: number): TurnEnd {

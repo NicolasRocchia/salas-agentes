@@ -13,11 +13,16 @@ test('informa la sesión y el uso, y el comando no lleva el token', async () => 
   const { events, result } = await runAdapter(fake, { prompt: 'hola', model: 'gpt-6-astra' });
   assert.deepEqual(result, {
     ok: true,
+    finalText: 'hola',
     exitCode: 0,
     usage: { input_tokens: 10, cached_input_tokens: 4, output_tokens: 2 },
   });
   assert.ok(events.some((event) => event.type === 'session' && event.sessionId === 'abc'));
   assert.doesNotMatch(commandOf(events), /secreto| resume /);
+});
+
+test('lo que escribe antes de usar una tool no cuenta como cierre del turno', async () => {
+  assert.equal((await runAdapter(fake, { prompt: 'calla' })).result.finalText, '');
 });
 
 test('mantiene el aislamiento también al retomar una sesión', async () => {

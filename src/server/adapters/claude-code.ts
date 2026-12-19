@@ -147,7 +147,7 @@ function readResult(final: Message | undefined, exit: Awaited<ReturnType<CliProc
     exitCode,
     ...(typeof final.total_cost_usd === 'number' && { usage: { sessionCostUsd: final.total_cost_usd } }),
   };
-  if (!final.is_error && final.subtype === 'success') return { ok: true, ...base };
+  if (!final.is_error && final.subtype === 'success') return { ok: true, finalText: String(final.result ?? ''), ...base };
 
   const detail = final.errors?.join(' ') || final.result || final.subtype;
   return {

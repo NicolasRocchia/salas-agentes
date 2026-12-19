@@ -368,6 +368,11 @@ function EventItem({ event, notice, people, foldable, open, onOpen, forYou, foun
           {timeFormat.format(sentAt)}
         </time>
         {event.blind && <span className="muted">a ciegas</span>}
+        {event.unsent && (
+          <span className="muted" title={`${event.authorName} lo escribió al terminar su turno y no lo mandó. Lo publicó la app para que no se pierda.`}>
+            lo publicó la app
+          </span>
+        )}
         {forYou && <span>para vos</span>}
       </div>
       <div>

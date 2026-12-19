@@ -174,6 +174,8 @@ export interface RoomEvent {
   document: { version: number; section: string | null } | null;
   turn: { id: string; agentId: string } | null;
   blind: boolean;
+  // El agente lo escribió como cierre de su turno, sin mandarlo con send: lo publicó la app.
+  unsent: boolean;
   repoFiles: string[];
   repoChanged: string[];
   called: string[];

@@ -22,5 +22,9 @@ else if (prompt === 'falla') {
   print({ type: 'turn.failed', error: { message } });
   process.exitCode = 1;
 } else {
+  const say = (text) => print({ type: 'item.completed', item: { id: 'item_1', type: 'agent_message', text } });
+  say('Voy a leer la sala.');
+  print({ type: 'item.completed', item: { id: 'item_2', type: 'mcp_tool_call', server: 'salas', tool: 'read', status: 'completed' } });
+  if (prompt !== 'calla') say(prompt);
   print({ type: 'turn.completed', usage: { input_tokens: 10, cached_input_tokens: 4, output_tokens: 2 } });
 }

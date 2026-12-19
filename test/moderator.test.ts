@@ -210,6 +210,95 @@ test('un fallo o un turno sin respuesta se avisan en la sala', async (t) => {
   assert.equal(events('turn_end')[1]!.body, 'Claude terminó su turno sin responder.');
 });
 
+test('lo que un agente contesta sin usar send se publica igual, marcado, y sus menciones dan la palabra', async (t) => {
+  const { adapter, addAgent, say, events, replies, ended } = await setUp(t);
+  addAgent('Claude');
+  const beto = addAgent('Beto');
+  adapter.scripts.push(async () => ({ finalText: '@Beto, encontré esto:\n\n- un problema' }));
+  say('@Claude revisá');
+  await ended(2);
+  assert.deepEqual(replies(), ['@Beto, encontré esto:\n\n- un problema', 'listo']);
+  const [rescued, sent] = events('message').filter(({ author }) => author !== 'human');
+  assert.deepEqual([rescued!.unsent, sent!.unsent], [true, false]);
+  assert.deepEqual(rescued!.mentions, [beto]);
+  assert.match(adapter.turns[1]!.request.prompt, /encontré esto/);
+  assert.deepEqual(events('turn_end').map(({ body }) => body), [null, null]);
+  say('@Claude ¿algo más?');
+  await ended(3);
+  assert.doesNotMatch(adapter.turns[2]!.request.prompt, /revisá/, 'lo que ya contestó no vuelve a llegarle');
+});
+
+test('el cierre de un turno que ya respondió, pasó o no terminó bien no se publica', async (t) => {
+  const { moderator, room, adapter, addAgent, say, events, replies, ended } = await setUp(t);
+  addAgent('Claude');
+  const finalText = 'Ya publiqué mi respuesta en la sala.';
+  adapter.scripts.push(
+    async (turn) => {
+      await turn.say('uno');
+      return { finalText };
+    },
+    async (turn) => {
+      await turn.call('pass', {});
+      return { finalText };
+    },
+    async () => ({ ok: false, error: 'se cayó', exitCode: 1, finalText }),
+    async () => ({ finalText: ' \n' }),
+    async (turn) => {
+      await turn.aborted();
+      return { finalText };
+    },
+  );
+  for (const count of [1, 2, 3, 4]) {
+    say('@Claude hola');
+    await ended(count);
+  }
+  say('@Claude hola');
+  await until(() => adapter.turns.length === 5);
+  moderator.stop(room.id);
+  await ended(5);
+  assert.deepEqual(replies(), ['uno']);
+  assert.equal(events('turn_end')[3]!.body, 'Claude terminó su turno sin responder.');
+});
+
+test('lo rescatado también vale si editó el documento, en pausa y a ciegas', async (t) => {
+  const { rooms, room, adapter, addAgent, say, events, ended } = await setUp(t);
+  addAgent('Ana');
+  addAgent('Beto');
+  const rescued = () => events('message').filter(({ unsent }) => unsent);
+  adapter.scripts.push(async (turn) => {
+    await turn.call('doc_patch', { section: 'Plan', content: 'uno', reason: 'prueba' });
+    rooms.setPaused(room.id, true);
+    return { finalText: 'Ya está el plan.' };
+  });
+  say('@Ana hola');
+  await ended(1);
+  assert.equal(rescued()[0]!.body, 'Ya está el plan.');
+
+  rooms.setPaused(room.id, false);
+  adapter.scripts.push(async () => ({ finalText: '@Beto, la mía' }));
+  rooms.postMessage({ roomId: room.id, author: 'human', body: '¿Qué opinan?', clientId: 'ciega', blind: true });
+  await ended(3);
+  assert.deepEqual([rescued()[1]!.body, rescued()[1]!.blind], ['@Beto, la mía', true]);
+  assert.doesNotMatch(adapter.turns[2]!.request.prompt, /la mía/);
+  await until(() => events('notice').some(({ body }) => body === 'Fin de la ronda a ciegas. Respondieron Ana y Beto.'));
+});
+
+test('un texto larguísimo se corta con aviso, sin partir una mención ni perder a quién le daba la palabra', async (t) => {
+  const { adapter, addAgent, say, events, ended } = await setUp(t);
+  const ana = addAgent('Ana');
+  addAgent('Beto');
+  const called = addAgent('BetoLargo');
+  const note = '\n\n(La app cortó este mensaje: era más largo de lo que entra en uno.)';
+  const filler = 'x'.repeat(100_000 - note.length - ' @Beto'.length);
+  adapter.scripts.push(async () => ({ finalText: `${filler} @BetoLargo, seguí vos. ${filler}` }));
+  say('@Ana hola');
+  await ended(2);
+  const rescued = events('message').find(({ unsent }) => unsent)!;
+  assert.equal(rescued.body, `${filler} ${note}`);
+  assert.deepEqual(rescued.mentions, [called]);
+  assert.deepEqual(events('turn_end').map(({ turn }) => turn!.agentId), [ana, called]);
+});
+
 test('si la sesión se perdió, empieza otra con el historial y sus propios mensajes', async (t) => {
   const { adapter, addAgent, say, replies, ended } = await setUp(t);
   addAgent('Claude');

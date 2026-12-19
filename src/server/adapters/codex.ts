@@ -188,6 +188,7 @@ export class CodexAdapter implements AgentAdapter {
     const cli = new CliProcess(program, args, request, signal);
     let completed: Message | undefined;
     let failure = '';
+    let finalText = '';
     try {
       cli.stdin.end(request.prompt);
       yield { type: 'launched', command: ['codex', ...args].join(' ') };
@@ -200,10 +201,15 @@ export class CodexAdapter implements AgentAdapter {
           cli.expectExit();
         } else if (message?.type === 'turn.failed' || message?.type === 'error') {
           failure = message.error?.message ?? message.message ?? failure;
+        } else if (message?.item?.type === 'agent_message') {
+          finalText = message.item.text ?? '';
+        } else if (message?.item?.type === 'mcp_tool_call') {
+          // Lo que escribió antes de usar una tool es un comentario de paso, no el cierre.
+          finalText = '';
         }
         yield { type: 'activity' };
       }
-      const result = readResult(completed, failure, await cli.exit());
+      const result = readResult(completed, failure, finalText, await cli.exit());
       yield { type: 'result', result: cleanResult(result, request.token) };
     } finally {
       cli.dispose();
@@ -214,12 +220,13 @@ export class CodexAdapter implements AgentAdapter {
 function readResult(
   completed: Message | undefined,
   failure: string,
+  finalText: string,
   { exitCode, stderr, startProblem }: Awaited<ReturnType<CliProcess['exit']>>,
 ): TurnResult {
   if (startProblem) return { ok: false, error: `No pude iniciar Codex. ${startProblem}.`, exitCode };
   if (completed) {
     const { input_tokens, cached_input_tokens, output_tokens } = completed.usage ?? {};
-    return { ok: true, exitCode, usage: { input_tokens, cached_input_tokens, output_tokens } };
+    return { ok: true, finalText, exitCode, usage: { input_tokens, cached_input_tokens, output_tokens } };
   }
   const detail = describeFailure(failure) || stderr || `código de salida ${exitCode}`;
   return {
