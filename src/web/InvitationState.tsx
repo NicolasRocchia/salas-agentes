@@ -25,7 +25,12 @@ export function InvitationState({ attempt, step, onAgain }: InvitationStateProps
       {step === 'joined' && (
         <details>
           <summary>¿Entró pero no responde?</summary>
-          <p className="muted">Quitalo de la sala y creá otra invitación.</p>
+          <ol className="muted">
+            <li>Mencionalo en la sala.</li>
+            <li>Fijate que su chat siga abierto y pedile ahí que vuelva a leer la sala.</li>
+            <li>Mirá que la sala no esté en pausa ni detenida, y que el agente no esté silenciado.</li>
+            <li>Si nada de eso alcanza, quitalo de la sala y creá otra invitación.</li>
+          </ol>
         </details>
       )}
       {again && (
