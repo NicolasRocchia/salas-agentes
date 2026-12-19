@@ -10,6 +10,7 @@ Están hechos los pasos 1 a 6 del orden de construcción: salas y chat en vivo, 
 
 - [docs/diseno.md](docs/diseno.md): arquitectura, tools MCP, esquema de datos, moderación de turnos, contrato de los adaptadores y orden de construcción.
 - [docs/mockup/](docs/mockup/pantalla-principal.html): mockup de la pantalla principal.
+- [documentacion/](documentacion/): cómo se pensó y se revisó cada versión, guardado al publicarla.
 
 ## Descargar
 
@@ -188,7 +189,7 @@ La app abre una segunda entrada, `http://127.0.0.1:4311/mcp`, que sirve solo `/m
 
 ### Publicar una versión
 
-1. Subí la versión con `npm version X.Y.Z --no-git-tag-version`, que cambia `package.json` y `package-lock.json`. En `CHANGELOG.md`, cambiá el título "Sin publicar" por `X.Y.Z - fecha`, sin dejar uno vacío: se vuelve a crear con el próximo cambio. Commiteá.
+1. Subí la versión con `npm version X.Y.Z --no-git-tag-version`, que cambia `package.json` y `package-lock.json`. En `CHANGELOG.md`, cambiá el título "Sin publicar" por `X.Y.Z - fecha`, sin dejar uno vacío: se vuelve a crear con el próximo cambio. Guardá el documento de la sala en `documentacion/X.Y.Z.md`, sin rutas ni datos personales, porque el repo es público, y dejá en la sala solo lo pendiente. Commiteá.
 2. Creá el tag `vX.Y.Z` en ese commit y subí las dos cosas: `git push origin main vX.Y.Z`.
 3. Parado en ese commit y con la carpeta sin cambios pendientes (`git describe --tags --exact-match` tiene que responder `vX.Y.Z`), corré `npm ci` y después `npm run empaquetar`. Deja `release/Salas-Setup-X.Y.Z.exe`.
 4. Instalalo encima de la versión anterior y comprobá que abre y que las salas siguen.
