@@ -36,12 +36,15 @@ function startAt({ text, baseContent }: Draft, section: DocumentPlace['section']
 
 export function DocumentEditor({ roomId, from, latest, section, load, onRead, onSaved, onClose }: DocumentEditorProps) {
   const [draft, setDraft] = useState(() => readDraft(roomId) ?? draftOf(from));
+  // Lleva la versión: si llega otra, hay que volver a confirmar.
+  const [discarding, setDiscarding] = useState<number | null>(null);
   const { busy, problem, run } = useAction();
   const textRef = useRef<HTMLTextAreaElement>(null);
   const buttonsRef = useRef<HTMLDivElement>(null);
   const ignoreUnsettled = useSettledClicks(buttonsRef, `${latest.version}`);
   const outdated = draft.baseVersion < latest.version;
   const edited = draft.text !== draft.baseContent;
+  const confirming = discarding === latest.version;
 
   // Un cuadro después: recién ahí la ventana está abierta y el campo tiene el texto nuevo. Al recibir el foco, se desplaza hasta el cursor.
   const placeCaret = (offset: number) =>
@@ -56,6 +59,7 @@ export function DocumentEditor({ roomId, from, latest, section, load, onRead, on
 
   const change = (next: Draft) => {
     setDraft(next);
+    setDiscarding(null);
     writeDraft(roomId, next);
   };
   const sectionHere = () => titleAt(draft.text, textRef.current!.selectionStart);
@@ -121,8 +125,12 @@ export function DocumentEditor({ roomId, from, latest, section, load, onRead, on
                     Reemplazar con mi texto
                   </button>
                 )}
-                <button className={edited ? 'secondary' : 'primary'} disabled={busy} onClick={startOver}>
-                  {edited ? 'Descartar mi borrador' : 'Ver la versión nueva'}
+                <button
+                  className={edited ? 'secondary' : 'primary'}
+                  disabled={busy}
+                  onClick={() => (edited && !confirming ? setDiscarding(latest.version) : startOver())}
+                >
+                  {!edited ? 'Ver la versión nueva' : confirming ? 'Sí, perder mi borrador' : 'Descartar mi borrador'}
                 </button>
               </>
             ) : (
