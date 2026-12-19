@@ -99,7 +99,7 @@ export function App() {
   };
   const sides = `${sidebar.open} ${panel.open}`;
   const sidesBeforeRef = useRef(sides);
-  // Si un clic abrió o cerró un lateral, el segundo de un doble clic cae en lo que quedó en ese lugar, como Detener.
+  // Si un clic abrió o cerró un lateral, el segundo de un doble clic cae en lo que quedó en ese lugar.
   const ignoreRepeatedClick = (event: MouseEvent) => {
     if (event.detail < 2) sidesBeforeRef.current = sides;
     else if (sidesBeforeRef.current !== sides) event.stopPropagation();
@@ -157,7 +157,7 @@ export function App() {
         : null;
   const sidebarButton = (
     <button
-      className="secondary"
+      className="plain"
       aria-expanded={sidebar.open}
       aria-controls="room-list"
       title="Mostrar u ocultar las salas (Ctrl+B)"

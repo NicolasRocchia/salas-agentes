@@ -1,12 +1,13 @@
 import { Fragment, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
 import type { Room, RoomEvent, Via } from '../shared/types.ts';
 import { AddAgentDialog } from './AddAgent.tsx';
-import { attachmentUrl, pauseRoom, resumeRoom, retryTurn, stopRoom } from './api.ts';
+import { attachmentUrl, retryTurn } from './api.ts';
 import { Composer } from './Composer.tsx';
 import { daysOf, describeDay } from './days.ts';
 import { MessageBody } from './MessageBody.tsx';
 import { mentionable, type Mentionable } from './mentions.ts';
 import { describeNotice, groupPasses, lastOwnSeq } from './notices.ts';
+import { RoomHeader } from './RoomHeader.tsx';
 import { RoomSearch, type Found } from './RoomSearch.tsx';
 import { RunCard } from './RunCard.tsx';
 import { firstNewSeq, isForYou, lastShownSeq } from './unread.ts';
@@ -46,8 +47,6 @@ export function Chat({ ref, room, events, panelOpen, sidebarButton, greeting, on
   const scrollRef = useRef<HTMLDivElement>(null);
   const [prepared, setPrepared] = useState<string[]>([]);
   const [addingAgent, setAddingAgent] = useState(false);
-  const { busy, problem, run } = useAction();
-  const { responders, maxAgentMessagesPerRound, unlimited } = room.rules;
   const notices = useMemo(() => groupPasses(events ?? []), [events]);
   const days = useMemo(() => daysOf(events ?? [], notices), [events, notices]);
   const today = useToday();
@@ -158,44 +157,7 @@ export function Chat({ ref, room, events, panelOpen, sidebarButton, greeting, on
 
   return (
     <>
-      <header className="chat-header">
-        {sidebarButton}
-        <div className="chat-title">
-          <h1 title={room.name}>{room.name}</h1>
-          <p className="muted chat-meta">
-            Mensajes de agentes: {room.roundMessages} {unlimited ? '· sin tope' : `de ${maxAgentMessagesPerRound}`} ·{' '}
-            {responders === 'all' ? 'responden todos' : 'responde solo el mencionado'}
-          </p>
-          {problem && <p className="error" role="alert">{problem}</p>}
-        </div>
-        <div className="row chat-actions">
-          <button
-            className="secondary panel-button"
-            aria-expanded={panelOpen}
-            aria-controls="room-panel"
-            title="Mostrar u ocultar el panel (Ctrl+Alt+B)"
-            onClick={onTogglePanel}
-          >
-            Panel
-          </button>
-          <button
-            className="secondary"
-            disabled={busy}
-            title={room.paused ? 'Quita la pausa' : 'Deja terminar el turno y frena lo que sigue'}
-            onClick={() => run(() => (room.paused ? resumeRoom : pauseRoom)(room.id))}
-          >
-            {room.paused ? 'Reanudar' : 'Pausar'}
-          </button>
-          <button
-            className="secondary danger"
-            title="Corta el turno ahora y descarta los turnos que esperaban"
-            disabled={busy || room.status === 'stopped'}
-            onClick={() => run(() => stopRoom(room.id))}
-          >
-            Detener
-          </button>
-        </div>
-      </header>
+      <RoomHeader room={room} sidebarButton={sidebarButton} panelOpen={panelOpen} onTogglePanel={onTogglePanel} />
       {searching && (
         <RoomSearch
           scrollRef={scrollRef}

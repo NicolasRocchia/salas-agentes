@@ -136,10 +136,22 @@ label { font-size: 13px; color: var(--muted); }
 .no-agents .setup { width: 100%; max-width: 640px; }
 .no-agents h2 { margin: 0; font-size: 15px; font-weight: 600; }
 .no-agents > p { margin: 0; }
-.chat-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 24px; border-bottom: 1px solid var(--line); }
-.chat-header h1 { margin: 0; font-size: 18px; font-weight: 600; overflow-wrap: anywhere; }
-.chat-header p { margin: 0; }
-.chat-title { flex: 1; min-width: 0; }
+.chat-header { display: flex; align-items: center; gap: 8px; min-height: 76px; padding: 8px 12px 8px 16px; border-bottom: 1px solid var(--line); }
+.chat-header h1 { max-width: 100%; margin: 0; overflow: hidden; font-size: 20px; font-weight: 600; line-height: 26px; text-overflow: ellipsis; white-space: nowrap; }
+.chat-title { display: flex; flex: 1; flex-direction: column; align-items: flex-start; min-width: 0; }
+.chat-title > .error { margin-top: 8px; }
+.chat-meta { margin: 0; }
+.chat-actions { display: flex; flex: none; }
+.chat-actions .plain { padding: 0 12px; }
+@container (max-width: 640px) {
+  .chat-header { display: grid; grid-template: 'salas title title panel' auto 'meta meta actions actions' auto / auto minmax(0, 1fr) auto auto; gap: 0 4px; min-height: 0; padding: 4px 4px 4px calc(var(--gutter) - 8px); }
+  .chat-title { display: contents; }
+  .chat-header h1 { grid-area: title; align-self: center; font-size: 17px; }
+  .chat-title > .error { grid-column: 1 / -1; margin: 0 8px 8px; }
+  .chat-meta { grid-area: meta; align-self: center; margin-left: 8px; }
+  .chat-actions { grid-area: actions; }
+  .chat-actions .plain { padding: 0 8px; }
+}
 
 .room-search { display: flex; align-items: center; gap: 8px; padding: 8px 24px; border-bottom: 1px solid var(--line); }
 .room-search input { flex: 1; min-width: 0; }
@@ -307,8 +319,6 @@ label { font-size: 13px; color: var(--muted); }
 .quiet-agents { margin: 0; font-size: 13px; }
 .blind-why { font-size: 13px; }
 .help-short { display: none; }
-.chat-header [aria-expanded='true'] { border-color: var(--text); background: var(--selected); }
-.chat-actions .danger { margin-left: 16px; }
 .panel:not(.side-drawer) .tabs .small { display: none; }
 .composer > p { margin: 0; }
 .composer textarea { field-sizing: content; max-height: 200px; resize: none; }
@@ -343,14 +353,6 @@ label { font-size: 13px; color: var(--muted); }
 .attached-image.large img { max-width: min(100%, 900px); max-height: 80dvh; }
 
 @media (max-width: 700px) {
-  .chat-header { display: grid; grid-template-columns: auto 1fr auto auto; grid-template-areas: "salas title title panel" "meta meta pause stop"; gap: 6px 8px; padding: 8px 12px; }
-  .chat-title, .chat-actions { display: contents; }
-  .chat-header > button { grid-area: salas; }
-  .chat-header h1 { grid-area: title; font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .chat-meta { grid-area: meta; }
-  .chat-header .error { grid-column: 1 / -1; }
-  .panel-button { grid-area: panel; }
-  .chat-actions > :not(.panel-button) { min-height: 36px; padding: 0 12px; font-size: 13px; }
   .main { --gutter: 12px; }
   .composer { padding: 8px var(--gutter) 12px; }
   .help-toggle { min-width: 36px; padding: 0; border-radius: 50%; }
