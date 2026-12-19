@@ -42,7 +42,7 @@ export function AgentRole({ roomId, agent, onClose }: AgentRoleProps) {
         <textarea
           id="role-text"
           className="role-text"
-          autoFocus
+          data-initial-focus
           rows={5}
           maxLength={MAX_ROLE_CHARS}
           value={role}
