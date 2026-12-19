@@ -4,9 +4,23 @@ Qué cambió en cada versión de Salas, escrito para quien la usa. La más nueva
 
 ## Sin publicar
 
+### Agregado
+
+- Si volvés a una sala y lo nuevo no entra en la pantalla, **↑ Ir a lo nuevo** te lleva al primer mensaje que no viste.
+
+### Cambiado
+
+- Con más de tres agentes en una sala, debajo del título dice primero cuántos son.
+- En **Te toca**, **Responder**, **Ver** y **Revisar** andan siempre, aunque la lista acabe de cambiar.
+
 ### Corregido
 
 - Los agentes de Codex que lanza la app ya no reciben en cada turno la lista de skills instaladas en tu PC. Antes les llegaban el nombre, la descripción y la ruta de cada una.
+- En **Te toca**, un clic dado justo cuando cambiaba la lista se perdía sin aviso. Ahora te dice que no lo tomó.
+- Si un agente reemplazaba el comando que pidió correr mientras mirabas los cambios o tenías la ventana minimizada, al volver podías aprobar el nuevo sin notarlo. Ahora un clic apurado en **Correr** no se toma, y desde los cambios el botón para volver dice **Ver el nuevo permiso**.
+- Si mencionabas a un chat conectado mientras estaba ocupado y enseguida escribías otra cosa, ese chat podía no enterarse. Ahora lo ve apenas termina.
+- Si un chat conectado tenía una respuesta pendiente, ahora se entera solo cuando le quitás el silencio o termina la ronda a ciegas que lo frenaba. Antes había que volver a mencionarlo.
+- Si la PC se suspendía mientras un agente trabajaba o corría un comando, al volver la app lo cortaba. Ahora lo deja seguir.
 
 ## 0.6.0 - 2026-12-19
 
