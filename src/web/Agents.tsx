@@ -12,7 +12,7 @@ const LIST_ID = 'room-agents';
 const listFormat = new Intl.ListFormat('es-AR', { type: 'conjunction' });
 
 export function Agents({ room, agents }: { room: Room; agents: Participant[] }) {
-  const [adding, setAdding] = useState(false);
+  const [addingFrom, setAddingFrom] = useState<'header' | 'list' | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [removingId, setRemovingId] = useState<string | null>(null);
   const popoverRef = useRef<HTMLDivElement>(null);
@@ -35,21 +35,31 @@ export function Agents({ room, agents }: { room: Room; agents: Participant[] }) 
     keepAgent();
   };
 
+  const addDialog = <AddAgentDialog room={room} onClose={() => setAddingFrom(null)} />;
+
   return (
     <>
       {agents.length > 0 && (
-        <button
-          className="agents-button"
-          aria-label={`Agentes: ${names}`}
-          title="Ver cómo está cada agente, silenciarlo, cambiarle el rol o sumar otro"
-          popoverTarget={LIST_ID}
-        >
-          <span>{names}</span>
-          <svg aria-hidden="true" width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" strokeWidth="1.4">
-            <path d="M1.5 3.5 5 7l3.5-3.5" />
-          </svg>
-        </button>
+        <div className="chat-agents">
+          <button
+            className="agents-button"
+            aria-label={`Agentes: ${names}`}
+            title="Ver cómo está cada agente, silenciarlo, cambiarle el rol o quitarlo"
+            popoverTarget={LIST_ID}
+          >
+            <span>{names}</span>
+            <svg aria-hidden="true" width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" strokeWidth="1.4">
+              <path d="M1.5 3.5 5 7l3.5-3.5" />
+            </svg>
+          </button>
+          <button className="agents-add" aria-haspopup="dialog" aria-label="Sumar agente" title="Sumar agente" onClick={() => setAddingFrom('header')}>
+            <svg aria-hidden="true" width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.4">
+              <path d="M6 1.5v9M1.5 6h9" />
+            </svg>
+          </button>
+        </div>
       )}
+      {addingFrom === 'header' && addDialog}
       <div
         ref={popoverRef}
         id={LIST_ID}
@@ -76,9 +86,10 @@ export function Agents({ room, agents }: { room: Room; agents: Participant[] }) 
             />
           ))}
         </ul>
-        <button className="plain" onClick={() => setAdding(true)}>Sumar agente</button>
+        <button className="plain" onClick={() => setAddingFrom('list')}>Sumar agente</button>
         {editing && <AgentRole roomId={room.id} agent={editing} onClose={() => setEditingId(null)} />}
-        {adding && <AddAgentDialog room={room} onClose={() => setAdding(false)} />}
+        {/* Un diálogo abierto desde afuera de la lista la cerraría, y al volver se perdería el lugar. */}
+        {addingFrom === 'list' && addDialog}
       </div>
     </>
   );
