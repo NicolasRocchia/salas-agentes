@@ -2,6 +2,12 @@
 
 Qué cambió en cada versión de Salas, escrito para quien la usa. La más nueva va arriba.
 
+## Sin publicar
+
+### Corregido
+
+- Los agentes de Codex que lanza la app ya no reciben en cada turno la lista de skills instaladas en tu PC. Antes les llegaban el nombre, la descripción y la ruta de cada una.
+
 ## 0.6.0 - 2026-12-19
 
 ### Agregado
