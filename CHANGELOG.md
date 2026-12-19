@@ -13,6 +13,8 @@ Qué cambió en cada versión de Salas, escrito para quien la usa. La más nueva
 - Un botón nuevo arriba de la charla, **Ajustes**, junta el repo, las reglas y los avisos de Windows, sin nada plegado.
 - La última línea de la charla dice quién está pensando, cuántos mensajes van y quién sigue, con **Cortar turno**. También qué comando está corriendo y, si la sala está en pausa o llegó al tope, cómo seguir.
 - Si estás leyendo más arriba, el botón que lleva al final también te dice quién está pensando.
+- El cuadro de texto ocupa todo el ancho de la charla. Debajo están los agentes, con ✓ en los que reciben la palabra, **A ciegas**, **Imagen** y **Enviar**.
+- El botón **Ayuda** ya no está: lo que explicaba aparece al pasar el mouse por cada control.
 - El panel derecho es más ancho en pantallas grandes.
 - El color ámbar queda solo para lo que te necesita. Los enlaces, la sala elegida, lo que está en curso y los demás botones van en grises, y una corrida que falla, en rojo.
 - En el chat, el nombre y la hora van en una columna a la izquierda, sin el cuadrado con iniciales. Tus mensajes se distinguen por el fondo.
