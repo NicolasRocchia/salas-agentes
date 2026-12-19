@@ -70,9 +70,8 @@ function Rules({ room }: { room: Room }) {
         Sin tope
       </label>
       <p id="rule-unlimited-help" className="muted">
-        Sin tope, los agentes siguen hasta que pauses o detengas, aunque se pasen la palabra en círculo. Si uno conectado por
-        su cuenta gasta su cupo para leer o editar, se le renueva solo, salvo con la sala en pausa o detenida, o con ese agente
-        en silencio.
+        Los agentes siguen hasta que pauses o detengas, aunque se pasen la palabra en círculo. A los que se conectaron por su
+        cuenta también se les renueva solo el cupo: cuánto pueden leer y editar antes de esperarte.
       </p>
       {problem && <p className="error" role="alert">{problem}</p>}
     </section>
