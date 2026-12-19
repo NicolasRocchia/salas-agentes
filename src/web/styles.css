@@ -300,9 +300,10 @@ label { font-size: 13px; color: var(--muted); }
 .message-ask.closed { color: var(--muted); }
 .composer { display: flex; flex-direction: column; gap: 6px; padding: 12px var(--gutter) 16px; border-top: 1px solid var(--line); }
 .composer-options { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; }
-.composer-options .audience { flex: 1; }
+.composer-options .audience { flex: 1 1 320px; }
 .composer-help p { margin: 0; }
 .quiet-agents { margin: 0; font-size: 13px; }
+.blind-why { font-size: 13px; }
 .help-short { display: none; }
 .chat-header [aria-expanded='true'] { border-color: var(--text); background: var(--selected); }
 .chat-actions .danger { margin-left: 16px; }

@@ -21,10 +21,11 @@ interface PendingImage {
 const draftKey = (roomId: string) => `borrador:${roomId}`;
 
 function whyNotBlind({ turn, queue, status, run, participants }: Room): string | null {
-  if (turn || (queue.length > 0 && status !== 'limit')) return 'Disponible cuando terminen los turnos.';
-  if (run?.state === 'running') return 'Disponible cuando termine la corrida.';
-  const able = participants.filter(({ adapter, muted }) => Object.hasOwn(ADAPTERS, adapter) && !muted);
-  return able.length < 2 ? 'Hacen falta dos agentes que lance la app, sin silenciar.' : null;
+  if (turn || (queue.length > 0 && status !== 'limit')) return 'disponible cuando terminen los turnos';
+  if (run?.state === 'running') return 'disponible cuando termine la corrida';
+  const launched = participants.filter(({ adapter }) => Object.hasOwn(ADAPTERS, adapter));
+  if (launched.length < 2) return 'necesita 2 agentes de la app';
+  return launched.filter(({ muted }) => !muted).length < 2 ? 'necesita 2 agentes de la app sin silenciar' : null;
 }
 
 interface ComposerProps {
@@ -284,16 +285,17 @@ export function Composer({ room, prepared, greeting, onGreetingUsed, onSend }: C
         })}
       </div>
       <div className="blind-option">
-        <label title={unavailable ?? undefined}>
+        <label>
           <input
             type="checkbox"
             checked={blind}
             disabled={sending || (unavailable !== null && !blind)}
-            aria-describedby="blind-help"
+            aria-describedby="blind-why blind-help"
             onChange={(event) => setBlind(event.target.checked)}
           />
           A ciegas
         </label>
+        {unavailable && <span id="blind-why" className="muted blind-why">{unavailable}</span>}
         <button
           type="button"
           className="small help-toggle"
@@ -311,9 +313,7 @@ export function Composer({ room, prepared, greeting, onGreetingUsed, onSend }: C
       <div id="composer-help" className={helpOpen ? 'composer-help muted' : 'sr-only'}>
         <p>Usá @ para darle el turno a un agente. Enter envía, Shift+Enter agrega una línea. Podés pegar o arrastrar imágenes.</p>
         <p id="blind-help">
-          {unavailable
-            ? `A ciegas no está disponible. ${unavailable}`
-            : 'A ciegas: responden sin ver lo que contestan los demás, los que menciones o, si no mencionás a nadie, todos.'}
+          A ciegas: responden sin ver lo que contestan los demás, los que menciones o, si no mencionás a nadie, todos.
         </p>
       </div>
       {quiet && <p className="muted quiet-agents" role="status">{quiet}</p>}
