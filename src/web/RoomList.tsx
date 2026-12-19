@@ -20,9 +20,6 @@ interface RoomListProps {
 export function RoomList({ className, inert, rooms, activeId, unread, disabled, onSelect, onCreated }: RoomListProps) {
   return (
     <nav id="room-list" className={`sidebar${className}`} inert={inert} aria-label="Salas">
-      <div className="sidebar-title">
-        <span title={location.host}>Salas</span>
-      </div>
       <NewRoom disabled={disabled} onCreated={onCreated} />
       <ul className="room-list">
         {rooms.map((room) => (
@@ -36,11 +33,13 @@ export function RoomList({ className, inert, rooms, activeId, unread, disabled, 
           />
         ))}
       </ul>
-      <UpdateNotice />
-      <YourName />
-      <p className="credit muted">
-        Powered by <a href="https://pelatech.com.ar" target="_blank" rel="noopener noreferrer">Pelatech</a>
-      </p>
+      <div className="sidebar-foot">
+        <UpdateNotice />
+        <YourName />
+        <p className="muted">
+          Powered by <a href="https://pelatech.com.ar" target="_blank" rel="noopener noreferrer">Pelatech</a>
+        </p>
+      </div>
     </nav>
   );
 }
@@ -72,10 +71,9 @@ function YourName() {
     );
   }
   return (
-    <div className="your-name">
-      <span className="muted">Tu nombre: <strong>{name}</strong></span>
-      <button className="small" autoFocus={closedRef.current} onClick={() => setEditing(true)}>Cambiar</button>
-    </div>
+    <button className="plain your-name" autoFocus={closedRef.current} title="Cambiar tu nombre" onClick={() => setEditing(true)}>
+      Tu nombre: <span>{name}</span>
+    </button>
   );
 }
 
@@ -108,29 +106,36 @@ function NewRoom({ disabled, onCreated }: { disabled: boolean; onCreated: (room:
     }
   };
 
+  const title = <span title={location.host}>Salas</span>;
   if (!open) {
     return (
-      <button className="new-room" autoFocus={closedRef.current} disabled={disabled} onClick={() => setOpen(true)}>
-        + Nueva sala
-      </button>
+      <div className="sidebar-title">
+        {title}
+        <button className="plain" autoFocus={closedRef.current} disabled={disabled} aria-label="Nueva sala" onClick={() => setOpen(true)}>
+          Nueva
+        </button>
+      </div>
     );
   }
   return (
-    <form className="new-room-form" onSubmit={submit}>
-      <label htmlFor="room-name">Nombre de la sala</label>
-      <input
-        id="room-name"
-        autoFocus
-        maxLength={80}
-        value={name}
-        onChange={(event) => setName(event.target.value)}
-        onKeyDown={(event) => event.key === 'Escape' && close()}
-      />
-      {failed && <p className="error" role="alert">No se pudo crear la sala. Probá de nuevo.</p>}
-      <div className="row">
-        <button type="submit" className="primary" disabled={!name.trim() || busy || disabled}>Crear</button>
-        <button type="button" className="secondary" onClick={close}>Cancelar</button>
-      </div>
-    </form>
+    <>
+      <div className="sidebar-title">{title}</div>
+      <form className="new-room-form" onSubmit={submit}>
+        <label htmlFor="room-name">Nombre de la sala</label>
+        <input
+          id="room-name"
+          autoFocus
+          maxLength={80}
+          value={name}
+          onChange={(event) => setName(event.target.value)}
+          onKeyDown={(event) => event.key === 'Escape' && close()}
+        />
+        {failed && <p className="error" role="alert">No se pudo crear la sala. Probá de nuevo.</p>}
+        <div className="row">
+          <button type="submit" className="primary" disabled={!name.trim() || busy || disabled}>Crear</button>
+          <button type="button" className="secondary" onClick={close}>Cancelar</button>
+        </div>
+      </form>
+    </>
   );
 }

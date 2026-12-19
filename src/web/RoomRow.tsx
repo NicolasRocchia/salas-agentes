@@ -6,10 +6,10 @@ import { UNREAD_LABEL, type Unread } from './unread.ts';
 import { rowSummary } from './yourTurn.ts';
 
 function describeStatus({ turn, paused, status }: Room): string {
-  if (turn) return 'en curso';
-  if (paused) return 'en pausa';
-  if (status === 'limit') return 'en el tope';
-  return status === 'stopped' ? 'detenida' : '';
+  if (turn) return 'En curso';
+  if (paused) return 'En pausa';
+  if (status === 'limit') return 'En el tope';
+  return status === 'stopped' ? 'Detenida' : '';
 }
 
 const listFormat = new Intl.ListFormat('es-AR', { type: 'conjunction' });
@@ -36,7 +36,7 @@ export function RoomRow({ room, active, unread, disabled, onSelect }: RoomRowPro
   const menuId = `room-menu-${room.id}`;
   const status = describeStatus(room);
   const yourTurn = rowSummary(room);
-  const news = yourTurn ? `Te toca a vos · ${yourTurn}` : unread && UNREAD_LABEL[unread];
+  const news = yourTurn ? `Te toca a vos: ${yourTurn}` : unread && UNREAD_LABEL[unread];
 
   if (renaming) {
     return (
@@ -58,12 +58,12 @@ export function RoomRow({ room, active, unread, disabled, onSelect }: RoomRowPro
   return (
     <li className="room-row">
       <button className="room" disabled={disabled} aria-current={active ? 'page' : undefined} onClick={onSelect}>
-        <span className="room-heading">
-          <span className={unread ? 'room-name unread' : 'room-name'}>{room.name}</span>
-          {status && <span className={room.turn ? 'room-status running' : 'room-status'}>{status}</span>}
+        <span className={unread ? 'room-name unread' : 'room-name'}>{room.name}</span>
+        <span className="muted">
+          {status && <span className={room.turn ? 'room-status running' : 'room-status'}>{status}. </span>}
+          {describeParticipants(room.participants)}
         </span>
-        <span className="muted">{describeParticipants(room.participants)}</span>
-        {news && <span className={yourTurn ? 'room-unread your-turn-mark' : 'room-unread'}>● {news}</span>}
+        {news && <span className={yourTurn ? 'room-unread your-turn-mark' : 'room-unread'}>{news}</span>}
       </button>
       <button className="room-more" autoFocus={closedRef.current} aria-label={`Opciones de ${room.name}`} title="Opciones" popoverTarget={menuId}>
         ⋯
