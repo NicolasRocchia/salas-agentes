@@ -20,7 +20,11 @@ Qué cambió en cada versión de Salas, escrito para quien la usa. La más nueva
 - **Pausar**, **Detener** y **¿Entró pero no responde?** explican mejor qué hacer.
 - Las pestañas del panel se recorren con las flechas del teclado.
 - Al aplicar los cambios, la sala le da la palabra sola al agente que edita. Ya no hace falta escribirle que aplicaste, salvo que el aviso del chat lo pida.
-- Cambió la forma de atender el clic en un aviso de Windows, que no siempre volvía a Salas.
+- El acceso directo que crea `npm run acceso-directo` ahora se llama **Salas (proyecto)**, para no pisar el de la app instalada.
+
+### Corregido
+
+- Tocar un aviso de Windows podía no hacer nada si en la misma PC se había usado la versión del repo. Las dos se presentaban igual ante Windows, y ahora cada una tiene su identidad. Si te sigue pasando, en el README está cómo quitar el acceso directo viejo.
 
 ## 0.4.0 - 2026-12-18
 
