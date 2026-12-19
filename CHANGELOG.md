@@ -22,6 +22,11 @@ Qué cambió en cada versión de Salas, escrito para quien la usa. La más nueva
 - La hora va siempre de 0 a 24.
 - Si tu mensaje no le da la palabra a nadie, te avisa antes de que lo mandes.
 - Un permiso con muchos archivos muestra primero los que cambian lo que se ejecuta y deja el resto plegado.
+- Los cambios se revisan en una pantalla entera, con la charla al costado para seguir conversando. Antes era una ventana que la tapaba.
+- Cada archivo dice cuántas líneas suma y quita, y se abre al tocarlo. Arriba van los que conviene mirar bien, como los que se borran o están en conflicto.
+- **Pedir ajuste**, en cada archivo, deja escrito en el cuadro de texto el nombre del agente y el del archivo.
+- Si el agente cambia algo mientras revisás, ves cuántos archivos cambiaron. Al pedirlos quedan arriba, sin cerrar los que tenías abiertos.
+- En la bienvenida, **Probar ahora** es el único botón grande, y crear una sala vacía pasó a ser un enlace.
 
 ### Corregido
 
@@ -30,6 +35,9 @@ Qué cambió en cada versión de Salas, escrito para quien la usa. La más nueva
 - Al cerrar una ventana con su botón, el teclado vuelve a donde estabas. Antes solo pasaba con Esc.
 - **Rol** se abre con el cursor en el texto.
 - Si achicabas la ventana con el documento abierto para editar, la app quedaba trabada hasta que apretabas Esc.
+- Si descartabas un archivo, se perdía el mensaje de commit que había propuesto el agente. El que escribís vos ahora también se conserva al cerrar la revisión o cambiar de sala.
+- Si el commit fallaba, se perdía su mensaje. Ahora queda en el aviso del chat.
+- Si cambiabas de rama mientras revisabas y después descartabas un archivo, se podía commitear en la rama nueva sin aviso.
 - Un doble clic en **Descartar**, **Descartar todo**, **Borrar todos** o **Descartarlos** confirmaba solo.
 
 ## 0.5.0 - 2026-12-19
