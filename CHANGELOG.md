@@ -2,17 +2,17 @@
 
 Qué cambió en cada versión de Salas, escrito para quien la usa. La más nueva va arriba.
 
-## Sin publicar
+## 0.5.0 - 2026-12-19
 
 ### Agregado
 
-- Al pie de la lista de salas, un enlace a Pelatech, que se abre en tu navegador.
 - Una línea sobre el cuadro de texto, **Te toca a vos**, junta los archivos para aplicar y lo que cada agente necesita de vos. Se abre para ver el detalle, ir al mensaje o marcarlo como listo.
+- La lista de salas marca con **Te toca a vos** las que te necesitan, y dice si hay permisos, pedidos o archivos.
 - Windows avisa también cuando un agente te pide algo, cuando quiere correr un comando y cuando te contesta un agente que entró por su cuenta.
 - En el panel de cada sala, **Avisos de Windows** deja elegir si querés todos, solo los que te necesitan o ninguno.
-- La lista de salas marca con **Te toca a vos** las que te necesitan, y dice si hay permisos, pedidos o archivos.
-- El chat separa los mensajes por día: **Hoy**, **Ayer** o la fecha.
 - De cada agente que entró por su cuenta ves hace cuánto fue su última actividad. Si le das la palabra a uno que no está escuchando, te avisa.
+- El chat separa los mensajes por día: **Hoy**, **Ayer** o la fecha.
+- Al pie de la lista de salas, un enlace a Pelatech, que se abre en tu navegador.
 
 ### Cambiado
 
