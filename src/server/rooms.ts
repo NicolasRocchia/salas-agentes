@@ -479,6 +479,7 @@ export class Rooms {
       const convened = message.blind ? this.#convene(started.newRound ? { ...room, queue: [] } : room, mentions) : null;
       if (round && !isBusy(round)) started.closing = this.#insertBlindEnd(room, round, this.#freed(room.id, convened !== null));
       const called = calledBy(room, { author: message.author, mentions, blind: convened !== null });
+      const wakes = started.newRound && !convened ? this.#freedByNewRound(room, called) : [];
       const event = this.#insertEvent({
         ...message,
         mentions,
@@ -486,6 +487,7 @@ export class Rooms {
         details: {
           ...(convened && { blind: true }),
           called,
+          ...(wakes.length > 0 && { wakes }),
           ...(message.ask && { ask: message.ask }),
           ...(attached.length > 0 && { attachments: attached }),
         },
@@ -624,6 +626,16 @@ export class Rooms {
       // Con la ronda llena también conviene que lo intente: recién ahí queda registrado el tope, y levantarlo le avisa.
       return reason === null || (reason === LIMIT_REACHED && room.status !== 'limit');
     });
+  }
+
+  // Levantar el tope hablándole a uno también destraba a los que ya tenían una respuesta pendiente.
+  #freedByNewRound(room: Room, called: string[]): string[] {
+    return externalsIn(room).filter(
+      (agentId) =>
+        !called.includes(agentId)
+        && this.blockedReason(room, agentId) === LIMIT_REACHED
+        && this.#owesReply(room.id, agentId, { moved: Number.MAX_SAFE_INTEGER }),
+    );
   }
 
   queue(roomId: string): Set<string> {
@@ -1214,7 +1226,7 @@ export class Rooms {
   }
 
   // La persona lo mencionó y después escribió otra cosa: le queda un mensaje para contestar.
-  #owesReply(roomId: string, agentId: string, { since = 0, upTo = this.#visibleTo(roomId) }: Span = {}): boolean {
+  #owesReply(roomId: string, agentId: string, { since = 0, upTo = this.#visibleTo(roomId), moved = null }: Span & { moved?: number | null } = {}): boolean {
     const row = this.#db
       .prepare(
         `WITH asked AS (
@@ -1223,11 +1235,11 @@ export class Rooms {
              AND e.seq > :since AND e.seq <= :upTo
              AND EXISTS (SELECT 1 FROM json_each(e.meta, '$.mentions') WHERE value = :agent)
          ), moved AS (
-           SELECT MIN(e.seq) AS seq FROM events e, asked
+           SELECT COALESCE(MIN(e.seq), :moved) AS seq FROM events e, asked
            WHERE e.room_id = :room AND e.type = 'message' AND e.author = :human AND e.seq > asked.seq
          )
          SELECT 1 FROM asked, moved
-         WHERE moved.seq IS NOT NULL AND NOT EXISTS (
+         WHERE asked.seq IS NOT NULL AND moved.seq IS NOT NULL AND NOT EXISTS (
            SELECT 1 FROM events e WHERE e.room_id = :room AND (
              (e.type = 'message' AND e.author = :agent AND e.seq > moved.seq)
              OR (e.type = 'stop' AND e.seq > asked.seq)
@@ -1235,7 +1247,7 @@ export class Rooms {
            )
          )`,
       )
-      .get({ room: roomId, human: HUMAN_ID, agent: agentId, since, upTo });
+      .get({ room: roomId, human: HUMAN_ID, agent: agentId, since, upTo, moved });
     return row !== undefined;
   }
 

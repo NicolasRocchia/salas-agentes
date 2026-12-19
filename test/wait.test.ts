@@ -110,3 +110,44 @@ test('lo que se levanta no avisa a quien no puede publicar', async (t) => {
   rooms.setMuted(room.id, external, false);
   assert.equal(await hears(), true);
 });
+
+test('si la persona levanta el tope hablándole a otro, se entera quien tenía una respuesta pendiente', async (t) => {
+  const opened = openRoom(t);
+  const { say, read, reply, hears } = opened;
+  say('@Externo investigá esto');
+  brakes['el tope']!.stop(opened);
+  read();
+  assert.equal(await hears(), false);
+
+  say('@Ana y vos, ¿qué ves?');
+  assert.deepEqual([await hears(), await hears()], [true, false]);
+  reply('listo');
+  say('@Ana gracias');
+  assert.equal(await hears(), false);
+});
+
+test('con la ronda llena, un mensaje para otro no despierta a quien ya contestó', async (t) => {
+  const { rooms, room, say, read, reply, hears } = openRoom(t);
+  rooms.setRules(room.id, { maxAgentMessagesPerRound: 1 });
+  say('@Externo investigá esto');
+  reply('listo');
+  read();
+  say('@Ana gracias');
+  assert.equal(await hears(), false);
+});
+
+test('si una ronda a ciegas deja la ronda llena, se entera al terminar y otra vez cuando se levanta el tope', async (t) => {
+  const { rooms, room, say, read, reply, hears, answerBlind } = openRoom(t);
+  rooms.setRules(room.id, { maxAgentMessagesPerRound: 2 });
+  say('@Externo investigá esto');
+  read();
+  say('¿Qué opinan?', true);
+  answerBlind();
+  rooms.settleBlindRound(room.id);
+  assert.deepEqual([await hears(), await hears()], [true, false]);
+  assert.throws(() => reply('listo'), /tope/);
+
+  say('@Ana gracias');
+  assert.equal(await hears(), true);
+  reply('listo');
+});
