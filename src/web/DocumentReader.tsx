@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
-import { linkDefinitions, parseSections, sectionKey } from '../shared/sections.ts';
+import { parseSections, sectionKey } from '../shared/sections.ts';
 import type { DocumentView } from '../shared/types.ts';
 import { Markdown } from './Markdown.tsx';
+import { linksOf } from './references.ts';
 
 const START_MARGIN = 24;
 
@@ -19,7 +20,7 @@ interface DocumentReaderProps {
 
 export function DocumentReader({ reading, latest, section, hasDraft, onLatest, onEdit, onClose }: DocumentReaderProps) {
   const { sections } = useMemo(() => parseSections(reading.content), [reading.content]);
-  const links = useMemo(() => linkDefinitions(reading.content), [reading.content]);
+  const links = useMemo(() => linksOf(reading.content), [reading.content]);
   const textRef = useRef<HTMLDivElement>(null);
   const [at, setAt] = useState(() => Math.max(0, sections.findIndex(({ title }) => sectionKey(title) === sectionKey(section))));
 
@@ -67,7 +68,7 @@ export function DocumentReader({ reading, latest, section, hasDraft, onLatest, o
       </div>
       <div ref={textRef} className="reader-text" role="region" aria-label="Texto del documento" tabIndex={0} onScroll={() => setAt(sectionAtTop())}>
         {sections.map(({ title, text }) => (
-          <section key={title ?? ''} className="message-body"><Markdown text={`${links}\n\n${text}`} /></section>
+          <section key={title ?? ''} className="message-body"><Markdown text={text} links={links} /></section>
         ))}
         {sections.length === 0 && <p className="muted">Todavía está vacío.</p>}
       </div>

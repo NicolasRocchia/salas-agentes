@@ -3,14 +3,16 @@ import { after, test } from 'node:test';
 import { createElement, type ComponentType } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { createServer, mergeConfig } from 'vite';
+import { parseSections } from '../src/shared/sections.ts';
 import config from '../vite.config.ts';
 
 const vite = await createServer(
   mergeConfig(config, { server: { middlewareMode: true, ws: false, hmr: false }, appType: 'custom', logLevel: 'error' }),
 );
 after(() => vite.close());
-const { Markdown } = (await vite.ssrLoadModule('/Markdown.tsx')) as { Markdown: ComponentType<{ text: string }> };
-const render = (text: string) => renderToStaticMarkup(createElement(Markdown, { text }));
+const { Markdown } = (await vite.ssrLoadModule('/Markdown.tsx')) as { Markdown: ComponentType<{ text: string; links?: unknown }> };
+const { linksOf } = (await vite.ssrLoadModule('/references.ts')) as typeof import('../src/web/references.ts');
+const render = (text: string, links?: unknown) => renderToStaticMarkup(createElement(Markdown, { text, links }));
 
 test('muestra formato y conserva los saltos de línea simples', () => {
   const html = render('uno\ndos con **fuerza** y `x`\n\n- a\n- b\n\n| t |\n| - |\n| c |');
@@ -45,6 +47,18 @@ test('una nota al pie se ve una sola vez, la llamen o no', () => {
   }
   assert.equal(render('[^1]: Uno[^2].\n\n[^2]: Dos[^1].'), '<p>[^1]: Uno[^2].</p>\n<p>[^2]: Dos[^1].</p>');
   assert.match(render('Ver[^1].\n\n[^1]: Uno.\n\n[^1]: Otra.'), /<p>\[\^1\]: Otra\.<\/p>.*<p>Uno\. /s);
+});
+
+test('una sección abre los mismos enlaces que el documento entero', () => {
+  const links = (html: string) => [...html.matchAll(/<a href="([^"]+)"[^>]*>([^<]+)</g)].map(([, href, name]) => `${name} ${href}`);
+  const example = '[guia]: https://ejemplo.test/ejemplo';
+  for (const other of [`\`\`\`md\n${example}\n\`\`\``, `    ${example}`, `- a\n\n     ~~~\n  ${example}\n     ~~~`, `<!--\n${example}\n-->`, `Así:\n${example}`]) {
+    const content = `## Ejemplo\n${other}\n\n## Uso\nVer [manual][Guia], [b] y [c][].\n\n## Enlaces\n[guia]: https://ejemplo.test/real\n[b]:\n  https://ejemplo.test/b_(1)\n> [c]: <https://ejemplo.test/?a=1&amp;copy;=2> "Título"\n`;
+    const all = linksOf(content);
+    const opened = parseSections(content).sections.flatMap(({ text }) => links(render(text, all)));
+    assert.deepEqual(opened, links(render(content)), other);
+    assert.deepEqual(opened.slice(-3), ['manual https://ejemplo.test/real', 'b https://ejemplo.test/b_(1)', 'c https://ejemplo.test/?a=1&amp;copy;=2'], other);
+  }
 });
 
 test('pinta las menciones a quienes están en la sala, con la regla del servidor', async () => {

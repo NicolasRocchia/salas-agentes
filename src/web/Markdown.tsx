@@ -3,9 +3,7 @@ import ReactMarkdown, { type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { CopyButton } from './CopyButton.tsx';
 import { colorMentions, type Mentionable } from './mentions.ts';
-import { showEveryNote } from './references.ts';
-
-const plugins = [remarkGfm, showEveryNote];
+import { showEveryNote, type TextPlugin } from './references.ts';
 
 function textOf(node: ReactNode): string {
   if (Array.isArray(node)) return node.map(textOf).join('');
@@ -33,10 +31,17 @@ const rehypeOptions = { footnoteLabel: 'Notas al pie' };
 
 const NOBODY: Mentionable = new Map();
 
-export const Markdown = memo(function Markdown({ text, people = NOBODY }: { text: string; people?: Mentionable }) {
+interface MarkdownProps {
+  text: string;
+  people?: Mentionable;
+  links?: TextPlugin;
+}
+
+export const Markdown = memo(function Markdown({ text, people = NOBODY, links }: MarkdownProps) {
+  const remarkPlugins = useMemo(() => [remarkGfm, ...(links ? [links] : []), showEveryNote], [links]);
   const rehypePlugins = useMemo(() => [() => colorMentions(people)], [people]);
   return (
-    <ReactMarkdown remarkPlugins={plugins} remarkRehypeOptions={rehypeOptions} rehypePlugins={rehypePlugins} components={components}>
+    <ReactMarkdown remarkPlugins={remarkPlugins} remarkRehypeOptions={rehypeOptions} rehypePlugins={rehypePlugins} components={components}>
       {text}
     </ReactMarkdown>
   );

@@ -1,10 +1,28 @@
 import type { FootnoteDefinition, Nodes, Root, RootContent } from 'mdast';
+import type { Options } from 'react-markdown';
+
+export type TextPlugin = Extract<NonNullable<Options['remarkPlugins']>[number], (...settings: never[]) => unknown>;
 
 const childrenOf = (node: Nodes): RootContent[] => ('children' in node ? node.children : []);
 const nodesIn = (node: Nodes): Nodes[] => [node, ...childrenOf(node).flatMap(nodesIn)];
+const escaped = (url: string) => url.replace(/[&<>\\\r\n]/g, (char) => `&#${char.charCodeAt(0)};`);
+
+// Una sección se dibuja sola, y Markdown deja como texto un enlace si su destino está definido en otra.
+export function linksOf(document: string): TextPlugin {
+  let links: string | undefined;
+  return function () {
+    return (tree, file) => {
+      links ??= nodesIn(this.parse(document) as Root)
+        .filter((node) => node.type === 'definition')
+        .map(({ identifier, url }) => `[${identifier}]: <${escaped(url)}>`)
+        .join('\n');
+      return links === '' ? tree : this.parse(`${links}\n\n${file}`);
+    };
+  };
+}
 
 // Markdown no dibuja una nota al pie que nadie llama. En una sección, la llamada puede estar en otra, y su texto no se vería.
-export const showEveryNote = () => (tree: Root) => {
+export const showEveryNote: TextPlugin = () => (tree: Root) => {
   const notes = new Map<string, FootnoteDefinition>();
   for (const node of nodesIn(tree)) {
     if (node.type === 'footnoteDefinition' && !notes.has(node.identifier)) notes.set(node.identifier, node);

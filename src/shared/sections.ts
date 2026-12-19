@@ -32,12 +32,6 @@ export function parseSections(content: string): { sections: Section[]; unclosedF
   return { sections, unclosedFence: fence !== null };
 }
 
-// Solo lo que Markdown toma seguro por una definición: cualquier otra cosa quedaría a la vista en todas las secciones.
-const LINK_DEFINITION =
-  /^ {0,3}\[(?!\^|\s*\])[^\\[\]\n]+\]:[ \t]*(?:<https?:\/\/[^\s<>]+>|https?:\/\/[^\s<>()]+)(?:[ \t]+(?:"[^"\\\n]*"|'[^'\\\n]*'))?[ \t]*$/gim;
-
-export const linkDefinitions = (content: string) => (content.match(LINK_DEFINITION) ?? []).join('\n');
-
 // Los renglones en blanco del comienzo no forman una sección, pero ocupan lugar en el texto.
 const startOf = (content: string, sections: Section[]) => content.length - sections.reduce((total, { text }) => total + text.length, 0);
 
