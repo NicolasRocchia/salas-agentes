@@ -7,8 +7,12 @@ Qué cambió en cada versión de Salas, escrito para quien la usa. La más nueva
 ### Cambiado
 
 - Lo que te espera está junto en una pestaña nueva del panel, **Te toca**: comandos para aceptar o rechazar, pedidos de los agentes y archivos para aplicar. Antes ocupaba lugar en el chat, que ahora queda libre para leer.
-- Una sala con algo pendiente se abre en **Te toca**. Si ocultás el panel, una línea sobre el cuadro de texto te lo resume y lo abre.
+- Una sala con algo pendiente se abre en **Te toca**; las demás, en **Documento**. Si ocultás el panel, una línea sobre el cuadro de texto te lo resume y lo abre.
 - **Responder**, en cada pedido, te deja lista la mención del agente en el cuadro de texto.
+- Los nombres de los agentes están debajo del título de la sala. Al tocarlos ves qué hace cada uno, con **Silenciar**, **Rol**, **Quitar** y **Sumar agente**. La pestaña **Agentes** ya no está.
+- Un botón nuevo arriba de la charla, **Ajustes**, junta el repo, las reglas y los avisos de Windows, sin nada plegado.
+- La última línea de la charla dice quién está pensando, cuántos mensajes van y quién sigue, con **Cortar turno**. También qué comando está corriendo y, si la sala está en pausa o llegó al tope, cómo seguir.
+- Si estás leyendo más arriba, el botón que lleva al final también te dice quién está pensando.
 - El panel derecho es más ancho en pantallas grandes.
 - El color ámbar queda solo para lo que te necesita. Los enlaces, la sala elegida, lo que está en curso y los demás botones van en grises, y una corrida que falla, en rojo.
 - En el chat, el nombre y la hora van en una columna a la izquierda, sin el cuadrado con iniciales. Tus mensajes se distinguen por el fondo.
@@ -18,6 +22,8 @@ Qué cambió en cada versión de Salas, escrito para quien la usa. La más nueva
 
 - En una ventana chica, un doble clic en **Cerrar**, en el panel, podía detener la sala: el segundo caía en **Detener**.
 - Dejar apretado Enter al elegir a quién mencionar podía mandar el mensaje.
+- Al cerrar una ventana con su botón, el teclado vuelve a donde estabas. Antes solo pasaba con Esc.
+- **Rol** se abre con el cursor en el texto.
 
 ## 0.5.0 - 2026-12-19
 
