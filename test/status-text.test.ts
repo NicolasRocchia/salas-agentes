@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Participant, Room, RoomRules, Run } from '../src/shared/types.ts';
-import { describeAgent } from '../src/web/agentState.ts';
+import { describeAgent, describeRemoval } from '../src/web/agentState.ts';
 import { describeActivity, describeStatus } from '../src/web/statusText.ts';
 
 const NOW = Date.parse('2026-12-19T12:00:00.000Z');
@@ -88,4 +88,15 @@ test('de uno conectado por su cuenta dice si está escuchando', () => {
   assert.equal(said({}), 'Conectado por su cuenta. Sin escuchar');
   assert.equal(said({ muted: true, presence: { waiting: true, lastContactAt: null } }), 'Conectado por su cuenta. En silencio');
   assert.equal(said({ presence: { waiting: true, lastContactAt: null } }, { editor: 'Ana' }), 'Conectado por su cuenta. Edita el repo. Escuchando');
+});
+
+test('al quitar un agente dice qué se corta y qué pasa si vuelve', () => {
+  const said = (over: Partial<Room> = {}, adapter = 'codex') => describeRemoval(room(over), agent('Ana', { adapter }));
+  assert.equal(said(), 'Si lo volvés a sumar, empieza una conversación nueva.');
+  assert.equal(said({ turn, editor: 'Ana' }), 'Se corta su turno y deja de editar el repo. Si lo volvés a sumar, empieza una conversación nueva.');
+  assert.equal(said({ run: run('running') }, 'external'), 'Se corta el comando que pidió. Puede volver a entrar: lo que lo frena es silenciarlo.');
+  assert.equal(
+    said({ turn: { ...turn, agentId: 'Beto' }, editor: 'Beto', run: run('pending') }, 'external'),
+    'Puede volver a entrar: lo que lo frena es silenciarlo.',
+  );
 });

@@ -2,6 +2,8 @@ import { ADAPTERS, type AdapterId, type AdapterInfo } from '../shared/adapters.t
 import type { Participant, Room } from '../shared/types.ts';
 import { describePresence } from './presence.ts';
 
+const listFormat = new Intl.ListFormat('es-AR', { type: 'conjunction' });
+
 const isNamedAfter = (name: string, { agentName }: AdapterInfo) => name.toLowerCase().startsWith(agentName.toLowerCase());
 
 function describeWait({ queue, run, rules }: Room, agentId: string): string {
@@ -18,4 +20,17 @@ export function describeAgent(room: Room, { id, name, adapter, muted, presence }
   const idle = info ? describeWait(room, id) : presence ? describePresence(presence, now) : 'Sin escuchar';
   const state = room.turn?.agentId === id ? 'Pensando' : muted ? 'En silencio' : idle;
   return [origin, room.editor === id && 'Edita el repo', state].filter(Boolean).join('. ');
+}
+
+export function describeRemoval({ turn, run, editor }: Room, { id, adapter }: Participant): string {
+  const effects = listFormat.format([
+    ...(turn?.agentId === id ? ['se corta su turno'] : []),
+    ...(run?.state === 'running' && run.requestedBy === id ? ['se corta el comando que pidió'] : []),
+    ...(editor === id ? ['deja de editar el repo'] : []),
+  ]);
+  const later =
+    adapter === 'external'
+      ? 'Puede volver a entrar: lo que lo frena es silenciarlo.'
+      : 'Si lo volvés a sumar, empieza una conversación nueva.';
+  return effects ? `${effects[0]!.toUpperCase()}${effects.slice(1)}. ${later}` : later;
 }

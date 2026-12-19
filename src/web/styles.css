@@ -139,6 +139,8 @@ label { font-size: 13px; color: var(--muted); }
 .agents > ul > li { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; }
 .agents > ul > li > strong { font-weight: 600; }
 .agents > ul > li > span { padding: 8px 0; color: var(--muted); }
+.agents > ul > li > .removing { color: var(--text); }
+.removing > strong { font-weight: 600; }
 .agents > ul .error { grid-column: 1 / -1; }
 .agents > .plain { margin-left: -8px; font-weight: 600; }
 .agent-actions { display: flex; }

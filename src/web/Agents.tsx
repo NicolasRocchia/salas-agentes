@@ -1,8 +1,8 @@
-import { useRef, useState } from 'react';
+import { useId, useRef, useState, type KeyboardEvent } from 'react';
 import type { Participant, Room } from '../shared/types.ts';
 import { AddAgentDialog } from './AddAgent.tsx';
 import { AgentRole } from './AgentRole.tsx';
-import { describeAgent } from './agentState.ts';
+import { describeAgent, describeRemoval } from './agentState.ts';
 import { removeAgent, setMuted } from './api.ts';
 import { useAction } from './useAction.ts';
 import { useNow } from './useNow.ts';
@@ -14,6 +14,7 @@ const listFormat = new Intl.ListFormat('es-AR', { type: 'conjunction' });
 export function Agents({ room, agents }: { room: Room; agents: Participant[] }) {
   const [adding, setAdding] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [removingId, setRemovingId] = useState<string | null>(null);
   const popoverRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
   const ignoreUnsettled = useSettledClicks(listRef);
@@ -21,6 +22,18 @@ export function Agents({ room, agents }: { room: Room; agents: Participant[] }) 
   const names = listFormat.format(agents.map(({ name }) => name));
   const editing = agents.find(({ id }) => id === editingId);
   if (editingId && !editing) setEditingId(null);
+  if (removingId && !agents.some(({ id }) => id === removingId)) setRemovingId(null);
+
+  const keepAgent = () => {
+    const row = listRef.current?.children[agents.findIndex(({ id }) => id === removingId)];
+    setRemovingId(null);
+    requestAnimationFrame(() => row?.querySelector<HTMLElement>('.danger')?.focus());
+  };
+  const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
+    if (event.key !== 'Escape' || !removingId || (event.target as Element).closest('dialog')) return;
+    event.preventDefault();
+    keepAgent();
+  };
 
   return (
     <>
@@ -37,7 +50,17 @@ export function Agents({ room, agents }: { room: Room; agents: Participant[] }) 
           </svg>
         </button>
       )}
-      <div ref={popoverRef} id={LIST_ID} className="agents" popover="auto" role="group" aria-label="Agentes de la sala" tabIndex={-1}>
+      <div
+        ref={popoverRef}
+        id={LIST_ID}
+        className="agents"
+        popover="auto"
+        role="group"
+        aria-label="Agentes de la sala"
+        tabIndex={-1}
+        onKeyDown={onKeyDown}
+        onToggle={({ newState }) => newState === 'closed' && setRemovingId(null)}
+      >
         <ul ref={listRef} onClickCapture={ignoreUnsettled}>
           {agents.map((agent) => (
             <AgentRow
@@ -45,6 +68,9 @@ export function Agents({ room, agents }: { room: Room; agents: Participant[] }) 
               room={room}
               agent={agent}
               now={now}
+              removing={agent.id === removingId}
+              onRemove={() => setRemovingId(agent.id)}
+              onKeep={keepAgent}
               onRole={() => setEditingId(agent.id)}
               onRemoved={() => popoverRef.current?.focus()}
             />
@@ -62,44 +88,61 @@ interface AgentRowProps {
   room: Room;
   agent: Participant;
   now: number;
+  removing: boolean;
+  onRemove: () => void;
+  onKeep: () => void;
   onRole: () => void;
   onRemoved: () => void;
 }
 
-function AgentRow({ room, agent, now, onRole, onRemoved }: AgentRowProps) {
+function AgentRow({ room, agent, now, removing, onRemove, onKeep, onRole, onRemoved }: AgentRowProps) {
   const { busy, problem, run } = useAction();
+  const questionId = useId();
+
   return (
     <li>
       <strong style={{ color: agent.color ?? undefined }}>{agent.name}</strong>
-      <span>{describeAgent(room, agent, now)}</span>
+      {removing ? (
+        <span id={questionId} className="removing"><strong>¿Quitar a {agent.name}?</strong> {describeRemoval(room, agent)}</span>
+      ) : (
+        <span>{describeAgent(room, agent, now)}</span>
+      )}
       <div className="agent-actions">
-        <button
-          className="plain"
-          disabled={busy}
-          aria-label={`${agent.muted ? 'Dejar hablar a' : 'Silenciar a'} ${agent.name}`}
-          onClick={() => run(() => setMuted(room.id, agent.id, !agent.muted))}
-        >
-          {agent.muted ? 'Dejar hablar' : 'Silenciar'}
-        </button>
-        <button className="plain" aria-label={`Rol de ${agent.name}`} onClick={onRole}>Rol</button>
-        <button
-          className="plain danger"
-          disabled={busy}
-          aria-label={`Quitar a ${agent.name}`}
-          title={
-            agent.adapter === 'external'
-              ? 'Lo saca de la sala. Puede volver a entrar: para frenarlo, silencialo.'
-              : 'Lo saca de la sala y corta su turno. Si lo volvés a agregar, empieza una conversación nueva.'
-          }
-          onClick={() =>
-            run(async () => {
-              await removeAgent(room.id, agent.id);
-              onRemoved();
-            })
-          }
-        >
-          Quitar
-        </button>
+        {removing && (
+          <>
+            <button
+              className="plain danger"
+              disabled={busy}
+              aria-label={`Sí, quitar a ${agent.name}`}
+              aria-describedby={questionId}
+              onClick={() =>
+                run(async () => {
+                  await removeAgent(room.id, agent.id);
+                  onRemoved();
+                })
+              }
+            >
+              Sí, quitar
+            </button>
+            <button className="plain" autoFocus aria-describedby={questionId} onClick={onKeep}>Volver</button>
+          </>
+        )}
+        {!removing && (
+          <>
+            <button
+              className="plain"
+              disabled={busy}
+              aria-label={`${agent.muted ? 'Dejar hablar a' : 'Silenciar a'} ${agent.name}`}
+              onClick={() => run(() => setMuted(room.id, agent.id, !agent.muted))}
+            >
+              {agent.muted ? 'Dejar hablar' : 'Silenciar'}
+            </button>
+            <button className="plain" aria-label={`Rol de ${agent.name}`} onClick={onRole}>Rol</button>
+            <button className="plain danger" disabled={busy} aria-label={`Quitar a ${agent.name}`} onClick={onRemove}>
+              Quitar
+            </button>
+          </>
+        )}
       </div>
       {problem && <p className="error" role="alert">{problem}</p>}
     </li>
