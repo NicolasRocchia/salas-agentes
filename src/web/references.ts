@@ -5,18 +5,21 @@ export type TextPlugin = Extract<NonNullable<Options['remarkPlugins']>[number], 
 
 const childrenOf = (node: Nodes): RootContent[] => ('children' in node ? node.children : []);
 const nodesIn = (node: Nodes): Nodes[] => [node, ...childrenOf(node).flatMap(nodesIn)];
+const folded = (text: string) => text.replace(/[\s>]+/g, ' ').toLowerCase().toUpperCase();
 const escaped = (url: string) => url.replace(/[&<>\\\r\n]/g, (char) => `&#${char.charCodeAt(0)};`);
 
 // Una sección se dibuja sola, y Markdown deja como texto un enlace si su destino está definido en otra.
 export function linksOf(document: string): TextPlugin {
-  let links: string | undefined;
+  let links: { name: string; definition: string }[] | undefined;
   return function () {
     return (tree, file) => {
       links ??= nodesIn(this.parse(document) as Root)
         .filter((node) => node.type === 'definition')
-        .map(({ identifier, url }) => `[${identifier}]: <${escaped(url)}>`)
-        .join('\n');
-      return links === '' ? tree : this.parse(`${links}\n\n${file}`);
+        .map(({ identifier, url }) => ({ name: folded(identifier), definition: `[${identifier}]: <${escaped(url)}>` }));
+      const text = folded(String(file));
+      // Solo los que nombra: con todos, un documento con cientos de enlaces tarda varios segundos en abrir.
+      const named = links.filter(({ name }) => text.includes(name));
+      return named.length === 0 ? tree : this.parse(`${named.map(({ definition }) => definition).join('\n')}\n\n${file}`);
     };
   };
 }

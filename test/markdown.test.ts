@@ -61,6 +61,16 @@ test('una sección abre los mismos enlaces que el documento entero', () => {
   }
 });
 
+test('a una sección le llegan solo los enlaces que nombra', () => {
+  const parsed: string[] = [];
+  const definitions = ['guia', 'otro largo', 'manual'].map((identifier) => ({ type: 'definition', identifier, url: `https://${identifier[0]}.test` }));
+  const processor = { parse: (text: string) => (parsed.push(text), { type: 'root', children: definitions }) };
+  const add = linksOf('documento').call(processor as never) as unknown as (tree: unknown, file: string) => unknown;
+  add({}, 'Ver [x][Otro\n> LARGO]');
+  add({}, 'Sin enlaces.');
+  assert.deepEqual(parsed, ['documento', '[otro largo]: <https://o.test>\n\nVer [x][Otro\n> LARGO]']);
+});
+
 test('pinta las menciones a quienes están en la sala, con la regla del servidor', async () => {
   const { mentionable } = (await vite.ssrLoadModule('/mentions.ts')) as typeof import('../src/web/mentions.ts');
   const people = mentionable([
