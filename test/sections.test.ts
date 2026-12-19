@@ -44,6 +44,7 @@ test('la diferencia muestra solo lo que cambió, con contexto', () => {
   assert.deepEqual(lines.map(({ kind, text }) => `${kind}:${text}`), [
     'gap:⋯', 'same:l8', 'same:l9', 'removed:l10', 'added:nuevo', 'same:l11', 'same:l12', 'gap:⋯',
   ]);
-  assert.deepEqual(diffLines('', 'a\n'), [{ kind: 'added', text: 'a' }]);
+  assert.deepEqual(lines.map(({ number }) => number), [null, 9, 10, null, 11, 12, 13, null], 'los números son los del archivo nuevo');
+  assert.deepEqual(diffLines('', 'a\n'), [{ kind: 'added', text: 'a', number: 1 }]);
   assert.ok(diffLines('a\nb', 'a\nb').every(({ kind }) => kind === 'gap'));
 });

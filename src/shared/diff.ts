@@ -1,14 +1,18 @@
 export interface DiffLine {
   kind: 'same' | 'added' | 'removed' | 'gap';
   text: string;
+  // La línea en el archivo nuevo: lo que se quitó y los saltos no tienen.
+  number: number | null;
 }
+
+type Line = Pick<DiffLine, 'kind' | 'text'>;
 
 const MAX_CELLS = 4_000_000;
 const CONTEXT_LINES = 2;
 
-function compare(before: string[], after: string[]): DiffLine[] {
-  const removed = before.map((text): DiffLine => ({ kind: 'removed', text }));
-  const added = after.map((text): DiffLine => ({ kind: 'added', text }));
+function compare(before: string[], after: string[]): Line[] {
+  const removed = before.map((text): Line => ({ kind: 'removed', text }));
+  const added = after.map((text): Line => ({ kind: 'added', text }));
   if (before.length * after.length > MAX_CELLS) return [...removed, ...added];
 
   const width = after.length + 1;
@@ -21,7 +25,7 @@ function compare(before: string[], after: string[]): DiffLine[] {
           : Math.max(common[(i + 1) * width + j]!, common[i * width + j + 1]!);
     }
   }
-  const lines: DiffLine[] = [];
+  const lines: Line[] = [];
   let [i, j] = [0, 0];
   while (i < before.length && j < after.length) {
     if (before[i] === after[j]) {
@@ -48,17 +52,18 @@ export function diffLines(beforeText: string, afterText: string): DiffLine[] {
   let end = 0;
   while (end < before.length - start && end < after.length - start && before.at(-1 - end) === after.at(-1 - end)) end++;
 
-  const same = (text: string): DiffLine => ({ kind: 'same', text });
+  const same = (text: string): Line => ({ kind: 'same', text });
+  let number = 0;
   const lines = [
     ...before.slice(0, start).map(same),
     ...compare(before.slice(start, before.length - end), after.slice(start, after.length - end)),
     ...before.slice(before.length - end).map(same),
-  ];
+  ].map((line): DiffLine => ({ ...line, number: line.kind === 'removed' ? null : ++number }));
   const visible = lines.map((_, index) =>
     lines.slice(Math.max(0, index - CONTEXT_LINES), index + CONTEXT_LINES + 1).some(({ kind }) => kind !== 'same'),
   );
   return lines.flatMap((line, index) => {
     if (visible[index]) return [line];
-    return index === 0 || visible[index - 1] ? [{ kind: 'gap', text: '⋯' } as const] : [];
+    return index === 0 || visible[index - 1] ? [{ kind: 'gap', text: '⋯', number: null } as const] : [];
   });
 }
