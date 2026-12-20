@@ -348,6 +348,10 @@ button.section-title:hover { text-decoration: underline; text-underline-offset: 
 .completions { position: absolute; bottom: calc(100% + 4px); left: 0; z-index: 2; min-width: min(240px, 100%); max-width: 100%; max-height: min(264px, 40dvh); margin: 0; padding: 4px; overflow-y: auto; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--bg); list-style: none; }
 .completions li { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 36px; padding: 0 12px; border-radius: 6px; font-weight: 600; overflow-wrap: anywhere; cursor: pointer; }
 .completions [aria-selected='true'] { background: var(--selected); }
+.room-options { max-height: min(360px, 50dvh); margin: 0; padding: 4px; overflow-y: auto; border: 1px solid var(--line-strong); border-radius: 8px; list-style: none; }
+.room-options:empty { display: none; }
+.room-options li { display: flex; flex-direction: column; justify-content: center; min-height: 40px; padding: 6px 12px; border-radius: 6px; overflow-wrap: anywhere; cursor: pointer; }
+.room-options [aria-selected='true'] { background: var(--selected); }
 /* Ancho fijo: si cambiara con el motivo, el campo saltaría al empezar y al terminar cada turno. */
 .blind-slot { flex: 0 1 190px; min-width: 0; }
 .blind-option { display: flex; width: fit-content; align-items: center; gap: 8px; min-height: 44px; color: var(--text); cursor: pointer; }

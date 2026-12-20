@@ -4,6 +4,7 @@ import { createFirstRoom, Refusal } from './api.ts';
 import { Chat, type ChatHandle } from './Chat.tsx';
 import { writeCommitDrafts } from './draft.ts';
 import { focusFirst, ROOM_START } from './focus.ts';
+import { GoToRoom } from './GoToRoom.tsx';
 import { describeClosing } from './review.ts';
 import { Review } from './Review.tsx';
 import { RoomList } from './RoomList.tsx';
@@ -50,6 +51,7 @@ export function App() {
   const chatRef = useRef<ChatHandle>(null);
   const [review, setReview] = useState<OpenReview | null>(null);
   const [reviewSide, setReviewSide] = useState<'files' | 'chat'>('files');
+  const [goingTo, setGoingTo] = useState(false);
   const narrow = useMedia('(max-width: 900px)');
   if (review && review.roomId !== activeId) setReview(null);
   const reviewing = review?.roomId === activeId && review?.shown === true;
@@ -97,6 +99,15 @@ export function App() {
   const leaveTrial = () => {
     setTrial(null);
     setTrialProblem('');
+  };
+
+  const selectRoom = (id: string) => {
+    if (tryingRef.current) return;
+    leaveTrial();
+    location.hash = id;
+    setSelectedId(id);
+    if (drawer) focusNextRef.current = [ROOM_START];
+    closeDrawers();
   };
 
   // El botón de un lateral fijo se va al mostrarlo y vuelve al ocultarlo: el foco pasa de uno al otro.
@@ -172,8 +183,9 @@ export function App() {
     });
   };
 
-  const shortcutsRef = useRef({ reviewing, toggleSidebar, togglePanel, closeDrawers, hideReview });
-  shortcutsRef.current = { reviewing, toggleSidebar, togglePanel, closeDrawers, hideReview };
+  const canGoTo = !reviewing && trial?.working !== true && (rooms?.length ?? 0) > 0;
+  const shortcutsRef = useRef({ reviewing, canGoTo, toggleSidebar, togglePanel, closeDrawers, hideReview });
+  shortcutsRef.current = { reviewing, canGoTo, toggleSidebar, togglePanel, closeDrawers, hideReview };
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -187,7 +199,14 @@ export function App() {
         else shortcuts.closeDrawers();
         return;
       }
-      if (!event.ctrlKey || event.shiftKey || event.metaKey || event.key.toLowerCase() !== 'b') return;
+      if (!event.ctrlKey || event.shiftKey || event.metaKey) return;
+      const key = event.key.toLowerCase();
+      if (key === 'k' && !event.altKey) {
+        event.preventDefault();
+        if (shortcuts.canGoTo) setGoingTo(true);
+        return;
+      }
+      if (key !== 'b') return;
       event.preventDefault();
       if (shortcuts.reviewing) return;
       if (event.altKey) shortcuts.togglePanel();
@@ -197,9 +216,10 @@ export function App() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
 
+  const unread = Object.fromEntries((rooms ?? []).map((room) => [room.id, unreadOf(room, readOf(room.id))]));
   const elsewhere = sidebar.open ? [] : (rooms ?? []).filter((room) => room.id !== activeId);
   const busyElsewhere = elsewhere.some((room) => room.turn || room.status === 'limit');
-  const newsElsewhere = elsewhere.some((room) => unreadOf(room, readOf(room.id)));
+  const newsElsewhere = elsewhere.some((room) => unread[room.id]);
   const needsElsewhere = elsewhere.some((room) => rowSummary(room) !== null);
   const elsewhereAlert = needsElsewhere
     ? ', otra sala te necesita'
@@ -214,7 +234,7 @@ export function App() {
       className="plain"
       aria-expanded={sidebar.open}
       aria-controls="room-list"
-      title="Mostrar las salas. Ctrl+B las muestra o las oculta."
+      title="Mostrar las salas. Ctrl+B las muestra o las oculta. Ctrl+K busca una."
       onClick={toggleSidebar}
     >
       Salas{elsewhereAlert && <span className={needsElsewhere ? 'side-alert your-turn-mark' : 'side-alert'} role="img" aria-label={elsewhereAlert}> ●</span>}
@@ -263,30 +283,26 @@ export function App() {
         inert={drawer === 'room-panel'}
         rooms={rooms ?? []}
         activeId={activeId}
-        unread={Object.fromEntries((rooms ?? []).map((room) => [room.id, unreadOf(room, readOf(room.id))]))}
+        unread={unread}
         disabled={trial?.working === true}
-        onSelect={(id) => {
-          if (tryingRef.current) return;
-          leaveTrial();
-          location.hash = id;
-          setSelectedId(id);
-          if (!sidebar.docked) {
-            if (sidebar.open) focusNextRef.current = [ROOM_START];
-            sidebar.setOpen(false);
-          }
-        }}
+        onSelect={selectRoom}
         onCreated={(room) => {
           addRooms([room]);
-          if (tryingRef.current) return;
-          leaveTrial();
-          location.hash = room.id;
-          setSelectedId(room.id);
-          if (!sidebar.docked) {
-            if (sidebar.open) focusNextRef.current = [ROOM_START];
-            sidebar.setOpen(false);
-          }
+          selectRoom(room.id);
         }}
       />
+      {goingTo && (
+        <GoToRoom
+          rooms={rooms ?? []}
+          activeId={activeId}
+          unread={unread}
+          onPick={(id) => {
+            setGoingTo(false);
+            selectRoom(id);
+          }}
+          onClose={() => setGoingTo(false)}
+        />
+      )}
       <main className={chatHidden ? 'main side-closed' : 'main'} inert={drawer !== null}>
         {!connected && (
           <div className="offline" role="status">

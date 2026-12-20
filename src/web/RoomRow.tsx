@@ -21,6 +21,12 @@ function describeParticipants(participants: Participant[]): string {
     : 'Solo vos';
 }
 
+export function RoomNews({ room, unread }: { room: Room; unread: Unread | null }) {
+  const yourTurn = rowSummary(room);
+  const news = yourTurn ? `Te toca a vos: ${yourTurn}` : unread && UNREAD_LABEL[unread];
+  return news ? <span className={yourTurn ? 'room-unread your-turn-mark' : 'room-unread'}>{news}</span> : null;
+}
+
 interface RoomRowProps {
   room: Room;
   active: boolean;
@@ -35,8 +41,6 @@ export function RoomRow({ room, active, unread, disabled, onSelect }: RoomRowPro
   const menuRef = useRef<HTMLDivElement>(null);
   const menuId = `room-menu-${room.id}`;
   const status = describeStatus(room);
-  const yourTurn = rowSummary(room);
-  const news = yourTurn ? `Te toca a vos: ${yourTurn}` : unread && UNREAD_LABEL[unread];
 
   if (renaming) {
     return (
@@ -63,7 +67,7 @@ export function RoomRow({ room, active, unread, disabled, onSelect }: RoomRowPro
           {status && <span className={room.turn ? 'room-status running' : 'room-status'}>{status}. </span>}
           {describeParticipants(room.participants)}
         </span>
-        {news && <span className={yourTurn ? 'room-unread your-turn-mark' : 'room-unread'}>{news}</span>}
+        <RoomNews room={room} unread={unread} />
       </button>
       <button className="room-more" autoFocus={closedRef.current} aria-label={`Opciones de ${room.name}`} title="Opciones" popoverTarget={menuId}>
         ⋯
