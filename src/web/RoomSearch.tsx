@@ -92,9 +92,13 @@ export function RoomSearch({ scrollRef, inputRef, events, people, found, onFound
   }, [results, found, query, people]);
 
   useLayoutEffect(() => {
-    const text = found && textsRef.current.get(found.seq)?.text;
-    const [first] = text ? rangesOf(text, query, 1) : [];
-    if (first && scrollRef.current) bringIntoView(scrollRef.current, first);
+    // Un cuadro después: los mensajes largos de una tanda recién abierta se achican y correrían el resultado.
+    const waiting = requestAnimationFrame(() => {
+      const text = found && textsRef.current.get(found.seq)?.text;
+      const [first] = text ? rangesOf(text, query, 1) : [];
+      if (first && scrollRef.current) bringIntoView(scrollRef.current, first);
+    });
+    return () => cancelAnimationFrame(waiting);
   }, [found, scrollRef]);
 
   const go = (towards: 'older' | 'newer') => {

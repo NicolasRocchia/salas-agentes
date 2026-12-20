@@ -1,9 +1,10 @@
-import { Fragment, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
+import { Fragment, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
 import type { Room, RoomEvent, Via } from '../shared/types.ts';
 import { AddAgentDialog } from './AddAgent.tsx';
 import { attachmentUrl, retryTurn } from './api.ts';
 import { Composer } from './Composer.tsx';
 import { dateTimeFormat, daysOf, describeDay, timeFormat } from './days.ts';
+import { describeFold, foldsOf, type Fold } from './folds.ts';
 import { MessageBody } from './MessageBody.tsx';
 import { mentionable, type Mentionable } from './mentions.ts';
 import { describeNotice, groupPasses, lastOwnSeq } from './notices.ts';
@@ -22,6 +23,8 @@ import { YourTurnBar } from './YourTurnBar.tsx';
 const END_MARGIN = 16;
 // Lo que ocupan los botones que llevan al final y a lo nuevo, que flotan sobre la charla.
 const JUMP_HEIGHT = 56;
+// Una tanda abierta sigue abierta al volver a la sala, hasta cerrar la app.
+const unfoldedByRoom = new Map<string, Set<number>>();
 
 export interface ChatHandle {
   showMessage: (seq: number) => void;
@@ -54,6 +57,11 @@ export function Chat({ ref, room, events, reviewing, pendingShown, sidebarButton
   const days = useMemo(() => daysOf(events ?? [], notices), [events, notices]);
   const today = useToday();
   const answeredUpTo = useMemo(() => lastOwnSeq(events ?? []), [events]);
+  const folds = useMemo(() => foldsOf(events ?? [], notices, days, answeredUpTo), [events, notices, days, answeredUpTo]);
+  const [unfolded, setUnfolded] = useState(() => unfoldedByRoom.get(room.id) ?? new Set<number>());
+  useEffect(() => {
+    unfoldedByRoom.set(room.id, unfolded);
+  }, [room.id, unfolded]);
   const [opened, setOpened] = useState<Record<number, boolean>>({});
   const unread = read !== undefined && room.lastMessageSeq > read;
   const [readAtVisit, setReadAtVisit] = useState(() => (unread ? read : null));
@@ -88,6 +96,11 @@ export function Chat({ ref, room, events, reviewing, pendingShown, sidebarButton
     setFound(next);
     if (next) setOpened((before) => ({ ...before, [next.seq]: true }));
   }, []);
+  // En un efecto y no al elegir el resultado: la tanda puede formarse después, si llega otro mensaje tuyo con la búsqueda abierta.
+  const foundIn = found ? folds.get(found.seq)?.start : undefined;
+  useLayoutEffect(() => {
+    if (foundIn !== undefined) setUnfolded((before) => (before.has(foundIn) ? before : new Set(before).add(foundIn)));
+  }, [foundIn]);
   const closeSearch = () => {
     const scroller = scrollRef.current;
     const end = scroller !== null && scroller.scrollTop > -END_MARGIN;
@@ -115,16 +128,23 @@ export function Chat({ ref, room, events, reviewing, pendingShown, sidebarButton
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [covered]);
 
-  const [asked, setAsked] = useState<{ seq: number } | null>(null);
+  const [target, setTarget] = useState<{ seq: number } | null>(null);
   const loaded = events !== undefined;
   const goToRef = useRef<number | null>(null);
-  const showAsked = (seq: number) => {
+  const goTo = (seq: number) => {
     goToRef.current = seq;
+    setTarget({ seq });
+  };
+  const showAsked = (seq: number) => {
     setOpened((before) => ({ ...before, [seq]: true }));
-    setAsked({ seq });
+    goTo(seq);
+  };
+  const unfold = ({ start, firstMessage }: Fold) => {
+    setUnfolded((before) => new Set(before).add(start));
+    goTo(firstMessage);
   };
   useEffect(() => {
-    // Un cuadro después: desplegar un mensaje largo le suma el botón «Ver menos» y corre el pedido.
+    // Un cuadro después: un mensaje largo que se despliega suma «Ver menos», y los de una tanda recién abierta se achican.
     const waiting = requestAnimationFrame(() => {
       const scroller = scrollRef.current;
       const message = goToRef.current && scroller?.querySelector<HTMLElement>(`[data-seq="${goToRef.current}"]`);
@@ -132,12 +152,13 @@ export function Chat({ ref, room, events, reviewing, pendingShown, sidebarButton
       goToRef.current = null;
       const frame = scroller!.getBoundingClientRect();
       const toTop = message.getBoundingClientRect().top - frame.top - JUMP_HEIGHT;
-      const toAsk = message.querySelector('.message-ask')!.getBoundingClientRect().bottom - frame.bottom + JUMP_HEIGHT;
+      const ask = message.querySelector('.message-ask');
+      const toAsk = ask ? ask.getBoundingClientRect().bottom - frame.bottom + JUMP_HEIGHT : toTop;
       scroller!.scrollTop = Math.min(-1, scroller!.scrollTop + Math.max(toTop, toAsk));
       message.focus({ preventScroll: true });
     });
     return () => cancelAnimationFrame(waiting);
-  }, [asked, loaded]);
+  }, [target, loaded]);
   useImperativeHandle(
     ref,
     () => ({
@@ -207,32 +228,44 @@ export function Chat({ ref, room, events, reviewing, pendingShown, sidebarButton
         onScroll={({ currentTarget }) => setAtEnd(currentTarget.scrollTop > -END_MARGIN)}
       >
         <div className="message-list">
-          {events?.map((event) => (
-            <Fragment key={event.seq}>
-              {days.has(event.seq) && <div className="notice day-line"><span>{describeDay(days.get(event.seq)!, today)}</span></div>}
-              {event.seq === newFrom && <div className="notice new-line" ref={lineRef}><span>Nuevo desde tu última visita</span></div>}
-              <EventItem
-                event={event}
-                notice={notices.get(event.seq)}
-                color={room.colors[event.author]}
-                people={people}
-                foldable={event.seq < answeredUpTo}
-                open={opened[event.seq]}
-                onOpen={(open) => setOpened((before) => ({ ...before, [event.seq]: open }))}
-                agentName={room.participants.find(({ id }) => id === event.turn?.agentId)?.name}
-                onRetry={canRetry(room, events, event) ? () => retryTurn(room.id, event.turn!.id) : null}
-                onAddress={
-                  isNewcomer(room, events, event)
-                    ? () => setPrepared((before) => [...before, { mention: greetingFor(event) }])
-                    : null
-                }
-                forYou={isForYou(event, answeredUpTo)}
-                found={event.seq === found?.seq}
-                askOpen={event.ask !== null && isAskOpen(room, event.seq)}
-                asked={event.seq === asked?.seq}
-              />
-            </Fragment>
-          ))}
+          {events?.map((event) => {
+            const fold = folds.get(event.seq);
+            const away = fold !== undefined && !unfolded.has(fold.start);
+            return (
+              <Fragment key={event.seq}>
+                {days.has(event.seq) && <div className="notice day-line"><span>{describeDay(days.get(event.seq)!, today)}</span></div>}
+                {event.seq === newFrom && <div className="notice new-line" ref={lineRef}><span>Nuevo desde tu última visita</span></div>}
+                {away && fold.start === event.seq && (
+                  <div className="fold-line">
+                    <button type="button" onClick={() => unfold(fold)}>
+                      {describeFold(fold)} · <span>Ver</span>
+                    </button>
+                  </div>
+                )}
+                <EventItem
+                  event={event}
+                  notice={notices.get(event.seq)}
+                  color={room.colors[event.author]}
+                  people={people}
+                  away={away}
+                  foldable={event.seq < answeredUpTo && !away}
+                  open={opened[event.seq]}
+                  onOpen={(open) => setOpened((before) => ({ ...before, [event.seq]: open }))}
+                  agentName={room.participants.find(({ id }) => id === event.turn?.agentId)?.name}
+                  onRetry={canRetry(room, events, event) ? () => retryTurn(room.id, event.turn!.id) : null}
+                  onAddress={
+                    isNewcomer(room, events, event)
+                      ? () => setPrepared((before) => [...before, { mention: greetingFor(event) }])
+                      : null
+                  }
+                  forYou={isForYou(event, answeredUpTo)}
+                  found={event.seq === found?.seq}
+                  askOpen={event.ask !== null && isAskOpen(room, event.seq)}
+                  target={event.seq === target?.seq}
+                />
+              </Fragment>
+            );
+          })}
           {events && <StatusLine room={room} />}
         </div>
       </div>
@@ -320,9 +353,9 @@ function ViaMark({ via }: { via: Via | null }) {
   );
 }
 
-function RepoFiles({ title, files }: { title: string; files: string[] }) {
+function RepoFiles({ title, files, hidden }: { title: string; files: string[]; hidden: boolean }) {
   return (
-    <details className="repo-files">
+    <details className="repo-files" hidden={hidden}>
       <summary>{title} {files.length === 1 ? '1 archivo' : `${files.length} archivos`} del repo</summary>
       <ul className="mono">{files.map((file) => <li key={file}>{file}</li>)}</ul>
     </details>
@@ -334,19 +367,20 @@ interface EventItemProps {
   notice: string | null | undefined;
   color: string | null | undefined;
   people: Mentionable;
+  away: boolean;
   foldable: boolean;
   open: boolean | undefined;
   onOpen: (open: boolean) => void;
   forYou: boolean;
   found: boolean;
   askOpen: boolean;
-  asked: boolean;
+  target: boolean;
   agentName: string | undefined;
   onRetry: (() => Promise<unknown>) | null;
   onAddress: (() => void) | null;
 }
 
-function EventItem({ event, notice, color, people, foldable, open, onOpen, forYou, found, askOpen, asked, agentName, onRetry, onAddress }: EventItemProps) {
+function EventItem({ event, notice, color, people, away, foldable, open, onOpen, forYou, found, askOpen, target, agentName, onRetry, onAddress }: EventItemProps) {
   const sentAt = new Date(event.createdAt);
   if (event.type !== 'message') {
     const text = notice === undefined ? describeNotice(event) : notice;
@@ -354,10 +388,10 @@ function EventItem({ event, notice, color, people, foldable, open, onOpen, forYo
     if (!text && event.repoFiles.length === 0 && event.repoChanged.length === 0) return null;
     return (
       <>
-        {event.repoFiles.length > 0 && <RepoFiles title={`${agentName} consultó`} files={event.repoFiles} />}
-        {event.repoChanged.length > 0 && <RepoFiles title={`${agentName} cambió en la copia`} files={event.repoChanged} />}
+        {event.repoFiles.length > 0 && <RepoFiles title={`${agentName} consultó`} files={event.repoFiles} hidden={away} />}
+        {event.repoChanged.length > 0 && <RepoFiles title={`${agentName} cambió en la copia`} files={event.repoChanged} hidden={away} />}
         {text && (
-          <div className="notice">
+          <div className="notice" hidden={away}>
             <span>{text}</span>
             <ViaMark via={event.via} />
             {onAddress && <button className="small" onClick={onAddress}>Darle la palabra</button>}
@@ -368,9 +402,10 @@ function EventItem({ event, notice, color, people, foldable, open, onOpen, forYo
   }
   return (
     <article
-      className={`message${event.author === 'human' ? ' own' : forYou ? ' for-you' : ''}${found || (asked && askOpen) ? ' found' : ''}`}
+      className={`message${event.author === 'human' ? ' own' : forYou ? ' for-you' : ''}${found || (target && askOpen) ? ' found' : ''}`}
       data-seq={event.seq}
-      tabIndex={asked ? -1 : undefined}
+      tabIndex={target ? -1 : undefined}
+      hidden={away}
     >
       <div className="message-author">
         <span style={{ color: color ?? undefined }}>{event.authorName}</span>

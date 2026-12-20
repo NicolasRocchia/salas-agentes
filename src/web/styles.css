@@ -224,6 +224,11 @@ label { font-size: 13px; color: var(--muted); }
 .day-line, .new-line { font-weight: 600; }
 .new-line { color: var(--text); }
 .new-line::after { content: ''; flex: 1; height: 1px; background: currentColor; }
+.message-list [hidden] { display: none; }
+.fold-line { padding-left: var(--indent); }
+.fold-line button { min-height: 36px; padding: 0; border: 0; background: transparent; color: var(--muted); font-size: 13px; text-align: left; overflow-wrap: anywhere; }
+.fold-line button:hover { color: var(--text); }
+.fold-line span { color: var(--text); text-decoration: underline; text-underline-offset: 3px; }
 .turn-error { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 14px; border: 1px solid var(--danger); border-radius: 8px; color: var(--danger); }
 .turn-error > span { flex: 1 1 240px; min-width: 0; overflow-wrap: anywhere; }
 

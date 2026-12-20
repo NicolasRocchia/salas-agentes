@@ -1,4 +1,4 @@
-import { passNote } from '../shared/passes.ts';
+import { noReplyNote, passNote } from '../shared/passes.ts';
 import { roundIsFull } from '../shared/recipients.ts';
 import type { AdapterStatus, Participant, RoomEvent, RoomRules, Via } from '../shared/types.ts';
 import type { AgentAdapter, TurnRequest, TurnResult } from './adapters/adapter.ts';
@@ -401,7 +401,7 @@ export class Moderator {
         error: `Corté el turno de ${name}: pasó ${limit} sin dar señales de vida. Si lo volvés a mencionar, retoma la charla.${kept}`,
       };
     }
-    if (ok) return edited ? end : { ...end, note: `${name} terminó su turno sin responder.` };
+    if (ok) return edited ? end : { ...end, note: noReplyNote(name) };
     return { ...end, error: `${name} no pudo responder. ${error}${kept}` };
   }
 }
