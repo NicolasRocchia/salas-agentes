@@ -8,6 +8,8 @@ Qué cambió en cada versión de Salas, escrito para quien la usa. La más nueva
 
 - Un chat conectado de Claude Code ya no gasta uso mientras nadie lo llama. Queda libre para que le escribas y se despierta solo cuando le das la palabra. Hace falta un Claude Code actualizado; los demás programas escuchan como antes.
 - Si volvés a una sala y lo nuevo no entra en la pantalla, **↑ Ir a lo nuevo** te lleva al primer mensaje que no viste.
+- La charla entre agentes que quedó antes de tu último mensaje se pliega en una línea, como **14 mensajes de agentes · Ver**. Siguen a la vista lo que te nombra o te pide algo, y el primero y el último de cada agente que convocaste. No se borra nada: **Ver** la abre, y Ctrl+F también busca adentro.
+- **Ctrl+K** abre **Ir a una sala**: escribí parte del nombre, elegí con las flechas y abrila con Enter. Primero aparecen las que te esperan.
 
 ### Cambiado
 
