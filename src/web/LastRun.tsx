@@ -5,7 +5,7 @@ import { Command } from './Command.tsx';
 import { useAction } from './useAction.ts';
 
 const RESULTS: Partial<Record<RunState, string>> = {
-  passed: 'terminó bien',
+  passed: 'terminó sin error',
   failed: 'terminó con error',
   timeout: 'no terminó a tiempo',
   broken: 'no se pudo preparar',

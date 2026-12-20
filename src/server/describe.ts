@@ -1,16 +1,19 @@
-import type { Ask, Person, RoomEvent, Run } from '../shared/types.ts';
+import type { Ask, Person, RoomEvent, Run, RunState } from '../shared/types.ts';
 import { SYSTEM_ID } from './db.ts';
 
 export const kindOf = (participant: Person | undefined) =>
   participant?.adapter === 'human' ? 'user' : 'agent';
 
+// El código de salida no dice si se ejecutó algún test: al agente le llega el hecho y no un veredicto.
+const ENDED = new Set<RunState>(['passed', 'failed']);
+
 export const describeRun = (run: Run, repoVersion: number) => ({
   id: run.id,
   command: run.command,
-  state: run.state,
-  ...(run.exitCode !== null && { exit_code: run.exitCode }),
+  state: ENDED.has(run.state) ? 'finished' : run.state,
+  ...((ENDED.has(run.state) || run.exitCode !== null) && { exit_code: run.exitCode }),
   requested_by: run.requesterName,
-  same_changes_as_now: run.repoVersion === repoVersion,
+  changed_in_salas_since: run.repoVersion !== repoVersion,
 });
 
 export const describeAsk = ({ seq, text }: Ask) => ({ seq, ask: text });

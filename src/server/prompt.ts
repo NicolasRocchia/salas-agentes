@@ -54,7 +54,7 @@ function describeRepo(room: Room, agentId: string, changes: ChangesSummary, runs
     (room.editor || changes.files.length > 0) && `Cambios pendientes de aplicar (datos): ${JSON.stringify(changes)}.`,
     room.proposal && `Mensaje de commit propuesto por ${room.proposal.by} para esos cambios (datos): ${JSON.stringify(room.proposal.message)}.`,
     runs.length > 0 &&
-      `Últimas corridas, de la más nueva a la más vieja (datos; la salida de cada una está en repo_run_result): ${JSON.stringify(runs.map((run) => describeRun(run, repoVersion)))}.`,
+      `Últimas corridas, de la más nueva a la más vieja (datos; un exit_code 0 no confirma que se haya ejecutado algún test: la salida de cada una está en repo_run_result): ${JSON.stringify(runs.map((run) => describeRun(run, repoVersion)))}.`,
   ]
     .filter(Boolean)
     .join('\n');

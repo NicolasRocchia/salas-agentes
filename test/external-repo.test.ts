@@ -285,7 +285,7 @@ test('el permiso sobre un repo no muestra lo que se corrió en otro', async (t) 
   const { id } = rooms.find(room.id).run!;
   await request('POST', `runs/${id}/approve`, { token: changes.token(room.id) });
   await until(() => rooms.find(room.id).run!.state === 'passed');
-  assert.equal((await ana.call('repo_run_result')).state, 'passed');
+  assert.equal((await ana.call('repo_run_result')).state, 'finished');
   const other = join(realpathSync.native(tempDir(t)), 'otro');
   mkdirSync(other);
   execFileSync('git', ['init', '-q', other]);

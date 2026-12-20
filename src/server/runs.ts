@@ -255,7 +255,7 @@ export class Runs {
 
   #describe(command: string, state: RunState, exitCode: number | null, seconds: number): string {
     const duration = durationFormat.format(Math.max(1, seconds));
-    if (state === 'passed') return `“${command}” terminó bien en ${duration}.`;
+    if (state === 'passed') return `“${command}” terminó sin error en ${duration} (código 0).`;
     if (state === 'failed') return `“${command}” terminó con error en ${duration} (código ${exitCode}).`;
     if (state === 'timeout') return `Corté “${command}”: pasó ${minutesFormat.format(this.#timeoutMs / 60_000)} sin terminar.`;
     if (state === 'cut') return `Cortaste “${command}”.`;

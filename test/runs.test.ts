@@ -143,10 +143,10 @@ test('el editor pide una corrida, la persona acepta y el resultado le da otro tu
   assert.equal(id, run().id);
   assert.deepEqual(result, {
     command: TEST,
-    state: 'failed',
+    state: 'finished',
     exit_code: 3,
     requested_by: 'Ana',
-    same_changes_as_now: true,
+    changed_in_salas_since: false,
   });
   assert.deepEqual(JSON.parse(output), { nuevo: 'hola', borrado: false, env: false, paquete: 'cambiado\n', secreto: null });
   assert.match(adapter.turns.at(-1)!.request.prompt, /terminó con error/);
@@ -155,6 +155,30 @@ test('el editor pide una corrida, la persona acepta y el resultado le da otro tu
   assert.deepEqual([existsSync(join(root, 'basura.txt')), existsSync(join(root, 'viejo.txt'))], [false, true]);
   await until(() => readdirSync(join(dir, 'corridas')).length === 0);
   assert.equal(rooms.find(room.id).pendingChanges, 3);
+});
+
+test('una suite sin tests termina sin error y al editor le llega el hecho, no un veredicto', async (t) => {
+  const empty = `"${process.execPath}" --test --test-reporter=tap`;
+  const { inTurn, answer, adapter, finished, run, ended, events } = await setUp(t, {});
+  await inTurn((turn) => ask(turn, empty));
+  const seen: Json[] = [];
+  adapter.scripts.push(async (turn) => {
+    seen.push(await turn.call('repo_run_result', {}));
+    await turn.say('visto');
+  });
+  assert.equal((await answer('approve')).status, 200);
+  await finished();
+  await ended(2);
+
+  assert.equal(run().state, 'passed');
+  const { output, state, exit_code, changed_in_salas_since } = seen[0]!;
+  assert.match(output, /# tests 0/);
+  assert.deepEqual([state, exit_code, changed_in_salas_since], ['finished', 0, false]);
+  const told = events('run_end').at(-1)!.body!;
+  assert.match(told, /terminó sin error en .+ \(código 0\)\.$/);
+  const { prompt } = adapter.turns.at(-1)!.request;
+  assert.match(prompt, /"state":"finished","exit_code":0/);
+  assert.doesNotMatch(`${told}\n${prompt}`, /terminó bien|"state":"passed"/);
 });
 
 test('solo el agente elegido edita y pide corridas; los demás leen y revisan', async (t) => {
