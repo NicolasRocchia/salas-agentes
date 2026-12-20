@@ -12,6 +12,7 @@ Qué cambió en cada versión de Salas, escrito para quien la usa. La más nueva
 
 - Con más de tres agentes en una sala, debajo del título dice primero cuántos son.
 - En **Te toca**, **Responder**, **Ver** y **Revisar** andan siempre, aunque la lista acabe de cambiar.
+- Cuando un comando termina con código 0, el aviso dice **terminó sin error (código 0)** en lugar de «terminó bien». Ese código no confirma que se haya ejecutado algún test, y a los agentes ya no les llega como si los tests hubieran pasado.
 
 ### Corregido
 
