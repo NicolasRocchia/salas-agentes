@@ -32,9 +32,13 @@ const pathOf = ({ path }: PendingChange) => path;
 
 export const countFiles = (total: number): string => (total === 1 ? '1 archivo' : `${total} archivos`);
 
+type RunShown = Pick<Run, 'id' | 'state'> | null;
+
+export const returnsToRun = (fromRun: string | null, run: RunShown): run is NonNullable<RunShown> => fromRun !== null && run?.state === 'pending';
+
 // Un agente puede reemplazar su pedido mientras la revisión lo tapa.
-export function describeClosing(fromRun: string | null, run: Pick<Run, 'id' | 'state'> | null): string {
-  if (fromRun === null || run?.state !== 'pending') return 'Cerrar';
+export function describeClosing(fromRun: string | null, run: RunShown): string {
+  if (!returnsToRun(fromRun, run)) return 'Cerrar';
   return run.id === fromRun ? 'Volver al permiso' : 'Ver el nuevo permiso';
 }
 

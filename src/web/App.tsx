@@ -5,7 +5,7 @@ import { Chat, type ChatHandle } from './Chat.tsx';
 import { writeCommitDrafts } from './draft.ts';
 import { focusFirst, ROOM_START } from './focus.ts';
 import { GoToRoom } from './GoToRoom.tsx';
-import { describeClosing } from './review.ts';
+import { describeClosing, returnsToRun } from './review.ts';
 import { Review } from './Review.tsx';
 import { RoomList } from './RoomList.tsx';
 import { RoomPanel } from './RoomPanel.tsx';
@@ -174,6 +174,11 @@ export function App() {
   const hideReview = () => {
     focusNextRef.current = [review!.opener, ...AFTER_REVIEW];
     setReview({ ...review!, shown: false });
+    // Si el ancho de la ventana cambió durante la revisión, el panel pudo quedar cerrado con el permiso adentro.
+    if (!panel.open && returnsToRun(review!.fromRun, activeRoom!.run)) {
+      pick('pending');
+      togglePanel();
+    }
   };
   // La respuesta puede llegar cuando la persona ya está en otra sala, o revisando los cambios de otra.
   const endReview = (roomId: string) => {
