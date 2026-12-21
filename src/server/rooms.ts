@@ -594,13 +594,7 @@ export class Rooms {
   #rejectAgent(room: Room, agentId: string): Rejection | null {
     const free = room.rules.unlimited ? Infinity : room.rules.maxAgentMessagesPerRound - room.roundMessages;
     const blocked = this.blockedReason(room, agentId);
-    if (blocked) {
-      const reachesLimit = free <= 0 && room.status !== 'limit' && blocked === LIMIT_REACHED;
-      return {
-        rejected: `${blocked}: no se publicó. Podés seguir leyendo.`,
-        limitEvent: reachesLimit ? this.#enterLimit(room) : null,
-      };
-    }
+    if (blocked) return { rejected: `${blocked}: no se publicó. Podés seguir leyendo.`, limitEvent: this.#recordLimit(room, blocked) };
     const turn = this.#turns.get(room.id);
     if (free === 1 && turn?.open && !turn.answered && !turn.passed) {
       return {
@@ -609,6 +603,23 @@ export class Rooms {
       };
     }
     return null;
+  }
+
+  // Editar no gasta lugares, pero si el tope lo impide también se registra: la persona ve que la sala la espera y, al levantarlo, el agente se entera.
+  noteLimit(roomId: string, agentId: string): void {
+    const event = transaction(this.#db, () => {
+      const room = this.#requireRoom(roomId);
+      return this.#recordLimit(room, this.blockedReason(room, agentId));
+    });
+    if (event) this.#publishChange(event);
+  }
+
+  noteRepoLimit(roomId: string, agentId: string): void {
+    if (this.#requireRoom(roomId).editor === agentId) this.noteLimit(roomId, agentId);
+  }
+
+  #recordLimit(room: Room, blocked: string | null): RoomEvent | null {
+    return blocked === LIMIT_REACHED && room.status !== 'limit' ? this.#enterLimit(room) : null;
   }
 
   blockedReason(room: Room, agentId: string, inBlind = this.#blindRounds.has(room.id)): string | null {
@@ -1056,6 +1067,7 @@ export class Rooms {
 
   // Los permisos se miran en cada uso: la persona puede quitarlos en cualquier momento.
   repoAccess(roomId: string, agentId: string, use: 'read' | 'edit'): RepoAccess {
+    if (use === 'edit') this.noteRepoLimit(roomId, agentId);
     const key = `${roomId}:${agentId}`;
     const round = this.#roundStart(roomId);
     if (this.#repoUse.get(key)?.round !== round) {

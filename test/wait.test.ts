@@ -20,6 +20,7 @@ function openRoom(t: TestContext) {
     get rooms() {
       return opened.rooms;
     },
+    edit: () => opened.documents.patchAsExternal(external, { roomId: room.id, section: 'Idea', content: 'x', reason: 'prueba' }),
     say: (body: string, blind = false) =>
       opened.rooms.postMessage({ roomId: room.id, author: 'human', body, clientId: crypto.randomUUID(), blind }),
     reply: (body: string) => opened.rooms.postMessage({ roomId: room.id, author: external, body }),
@@ -59,6 +60,14 @@ const brakes: Record<string, { stop: (opened: Opened) => void; lift: (opened: Op
       rooms.setRules(room.id, { maxAgentMessagesPerRound: 1 });
       reply('empiezo');
       assert.throws(() => reply('listo'), /tope/);
+    },
+    lift: ({ rooms, room }) => rooms.setRules(room.id, { maxAgentMessagesPerRound: 5 }),
+  },
+  'el tope que rechazó una edición': {
+    stop: ({ rooms, room, reply, edit }) => {
+      rooms.setRules(room.id, { maxAgentMessagesPerRound: 1 });
+      reply('empiezo');
+      assert.throws(edit, /tope/);
     },
     lift: ({ rooms, room }) => rooms.setRules(room.id, { maxAgentMessagesPerRound: 5 }),
   },
@@ -126,6 +135,16 @@ test('si la persona levanta el tope hablándole a otro, se entera quien tenía u
   assert.deepEqual([await hears(), await hears()], [true, false]);
   reply('listo');
   say('@Ana gracias');
+  assert.equal(await hears(), false);
+});
+
+test('con la ronda llena, subir el tope no despierta a quien ya contestó', async (t) => {
+  const { rooms, room, say, read, reply, hears } = openRoom(t);
+  rooms.setRules(room.id, { maxAgentMessagesPerRound: 1 });
+  say('@Externo investigá esto');
+  reply('listo');
+  read();
+  rooms.setRules(room.id, { maxAgentMessagesPerRound: 5 });
   assert.equal(await hears(), false);
 });
 

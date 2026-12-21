@@ -203,6 +203,25 @@ test('los topes de un externo suman entre llamadas y vuelven a cero con la perso
   assert.ok((await ana.call('repo_create', { path: 'c.txt', content: 'c', reason })).revision);
 });
 
+test('una edición que el tope rechaza deja la sala esperando a la persona, y levantarlo despierta al editor', async (t) => {
+  const { ana, beto, request, rooms, room, say } = await setUp(t);
+  await request('PUT', 'repo/editor', { agentId: ana.id });
+  rooms.setRules(room.id, { maxAgentMessagesPerRound: 1 });
+  say('@Ana editá');
+  await ana.call('read');
+  assert.ok((await ana.call('send', { body: 'empiezo' })).seq);
+  const create = (agent: typeof ana) => agent.call('repo_create', { path: 'b.txt', content: 'b', reason });
+  assert.match((await create(beto)).error, /no te eligió/);
+  assert.equal(rooms.find(room.id).status, 'idle');
+  assert.match((await create(ana)).error, /tope/);
+  assert.equal(rooms.find(room.id).status, 'limit');
+
+  const waiting = ana.call('wait', { timeout: 20 });
+  rooms.setRules(room.id, { maxAgentMessagesPerRound: 5 });
+  assert.equal((await waiting).events.at(-1).type, 'rules');
+  assert.ok((await create(ana)).revision);
+});
+
 test('MCP explica el plazo de Sin tope y permite reintentar sin un mensaje humano', async (t) => {
   let now = 0;
   t.mock.method(performance, 'now', () => now);
@@ -296,14 +315,29 @@ test('el permiso sobre un repo no muestra lo que se corrió en otro', async (t) 
   assert.match((await ana.call('repo_run_result', { id })).error, /No hay una corrida/);
 });
 
+const newFile = (root: string) => ({ root, path: 'b.txt', base: null, seen: null, content: Buffer.from('b'), reason });
+
 test('una edición que empezó antes de que la persona escribiera no se guarda', async (t) => {
   const { ana, request, rooms, room, say, changes, root } = await setUp(t);
   await request('PUT', 'repo/editor', { agentId: ana.id });
   say('@Ana editá');
   const before = rooms.repoAccess(room.id, ana.id, 'edit');
   say('@Ana mejor otra cosa');
-  const edit = { root, path: 'b.txt', base: null, seen: null, content: Buffer.from('b'), reason };
-  assert.throws(() => changes.record(before, edit), /escribió mientras tanto/);
+  assert.throws(() => changes.record(before, newFile(root)), /escribió mientras tanto/);
+});
+
+test('el tope que llega mientras se prepara una edición también queda registrado', async (t) => {
+  const { ana, request, rooms, room, say, changes, root } = await setUp(t);
+  await request('PUT', 'repo/editor', { agentId: ana.id });
+  rooms.setRules(room.id, { maxAgentMessagesPerRound: 2 });
+  say('@Ana editá');
+  await ana.call('read');
+  await ana.call('send', { body: 'empiezo' });
+  const before = rooms.repoAccess(room.id, ana.id, 'edit');
+  rooms.setRules(room.id, { maxAgentMessagesPerRound: 1 });
+  assert.equal(rooms.find(room.id).status, 'idle');
+  assert.throws(() => changes.record(before, newFile(root)), /tope/);
+  assert.equal(rooms.find(room.id).status, 'limit');
 });
 
 test('aplicar despierta al externo que edita, y solo a él', async (t) => {

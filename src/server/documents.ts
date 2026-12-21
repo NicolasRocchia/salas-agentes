@@ -300,6 +300,7 @@ export class Documents {
   }
 
   patchAsExternal(agentId: string, patch: Patch) {
+    this.#rooms.noteLimit(patch.roomId, agentId);
     return this.#patch(patch, agentId, () => {
       const blocked = this.#rooms.blockedReason(this.#rooms.find(patch.roomId), agentId);
       if (blocked) throw new RequestError(409, `${blocked}: no se guardó. Podés seguir leyendo.`);

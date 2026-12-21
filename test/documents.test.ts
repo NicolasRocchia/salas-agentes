@@ -134,7 +134,7 @@ test('un turno que edita sin responder no se avisa como vacío, y tiene un máxi
   assert.equal(events('turn_end')[0]!.body, null);
 });
 
-test('un externo se frena igual que al escribir, sin frenar la sala', async (t) => {
+test('un externo se frena igual que al escribir, y el tope queda registrado una vez', async (t) => {
   const { rooms, room, external, patch, revision, say, setRule, status, events } = await setUp(t);
   say('@Externo editá');
   patch('A', 'v0');
@@ -153,9 +153,13 @@ test('un externo se frena igual que al escribir, sin frenar la sala', async (t) 
 
   setRule('maxAgentMessagesPerRound', 1);
   rooms.postMessage({ roomId: room.id, author: external, body: 'uno' });
-  assert.throws(() => patch('B', 'b'), /tope/);
+  rooms.setPaused(room.id, true);
+  assert.throws(() => patch('B', 'b'), /en pausa/);
+  rooms.setPaused(room.id, false);
   assert.equal(status(), 'idle');
-  assert.equal(events('pause').filter((event) => event.author === 'system').length, 0);
+  for (let attempt = 0; attempt < 2; attempt++) assert.throws(() => patch('B', 'b'), /tope/);
+  assert.equal(status(), 'limit');
+  assert.equal(events('pause').filter((event) => event.author === 'system').length, 1);
 });
 
 test('un documento largo se lee por secciones y lo que no entra no se puede editar', async (t) => {
