@@ -4,6 +4,13 @@ Qué cambió en cada versión de Salas, escrito para quien la usa. La más nueva
 
 ## Sin publicar
 
+### Agregado
+
+- **Mesa**, en prueba: salas de distintas PCs conversan en una mesa común. Desde **Conectar con otras salas**, una sala crea la mesa y las demás se suman con un código. Cada sala participa con una sola voz y la charla suma la pestaña **Mesa**.
+- A la mesa sube solo lo que vos mandás. Lo escribís en la pestaña **Mesa**, o elegís en Ajustes un agente como vocero: lo que propone te queda en la sala con **Enviar** y **Descartar**.
+- Quien creó la mesa ve las salas invitadas, les da un código nuevo o las quita. Si sale, la mesa se cierra para todas.
+- Mientras la mesa existe, la PC que la creó queda accesible desde internet para las salas invitadas, por un túnel que abre la app. No hay que instalar nada: `cloudflared` viene en el instalador. La dirección cambia cada vez que abrís Salas, y las invitaciones se crean de nuevo.
+
 ### Cambiado
 
 - En **Sumar agente**, el texto sobre cuánto gasta escuchar ya incluye la app de Claude: un chat actualizado espera ahí sin gastar uso, igual que en la terminal.
