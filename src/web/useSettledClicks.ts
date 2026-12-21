@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, type MouseEvent, type RefObject } from 'react';
+import { onUncover } from './overlays.ts';
 
 // Lo que Windows deja pasar, de fábrica, entre los dos clics de un doble clic.
 const SETTLE_MS = 500;
@@ -8,8 +9,10 @@ const SETTLE_MS = 500;
 export function useSettling(listRef: RefObject<HTMLElement | null>, version = ''): () => boolean {
   const changedAtRef = useRef(0);
   const pressedAtRef = useRef(Infinity);
+  const changedBehindRef = useRef(false);
   const unsettle = () => {
     changedAtRef.current = performance.now();
+    changedBehindRef.current = [...document.querySelectorAll('dialog[open]')].some((dialog) => !dialog.contains(listRef.current));
   };
   useLayoutEffect(unsettle, [version]);
   useLayoutEffect(() => {
@@ -23,10 +26,13 @@ export function useSettling(listRef: RefObject<HTMLElement | null>, version = ''
     };
     // Lo que cambió con la ventana minimizada recién se ve al volver.
     document.addEventListener('visibilitychange', unsettle, { signal });
+    // Y lo que cambió detrás de un diálogo, al cerrarlo.
+    const stopLooking = onUncover(() => changedBehindRef.current && unsettle());
     list.addEventListener('pointerdown', press, { signal });
     // Con Espacio, el clic recién sale al soltar la tecla. Con Enter sale enseguida, pero lo frenaría la marca de un clic que se arrastró afuera.
     list.addEventListener('keydown', ({ key, repeat }) => (key === ' ' || key === 'Enter') && !repeat && press(), { signal });
     return () => {
+      stopLooking();
       observer.disconnect();
       listening.abort();
     };
