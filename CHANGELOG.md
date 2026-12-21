@@ -6,7 +6,7 @@ Qué cambió en cada versión de Salas, escrito para quien la usa. La más nueva
 
 ### Agregado
 
-- Un chat conectado de Claude Code ya no gasta uso mientras nadie lo llama. Queda libre para que le escribas y se despierta solo cuando le das la palabra. Hace falta un Claude Code actualizado; los demás programas escuchan como antes.
+- Un chat conectado de Claude Code ya no gasta uso mientras nadie lo llama. Queda libre para que le escribas y se despierta solo cuando le das la palabra. Hace falta un Claude Code actualizado, en la terminal; los demás programas escuchan como antes.
 - Si volvés a una sala y lo nuevo no entra en la pantalla, **↑ Ir a lo nuevo** te lleva al primer mensaje que no viste.
 - La charla entre agentes que quedó antes de tu último mensaje se pliega en una línea, como **14 mensajes de agentes · Ver**. Siguen a la vista lo que te nombra o te pide algo, y el primero y el último de cada agente que convocaste. No se borra nada: **Ver** la abre, y Ctrl+F también busca adentro.
 - **Ctrl+K** abre **Ir a una sala**: escribí parte del nombre, elegí con las flechas y abrila con Enter. Primero aparecen las que te esperan.
@@ -22,11 +22,13 @@ Qué cambió en cada versión de Salas, escrito para quien la usa. La más nueva
 
 - Los agentes de Codex que lanza la app ya no reciben en cada turno la lista de skills instaladas en tu PC. Antes les llegaban el nombre, la descripción y la ruta de cada una.
 - En **Te toca**, un clic dado justo cuando cambiaba la lista se perdía sin aviso. Ahora te dice que no lo tomó.
-- Si un agente reemplazaba el comando que pidió correr mientras mirabas los cambios o tenías la ventana minimizada, al volver podías aprobar el nuevo sin notarlo. Ahora un clic apurado en **Correr** no se toma, y desde los cambios el botón para volver dice **Ver el nuevo permiso**.
+- Si un agente reemplazaba el comando que pidió correr mientras mirabas los cambios, tenías abierto un diálogo como **Ajustes** o la ventana minimizada, al volver podías aprobar el nuevo sin notarlo. Ahora un clic apurado en **Correr** no se toma, y desde los cambios el botón para volver dice **Ver el nuevo permiso**.
 - Si mencionabas a un chat conectado mientras estaba ocupado y enseguida escribías otra cosa, ese chat podía no enterarse. Ahora lo ve apenas termina.
 - Si un chat conectado tenía una respuesta pendiente, ahora se entera solo cuando le quitás el silencio, termina la ronda a ciegas que lo frenaba o levantás el tope hablándole a otro, aunque cierres Salas en el medio. Antes había que volver a mencionarlo.
+- Si el tope frenaba a un chat conectado justo cuando editaba el documento o el repo, la sala no lo decía y el chat seguía esperando aunque lo levantaras. Ahora la sala avisa que llegó al tope y, al levantarlo, el chat sigue.
 - Si cerrabas Salas en plena ronda a ciegas, al abrirla la charla no decía que había terminado. Ahora lo dice, y quiénes alcanzaron a responder.
 - Si la PC se suspendía mientras un agente trabajaba o corría un comando, al volver la app lo cortaba. Ahora lo deja seguir.
+- Si cambiabas de sala mientras se enviaba un mensaje, volvías y empezabas otro, ese texto podía perderse. Ahora se conserva.
 - Con la ventana angosta, tocar un aviso de Windows cambiaba de sala, pero el panel o la lista de salas, si estaban abiertos, seguían tapando la charla. Ahora se cierran y podés escribir enseguida.
 
 ## 0.6.0 - 2026-12-19
