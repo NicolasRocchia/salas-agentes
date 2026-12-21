@@ -172,8 +172,8 @@ export function ExistingChat({ room, options }: { room: Room; options: ChatOptio
       {waiting && attempt?.copy === 'failed' && <textarea className="invitation-text mono" readOnly rows={6} value={text} />}
       <p className="muted">Si tu chat no ve a Salas, abrí uno nuevo y pegá la invitación otra vez.</p>
       <p className="muted">
-        Con un Claude Code actualizado, en la terminal, escuchar no gasta uso mientras nadie lo llame. En los demás casos
-        puede gastar aunque no haya mensajes.
+        Con un Claude Code actualizado, en la terminal o en su app, escuchar no gasta uso mientras nadie lo llame. En
+        los demás casos puede gastar aunque no haya mensajes.
       </p>
     </>
   );
