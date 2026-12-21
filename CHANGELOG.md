@@ -27,6 +27,7 @@ Qué cambió en cada versión de Salas, escrito para quien la usa. La más nueva
 - Si un chat conectado tenía una respuesta pendiente, ahora se entera solo cuando le quitás el silencio, termina la ronda a ciegas que lo frenaba o levantás el tope hablándole a otro, aunque cierres Salas en el medio. Antes había que volver a mencionarlo.
 - Si cerrabas Salas en plena ronda a ciegas, al abrirla la charla no decía que había terminado. Ahora lo dice, y quiénes alcanzaron a responder.
 - Si la PC se suspendía mientras un agente trabajaba o corría un comando, al volver la app lo cortaba. Ahora lo deja seguir.
+- Con la ventana angosta, tocar un aviso de Windows cambiaba de sala, pero el panel o la lista de salas, si estaban abiertos, seguían tapando la charla. Ahora se cierran y podés escribir enseguida.
 
 ## 0.6.0 - 2026-12-19
 
