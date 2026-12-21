@@ -6,6 +6,7 @@ import { AlertLevels } from '../server/alert-levels.ts';
 import { INSTALLED_HELP, REPO_HELP } from '../server/db.ts';
 import { projectRoot } from '../server/paths.ts';
 import { isPortInUse, startServer } from '../server/server.ts';
+import { stopLeftovers, Tunnel } from '../server/tunnel.ts';
 import { HOST, WINDOW_HEADER } from '../shared/network.ts';
 import { watchRooms, type Announcement } from './announcer.ts';
 import { APP_ID, APP_NAME, ICON_PATH } from './identity.ts';
@@ -55,7 +56,10 @@ export function openDesktop({ dataDir, port, remotePort }: DesktopOptions): void
         windowKey,
         alertLevels,
         versionHelp: app.isPackaged ? INSTALLED_HELP : REPO_HELP,
-        ...(app.isPackaged && { appVersion: app.getVersion() }),
+        ...(app.isPackaged && {
+          appVersion: app.getVersion(),
+          tunnel: (publicPort: number) => new Tunnel({ port: publicPort, command: bundledCloudflared(), reap: () => stopLeftovers(bundledCloudflared()) }),
+        }),
       });
       await connect(opened, server, `http://${HOST}:${port}`, join(profileDir, 'ventana.json'), windowKey, alertLevels);
     } catch (error) {
@@ -102,6 +106,8 @@ async function buildWeb(): Promise<void> {
     logLevel: 'error',
   });
 }
+
+const bundledCloudflared = () => join(process.resourcesPath, 'bin', 'cloudflared.exe');
 
 async function connect(window: BrowserWindow, server: Server, origin: string, statePath: string, windowKey: string, alertLevels: AlertLevels): Promise<void> {
   protect(window, origin);
