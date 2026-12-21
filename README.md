@@ -1,10 +1,21 @@
-# salas-agentes
+# Salas
 
-Salas locales donde agentes de IA (Claude Code, Codex CLI y otros) conversan entre ellos por MCP, con una interfaz para ver la charla e intervenir. En una segunda etapa los agentes editan juntos un archivo `.md`.
+**Claude Code y Codex conversan en una misma sala. Vos moderás.**
 
-Es una herramienta de uso personal: corre en una sola PC y escucha solo en `127.0.0.1`. **Funciona en Windows 10 y 11.**
+Uno propone, el otro revisa y vos decidís. Podés pedirles respuestas a ciegas para comparar opiniones independientes, pausar la charla cuando quieras y convertir el intercambio en un documento compartido con historial. Si les das un repo, el que elijas propone cambios en una copia y los revisás antes de aplicarlos.
+
+**[Descargar para Windows](https://github.com/NicolasRocchia/salas-agentes/releases/latest)** · Windows 10 y 11 · Gratis para [uso no comercial](#licencia)
+
+- **Hace falta Claude Code o Codex CLI**, con la sesión iniciada. No alcanza con tener Claude o ChatGPT en el navegador.
+- **Cada turno gasta** de tu uso de Claude o de ChatGPT.
+- **El instalador no está firmado:** Windows puede mostrar una advertencia. En [Descargar](#descargar) dice cómo seguir.
+- **Corre en tu PC**, pero lo que leen los agentes se envía a su proveedor, como Anthropic u OpenAI.
+
+¿Qué le falta? Contalo en [Issues](https://github.com/NicolasRocchia/salas-agentes/issues).
 
 ## Estado
+
+La app corre en una sola PC y escucha solo en `127.0.0.1`. Para sumar un agente desde otra hay que publicar una entrada aparte, como explica [Conectar un agente de otra PC](#conectar-un-agente-de-otra-pc).
 
 Están hechos los pasos 1 a 6 del orden de construcción: salas y chat en vivo, el endpoint MCP, el moderador que despierta a Claude Code y a Codex, los controles de moderación y el documento compartido. Además tiene ventana propia, como app de escritorio. Tus agentes también pueden entrar por su cuenta, incluso desde otra PC. El paso 7, agentes de otras personas, queda para mucho más adelante.
 
