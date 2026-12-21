@@ -106,6 +106,8 @@ export function App() {
     leaveTrial();
     location.hash = id;
     setSelectedId(id);
+    setGoingTo(false);
+    document.querySelector<HTMLElement>(':popover-open')?.hidePopover();
     if (drawer) focusNextRef.current = [ROOM_START];
     closeDrawers();
   };
@@ -184,15 +186,15 @@ export function App() {
   };
 
   const canGoTo = !reviewing && trial?.working !== true && (rooms?.length ?? 0) > 0;
-  const shortcutsRef = useRef({ reviewing, canGoTo, toggleSidebar, togglePanel, closeDrawers, hideReview });
-  shortcutsRef.current = { reviewing, canGoTo, toggleSidebar, togglePanel, closeDrawers, hideReview };
+  const latestRef = useRef({ selectedId, reviewing, canGoTo, selectRoom, toggleSidebar, togglePanel, closeDrawers, hideReview });
+  latestRef.current = { selectedId, reviewing, canGoTo, selectRoom, toggleSidebar, togglePanel, closeDrawers, hideReview };
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       // Enter apretado vuelve a tocar el botón: confirmaría solo en los que piden confirmación cambiando de nombre.
       if (event.key === 'Enter' && event.repeat && event.target instanceof HTMLButtonElement) event.preventDefault();
       if (document.querySelector('dialog[open], :popover-open')) return;
-      const shortcuts = shortcutsRef.current;
+      const shortcuts = latestRef.current;
       if (event.key === 'Escape') {
         if (event.target instanceof Element && event.target.closest('form')) return;
         if (shortcuts.reviewing) shortcuts.hideReview();
@@ -253,7 +255,10 @@ export function App() {
   );
 
   useEffect(() => {
-    const onHashChange = () => setSelectedId(readHash());
+    const onHashChange = () => {
+      const { selectedId, selectRoom } = latestRef.current;
+      if (readHash() !== selectedId) selectRoom(readHash());
+    };
     window.addEventListener('hashchange', onHashChange);
     return () => window.removeEventListener('hashchange', onHashChange);
   }, []);
@@ -296,10 +301,7 @@ export function App() {
           rooms={rooms ?? []}
           activeId={activeId}
           unread={unread}
-          onPick={(id) => {
-            setGoingTo(false);
-            selectRoom(id);
-          }}
+          onPick={selectRoom}
           onClose={() => setGoingTo(false)}
         />
       )}
