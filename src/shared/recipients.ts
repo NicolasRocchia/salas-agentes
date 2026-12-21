@@ -14,10 +14,12 @@ export function mentionedIds(participants: Participant[], body: string): string[
 // A quién convoca un mensaje normal. En una ronda a ciegas, a nadie: de eso se ocupa blindAgents.
 export function calledBy({ participants, rules }: Audience, { author, mentions, blind }: Summons): string[] {
   if (blind) return [];
-  const fromPerson = participants.some(({ id, adapter }) => id === author && adapter === 'human');
-  const forEveryone = fromPerson && rules.responders === 'all';
+  const sender = participants.find(({ id }) => id === author);
+  const forEveryone = sender?.adapter === 'human' && rules.responders === 'all';
+  // A un invitado le llega todo, también en silencio; lo que escribe no le da la palabra a ningún agente.
+  const calls = ({ id, guest, muted }: Participant) => guest || (!muted && !sender?.guest && (forEveryone || mentions.includes(id)));
   return participants
-    .filter(({ id, adapter, muted }) => adapter !== 'human' && id !== author && !muted && (forEveryone || mentions.includes(id)))
+    .filter((participant) => participant.adapter !== 'human' && participant.id !== author && calls(participant))
     .map(({ id }) => id);
 }
 

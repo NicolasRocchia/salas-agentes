@@ -15,15 +15,12 @@ function versionOf(path: string): number {
   }
 }
 
-function oldBase(dir: string, keepLastTable = false): { latest: number; roomId: string } {
+function oldBase(dir: string, keepLast = false): { latest: number; roomId: string } {
   const { db, rooms } = openRooms(dir);
   const roomId = rooms.create('Pruebas').id;
   const latest = Number(db.prepare('PRAGMA user_version').get()?.user_version);
-  if (!keepLastTable) {
-    db.exec(`DROP TABLE repo_commits;
-      ALTER TABLE rooms DROP COLUMN commit_message;
-      ALTER TABLE rooms DROP COLUMN commit_by;
-      ALTER TABLE rooms DROP COLUMN commit_version;`);
+  if (!keepLast) {
+    db.exec('ALTER TABLE agents DROP COLUMN guest_room');
   }
   db.exec(`PRAGMA user_version = ${latest - 1}`);
   db.close();

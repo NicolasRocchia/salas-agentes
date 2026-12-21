@@ -188,6 +188,9 @@ const MIGRATIONS = [
     message TEXT NOT NULL
   );
   `,
+  `
+  ALTER TABLE agents ADD COLUMN guest_room TEXT REFERENCES rooms(id);
+  `,
 ];
 
 // work es síncrono: con una promesa, el COMMIT llegaría antes de que termine.

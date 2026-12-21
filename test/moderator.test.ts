@@ -455,7 +455,8 @@ test('la base de una versión anterior conserva sus salas', (t) => {
   const dir = tempDir(t);
   const { db, rooms } = openRooms(dir);
   const room = rooms.create('Vieja');
-  db.exec(`ALTER TABLE agents DROP COLUMN model;
+  db.exec(`ALTER TABLE agents DROP COLUMN guest_room;
+    ALTER TABLE agents DROP COLUMN model;
     DROP TABLE repo_commits;
     ALTER TABLE rooms DROP COLUMN commit_message;
     ALTER TABLE rooms DROP COLUMN commit_by;

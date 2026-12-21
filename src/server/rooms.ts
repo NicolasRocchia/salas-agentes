@@ -435,10 +435,11 @@ export class Rooms {
   everyone(roomId: string): Person[] {
     return this.#db
       .prepare(
-        `SELECT a.id, a.name, a.adapter FROM room_agents ra JOIN agents a ON a.id = ra.agent_id
+        `SELECT a.id, a.name, a.adapter, a.guest_room AS guestRoom FROM room_agents ra JOIN agents a ON a.id = ra.agent_id
          WHERE ra.room_id = ?`,
       )
-      .all(roomId) as unknown as Person[];
+      .all(roomId)
+      .map(({ guestRoom, ...person }) => ({ ...person, ...(guestRoom !== null && { guest: true }) })) as unknown as Person[];
   }
 
   requireMember(roomId: string, agentId: string): void {
@@ -478,7 +479,9 @@ export class Rooms {
       if (rejection) return rejection;
       const ids = message.attachments ?? [];
       const attached = this.attachments.claim(room.id, message.author, ids);
-      const mentions = this.#resolveMentions(room.participants, message);
+      const fromGuest = room.participants.some(({ id, guest }) => id === message.author && guest);
+      // Lo que llega de otra sala entra como texto: una mención suya no señala a nadie.
+      const mentions = fromGuest ? [] : this.#resolveMentions(room.participants, message);
       if (message.author === HUMAN_ID && (room.status === 'limit' || room.status === 'stopped')) {
         this.#setStatus(room.id, room.turn ? 'running' : 'idle');
       }
@@ -595,6 +598,7 @@ export class Rooms {
     const free = room.rules.unlimited ? Infinity : room.rules.maxAgentMessagesPerRound - room.roundMessages;
     const blocked = this.blockedReason(room, agentId);
     if (blocked) return { rejected: `${blocked}: no se publicó. Podés seguir leyendo.`, limitEvent: this.#recordLimit(room, blocked) };
+    if (room.participants.some(({ id, guest }) => id === agentId && guest)) return null;
     const turn = this.#turns.get(room.id);
     if (free === 1 && turn?.open && !turn.answered && !turn.passed) {
       return {
@@ -624,7 +628,10 @@ export class Rooms {
 
   blockedReason(room: Room, agentId: string, inBlind = this.#blindRounds.has(room.id)): string | null {
     if (room.paused) return 'La sala está en pausa';
-    if (room.participants.find(({ id }) => id === agentId)?.muted) return 'Estás en silencio en esta sala';
+    const participant = room.participants.find(({ id }) => id === agentId);
+    if (participant?.muted) return 'Estás en silencio en esta sala';
+    // Un invitado no es un agente: no espera que lo convoquen ni gasta lugares de la ronda.
+    if (participant?.guest) return inBlind ? 'Hay una ronda a ciegas en curso' : null;
     if (room.status === 'stopped') return 'La sala está detenida hasta que escriba la persona';
     if (inBlind) return 'Hay una ronda a ciegas en curso';
     if (!this.#mayAnswer(room.id, agentId, { upTo: Number.MAX_SAFE_INTEGER })) return NOT_CALLED;
@@ -1033,6 +1040,9 @@ export class Rooms {
     this.change(roomId, (room) => {
       if (room.editor === agentId) return null;
       if (!room.repo) throw new RequestError(409, 'Primero asociá un repo.');
+      if (room.participants.some(({ id, guest }) => id === agentId && guest)) {
+        throw new RequestError(400, 'Un invitado de otra sala no puede editar el repo.');
+      }
       this.#db.prepare('UPDATE rooms SET editor = ? WHERE id = ?').run(agentId, roomId);
       for (const id of [room.editor, agentId]) if (id) this.saveSession(roomId, id, null);
       const name = room.participants.find(({ id }) => id === agentId)?.name;
@@ -1050,6 +1060,7 @@ export class Rooms {
     this.change(roomId, (room) => {
       const agent = room.participants.find(({ id }) => id === agentId);
       if (!agent) throw new RequestError(404, 'Ese agente no está en la sala.');
+      if (agent.guest) throw new RequestError(400, 'Un invitado de otra sala no lee el repo.');
       if (agent.adapter !== 'external') throw new RequestError(400, 'Los agentes que lanza la app ya pueden leer el repo.');
       if (!room.repo) throw new RequestError(409, 'Primero asociá un repo.');
       if (room.editor === agentId) throw new RequestError(409, 'Está editando el repo. Primero elegí a otro editor.');
@@ -1102,6 +1113,7 @@ export class Rooms {
     const room = this.#requireRoom(roomId);
     const agent = room.participants.find(({ id }) => id === agentId);
     if (!agent) return 'Ya no estás en esa sala.';
+    if (agent.guest) return 'Un invitado de otra sala no accede al repo.';
     if (!room.repo) return 'Esta sala no tiene un repo asociado.';
     if (!agent.readsRepo) return 'No tenés habilitada la lectura del repo. Pedísela a la persona con send.';
     if (use === 'read') return null;
@@ -1190,7 +1202,8 @@ export class Rooms {
            SELECT COALESCE(MAX(seq), 0) AS seq FROM events WHERE room_id = ? AND type = 'message' AND author = ?
          )
          SELECT COUNT(*) AS total FROM events e, last WHERE e.room_id = ? AND e.type = 'message' AND e.seq > last.seq
-           AND COALESCE(json_extract(e.meta, '$.blind'), last.seq) = last.seq`,
+           AND COALESCE(json_extract(e.meta, '$.blind'), last.seq) = last.seq
+           AND e.author NOT IN (SELECT id FROM agents WHERE guest_room IS NOT NULL)`,
       )
       .get(roomId, HUMAN_ID, roomId);
     return row!.total as number;
@@ -1500,10 +1513,10 @@ export class Rooms {
     };
     const entrants = this.#db
       .prepare(
-        `SELECT a.id, a.name, a.adapter, a.model, a.color, ra.present, ra.muted, ra.role, ra.reads_repo AS readsRepo
+        `SELECT a.id, a.name, a.adapter, a.model, a.color, a.guest_room AS guestRoom, ra.present, ra.muted, ra.role, ra.reads_repo AS readsRepo
          FROM room_agents ra JOIN agents a ON a.id = ra.agent_id WHERE ra.room_id = ? ORDER BY ra.rowid`,
       )
-      .all(room.id) as unknown as (Omit<Participant, 'muted' | 'readsRepo'> & { present: number; muted: number; readsRepo: number })[];
+      .all(room.id) as unknown as (Omit<Participant, 'muted' | 'readsRepo' | 'guest'> & { present: number; muted: number; readsRepo: number; guestRoom: string | null })[];
     const participants = entrants.filter(({ present }) => present === 1);
     const colors = roomColors(entrants);
     const absentReaders = this.#db
@@ -1540,10 +1553,11 @@ export class Rooms {
       asks: this.#asks.open(room.id),
       roundMessages: this.#agentMessagesInRound(room.id),
       colors,
-      participants: participants.map(({ present, readsRepo, ...participant }) => ({
+      participants: participants.map(({ present, readsRepo, guestRoom, ...participant }) => ({
         ...participant,
         color: colors[participant.id]!,
         muted: participant.muted === 1,
+        ...(guestRoom !== null && { guest: true as const }),
         ...(participant.adapter === 'external' && {
           presence: this.#external.snapshot(room.id, participant.id),
           readsRepo: readsRepo === 1 || room.editor === participant.id,
@@ -1607,8 +1621,15 @@ export class Rooms {
     );
   }
 
-  #requireRoomFor({ participants }: Room, agentId: string): void {
-    const agent = this.#db.prepare('SELECT adapter FROM agents WHERE id = ?').get(agentId);
+  #requireRoomFor({ id, participants }: Room, agentId: string): void {
+    const agent = this.#db.prepare('SELECT adapter, guest_room AS guestRoom FROM agents WHERE id = ?').get(agentId);
+    if (agent && agent.guestRoom !== null) {
+      if (agent.guestRoom !== id) throw new RequestError(404, 'No existe esa sala.');
+      // Quitarlo es definitivo: si pudiera volver con la misma credencial, sacarlo no serviría de nada.
+      if (this.everyone(id).some((person) => person.id === agentId)) {
+        throw new RequestError(403, 'Un invitado que salió de la sala no vuelve con la misma credencial.');
+      }
+    }
     const externals = participants.filter(({ adapter }) => adapter === 'external').length;
     if (agent?.adapter === 'external' && externals >= MAX_EXTERNALS) {
       throw new RequestError(409, `La sala ya tiene ${MAX_EXTERNALS} agentes conectados por su cuenta. La persona puede quitar alguno.`);
@@ -1616,12 +1637,13 @@ export class Rooms {
   }
 
   #addParticipant(roomId: string, agentId: string): RoomEvent {
+    const guest = this.#db.prepare('SELECT guest_room AS room FROM agents WHERE id = ?').get(agentId)?.room != null;
     this.#db
       .prepare(
-        `INSERT INTO room_agents (room_id, agent_id, reads_repo) VALUES (?, ?, 1)
+        `INSERT INTO room_agents (room_id, agent_id, reads_repo) VALUES (?, ?, ?)
          ON CONFLICT (room_id, agent_id) DO UPDATE SET present = 1`,
       )
-      .run(roomId, agentId);
+      .run(roomId, agentId, Number(!guest));
     const reads = this.#db
       .prepare(
         `SELECT 1 FROM room_agents ra JOIN agents a ON a.id = ra.agent_id JOIN rooms r ON r.id = ra.room_id

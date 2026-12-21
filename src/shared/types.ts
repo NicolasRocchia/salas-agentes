@@ -70,9 +70,10 @@ export interface Participant {
   presence?: ExternalPresence;
   readsRepo?: boolean;
   repoAllowed?: boolean;
+  guest?: true;
 }
 
-export type Person = Pick<Participant, 'id' | 'name' | 'adapter'>;
+export type Person = Pick<Participant, 'id' | 'name' | 'adapter' | 'guest'>;
 
 export type BlindState = 'pending' | 'thinking' | 'answered' | 'failed' | 'skipped';
 

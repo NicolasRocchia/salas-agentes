@@ -58,6 +58,25 @@ export class Agents {
     return { id, name, token };
   }
 
+  // La credencial es el permiso: vale por la entrada remota y solo para esa sala.
+  createGuest(rawName: string, roomReference: string): NewAgent & { roomId: string } {
+    return transaction(this.#db, () => {
+      const rooms = this.#db.prepare('SELECT id, name FROM rooms').all() as { id: string; name: string }[];
+      const found = rooms.filter(({ id, name }) => id === roomReference || nameKey(name) === nameKey(roomReference));
+      if (found.length !== 1) {
+        throw new RequestError(404, found.length > 1 ? 'Hay varias salas con ese nombre: usá el id.' : 'No existe esa sala.');
+      }
+      const guest = this.insertExternal(rawName, true);
+      this.#db.prepare('UPDATE agents SET guest_room = ? WHERE id = ?').run(found[0]!.id, guest.id);
+      return { ...guest, roomId: found[0]!.id };
+    });
+  }
+
+  guestRoom(id: string): string | null {
+    const agent = this.#db.prepare('SELECT guest_room AS room FROM agents WHERE id = ?').get(id);
+    return (agent?.room as string | null | undefined) ?? null;
+  }
+
   // Sin transacción propia: quien la llama ya abrió una. Nunca reutiliza un agente: si el nombre está tomado, busca otro.
   insertManaged(rawName: string, adapter: string, model: string | null): { id: string; name: string } {
     const wanted = validName(rawName);
@@ -84,6 +103,9 @@ export class Agents {
       const agent = this.#byName(rawName);
       if (agent?.adapter !== 'external') {
         throw new RequestError(404, `No hay un agente externo llamado "${rawName}".`);
+      }
+      if (!remote && this.guestRoom(agent.id)) {
+        throw new RequestError(400, `"${agent.name}" es un invitado: su token se renueva con --remoto.`);
       }
       this.#db.prepare('UPDATE agents SET token_hash = ? WHERE id = ?').run(hashToken(token), agent.id);
       return agent.name;
