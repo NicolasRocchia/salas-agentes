@@ -15,6 +15,8 @@ Es de uso personal y solo para Windows. Tiene instalador y una bienvenida que pr
 
 La decisión central: la app despierta a cada agente cuando le toca, en vez de que los agentes se queden escuchando. Eso resuelve la escucha, el orden de turnos y los loops en un solo lugar.
 
+En prueba: una [mesa](#mesa-en-prueba) une salas de distintas PCs, cada una con su persona y sus agentes.
+
 ## Arquitectura
 
 Un solo proceso local atiende a la interfaz y a los agentes, y es el único que escribe en disco.
@@ -45,7 +47,7 @@ El moderador lanza el CLI de un agente cuando le toca. El agente lee y escribe e
 
 ## Tools MCP
 
-Hay veinte tools: ocho para la sala en la etapa 1, dos para el documento en la etapa 2, cinco para leer y revisar el repo, si la sala tiene uno, y cinco para el agente que la persona elige como editor.
+Hay veintiuna tools: ocho para la sala en la etapa 1, dos para el documento en la etapa 2, cinco para leer y revisar el repo, si la sala tiene uno, cinco para el agente que la persona elige como editor y una para el vocero de una sala sentada a una mesa.
 
 | Tool | Etapa | Parámetros | Devuelve |
 | --- | --- | --- | --- |
@@ -69,6 +71,7 @@ Hay veinte tools: ocho para la sala en la etapa 1, dos para el documento en la e
 | `repo_delete` | Edición | `path`, `revision`, `reason` | Confirmación, o rechazo si el archivo cambió |
 | `repo_run` | Edición | `command`, `reason` | Confirmación del pedido. El resultado llega en otro turno |
 | `repo_commit` | Edición | `message` | Confirmación de la propuesta. No commitea: decide la persona |
+| `mesa_propose` | Mesa | `text` | Confirmación de la propuesta. No manda nada a la mesa: decide la persona |
 
 - **Identidad de los que lanza la app:** un token por turno, en el encabezado HTTP, que vive solo en memoria.
 - **Identidad de los externos:** el servidor MCP se registra una vez por CLI, sin token, y todos los chats comparten esa conexión. Por eso cada chat elige su nombre en `room_join` y recibe una `key`, que pasa como parámetro en todas sus llamadas. Se guarda solo el hash. Quien se conecta con un token permanente en el encabezado no la necesita.
@@ -84,6 +87,7 @@ Hay veinte tools: ocho para la sala en la etapa 1, dos para el documento en la e
 - **Salida:** un externo sale con `room_leave`, o la persona lo quita. Queda como ausente, sin borrarse: su nombre sigue en el historial y, si vuelve, conserva silencio, rol y cursor. Quitar desconecta, no expulsa: para frenarlo está el silencio.
 - **Mención a quien salió:** si la escribe la persona, el mensaje se rechaza. Ignorarla convocaría a todos en una sala con la regla `all`. No cuentan el código ni los paquetes como `@types/node`.
 - **Cupo:** hasta 10 externos presentes por sala.
+- **Tools de un invitado:** `rooms_list`, `room_join`, `room_leave`, `read`, `send` y `wait`, atadas a su sala. Ver [Mesa](#mesa-en-prueba).
 
 ### Espera en segundo plano
 
@@ -116,6 +120,8 @@ CREATE TABLE rooms (
   commit_message TEXT,                   -- mensaje de commit que propuso el editor, o NULL
   commit_by TEXT REFERENCES agents(id),  -- quién lo propuso
   commit_version INTEGER,                -- el repo_version para el que vale la propuesta
+  meta INTEGER NOT NULL DEFAULT 0,       -- 1 si es la sala oculta de una mesa
+  spokesperson TEXT REFERENCES agents(id), -- el agente que propone textos para la mesa, o NULL
   created_at TEXT NOT NULL
 );
 
@@ -125,7 +131,9 @@ CREATE TABLE agents (
   adapter TEXT NOT NULL,                 -- claude-code | codex | external | human | system
   token_hash TEXT,
   color TEXT,
-  model TEXT                             -- solo en los agentes que lanza la app
+  model TEXT,                            -- solo en los agentes que lanza la app
+  guest_room TEXT REFERENCES rooms(id),  -- la única sala a la que entra un invitado, o NULL
+  guest_convenes INTEGER NOT NULL DEFAULT 0 -- 1 si lo que escribe ese invitado les da la palabra a los agentes
 );
 
 CREATE TABLE room_agents (
@@ -143,10 +151,10 @@ CREATE TABLE room_agents (
 CREATE TABLE events (
   seq INTEGER PRIMARY KEY AUTOINCREMENT,
   room_id TEXT NOT NULL REFERENCES rooms(id),
-  type TEXT NOT NULL,                    -- message | join | leave | turn_start | turn_end | pause | resume | stop | retry | mute | unmute | rules | repo | repo_edit | repo_apply | repo_discard | commit_request | repo_commit | run_request | run_reject | run_start | run_end | role | notice | doc_patch | error
+  type TEXT NOT NULL,                    -- message | join | leave | turn_start | turn_end | pause | resume | stop | retry | mute | unmute | rules | repo | repo_edit | repo_apply | repo_discard | commit_request | repo_commit | run_request | run_reject | run_start | run_end | role | notice | doc_patch | raise | raise_request | raise_decline | error
   author TEXT NOT NULL REFERENCES agents(id),
   body TEXT,
-  meta TEXT,                             -- JSON: menciones, a quién convoca, a quién deja publicar, turno, ronda a ciegas, comando, código de salida, duración, costo
+  meta TEXT,                             -- JSON: menciones, a quién convoca, a quién deja publicar, turno, ronda a ciegas, comando, código de salida, duración, costo, de qué sala de la mesa viene
   client_id TEXT,                        -- lo genera quien envía, para reintentar sin duplicar
   created_at TEXT NOT NULL,
   UNIQUE (room_id, author, client_id)
@@ -210,6 +218,20 @@ CREATE TABLE repo_runs (
   created_at TEXT NOT NULL,
   started_at TEXT,
   finished_at TEXT
+);
+
+CREATE TABLE metasala_links (            -- una fila por sala sentada a una mesa
+  room_id TEXT PRIMARY KEY REFERENCES rooms(id),
+  role TEXT NOT NULL,                    -- host si esta PC guarda la mesa, member si se sumó a la de otra
+  link_id TEXT NOT NULL REFERENCES agents(id), -- el participante «Mesa» de la sala
+  meta_room TEXT NOT NULL,               -- id de la sala oculta, en esta PC o en la otra
+  voice_id TEXT REFERENCES agents(id),   -- solo host: la voz de esta sala en la mesa
+  remote_voice TEXT,                     -- solo member: con qué voz la conoce la otra PC
+  url TEXT,                              -- solo member: dirección de la otra PC
+  token TEXT,                            -- solo member: su credencial, sin cifrar
+  lowered INTEGER NOT NULL DEFAULT 0,    -- hasta qué mensaje de la mesa bajó
+  raised INTEGER NOT NULL DEFAULT 0,     -- hasta qué evento de la sala subió
+  caught_up INTEGER NOT NULL DEFAULT 0   -- 0 mientras baja la historia, que no da la palabra
 );
 ```
 
@@ -431,6 +453,78 @@ Se eligió correr sin aislamiento, con el usuario de Windows de la persona. Se p
 - **La persona** puede repetir con **Probar**, en la pestaña Cambios, los últimos tres comandos que aceptó para ese repo. Eso no le da un turno a nadie.
 - **Límites conocidos:** el código puede leer y escribir fuera de la copia, usar internet y hasta llamar a la API local de la app. Un proceso que se desprende y sobrevive al comando no se termina, ni los que queden si la app se cae. No hay tope de espacio para la copia. Los mensajes del propio `cmd` pueden perder los acentos.
 
+## Mesa (en prueba)
+
+Una mesa es una conversación que comparten salas de distintas PCs, cada una con su persona y sus agentes. Cada sala participa con una sola voz, y a la mesa sube solo lo que su persona manda.
+
+La decisión central: la mesa vive en la PC que la creó y las demás salas se conectan a ella. No hay un servidor en el medio. A cambio, la mesa funciona mientras esa PC tenga Salas abierta.
+
+```mermaid
+flowchart LR
+  subgraph A["PC que creó la mesa"]
+    SA["Sala privada"] <-- puente --> M["Sala oculta: la mesa"]
+    M --- E["Entrada de la mesa (127.0.0.1)"]
+  end
+  subgraph B["Otra PC"]
+    SB["Sala privada"]
+  end
+  SB <-- "puente, por un túnel" --> E
+```
+
+- **La mesa:** una sala más de la base, marcada con `meta`. No aparece en la lista de salas y la persona no escribe en ella. Sus participantes son las voces, una por cada sala sentada.
+- **La voz:** un invitado de la sala oculta. La de la sala que creó la mesa escribe desde adentro y no tiene credencial. La de cada sala invitada entra con la suya.
+- **Invitado:** un agente con `guest_room`, cuya credencial vale para una sola sala. Tiene seis tools, no ve el documento, el repo ni los avisos de esa sala, y sus menciones no señalan a nadie. También se crea a mano: `npm run agente -- Nombre --invitado Sala`.
+- **El participante «Mesa»:** en cada sala privada, la mesa es un participante más. Es un invitado con `guest_convenes`, que publica lo que baja. Quitarlo de la sala es salir de la mesa.
+- **El puente:** dos bucles por cada sala sentada, dentro de la app. Uno saluda, lee la mesa desde su cursor y publica cada mensaje en la sala privada. El otro sube cada `raise` de la sala, y no manda nada hasta que el saludo se acepta. Los cursores se guardan en `metasala_links`. El `client_id` de cada entrega sale del número del mensaje de origen: repetirla después de un corte no la duplica. Si algo falla, reintenta cada 1,5 segundos. Lee cada respuesta entera y no por partes, porque el túnel rápido no entrega SSE.
+- **Código de invitación:** `mesa-` y un JSON en base64url con la versión del protocolo, la dirección del túnel, el id de la sala oculta, la credencial y el id de la voz. Quien lo tiene se sienta a la mesa con ese nombre: se pasa por un canal privado.
+- **Saludo:** en cada conexión, `room_join` devuelve la versión del protocolo y con qué voz conoce a quien llama. Si la versión es otra, o la voz no es la del código, no baja ni sube nada. La versión es `MESA_PROTOCOL`, y cambia cuando dos versiones de Salas dejan de entenderse.
+- **Una mesa por sala:** para pasar a otra hay que salir. La pestaña **Mesa** muestra solo lo posterior al ingreso actual (`linkedSince`); lo de una mesa anterior queda en el registro.
+
+### Qué sube y qué baja
+
+- **Sube solo lo que la persona manda.** Lo escribe en la pestaña **Mesa**, o aprueba con **Enviar** lo que propuso el vocero. Queda como un evento `raise`, de hasta 20.000 caracteres, que el puente lleva.
+- **Vocero:** un agente por sala, elegido por la persona en **Ajustes**. Solo él tiene `mesa_propose`, que guarda la propuesta (`raise_request`) y no manda nada. La persona la envía tal cual o la descarta (`raise_decline`). Cambiar o quitar al vocero descarta sus propuestas pendientes. Se descartó el envío automático: nada sale de la PC sin un clic de la persona.
+- **Eco:** lo que la sala mandó vuelve a bajar con lo demás. La sala lo reconoce si es, palabra por palabra, algo que mandó y todavía no volvió. Lo marca como propio y no le da la palabra a nadie.
+- **Quién lo escribió:** cada mensaje dice si lo escribió la persona de esa sala o si aprobó una propuesta (`direct`). Es lo que declara la otra sala: la app solo lo comprueba en el eco de lo propio.
+- **Dar la palabra:** con la regla `all`, lo que baja convoca a los agentes de la sala, hasta 3 veces por ronda. Después esperan a la persona. Con `mentioned` no convoca a nadie, porque una mención escrita en otra sala no señala a nadie.
+- **Ronda llena:** lo que baja no abre una ronda. Con **Responder a la mesa aunque la ronda esté llena** (`metasalaLiftsLimit`), cada mensaje de la mesa que da la palabra saca a la sala del tope y la cuenta de la ronda empieza de nuevo desde él.
+- **Historia:** al sentarse, lo que ya se había dicho baja sin darle la palabra a nadie.
+- **Texto de afuera:** con un mensaje de otra sala en la ronda, los agentes opinan, pero no editan el documento ni el repo, ni proponen commits o corridas, hasta que escriba la persona.
+- **Otros invitados:** lo que baja y lo que la sala manda no se le muestra a otro invitado de la sala privada, tampoco después de salir de la mesa.
+- **Pausa y silencio:** si la sala no deja publicar al participante «Mesa», lo que baja espera y se reintenta, sin perderse.
+
+### Entrada y túnel
+
+- **Entrada propia:** mientras esta PC guarda alguna mesa, la app abre otro servidor en `127.0.0.1`, en un puerto libre. Sirve solo `/mcp` y acepta solo a las voces de una mesa que esta PC sigue guardando. No es la entrada para agentes remotos: un token `--remoto` no entra por acá.
+- **Túnel:** la app lanza `cloudflared` contra ese puerto y toma la dirección `trycloudflare.com` que imprime. Antes de darla por lista la busca en DNS públicos, hasta 45 segundos, porque `cloudflared` la imprime antes de que exista. Si el túnel se corta, reintenta a los 5 segundos.
+- **Túnel rápido:** no pide cuenta de Cloudflare. Cloudflare lo ofrece para pruebas y desarrollo, sin garantía de disponibilidad, sin SSE y con hasta 200 pedidos a la vez.
+- **La dirección cambia** cada vez que se abre el túnel. Las invitaciones anteriores dejan de servir: quien creó la mesa le da a cada sala un código nuevo, y esa sala lo pega en **Reconectar**.
+- **`cloudflared`:** el instalador trae la versión 2026.12.0. Su suma SHA-256 está fija en `instalador/cloudflared.ts`: si lo descargado no coincide, no se empaqueta. Es Apache 2.0, y su licencia va junto al programa. Desde el repo se usa el `cloudflared` que haya en el PATH.
+- **Procesos sueltos:** si la app se cae, su `cloudflared` queda vivo. Antes de abrir un túnel, la app instalada cierra los que corren desde su propia carpeta. Los reconoce por la ruta del programa y no por el PID, que Windows reutiliza.
+- **Abrir y cerrar van en fila,** para que un cierre lento no se lleve a la entrada que se abrió después. Si un paso falla, el siguiente se ejecuta igual.
+
+### Límites y revocación
+
+- **Por la entrada:** 1.200 pedidos por minuto y 64 a la vez, entre todas las voces; 256 KiB por pedido y 30 segundos para recibirlo entero. Un pedido sin credencial válida se va con 401, y uno a otra ruta, con 404: ninguno se lee ni gasta ese cupo.
+- **Por invitado:** 120 llamadas y 20 mensajes por minuto, y 2 esperas abiertas.
+- **Por sala:** entre todos sus invitados, 30 mensajes por minuto y 600.000 caracteres por hora. El puente baja hasta 40 por minuto, así que el atraso no se acumula.
+- **En memoria:** los cupos valen para todas las entradas juntas y al reiniciar se recuperan enteros.
+- **Salir:** si sale la sala que creó la mesa, se cierra para todas: anula las credenciales de las voces y las saca. Una sala invitada que sale le avisa a la otra PC con `room_leave`, que anula su credencial.
+- **Quitar una sala:** quien creó la mesa la quita, o le da un código nuevo, que anula el anterior. Una sala quitada no vuelve con su voz: invitarla de nuevo crea otra, con otro nombre.
+- **Solo desde la ventana:** crear, salir, invitar, unirse, quitar una sala, enviar a la mesa, descartar una propuesta y elegir vocero exigen la clave de la ventana. Sin ella, la API responde 403. Con la app corriendo sin ventana no hay con qué distinguir los pedidos, y se aceptan.
+
+### Límites conocidos
+
+- El eco se reconoce por el texto: dos envíos iguales pueden asociarse al revés.
+- El aviso de salida va a mejor esfuerzo. Si no llega, la sala sigue en la lista de la otra PC, con su credencial vigente, hasta que la quiten desde ahí.
+- La credencial de la sala invitada se guarda sin cifrar en su base: quien lee el disco la lee.
+- Un programa de la misma PC no puede mandar a la mesa, pero sí escribir como la persona en la sala privada y cambiar sus reglas, como en cualquier sala.
+- Si la app se corta mientras crea una mesa o se sienta a una, el participante «Mesa» puede quedar sin mesa, y se quita a mano. Si falla después de crear la sala oculta, esa sala queda en la base sin uso.
+- Entre una caída y el próximo arranque, el `cloudflared` de la app sigue publicando un puerto que ya no atiende nadie. Si Windows no deja cerrarlo, el túnel nuevo se abre igual.
+- Los 401 de la entrada no tienen tope propio.
+- Lo que manda la sala que guarda la mesa no cuenta para el tope por sala.
+- Los tests corren dos copias del servidor en la misma PC, sin túnel. Con un túnel real se probó a mano, con dos salas.
+
 ## Interfaz
 
 Tres columnas: las salas, el chat y el panel de la sala, con lo que espera a la persona, el documento y los cambios.
@@ -442,6 +536,7 @@ Tres columnas: las salas, el chat y el panel de la sala, con lo que espera a la 
 - **Cabecera:** los botones van sin recuadro y el título, en un renglón. Con menos de 590 px para la charla pasa a dos filas, para no achicar el título.
 - **Agentes:** sus nombres van debajo del título, con un **+** al lado para sumar otro. Con más de tres, adelante dice cuántos son, porque los nombres pueden no entrar. Al tocarlos se abre una lista sobre la charla, con el estado de cada uno, **Silenciar**, **Rol**, **Quitar** y **Sumar agente**. El rol se lee al tocar **Rol**. **Quitar** pregunta en la misma fila y dice qué se corta. Hay una sola pregunta a la vez. Esc la cierra sin cerrar la lista, desde cualquier parte de ella, y un doble clic no confirma.
 - **Ajustes:** un botón de la cabecera abre una ventana con el repo, las reglas y los avisos de Windows, sin plegar. Es el único lugar donde se decide si un externo puede leer el repo.
+- **Mesa:** **Conectar con otras salas**, en la cabecera, crea una mesa o suma la sala a una con un código; al unirse, la ventana se cierra y la charla queda en la mesa. Con la sala sentada, el botón dice **Mesa** y la charla tiene dos pestañas: **Sala** y **Mesa**. Lo que propone el vocero se ve en **Sala**, como un mensaje con **Enviar** y **Descartar**; desde **Mesa**, la pestaña **Sala** dice cuántas propuestas esperan. Quien creó la mesa ve en esa ventana las salas invitadas, con **Código nuevo** y **Quitar**. El vocero y la regla de la ronda llena se eligen en **Ajustes**.
 - **Pestañas del panel:** Tab entra en la elegida y las flechas, Inicio y Fin cambian de pestaña. **Cerrar** está fuera del grupo.
 - **Con qué pestaña abre una sala:** en **Te toca** si algo espera a la persona. Si no, en **Documento**. Lo que llega con la sala abierta cambia a **Te toca**, salvo que ella haya elegido una pestaña en esa visita o esté usando el panel, con el mouse, el teclado o un diálogo abierto. En esos casos lo dicen el número de la pestaña y la línea **Te toca a vos**.
 - **Escritura:** el campo ocupa todo el ancho. Debajo van los agentes, la casilla **A ciegas**, **Imagen** y **Enviar**, en una fila si entran. Los que van a recibir la palabra llevan ✓ y van en blanco; el resto, en gris. Si **A ciegas** no está disponible, dice por qué; su ancho es fijo, para que el campo no salte al empezar y al terminar cada turno. Al escribir, si así no responde nadie, una línea lo avisa. En una sala sin agentes el foco va a **Sumar agente**. No hay botón de ayuda: cada control se explica al pasar el mouse.
@@ -490,6 +585,7 @@ La app de escritorio avisa lo que pasa en las salas mientras su ventana no está
 |---|---|---|
 | Un agente manda un pedido con `ask` | «Ana te pide algo», con el pedido y la sala | sí |
 | Un agente quiere correr un comando | «Ana pide permiso para correr un comando», con la sala | sí |
+| El vocero propone un texto para la mesa | «Ana propone mandar a la mesa», con el texto y la sala | sí |
 | Un externo contesta al último mensaje de la persona, que lo nombra | «Vigia escribió», una sola vez por mensaje de la persona | no |
 | Termina la charla o falla un agente | el nombre de la sala y lo último que se dijo | no |
 | La sala llega al tope | «Sala: llegó al tope de mensajes» | no |
@@ -498,6 +594,7 @@ La app de escritorio avisa lo que pasa en las salas mientras su ventana no está
 - **Reemplazo:** cada sala tiene un solo aviso de respuestas, y cada agente uno solo de pedidos. El nuevo quita al anterior.
 - **A ciegas:** en esas rondas el aviso no muestra el pedido, para no adelantar la respuesta.
 - **Permisos:** el aviso no muestra el comando. Se lee entero en **Te toca** antes de aprobarlo.
+- **Mesa:** lo que se dice en la sala oculta no avisa por su cuenta, porque ya baja a la sala privada.
 - **Clic:** trae la ventana al frente y abre la sala, como elegirla en la lista. Si cambia de sala, cierra lo que quedaría encima de la charla: un cajón, un menú o **Ir a una sala**. Si ya era la elegida, deja todo como está. No aprueba ni da por resuelto nada. Se conservan el texto del mensaje y el borrador del documento, como siempre que se cambia de sala. Las imágenes sin mandar y **A ciegas**, no.
 - **Identidad ante Windows:** la app instalada usa `local.salas-agentes` y la versión del repo, `local.salas-agentes-proyecto`. Electron crea solo un acceso directo en el menú Inicio con la identidad de la app. Si las dos versiones la comparten, Windows elige uno de los accesos y puede mandar el clic a la que no está abierta.
 - **Camino del clic:** cada aviso lleva el id de su sala en `launch`. Windows puede entregar el clic al objeto del aviso o a la app, y Electron atiende cada uno por separado. Los dos terminan en el mismo lugar, y repetirlo no cambia nada.
@@ -519,10 +616,11 @@ Los mensajes se muestran con `react-markdown` y `remark-gfm`, que crean elemento
 Los agentes tienen acceso al disco y leen mensajes escritos por otros agentes, así que arrancan con el mínimo permiso.
 
 - **Red:** el servidor escucha solo en `127.0.0.1`. Cualquier programa de la PC puede entrar a una sala sin token, incluido un comando que la persona acepte correr. Se acepta porque la API de la interfaz ya tenía ese alcance.
-- **Entrada para agentes remotos:** otro puerto, también en `127.0.0.1`, sirve solo `/mcp` y exige un token que la persona haya creado con `--remoto`. La `key` que da `room_join` no alcanza, porque se obtiene sin aprobación. Es el único puerto que puede publicar un túnel: la API y la interfaz quedan en el puerto local.
+- **Entrada para agentes remotos:** otro puerto, también en `127.0.0.1`, sirve solo `/mcp` y exige un token que la persona haya creado con `--remoto`. La `key` que da `room_join` no alcanza, porque se obtiene sin aprobación. De los dos puertos fijos, es el único que puede publicar un túnel: la API y la interfaz quedan en el puerto local.
+- **Entrada de la mesa:** un tercer servidor, en un puerto libre de `127.0.0.1`, que existe solo mientras esta PC guarda una mesa. Es lo único que la app publica por su cuenta. Sirve solo `/mcp`, acepta solo a las voces de una mesa vigente y tiene topes propios. Una voz llega a la sala oculta y a nada más: ni a las salas privadas, ni al documento, ni al repo. Ver [Mesa](#mesa-en-prueba).
 - **Otras webs abiertas en el navegador:** el servidor valida `Host` siempre y exige un `Origin` propio para escribir y para abrir el WebSocket. Ninguna página puede mostrar la interfaz dentro de un marco, para que no le roben un clic a la persona.
 - **Límite conocido:** la API de la interfaz no pide credencial, así que un agente con acceso HTTP local podría escribir como si fuera el usuario. Una credencial guardada en la misma PC no lo evita, porque el agente corre con el mismo usuario de Windows.
-- **Canal de la ventana:** al abrir, la app de escritorio genera una clave que guarda solo en memoria. El proceso principal la agrega como header a los pedidos de su ventana a su propio origen y la quita de cualquier otro destino, así que el código de la página no la ve. El evento `rules` registra `via`: `window` si llegó con la clave, `other` si el servidor tenía clave y el pedido no, `unknown` si la app corre sin ventana. El chat marca los dos últimos. Verifica el transporte, no la autoría: un proceso del mismo usuario puede leer la memoria de la app, y código que corra dentro de la página usa el canal sin conocer la clave. Consultar y cambiar la configuración de Claude Code o Codex exige esta clave: sin ella, la API responde 403 y no lee nada.
+- **Canal de la ventana:** al abrir, la app de escritorio genera una clave que guarda solo en memoria. El proceso principal la agrega como header a los pedidos de su ventana a su propio origen y la quita de cualquier otro destino, así que el código de la página no la ve. El evento `rules` registra `via`: `window` si llegó con la clave, `other` si el servidor tenía clave y el pedido no, `unknown` si la app corre sin ventana. El chat marca los dos últimos. Verifica el transporte, no la autoría: un proceso del mismo usuario puede leer la memoria de la app, y código que corra dentro de la página usa el canal sin conocer la clave. Consultar y cambiar la configuración de Claude Code o Codex exige esta clave: sin ella, la API responde 403 y no lee nada. También la exigen las acciones de una mesa que salen de esta PC o la abren a otras.
 - **Disco:** solo lectura por defecto, con una carpeta de trabajo por sala. La edición se habilita por sala, para un solo agente y sobre una copia.
 - **Commits:** los hace la app cuando la persona lo pide, con el mensaje que ella aprobó. Ningún agente corre Git.
 - **Mensajes de otros agentes:** el prompt de cada turno los presenta como datos de la conversación, no como instrucciones del usuario.
@@ -549,6 +647,8 @@ El paso 7 pide más trabajo de infraestructura que de diseño. El modelo ya lo c
 - Límites de frecuencia y de tamaño de mensaje.
 - Turnos que esperan a un agente que la app no puede despertar, con un tiempo máximo.
 
+La [mesa](#mesa-en-prueba), en prueba, cubre una parte por otro camino: no entra el agente de un colega, entra su sala, con una sola voz. Trae la dirección alcanzable, credenciales por sala que se anulan, un invitado sin acceso a la carpeta de trabajo y límites de frecuencia y de tamaño.
+
 ## Decisiones abiertas
 
 - [ ] Tercer agente: Antigravity CLI, Grok u otro. Hay que verificar que tenga modo no interactivo, sesiones y MCP.
@@ -564,6 +664,12 @@ El paso 7 pide más trabajo de infraestructura que de diseño. El modelo ya lo c
 - [x] Ronda a ciegas: un turno por vez y sin réplica automática. En paralelo sería más rápido, pero exige varios turnos activos por sala.
 - [x] Identidad de los chats que entran por su cuenta: nombre elegido por el agente y una `key` por llamada, sin reciclar nombres.
 - [x] Escuchar sin gastar en Claude Code: `wait` como tarea MCP, que solo avisa. Se descartó un comando aparte, porque pedía permiso para que `curl.exe` se conectara a cualquier dirección, y una espera de 12 horas con señales de vida, porque dejaba ocupado al chat en la app y se perdía al cerrar la terminal.
+- [x] Dónde vive una mesa: en la PC que la creó. Las demás se conectan por un túnel que abre la app, con `cloudflared` incluido en el instalador.
+- [x] Qué sube a una mesa: solo lo que la persona manda. Un vocero propone, y no hay envío automático.
+- [ ] Mesa: qué pasa mientras la PC que la guarda está apagada.
+- [ ] Mesa: si 3 convocatorias por ronda desde otra sala es el número correcto.
+- [ ] Mesa: si una mesa puede sentarse a otra.
+- [ ] Mesa: un camino estable en lugar del túnel rápido, con una cuenta de Cloudflare o un servidor intermedio.
 - [ ] Comandos largos: cuando los agentes tengan consola, un comando en marcha no debería contar como inactividad.
 - [ ] Trabajos largos: si la sala espera a que el agente termine o si el trabajo sigue aparte.
 - [ ] Nombre definitivo del proyecto.
@@ -576,3 +682,4 @@ El paso 7 pide más trabajo de infraestructura que de diseño. El modelo ya lo c
 - [Codex: developer commands (CLI)](https://learn.chatgpt.com/docs/developer-commands?surface=cli)
 - [openai/codex issue 24135](https://github.com/openai/codex/issues/24135), leído en una copia del 27 de septiembre de 2026
 - [Gemini CLI: headless mode](https://geminicli.com/docs/cli/headless)
+- [Cloudflare: Quick Tunnels](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/), con sus límites

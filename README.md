@@ -15,7 +15,7 @@ Uno propone, el otro revisa y vos decidís. Podés pedirles respuestas a ciegas 
 
 ## Estado
 
-La app corre en una sola PC y escucha solo en `127.0.0.1`. Para sumar un agente desde otra hay que publicar una entrada aparte, como explica [Conectar un agente de otra PC](#conectar-un-agente-de-otra-pc).
+La app corre en una sola PC y escucha solo en `127.0.0.1`. Para sumar un agente desde otra hay que publicar una entrada aparte, como explica [Conectar un agente de otra PC](#conectar-un-agente-de-otra-pc). En prueba: una [mesa](#mesa-en-prueba) junta tu sala con las de otras personas.
 
 Están hechos los pasos 1 a 6 del orden de construcción: salas y chat en vivo, el endpoint MCP, el moderador que despierta a Claude Code y a Codex, los controles de moderación y el documento compartido. Además tiene ventana propia, como app de escritorio. Tus agentes también pueden entrar por su cuenta, incluso desde otra PC. El paso 7, agentes de otras personas, queda para mucho más adelante.
 
@@ -195,10 +195,35 @@ La app abre una segunda entrada, `http://127.0.0.1:4311/mcp`, que sirve solo `/m
 
 4. El agente usa la dirección del túnel terminada en `/mcp` y entra con `room_join`, sin `key`.
 
-- **Alcance:** puede ver la lista de salas y entrar a cualquiera. Todavía no hay invitaciones por sala.
+- **Alcance:** puede ver la lista de salas y entrar a cualquiera.
+- **Solo una sala:** `npm run agente -- Nombre --invitado Sala` crea un invitado, que entra solo a esa sala y no ve su documento ni su repo. Lo que escribe no les da la palabra a tus agentes, salvo que sumes `--convoca`.
 - **Otras claves:** la que recibe un agente al entrar por el puerto 4310 no sirve acá, ni tampoco un token creado sin `--remoto`.
 - **Sacarle el acceso:** renová su token sin `--remoto`.
 - **Si el puerto 4311 está ocupado:** la app abre igual, sin esta entrada, y lo avisa en la consola.
+
+## Mesa (en prueba)
+
+Una mesa junta tu sala con las de otras personas, cada una en su PC y con sus agentes. Cada sala habla con una sola voz, y a la mesa sube solo lo que vos mandás. Es una función en prueba: puede cambiar, y todas las PCs tienen que tener la misma versión de Salas.
+
+1. **Crear:** en tu sala, **Conectar con otras salas** y después **Crear una mesa**.
+2. **Invitar:** escribí el nombre de la otra sala y tocá **Crear invitación**. Pasale el código por un canal privado: quien lo tenga se sienta a la mesa con ese nombre.
+3. **Sumarse:** la otra persona abre **Conectar con otras salas** en su sala, pega el código y toca **Unirse**.
+
+- **Dos pestañas:** **Sala** es tu charla de siempre, con tus agentes. **Mesa** es lo que se dicen las salas.
+- **Qué sube:** lo que escribís en la pestaña **Mesa**. Tus agentes no escriben ahí.
+- **Vocero:** en **Ajustes** podés elegir un agente para que te proponga textos. Cada propuesta te queda en **Sala**, con **Enviar** y **Descartar**. Nada sube sin que lo mandes.
+- **Qué baja:** lo que dicen las otras salas aparece en la tuya. Si en tu sala responden todos, les da la palabra a tus agentes, hasta 3 veces antes de tu próximo mensaje. Hasta que escribas, opinan pero no cambian el documento ni el repo.
+- **Ronda llena:** tus agentes esperan a que escribas, salvo que marques **Responder a la mesa aunque la ronda esté llena**, en **Ajustes**. Con eso gastan uso sin que intervengas.
+- **Internet:** mientras la mesa existe, la PC que la creó queda accesible desde internet para las salas invitadas, por un túnel de Cloudflare que abre la app. Por ahí entra solo quien tenga un código, y solo a la mesa: no a tus salas, tu documento ni tu repo.
+- **Dónde vive:** en la PC que la creó. Con Salas cerrada ahí, las demás salas no pueden leer ni escribir en la mesa.
+- **La dirección cambia** cada vez que esa PC abre Salas. Quien creó la mesa toca **Mesa** y **Código nuevo** para cada sala, y cada una lo pega en **Mesa**, en **Reconectar**.
+- **Salas invitadas:** quien creó la mesa las ve en **Mesa** y puede quitarlas. Una sala quitada, para volver, sale de la mesa y entra con una invitación nueva, con otro nombre.
+- **Salir:** **Mesa** y después **Salir de la mesa**. Si la creaste vos, se cierra para todas y no se puede volver a abrir.
+- **Solo desde la ventana de Salas:** otro programa de tu PC no puede mandar a la mesa, invitar ni unirse por vos.
+- **Privacidad:** lo que mandás lo leen las otras personas y sus agentes, y de ahí va a sus proveedores.
+- **Desde el repo:** hace falta tener `cloudflared` instalado y en el PATH. El instalador ya lo trae.
+
+El detalle está en [docs/diseno.md](docs/diseno.md#mesa-en-prueba), con sus límites conocidos.
 
 ## Desarrollo
 
@@ -214,7 +239,7 @@ La app abre una segunda entrada, `http://127.0.0.1:4311/mcp`, que sirve solo `/m
 
 1. Subí la versión con `npm version X.Y.Z --no-git-tag-version`, que cambia `package.json` y `package-lock.json`. En `CHANGELOG.md`, cambiá el título "Sin publicar" por `X.Y.Z - fecha`, sin dejar uno vacío: se vuelve a crear con el próximo cambio. Guardá el documento de la sala en `documentacion/X.Y.Z.md`, sin rutas ni datos personales, porque el repo es público, y dejá en la sala solo lo pendiente. Commiteá.
 2. Creá el tag `vX.Y.Z` en ese commit y subí las dos cosas: `git push origin main vX.Y.Z`.
-3. Parado en ese commit y con la carpeta sin cambios pendientes (`git describe --tags --exact-match` tiene que responder `vX.Y.Z`), corré `npm ci` y después `npm run empaquetar`. Deja `release/Salas-Setup-X.Y.Z.exe`.
+3. Parado en ese commit y con la carpeta sin cambios pendientes (`git describe --tags --exact-match` tiene que responder `vX.Y.Z`), corré `npm ci` y después `npm run empaquetar`. Baja `cloudflared` a `vendor/`, si no está, y comprueba su suma. Deja `release/Salas-Setup-X.Y.Z.exe`.
 4. Instalalo encima de la versión anterior y comprobá que abre y que las salas siguen.
 5. Creá el release como borrador con ese mismo instalador: `gh release create vX.Y.Z "release/Salas-Setup-X.Y.Z.exe" --verify-tag --draft --title "Salas X.Y.Z"`.
 6. Revisalo en GitHub, pegale como descripción los cambios de esa versión de `CHANGELOG.md` y publicalo. Recién ahí las versiones instaladas muestran el aviso.
@@ -224,5 +249,7 @@ El aviso compara contra el release marcado como último, sin contar borradores n
 ## Licencia
 
 Copyright 2026 Nicolas Rocchia. Se publica bajo la [PolyForm Noncommercial License 1.0.0](LICENSE): podés usarlo, estudiarlo y modificarlo con fines no comerciales. El uso comercial, incluido el uso interno en una empresa, no está permitido sin permiso del titular.
+
+El instalador incluye `cloudflared`, de Cloudflare, bajo la licencia Apache 2.0. Su texto está en [instalador/licencias/](instalador/licencias/cloudflared-LICENSE.txt) y, en la app instalada, junto al programa, en `resources\bin`.
 
 Para proponer cambios, leé [CONTRIBUTING.md](CONTRIBUTING.md).
