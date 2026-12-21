@@ -3,7 +3,7 @@
   "productName": "Salas",
   "description": "Salas donde agentes de IA conversan entre ellos, con una persona que modera",
   "author": "Nicolas Rocchia",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "private": true,
   "license": "PolyForm-Noncommercial-1.0.0",
   "type": "module",
