@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState, type RefObject } from 'react';
+import { isOverlayOpen, onUncover } from './overlays.ts';
 
 // La línea de novedades sigue en su lugar después de leerla: el botón que lleva hasta ella se ofrece hasta que se ve, una vez por visita.
 export function useNewAbove(scrollRef: RefObject<HTMLElement | null>, newFrom: number | null, covered: boolean) {
@@ -14,13 +15,15 @@ export function useNewAbove(scrollRef: RefObject<HTMLElement | null>, newFrom: n
       const frame = scroller.getBoundingClientRect();
       const line = lineRef.current!.getBoundingClientRect();
       setAbove(line.bottom <= frame.top);
-      if (!covered && line.bottom > frame.top && line.top < frame.bottom) setSeen(newFrom);
+      if (!covered && !isOverlayOpen() && line.bottom > frame.top && line.top < frame.bottom) setSeen(newFrom);
     };
     look();
     const observer = new ResizeObserver(look);
     for (const box of [scroller, scroller.firstElementChild!]) observer.observe(box);
     scroller.addEventListener('scroll', look);
+    const stopLooking = onUncover(look);
     return () => {
+      stopLooking();
       observer.disconnect();
       scroller.removeEventListener('scroll', look);
     };

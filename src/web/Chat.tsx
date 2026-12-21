@@ -8,6 +8,7 @@ import { describeFold, foldsOf, type Fold } from './folds.ts';
 import { MessageBody } from './MessageBody.tsx';
 import { mentionable, type Mentionable } from './mentions.ts';
 import { describeNotice, groupPasses, lastOwnSeq } from './notices.ts';
+import { isOverlayOpen, onUncover } from './overlays.ts';
 import type { Prepared } from './prepared.ts';
 import { RoomHeader } from './RoomHeader.tsx';
 import { RoomSearch, type Found } from './RoomSearch.tsx';
@@ -172,20 +173,11 @@ export function Chat({ ref, room, events, reviewing, pendingShown, sidebarButton
   const shownUpTo = useMemo(() => lastShownSeq(events), [events]);
   const markReadRef = useRef(() => {});
   markReadRef.current = () => {
-    const inView = focused && atEnd && !covered && !searching && !document.querySelector('dialog[open], :popover-open');
+    const inView = focused && atEnd && !covered && !searching && !isOverlayOpen();
     if (inView && shownUpTo !== null) onRead(room.id, shownUpTo);
   };
   useEffect(() => markReadRef.current(), [focused, atEnd, covered, searching, room.id, shownUpTo]);
-  useEffect(() => {
-    // Al cerrarse un diálogo el foco vuelve a la página: es el momento de mirar de nuevo. Una lista puede cerrarse sin moverlo.
-    const lookAgain = () => markReadRef.current();
-    document.addEventListener('focusin', lookAgain);
-    document.addEventListener('toggle', lookAgain, true);
-    return () => {
-      document.removeEventListener('focusin', lookAgain);
-      document.removeEventListener('toggle', lookAgain, true);
-    };
-  }, []);
+  useEffect(() => onUncover(() => markReadRef.current()), []);
   const mentioned = JSON.stringify(room.participants.map(({ name, adapter, color }) => ({ name, adapter, color })));
   const people = useMemo(() => mentionable(JSON.parse(mentioned)), [mentioned]);
   const below = [unread && 'Mensajes nuevos', describeActivity(room)].filter(Boolean).join('. ');
