@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { passNote } from '../src/shared/passes.ts';
 import type { EventType, RoomEvent } from '../src/shared/types.ts';
 import { freeName, type Names } from '../src/web/agentNames.ts';
-import { groupPasses, lastOwnSeq } from '../src/web/notices.ts';
+import { describeNotice, groupPasses, lastOwnSeq } from '../src/web/notices.ts';
 import { firstNewSeq, isForYou, lastShownSeq, unreadOf } from '../src/web/unread.ts';
 
 let seq = 0;
@@ -176,4 +176,12 @@ test('lo escrito dentro de código no menciona a nadie', () => {
   ];
   assert.deepEqual(mentionedKeys('texto ``` @Ana ``` más'), []);
   for (const body of some) assert.deepEqual(mentionedKeys(body), ['ana'], body);
+});
+
+test('lo que la sala propone y manda a la mesa se lee como aviso', () => {
+  const raise = (request: number | null) => event('raise', 'Nico', { body: 'SQLite', raise: { request } });
+  assert.deepEqual(
+    [event('raise_request', 'Claude', { body: 'SQLite' }), raise(null), raise(7)].map((item) => describeNotice(item)),
+    ['Claude propone mandar a la mesa: SQLite', 'Nico mandó a la mesa: SQLite', 'Nico mandó la propuesta a la mesa.'],
+  );
 });

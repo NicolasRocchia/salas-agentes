@@ -7,6 +7,7 @@ import { RunRequest } from './RunRequest.tsx';
 import { useAction } from './useAction.ts';
 import { useToday } from './useNow.ts';
 import { useSettling } from './useSettledClicks.ts';
+import { RaiseActions } from './RaiseActions.tsx';
 import { describeFiles, pendingKeys, yourTurnOf } from './yourTurn.ts';
 
 const NOTICE_GAP = 8;
@@ -31,7 +32,7 @@ export function PendingTab({ room, reviewing, onAnswer, onShowMessage, onReview 
   const listRef = useRef<HTMLDivElement>(null);
   const noticeRef = useRef<HTMLParagraphElement>(null);
   const pending = yourTurnOf(room);
-  const { run, asks, files } = pending;
+  const { run, asks, raises, files } = pending;
   const shown = pendingKeys(pending).join();
   // La revisión tapa la lista: lo que cambió mientras tanto recién se ve al volver.
   const isSettled = useSettling(listRef, `${reviewing}`);
@@ -85,6 +86,16 @@ export function PendingTab({ room, reviewing, onAnswer, onShowMessage, onReview 
             </div>
           </section>
         ))}
+        {raises.map(({ seq, name, text, at }) => (
+          <section key={`mesa-${seq}`} aria-label={`Propuesta de ${name} para la mesa`} tabIndex={-1}>
+            <p>
+              <strong>{name} propone mandar a la mesa:</strong>{' '}
+              <time className="muted" dateTime={at}>{describeMoment(Date.parse(at), today)}</time>
+            </p>
+            <blockquote className="raise-text"><bdi>{text}</bdi></blockquote>
+            <RaiseActions roomId={room.id} seq={seq} name={name} />
+          </section>
+        ))}
         {asks.length > 1 && (
           <div className="pending-all">
             <button className="plain" aria-disabled={busy} data-commits onClick={() => done(asks.map(({ seq }) => seq))}>Listo todo</button>
@@ -99,7 +110,7 @@ export function PendingTab({ room, reviewing, onAnswer, onShowMessage, onReview 
         {problem && <p className="error" role="alert">{problem}</p>}
         {shown === '' && (
           <p className="muted">
-            Nada por ahora. Acá aparecen los comandos para aprobar, los pedidos de los agentes y los archivos para aplicar.
+            Nada por ahora. Acá aparecen los comandos para aprobar, los pedidos y las propuestas de los agentes, y los archivos para aplicar.
           </p>
         )}
       </div>

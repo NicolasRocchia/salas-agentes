@@ -14,9 +14,9 @@ function describeWait({ queue, run, rules }: Room, agentId: string): string {
   return rules.responders === 'all' ? 'En espera' : 'Esperando mención';
 }
 
-export function describeAgent(room: Room, { id, name, adapter, muted, presence, guest }: Participant, now: number): string {
+export function describeAgent(room: Room, { id, name, adapter, muted, presence, guest, convenes }: Participant, now: number): string {
   const info = Object.hasOwn(ADAPTERS, adapter) ? ADAPTERS[adapter as AdapterId] : null;
-  const origin = info ? !isNamedAfter(name, info) && info.label : guest ? 'Invitado de otra sala. Lee todo lo que se escribe acá' : 'Conectado por su cuenta';
+  const origin = info ? !isNamedAfter(name, info) && info.label : guest ? `Invitado de otra sala. Lee todo lo que se escribe acá${convenes ? ' y puede darles la palabra a tus agentes' : ''}` : 'Conectado por su cuenta';
   const idle = info ? describeWait(room, id) : presence ? describePresence(presence, now) : 'Sin escuchar';
   const state = room.turn?.agentId === id ? 'Pensando' : muted ? 'En silencio' : idle;
   return [origin, room.editor === id && 'Edita el repo', state].filter(Boolean).join('. ');

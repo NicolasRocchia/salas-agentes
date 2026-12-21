@@ -44,7 +44,8 @@ export function App() {
   const mountedRef = useRef(false);
   const roomsRef = useRef(rooms);
   roomsRef.current = rooms;
-  const activeRoom = trial ? undefined : (rooms?.find((room) => room.id === selectedId) ?? rooms?.[0]);
+  const listed = (rooms ?? []).filter(({ metasala }) => !metasala);
+  const activeRoom = trial ? undefined : (rooms?.find((room) => room.id === selectedId) ?? listed[0]);
   const activeId = activeRoom?.id;
   const pending = activeRoom && yourTurnOf(activeRoom);
   const { tab, pick } = usePanelTab(activeId, pending ? pendingKeys(pending) : []);
@@ -190,7 +191,7 @@ export function App() {
     });
   };
 
-  const canGoTo = !reviewing && trial?.working !== true && (rooms?.length ?? 0) > 0;
+  const canGoTo = !reviewing && trial?.working !== true && listed.length > 0;
   const latestRef = useRef({ selectedId, reviewing, canGoTo, selectRoom, toggleSidebar, togglePanel, closeDrawers, hideReview });
   latestRef.current = { selectedId, reviewing, canGoTo, selectRoom, toggleSidebar, togglePanel, closeDrawers, hideReview };
 
@@ -223,8 +224,8 @@ export function App() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
 
-  const unread = Object.fromEntries((rooms ?? []).map((room) => [room.id, unreadOf(room, readOf(room.id))]));
-  const elsewhere = sidebar.open ? [] : (rooms ?? []).filter((room) => room.id !== activeId);
+  const unread = Object.fromEntries(listed.map((room) => [room.id, unreadOf(room, readOf(room.id))]));
+  const elsewhere = sidebar.open ? [] : listed.filter((room) => room.id !== activeId);
   const busyElsewhere = elsewhere.some((room) => room.turn || room.status === 'limit');
   const newsElsewhere = elsewhere.some((room) => unread[room.id]);
   const needsElsewhere = elsewhere.some((room) => rowSummary(room) !== null);
@@ -235,7 +236,7 @@ export function App() {
       : busyElsewhere
         ? ', hay actividad en otra sala'
         : null;
-  const chatAlert = pending && (pending.run || pending.asks.length > 0) ? 'pending' : activeRoom && unreadOf(activeRoom, readOf(activeRoom.id)) ? 'news' : null;
+  const chatAlert = pending && (pending.run || pending.asks.length > 0 || pending.raises.length > 0) ? 'pending' : activeRoom && unreadOf(activeRoom, readOf(activeRoom.id)) ? 'news' : null;
   const sidebarButton = !(sidebar.docked && sidebar.open) && (
     <button
       className="plain"
@@ -269,7 +270,7 @@ export function App() {
   }, []);
 
   useEffect(() => {
-    if (activeId) localStorage.setItem(LAST_ROOM, activeId);
+    if (activeId && !activeRoom?.metasala) localStorage.setItem(LAST_ROOM, activeId);
   }, [activeId]);
 
   useEffect(() => {
@@ -291,7 +292,7 @@ export function App() {
       <RoomList
         className={reviewing ? ' side-closed' : sidebar.className}
         inert={drawer === 'room-panel'}
-        rooms={rooms ?? []}
+        rooms={listed}
         activeId={activeId}
         unread={unread}
         disabled={trial?.working === true}
@@ -303,7 +304,7 @@ export function App() {
       />
       {goingTo && (
         <GoToRoom
-          rooms={rooms ?? []}
+          rooms={listed}
           activeId={activeId}
           unread={unread}
           onPick={selectRoom}

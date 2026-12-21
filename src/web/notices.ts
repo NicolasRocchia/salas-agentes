@@ -1,8 +1,10 @@
 import { passedName, passesNote } from '../shared/passes.ts';
 import type { RoomEvent } from '../shared/types.ts';
 
-export function describeNotice({ type, authorName, body, document, readsRepo }: RoomEvent): string | null {
+export function describeNotice({ type, authorName, body, document, readsRepo, raise }: RoomEvent): string | null {
   if (type === 'repo_edit' || type === 'ask_done') return null;
+  if (type === 'raise_request') return `${authorName} propone mandar a la mesa: ${body}`;
+  if (raise) return raise.request === null ? `${authorName} mandó a la mesa: ${body}` : `${authorName} mandó la propuesta a la mesa.`;
   if (type === 'join') return readsRepo ? `${authorName} entró a la sala. Puede leer el repo.` : `${authorName} entró a la sala`;
   if (!document) return body;
   const place = document.section === null ? 'el documento' : `la sección ${document.section}`;

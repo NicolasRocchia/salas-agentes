@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react';
 import type { Room } from '../shared/types.ts';
 import { Agents } from './Agents.tsx';
 import { pauseRoom, resumeRoom, stopRoom } from './api.ts';
+import { isLinked } from './metasala.ts';
 import { RoomSettings } from './RoomSettings.tsx';
 import { useAction } from './useAction.ts';
 
@@ -10,9 +11,10 @@ interface RoomHeaderProps {
   compact: boolean;
   sidebarButton: ReactNode;
   panelButton: ReactNode;
+  onMesa: () => void;
 }
 
-export function RoomHeader({ room, compact, sidebarButton, panelButton }: RoomHeaderProps) {
+export function RoomHeader({ room, compact, sidebarButton, panelButton, onMesa }: RoomHeaderProps) {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const { busy, problem, run } = useAction();
   const agents = room.participants.filter(({ adapter }) => adapter !== 'human');
@@ -29,6 +31,9 @@ export function RoomHeader({ room, compact, sidebarButton, panelButton }: RoomHe
         </div>
         {!compact && (
           <div className="chat-actions">
+            <button className="plain" aria-haspopup="dialog" title="Une esta sala con las de otras personas, en una mesa compartida" onClick={onMesa}>
+              {isLinked(room) ? 'Mesa' : 'Conectar con otras salas'}
+            </button>
             <button
               className="plain"
               aria-haspopup="dialog"

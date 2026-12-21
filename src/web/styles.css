@@ -245,6 +245,9 @@ label { font-size: 13px; color: var(--muted); }
 .tabs [role='tab']:focus-visible { outline-offset: -2px; }
 .tabs .small { margin-right: 12px; }
 .tab-count { color: var(--your-turn); }
+.chat-tabs { padding: 0 var(--gutter); }
+.chat-tabs .tab-list { flex: none; }
+.chat-tabs [role='tab'] { flex: none; min-height: 40px; padding: 0 16px; }
 
 .pending { display: flex; flex-direction: column; margin: -20px -20px -12px; }
 .panel .pending-ignored { position: sticky; bottom: -20px; z-index: 1; margin: auto -20px -20px; background: var(--selected); font-size: 13px; }
@@ -255,6 +258,11 @@ label { font-size: 13px; color: var(--muted); }
 .pending .pending-files { flex-direction: row; align-items: center; justify-content: space-between; gap: 12px; }
 .pending-all { padding: 0 12px; border-bottom: 1px solid var(--line); }
 .pending-actions { display: flex; flex-wrap: wrap; gap: 4px 8px; }
+.voices { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.voices li { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.voice-actions { display: flex; flex: none; gap: 8px; }
+.raise-request { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
+.raise-text { max-height: 30vh; margin: 0; padding-left: 12px; border-left: 2px solid var(--line); overflow-y: auto; white-space: pre-wrap; }
 .pending .secondary { padding: 0 16px; font-size: 14px; font-weight: 500; }
 .plain { min-height: 44px; padding: 0 8px; border: 0; background: transparent; font-size: 14px; }
 .plain:hover { text-decoration: underline; text-underline-offset: 4px; }

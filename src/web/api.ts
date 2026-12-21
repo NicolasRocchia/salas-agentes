@@ -1,7 +1,7 @@
 import type { ProgramConnection } from '../shared/connections.ts';
 import type { AdapterId } from '../shared/adapters.ts';
 import type { InvitationStatus, InvitationTicket } from '../shared/invitations.ts';
-import type { AdapterStatus, AlertLevel, Attachment, DocumentBackup, DocumentVersion, DocumentView, FirstRoom, PendingChanges, Room, RoomEvent, RoomRules } from '../shared/types.ts';
+import type { AdapterStatus, AlertLevel, Attachment, DocumentBackup, DocumentVersion, DocumentView, FirstRoom, MetasalaStatus, PendingChanges, Room, RoomEvent, RoomRules } from '../shared/types.ts';
 
 export class Refusal extends Error {
   status: number;
@@ -114,6 +114,32 @@ export const stopRoom = (roomId: string) => request<Room>(`/api/rooms/${roomId}/
 export const pauseRoom = (roomId: string) => request<Room>(`/api/rooms/${roomId}/pause`, {});
 
 export const resumeRoom = (roomId: string) => request<Room>(`/api/rooms/${roomId}/resume`, {});
+
+export const raiseToMetasala = (roomId: string, raise: { body: string; clientId: string } | { request: number; clientId: string }) =>
+  request<RoomEvent>(`/api/rooms/${roomId}/raises`, raise);
+
+type Linked = { status: MetasalaStatus | null };
+const metasalaUrl = (roomId: string) => `/api/rooms/${roomId}/metasala`;
+
+export const fetchMetasala = (roomId: string) => request<Linked>(metasalaUrl(roomId));
+
+export const createMetasala = (roomId: string) => request<Linked>(metasalaUrl(roomId), {});
+
+export const joinMetasala = (roomId: string, code: string) => request<Linked>(`${metasalaUrl(roomId)}/join`, { code });
+
+export const inviteToMetasala = (roomId: string, invited: { name: string } | { voiceId: string }) =>
+  request<{ code: string; name: string }>(`${metasalaUrl(roomId)}/invitations`, invited);
+
+export const removeFromMetasala = (roomId: string, voiceId: string) =>
+  request<{ status: MetasalaStatus }>(`${metasalaUrl(roomId)}/voices/${voiceId}`, {}, 'DELETE');
+
+export const leaveMetasala = (roomId: string) => request<Linked>(metasalaUrl(roomId), {}, 'DELETE');
+
+export const declineRaise = (roomId: string, seq: number) =>
+  request<Room>(`/api/rooms/${roomId}/raises/${seq}`, {}, 'DELETE');
+
+export const setSpokesperson = (roomId: string, agentId: string | null) =>
+  request<Room>(`/api/rooms/${roomId}/spokesperson`, { agentId }, 'PUT');
 
 export const closeAsks = (roomId: string, seqs: number[]) => request<Room>(`/api/rooms/${roomId}/asks/done`, { seqs });
 

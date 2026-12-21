@@ -6,7 +6,11 @@ import { Composer } from './Composer.tsx';
 import { dateTimeFormat, daysOf, describeDay, timeFormat } from './days.ts';
 import { describeFold, foldsOf, type Fold } from './folds.ts';
 import { MessageBody } from './MessageBody.tsx';
+import { RaiseActions } from './RaiseActions.tsx';
 import { mentionable, type Mentionable } from './mentions.ts';
+import { hasNew, isLinked, readUpTo, viewsOf, waitingNote, type Seen, type View } from './metasala.ts';
+import { MetasalaBox } from './MetasalaBox.tsx';
+import { MetasalaDialog } from './MetasalaDialog.tsx';
 import { describeNotice, groupPasses, lastOwnSeq } from './notices.ts';
 import { isOverlayOpen, onUncover } from './overlays.ts';
 import type { Prepared } from './prepared.ts';
@@ -17,6 +21,7 @@ import { describeActivity } from './statusText.ts';
 import { firstNewSeq, isForYou, lastShownSeq } from './unread.ts';
 import { useAction } from './useAction.ts';
 import { useNewAbove } from './useNewAbove.ts';
+import { useMetasala } from './useMetasala.ts';
 import { useToday } from './useNow.ts';
 import { isAskOpen } from './yourTurn.ts';
 import { YourTurnBar } from './YourTurnBar.tsx';
@@ -50,10 +55,18 @@ interface ChatProps {
   onShowPending: () => void;
 }
 
-export function Chat({ ref, room, events, reviewing, pendingShown, sidebarButton, panelButton, greeting, onGreetingUsed, read, onRead, covered, onShowPending }: ChatProps) {
+export function Chat({ ref, room, events: allEvents, reviewing, pendingShown, sidebarButton, panelButton, greeting, onGreetingUsed, read, onRead, covered, onShowPending }: ChatProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const [prepared, setPrepared] = useState<Prepared[]>([]);
   const [addingAgent, setAddingAgent] = useState(false);
+  const [mesaOpen, setMesaOpen] = useState(false);
+  const linked = isLinked(room);
+  const [view, setView] = useState<View>('room');
+  const views = useMemo(() => (allEvents && linked ? viewsOf(allEvents, room.linkedSince ?? 0) : null), [allEvents, linked, room.linkedSince]);
+  const inMetasala = views !== null && view === 'metasala';
+  const { status: link, setStatus: setLink } = useMetasala(room.id, linked);
+  const events = views ? views[view] : allEvents;
+  const [seen, setSeen] = useState<Seen>(() => ({ room: read ?? 0, metasala: read ?? 0 }));
   const notices = useMemo(() => groupPasses(events ?? []), [events]);
   const days = useMemo(() => daysOf(events ?? [], notices), [events, notices]);
   const today = useToday();
@@ -174,9 +187,19 @@ export function Chat({ ref, room, events, reviewing, pendingShown, sidebarButton
   const markReadRef = useRef(() => {});
   markReadRef.current = () => {
     const inView = focused && atEnd && !covered && !searching && !isOverlayOpen();
-    if (inView && shownUpTo !== null) onRead(room.id, shownUpTo);
+    if (!inView || shownUpTo === null) return;
+    if (!views) return onRead(room.id, shownUpTo);
+    const now = seen[view] >= shownUpTo ? seen : { ...seen, [view]: shownUpTo };
+    if (now !== seen) setSeen(now);
+    const upTo = readUpTo(views, now);
+    if (upTo !== null) onRead(room.id, upTo);
   };
-  useEffect(() => markReadRef.current(), [focused, atEnd, covered, searching, room.id, shownUpTo]);
+  useEffect(() => markReadRef.current(), [focused, atEnd, covered, searching, room.id, shownUpTo, view]);
+  const show = (next: View) => {
+    setView(next);
+    setAtEnd(true);
+    scrollRef.current?.scrollTo({ top: 0 });
+  };
   useEffect(() => onUncover(() => markReadRef.current()), []);
   const mentioned = JSON.stringify(room.participants.map(({ name, adapter, color }) => ({ name, adapter, color })));
   const people = useMemo(() => mentionable(JSON.parse(mentioned)), [mentioned]);
@@ -190,7 +213,23 @@ export function Chat({ ref, room, events, reviewing, pendingShown, sidebarButton
 
   return (
     <>
-      <RoomHeader room={room} compact={reviewing} sidebarButton={sidebarButton} panelButton={panelButton} />
+      <RoomHeader room={room} compact={reviewing} sidebarButton={sidebarButton} panelButton={panelButton} onMesa={() => setMesaOpen(true)} />
+      {mesaOpen && (
+        <MetasalaDialog
+          room={room}
+          status={link}
+          onClose={() => setMesaOpen(false)}
+          onEntered={() => {
+            setMesaOpen(false);
+            show('metasala');
+          }}
+          onLeft={() => {
+            setMesaOpen(false);
+            show('room');
+          }}
+          onStatus={setLink}
+        />
+      )}
       {searching && (
         <RoomSearch
           scrollRef={scrollRef}
@@ -202,6 +241,23 @@ export function Chat({ ref, room, events, reviewing, pendingShown, sidebarButton
           onClose={closeSearch}
         />
       )}
+      {views && (
+        <div className="tabs chat-tabs">
+          <div className="tab-list" role="tablist" aria-label="Conversaciones de la sala">
+            {(['room', 'metasala'] as const).map((each) => (
+              <button key={each} role="tab" aria-selected={view === each} aria-controls="chat-messages" onClick={() => show(each)}>
+                {each === 'room' ? 'Sala' : 'Mesa'}
+                {each !== view && hasNew(views[each], seen[each]) && <span className="tab-count"> · Nuevo</span>}
+                {each === 'room' && view !== 'room' && room.raises.length > 0 && <span className="tab-count"> · {room.raises.length === 1 ? '1 propuesta' : `${room.raises.length} propuestas`}</span>}
+              </button>
+            ))}
+          </div>
+          {inMetasala && link?.role === 'host' && !reviewing && (
+            <button className="small" aria-haspopup="dialog" onClick={() => setMesaOpen(true)}>Invitar a otra sala</button>
+          )}
+        </div>
+      )}
+      {inMetasala && link?.problem && <div className="offline" role="status">Sin conexión con la mesa. {link.problem}</div>}
       {room.participants.every(({ adapter }) => adapter === 'human') && (
         <section className="no-agents" aria-labelledby="no-agents-title">
           <h2 id="no-agents-title">Esta sala todavía no tiene agentes</h2>
@@ -212,6 +268,7 @@ export function Chat({ ref, room, events, reviewing, pendingShown, sidebarButton
       {addingAgent && <AddAgentDialog room={room} onClose={() => setAddingAgent(false)} />}
       {newAbove && !searching && <button className="small jump-new up" onClick={goToNew}>↑ Ir a lo nuevo</button>}
       <div
+        id="chat-messages"
         className="messages"
         ref={scrollRef}
         role="log"
@@ -220,6 +277,7 @@ export function Chat({ ref, room, events, reviewing, pendingShown, sidebarButton
         onScroll={({ currentTarget }) => setAtEnd(currentTarget.scrollTop > -END_MARGIN)}
       >
         <div className="message-list">
+          {inMetasala && events?.length === 0 && <p className="notice"><span>Todavía no se dijo nada en la mesa.{link?.role === 'host' && ' Invitá a otra sala para empezar.'}</span></p>}
           {events?.map((event) => {
             const fold = folds.get(event.seq);
             const away = fold !== undefined && !unfolded.has(fold.start);
@@ -236,7 +294,7 @@ export function Chat({ ref, room, events, reviewing, pendingShown, sidebarButton
                 )}
                 <EventItem
                   event={event}
-                  notice={notices.get(event.seq)}
+                  notice={inMetasala && event.raise ? waitingNote(event) : notices.get(event.seq)}
                   color={room.colors[event.author]}
                   people={people}
                   away={away}
@@ -254,11 +312,13 @@ export function Chat({ ref, room, events, reviewing, pendingShown, sidebarButton
                   found={event.seq === found?.seq}
                   askOpen={event.ask !== null && isAskOpen(room, event.seq)}
                   target={event.seq === target?.seq}
+                  inMetasala={inMetasala}
+                  openRaise={event.type === 'raise_request' && room.raises.some(({ seq }) => seq === event.seq) ? room.id : null}
                 />
               </Fragment>
             );
           })}
-          {events && <StatusLine room={room} />}
+          {events && !inMetasala && <StatusLine room={room} />}
         </div>
       </div>
       {below && !atEnd && (
@@ -273,14 +333,18 @@ export function Chat({ ref, room, events, reviewing, pendingShown, sidebarButton
         </button>
       )}
       <YourTurnBar room={room} reviewing={reviewing} hidden={pendingShown} onOpen={onShowPending} />
-      <Composer
-        room={room}
-        compact={reviewing}
-        prepared={prepared}
-        greeting={greeting}
-        onGreetingUsed={onGreetingUsed}
-        onSend={() => scrollRef.current?.scrollTo({ top: 0 })}
-      />
+      {inMetasala ? (
+        <MetasalaBox room={room} onSend={() => scrollRef.current?.scrollTo({ top: 0 })} />
+      ) : (
+        <Composer
+          room={room}
+          compact={reviewing}
+          prepared={prepared}
+          greeting={greeting}
+          onGreetingUsed={onGreetingUsed}
+          onSend={() => scrollRef.current?.scrollTo({ top: 0 })}
+        />
+      )}
     </>
   );
 }
@@ -289,7 +353,7 @@ export function Chat({ ref, room, events, reviewing, pendingShown, sidebarButton
 function isNewcomer({ participants }: Room, events: RoomEvent[], { type, seq, author }: RoomEvent): boolean {
   return (
     type === 'join' &&
-    participants.some(({ id, adapter }) => id === author && adapter !== 'human') &&
+    participants.some(({ id, adapter, convenes }) => id === author && adapter !== 'human' && !convenes) &&
     events.some((event) => event.type === 'message' && event.author === 'human') &&
     !events.some((event) => event.seq > seq && event.author === author)
   );
@@ -370,10 +434,29 @@ interface EventItemProps {
   agentName: string | undefined;
   onRetry: (() => Promise<unknown>) | null;
   onAddress: (() => void) | null;
+  inMetasala: boolean;
+  openRaise: string | null;
 }
 
-function EventItem({ event, notice, color, people, away, foldable, open, onOpen, forYou, found, askOpen, target, agentName, onRetry, onAddress }: EventItemProps) {
+function EventItem({ event, notice, color, people, away, foldable, open, onOpen, forYou, found, askOpen, target, agentName, onRetry, onAddress, inMetasala, openRaise }: EventItemProps) {
   const sentAt = new Date(event.createdAt);
+  if (event.type === 'raise_request') {
+    return (
+      <article className={`message${openRaise ? ' for-you' : ''}`} data-seq={event.seq} hidden={away}>
+        <div className="message-author">
+          <span style={{ color: color ?? undefined }}>{event.authorName}</span>
+          <time className="muted" dateTime={event.createdAt} title={dateTimeFormat.format(sentAt)}>
+            {timeFormat.format(sentAt)}
+          </time>
+          <span className={openRaise ? undefined : 'muted'}>propone para la mesa</span>
+        </div>
+        <div className="raise-request">
+          <MessageBody text={event.body ?? ''} people={people} foldable={foldable} open={open} onOpen={onOpen} />
+          {openRaise && <RaiseActions roomId={openRaise} seq={event.seq} name={event.authorName} />}
+        </div>
+      </article>
+    );
+  }
   if (event.type !== 'message') {
     const text = notice === undefined ? describeNotice(event) : notice;
     if (event.type === 'error') return <TurnError text={text ?? ''} onRetry={onRetry} />;
@@ -400,10 +483,13 @@ function EventItem({ event, notice, color, people, away, foldable, open, onOpen,
       hidden={away}
     >
       <div className="message-author">
-        <span style={{ color: color ?? undefined }}>{event.authorName}</span>
+        <span style={{ color: color ?? undefined }}>{event.metasala?.voice ?? event.authorName}</span>
         <time className="muted" dateTime={event.createdAt} title={dateTimeFormat.format(sentAt)}>
           {timeFormat.format(sentAt)}
         </time>
+        {event.metasala && inMetasala && event.metasala.own && <span className="muted">de esta sala</span>}
+        {event.metasala && !inMetasala && <span className="muted">{event.metasala.own ? 'de esta sala, en la mesa' : 'en la mesa'}</span>}
+        {event.direct && <span className="muted" title="Lo escribió la persona de esa sala, según quien lo mandó.">directo</span>}
         {event.blind && <span className="muted">a ciegas</span>}
         {event.unsent && (
           <span className="muted" title={`${event.authorName} lo escribió al terminar su turno y no lo mandó. Lo publicó la app para que no se pierda.`}>

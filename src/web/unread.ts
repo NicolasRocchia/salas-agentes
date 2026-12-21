@@ -10,7 +10,7 @@ export function unreadOf({ lastMessageSeq, lastMentionSeq }: Pick<Room, 'lastMes
   return lastMessageSeq > read ? 'new' : null;
 }
 
-const fromAgent = ({ type, author }: Pick<RoomEvent, 'type' | 'author'>) => type === 'message' && author !== 'human';
+export const fromAgent = ({ type, author }: Pick<RoomEvent, 'type' | 'author'>) => type === 'message' && author !== 'human';
 
 export function lastShownSeq(events: RoomEvent[] | undefined): number | null {
   return events?.findLast(fromAgent)?.seq ?? null;

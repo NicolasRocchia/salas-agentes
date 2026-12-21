@@ -117,7 +117,7 @@ export function Composer({ room, compact, prepared, greeting, onGreetingUsed, on
   const unavailable = whyNotBlind(room);
   const recipients = recipientsOf(room, draft, blind);
   const mentioned = mentionedIds(room.participants, draft);
-  const agents = room.participants.filter(({ adapter }) => adapter !== 'human');
+  const agents = room.participants.filter(({ adapter, convenes }) => adapter !== 'human' && !convenes);
   const called = agents.filter(({ id }) => recipients.includes(id)).map(({ name }) => name);
   const inWords = compact && called.length > 0;
   // null si el foco no está en el campo o hay texto elegido.
