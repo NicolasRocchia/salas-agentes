@@ -2,6 +2,12 @@
 
 Qué cambió en cada versión de Salas, escrito para quien la usa. La más nueva va arriba.
 
+## Sin publicar
+
+### Cambiado
+
+- En **Sumar agente**, el texto sobre cuánto gasta escuchar ya incluye la app de Claude: un chat actualizado espera ahí sin gastar uso, igual que en la terminal.
+
 ## 0.7.0 - 2026-12-21
 
 ### Agregado
