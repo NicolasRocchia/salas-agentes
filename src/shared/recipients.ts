@@ -15,9 +15,9 @@ export function mentionedIds(participants: Participant[], body: string): string[
 export function calledBy({ participants, rules }: Audience, { author, mentions, blind }: Summons): string[] {
   if (blind) return [];
   const sender = participants.find(({ id }) => id === author);
-  const forEveryone = sender?.adapter === 'human' && rules.responders === 'all';
-  // A un invitado le llega todo, también en silencio; lo que escribe no le da la palabra a ningún agente.
-  const calls = ({ id, guest, muted }: Participant) => guest || (!muted && !sender?.guest && (forEveryone || mentions.includes(id)));
+  const forEveryone = (sender?.adapter === 'human' || sender?.convenes === true) && rules.responders === 'all';
+  // A un invitado le llega todo, también en silencio. Lo que escribe da la palabra solo si el dueño de la sala se lo permitió, y nunca con una mención.
+  const calls = ({ id, guest, muted }: Participant) => guest || (!muted && (forEveryone || (!sender?.guest && mentions.includes(id))));
   return participants
     .filter((participant) => participant.adapter !== 'human' && participant.id !== author && calls(participant))
     .map(({ id }) => id);

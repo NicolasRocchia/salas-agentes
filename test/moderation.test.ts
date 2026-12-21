@@ -245,7 +245,7 @@ test('la API valida los controles y las reglas', async (t) => {
   assert.equal(await act('PATCH', 'agents/otro', { muted: true }), 404);
   assert.equal(await act('PATCH', 'rules', { maxAgentMessagesPerRound: 10 }), 200);
   assert.equal(await act('PATCH', 'rules', { maxAgentMessagesPerRound: 10 }), 200);
-  assert.deepEqual(current().rules, { responders: 'mentioned', maxAgentMessagesPerRound: 10, unlimited: false });
+  assert.deepEqual(current().rules, { responders: 'mentioned', maxAgentMessagesPerRound: 10, unlimited: false, metasalaLiftsLimit: false });
   assert.deepEqual(events('rules').map((event) => event.body), ['El máximo de mensajes de agentes antes de esperarte pasó de 6 a 10.']);
 });
 

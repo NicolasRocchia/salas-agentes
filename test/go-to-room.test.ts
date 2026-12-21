@@ -8,6 +8,7 @@ const room = (name: string, lastMessageSeq: number, fields: Partial<Room> = {}) 
     id: name,
     name,
     asks: [],
+    raises: [],
     participants: [],
     pendingChanges: 0,
     editor: null,

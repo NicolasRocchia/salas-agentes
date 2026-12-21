@@ -32,6 +32,8 @@ export function describeEvents(people: Person[], agentId: string, events: RoomEv
     ...(event.document && event.document),
     ...(event.body !== null && { [event.document ? 'reason' : 'body']: event.body }),
     ...(event.ask !== null && { ask: event.ask }),
+    ...(event.metasala && { metasala: { voice: event.metasala.voice, ...(event.metasala.own && { own: true }) } }),
+    ...((event.direct || event.raise?.request === null) && { direct: true }),
     ...(event.attachments.length > 0 && { attachments: event.attachments }),
     ...(event.mentions.length > 0 && {
       mentions: event.mentions.map((id) => byId.get(id)?.name ?? id),

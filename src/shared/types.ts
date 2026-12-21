@@ -21,6 +21,18 @@ export interface RoomRules {
   responders: 'mentioned' | 'all';
   maxAgentMessagesPerRound: number;
   unlimited: boolean;
+  // Lo que baja de la mesa y da la palabra vuelve a abrir lugar en la ronda, aunque estuviera llena.
+  metasalaLiftsLimit: boolean;
+}
+
+export interface MetasalaStatus {
+  role: 'host' | 'member';
+  connected: boolean;
+  problem: string | null;
+  // Solo para quien la creó: si las otras salas ya pueden llegar.
+  outlet: { ready: boolean; problem: string | null } | null;
+  // Solo para quien la creó: las salas que invitó y siguen pudiendo entrar.
+  voices: { id: string; name: string; joined: boolean }[];
 }
 
 export type Via = 'window' | 'other' | 'unknown';
@@ -43,6 +55,9 @@ export type EventType =
   | 'repo_apply'
   | 'repo_discard'
   | 'commit_request'
+  | 'raise'
+  | 'raise_request'
+  | 'raise_decline'
   | 'repo_commit'
   | 'run_request'
   | 'run_reject'
@@ -71,6 +86,7 @@ export interface Participant {
   readsRepo?: boolean;
   repoAllowed?: boolean;
   guest?: true;
+  convenes?: true;
 }
 
 export type Person = Pick<Participant, 'id' | 'name' | 'adapter' | 'guest'>;
@@ -120,6 +136,13 @@ export interface Ask {
   at: string;
 }
 
+export interface RaiseRequest {
+  seq: number;
+  agentId: string;
+  text: string;
+  at: string;
+}
+
 export interface FirstRoom {
   room: Room;
   agentName: string;
@@ -148,12 +171,18 @@ export interface Room {
   run: Run | null;
   proposal: CommitProposal | null;
   asks: Ask[];
+  // Desde qué evento la sala está en su mesa actual. Lo de una mesa anterior queda en el registro, pero no es parte de esta.
+  linkedSince: number | null;
+  spokesperson: string | null;
+  raises: RaiseRequest[];
   repoVersion: number;
   pendingChanges: number;
   documentVersion: number;
   lastMessageSeq: number;
   lastMentionSeq: number;
   createdAt: string;
+  // La guarda esta PC, pero no es una sala más de la lista: cada sala privada la ve a través de su participante.
+  metasala?: true;
 }
 
 export type ImageMime = 'image/png' | 'image/jpeg' | 'image/webp' | 'image/gif';
@@ -184,6 +213,12 @@ export interface RoomEvent {
   ask: string | null;
   via: Via | null;
   readsRepo: boolean;
+  // Bajó de la mesa: voice es la sala que lo dijo. Si es el eco de algo que mandó esta sala, echoOf es ese raise.
+  metasala: { voice: string; own: boolean; echoOf: number | null } | null;
+  // Quien lo mandó dice que lo escribió la persona de su sala. La app solo lo comprueba en el eco de lo propio.
+  direct: boolean;
+  // Lo que esta sala manda a la mesa: request es la propuesta aprobada, o null si lo escribió la persona.
+  raise: { request: number | null } | null;
   createdAt: string;
 }
 

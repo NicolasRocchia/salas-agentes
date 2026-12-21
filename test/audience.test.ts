@@ -64,7 +64,7 @@ test('en poco lugar nombra a los primeros y cuenta el resto', () => {
 test('cada nombre explica por qué le das la palabra', () => {
   const said = (over: Partial<Parameters<typeof describeChip>[0]>, responders: 'all' | 'mentioned' = 'mentioned') =>
     describeChip({
-      room: { rules: { responders, maxAgentMessagesPerRound: 6, unlimited: false } },
+      room: { rules: { responders, maxAgentMessagesPerRound: 6, unlimited: false, metasalaLiftsLimit: false } },
       agent: { name: 'Ana', adapter: 'codex', muted: false }, mentioned: false, blind: false, anyMentioned: false, ...over,
     });
   assert.equal(said({}), 'Darle la palabra a Ana. También podés escribir @Ana');

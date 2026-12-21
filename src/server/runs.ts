@@ -83,6 +83,8 @@ export class Runs {
       requireNotBlind(turn);
       if (turn.answered || turn.passed) throw new RequestError(409, 'Ya terminaste este turno: no se pidió.');
       if (room.editor !== turn.agentId) throw new RequestError(409, 'Solo quien edita el repo puede pedir una corrida.');
+      const outside = this.#rooms.outsideTextReason(room.id);
+      if (outside) throw new RequestError(409, `${outside}: no se pidió.`);
       if (!command || command.length > MAX_COMMAND_CHARS || !isUnambiguous(command)) {
         throw new RequestError(409, `El comando tiene que ir en una sola línea, sin caracteres invisibles ni espacios especiales, y con hasta ${MAX_COMMAND_CHARS} caracteres.`);
       }

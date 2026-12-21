@@ -14,6 +14,8 @@ import { Changes } from './changes.ts';
 import { openDatabase, type VersionHelp } from './db.ts';
 import { Documents } from './documents.ts';
 import { Invitations } from './invitations.ts';
+import { Door } from './door.ts';
+import { Metasalas } from './metasalas.ts';
 import { Moderator } from './moderator.ts';
 import { Connections, nativeConnectionsIO } from './connections.ts';
 import { createChatLauncher } from './open-chat.ts';
@@ -21,6 +23,7 @@ import { projectRoot } from './paths.ts';
 import { createRemoteApp, type RemoteOptions } from './remote.ts';
 import { Rooms } from './rooms.ts';
 import { Runs } from './runs.ts';
+import { Tunnel, type Outlet } from './tunnel.ts';
 import { createUpdateCheck } from './update.ts';
 
 // Fuera de salas-data: ahí, los módulos que le falten al repo se tomarían del node_modules de esta app.
@@ -41,6 +44,7 @@ interface ServerOptions {
   versionHelp?: VersionHelp;
   appVersion?: string;
   alertLevels?: AlertLevels;
+  tunnel?: (port: number) => Outlet;
 }
 
 const hostsOf = (port: number) => [`${HOST}:${port}`, `localhost:${port}`];
@@ -63,7 +67,7 @@ async function openRemote(shared: Omit<RemoteOptions, 'allowedHosts'>, port: num
   return remote;
 }
 
-export async function startServer({ dataDir, port, remotePort, extraPorts = [], pickFolder, openLocalChats = false, windowKey, versionHelp, appVersion, alertLevels }: ServerOptions) {
+export async function startServer({ dataDir, port, remotePort, extraPorts = [], pickFolder, openLocalChats = false, windowKey, versionHelp, appVersion, alertLevels, tunnel = (publicPort) => new Tunnel({ port: publicPort }) }: ServerOptions) {
   // Antes de abrir la base: migrarla rompería otra copia de la app, más vieja, que siga abierta.
   await requireFreePort(port);
   mkdirSync(dataDir, { recursive: true });
@@ -82,8 +86,15 @@ export async function startServer({ dataDir, port, remotePort, extraPorts = [], 
     mcpUrl: localMcpUrl,
   });
   const shared = { agents: new Agents(db), rooms, documents, changes, runs, invitations: new Invitations() };
+  const metasalas: Metasalas = new Metasalas({
+    db,
+    agents: shared.agents,
+    rooms,
+    outlet: new Door({ remote: shared, tunnel, isVoice: (agentId) => metasalas.isVoice(agentId) }),
+  });
   const app = await createApp({
     ...shared,
+    metasalas,
     moderator,
     allowedHosts: [port, ...extraPorts].flatMap(hostsOf),
     webDir: join(projectRoot, 'dist/web'),
@@ -104,10 +115,12 @@ export async function startServer({ dataDir, port, remotePort, extraPorts = [], 
     throw error;
   }
   const remote = remotePort === undefined ? null : await openRemote(shared, remotePort);
+  metasalas.start();
 
   return {
     rooms,
     close: async () => {
+      await metasalas.close();
       await remote?.close();
       await app.close();
       db.close();

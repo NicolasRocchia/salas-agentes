@@ -27,6 +27,7 @@ import type { Documents } from './documents.ts';
 import { RequestError } from './errors.ts';
 import { createFirstRoom } from './first-room.ts';
 import { Invitations } from './invitations.ts';
+import type { Metasalas } from './metasalas.ts';
 import type { InvitationStatus } from '../shared/invitations.ts';
 import { createMcpEndpoint } from './mcp.ts';
 import type { OpenChat } from './open-chat.ts';
@@ -35,7 +36,7 @@ import { requireGitFolder } from './git.ts';
 import type { Moderator } from './moderator.ts';
 import { RepoEditor } from './repo-edit.ts';
 import { Repos } from './repo.ts';
-import type { Rooms } from './rooms.ts';
+import { MAX_RAISE_CHARS, METASALA_ENTRY, type Rooms } from './rooms.ts';
 import type { Runs } from './runs.ts';
 import type { UpdateCheck } from './update.ts';
 
@@ -58,6 +59,7 @@ interface AppOptions {
   invitations?: Invitations;
   connections?: Connections;
   alertLevels?: AlertLevels;
+  metasalas?: Metasalas;
 }
 
 const READ_METHODS = new Set(['GET', 'HEAD']);
@@ -85,7 +87,7 @@ function parseClientMessage(raw: string): ClientMessage | null {
 }
 
 export async function createApp(options: AppOptions): Promise<FastifyInstance> {
-  const { agents, rooms, documents, changes, runs, moderator, allowedHosts, webDir, pickFolder, openChat, localMcpUrl, windowKey, updateCheck, connections, alertLevels } = options;
+  const { agents, rooms, documents, changes, runs, moderator, allowedHosts, webDir, pickFolder, openChat, localMcpUrl, windowKey, updateCheck, connections, alertLevels, metasalas } = options;
   const app = Fastify({ forceCloseConnections: true });
   const invitations = options.invitations ?? new Invitations();
   const hosts = new Set(allowedHosts);
@@ -143,18 +145,18 @@ export async function createApp(options: AppOptions): Promise<FastifyInstance> {
     },
   );
 
-  app.post<{ Body: { name: string } }>(
+  app.post<{ Body: { name: string; metasala?: boolean } }>(
     '/api/rooms',
     {
       schema: {
         body: {
           type: 'object',
           required: ['name'],
-          properties: { name: { type: 'string', maxLength: 80, pattern: '\\S' } },
+          properties: { name: { type: 'string', maxLength: 80, pattern: '\\S' }, metasala: { type: 'boolean' } },
         },
       },
     },
-    async (request, reply) => reply.code(201).send(rooms.create(request.body.name.trim())),
+    async (request, reply) => reply.code(201).send(rooms.create(request.body.name.trim(), undefined, request.body.metasala === true)),
   );
 
   app.put<{ Params: { id: string }; Body: { name: string } }>(
@@ -223,6 +225,105 @@ export async function createApp(options: AppOptions): Promise<FastifyInstance> {
         ...(attachments.length > 0 && { attachments }),
       });
       return reply.code(created ? 201 : 200).send(event);
+    },
+  );
+
+  // Lo que sale de esta PC hacia otras personas lo decide la persona. Un agente con consola puede llamar a esta API,
+  // pero no tiene la clave de la ventana; sin ventana (la app corrida desde el código) no hay con qué distinguirlos.
+  const requireWindow = (request: FastifyRequest) => {
+    if (viaOf(request, windowKey) === 'other') throw new RequestError(403, 'Eso se hace desde la ventana de Salas.');
+  };
+
+  if (metasalas) {
+    app.get<{ Params: { id: string } }>('/api/rooms/:id/metasala', async (request) => ({ status: metasalas.status(rooms.find(request.params.id).id) }));
+
+    app.post<{ Params: { id: string } }>('/api/rooms/:id/metasala', async (request) => {
+      requireWindow(request);
+      return { status: metasalas.create(rooms.find(request.params.id).id) };
+    });
+
+    app.delete<{ Params: { id: string } }>('/api/rooms/:id/metasala', async (request) => {
+      requireWindow(request);
+      metasalas.leave(rooms.find(request.params.id).id);
+      return { status: null };
+    });
+
+    app.post<{ Params: { id: string }; Body: { name: string } | { voiceId: string } }>(
+      '/api/rooms/:id/metasala/invitations',
+      {
+        schema: {
+          body: {
+            type: 'object',
+            additionalProperties: false,
+            oneOf: [{ required: ['name'] }, { required: ['voiceId'] }],
+            properties: { name: { type: 'string', minLength: 1, maxLength: 80 }, voiceId: { type: 'string', minLength: 1, maxLength: 64 } },
+          },
+        },
+      },
+      async (request) => {
+        requireWindow(request);
+        return metasalas.invite(rooms.find(request.params.id).id, request.body);
+      },
+    );
+
+    app.delete<{ Params: { id: string; voiceId: string } }>('/api/rooms/:id/metasala/voices/:voiceId', async (request) => {
+      requireWindow(request);
+      return { status: metasalas.removeVoice(rooms.find(request.params.id).id, request.params.voiceId) };
+    });
+
+    app.post<{ Params: { id: string }; Body: { code: string } }>(
+      '/api/rooms/:id/metasala/join',
+      { schema: { body: { type: 'object', required: ['code'], additionalProperties: false, properties: { code: { type: 'string', minLength: 1, maxLength: 2000 } } } } },
+      async (request) => {
+        requireWindow(request);
+        return { status: await metasalas.join(rooms.find(request.params.id).id, request.body.code) };
+      },
+    );
+  }
+
+  app.post<{ Params: { id: string }; Body: { body?: string; request?: number; clientId: string } }>(
+    '/api/rooms/:id/raises',
+    {
+      schema: {
+        body: {
+          type: 'object',
+          required: ['clientId'],
+          additionalProperties: false,
+          oneOf: [{ required: ['body'] }, { required: ['request'] }],
+          properties: {
+            body: { type: 'string', maxLength: MAX_RAISE_CHARS },
+            request: { type: 'integer', minimum: 1 },
+            clientId: { type: 'string', minLength: 1, maxLength: 64 },
+          },
+        },
+      },
+    },
+    async (request, reply) => {
+      requireWindow(request);
+      const { event, created } = rooms.raise(request.params.id, request.body);
+      return reply.code(created ? 201 : 200).send(event);
+    },
+  );
+
+  app.delete<{ Params: { id: string; request: number } }>(
+    '/api/rooms/:id/raises/:request',
+    { schema: { params: { type: 'object', properties: { request: { type: 'integer', minimum: 1 } } } } },
+    async (request) => {
+      requireWindow(request);
+      const { id } = rooms.find(request.params.id);
+      rooms.declineRaise(id, request.params.request);
+      return rooms.find(id);
+    },
+  );
+
+  app.put<{ Params: { id: string }; Body: { agentId: string | null } }>(
+    '/api/rooms/:id/spokesperson',
+    { schema: { body: { type: 'object', required: ['agentId'], additionalProperties: false, properties: { agentId: { type: ['string', 'null'] } } } } },
+    async (request) => {
+      requireWindow(request);
+      const { id } = rooms.find(request.params.id);
+      rooms.setSpokesperson(id, request.body.agentId);
+      return rooms.find(id);
     },
   );
 
@@ -423,7 +524,8 @@ export async function createApp(options: AppOptions): Promise<FastifyInstance> {
       },
     },
     async (request) => {
-      const { id } = rooms.find(request.params.id);
+      const { id, metasala } = rooms.find(request.params.id);
+      if (metasala) throw new RequestError(409, METASALA_ENTRY);
       const { name, adapter, model } = request.body;
       await moderator.requireAvailable(adapter);
       rooms.join(id, agents.ensureManaged(name, adapter, model));
@@ -432,7 +534,8 @@ export async function createApp(options: AppOptions): Promise<FastifyInstance> {
   );
 
   app.post<{ Params: { id: string } }>('/api/rooms/:id/stop', async (request) => {
-    const { id } = rooms.find(request.params.id);
+    const { id, metasala } = rooms.find(request.params.id);
+    if (metasala) throw new RequestError(409, 'Una mesa no se detiene, porque solo la persona podría reanudarla y ahí no escribe. Pausala.');
     moderator.stop(id);
     return rooms.find(id);
   });
@@ -488,7 +591,10 @@ export async function createApp(options: AppOptions): Promise<FastifyInstance> {
   );
 
   app.delete<{ Params: { id: string; agentId: string } }>('/api/rooms/:id/agents/:agentId', async (request) => {
-    const { id } = rooms.find(request.params.id);
+    const { id, metasala, participants } = rooms.find(request.params.id);
+    if (metasala) throw new RequestError(409, 'Las salas de una mesa se quitan desde «Mesa».');
+    // Quitar al participante de la mesa es salir de ella.
+    if (participants.some((agent) => agent.id === request.params.agentId && agent.convenes)) requireWindow(request);
     moderator.removeAgent(id, request.params.agentId);
     return rooms.find(id);
   });
@@ -504,6 +610,7 @@ export async function createApp(options: AppOptions): Promise<FastifyInstance> {
             responders: { enum: ['mentioned', 'all'] },
             maxAgentMessagesPerRound: { type: 'integer', minimum: 1, maximum: MAX_MESSAGES_PER_ROUND },
             unlimited: { type: 'boolean' },
+            metasalaLiftsLimit: { type: 'boolean' },
           },
         },
       },

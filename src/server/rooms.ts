@@ -7,7 +7,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdirSync, rmdirSync } from 'node:fs';
 import { join } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
-import { MAX_MESSAGE_CHARS, type Ask, type BlindState, type EventType, type Participant, type Person, type Room, type RoomEvent, type RoomRules, type RoomStatus, type Run, type Via } from '../shared/types.ts';
+import { MAX_MESSAGE_CHARS, type Ask, type BlindState, type EventType, type Participant, type Person, type RaiseRequest, type Room, type RoomEvent, type RoomRules, type RoomStatus, type Run, type Via } from '../shared/types.ts';
 import { HUMAN_ID, SYSTEM_ID, transaction } from './db.ts';
 import { RequestError } from './errors.ts';
 import { mentionedKeys, nameKey } from '../shared/names.ts';
@@ -83,6 +83,13 @@ export interface Page {
   hasMore: boolean;
 }
 
+export interface Outside {
+  voice?: string;
+  direct?: boolean;
+  own?: boolean;
+  quiet?: boolean;
+}
+
 interface NewMessage {
   roomId: string;
   author: string;
@@ -92,14 +99,16 @@ interface NewMessage {
   blind?: boolean;
   attachments?: string[];
   ask?: string;
+  outside?: Outside;
 }
 
 const withAsk = <T extends { ask?: string }>(message: T): T =>
   message.ask === undefined ? message : { ...message, ask: normalizeAsk(message.ask) };
 
+export const CLIENT_ID_REUSED = 'Ese client_id ya se usó con otro mensaje.';
 const CUT_NOTE = '\n\n(La app cortó este mensaje: era más largo de lo que entra en uno.)';
 const CUT_MENTION = /@[\p{L}\p{N}_-]*$/u;
-const withinLimit = (body: string) =>
+export const withinLimit = (body: string) =>
   body.length <= MAX_MESSAGE_CHARS
     ? body
     : body.slice(0, MAX_MESSAGE_CHARS - CUT_NOTE.length).replace(CUT_MENTION, '') + CUT_NOTE;
@@ -127,13 +136,14 @@ const DEFAULT_RULES: RoomRules = {
   responders: 'all',
   maxAgentMessagesPerRound: 6,
   unlimited: false,
+  metasalaLiftsLimit: false,
 };
 
 const MAX_ACCEPTED_COMMANDS = 3;
 const MAX_EXTERNALS = 10;
 
 const SELECT_ROOM = `
-  SELECT id, name, status, paused, rules, repo, editor, repo_version AS repoVersion,
+  SELECT id, name, status, paused, rules, repo, editor, spokesperson, repo_version AS repoVersion, meta,
          (SELECT COUNT(*) FROM repo_changes WHERE room_id = rooms.id) AS pendingChanges, created_at AS createdAt,
          CASE WHEN commit_version = repo_version THEN commit_message END AS commitMessage,
          (SELECT name FROM agents WHERE id = commit_by) AS commitBy
@@ -150,14 +160,24 @@ const SELECT_EVENT = `
 const FOR_AGENTS = `e.type NOT IN ('turn_start', 'turn_end', 'error', 'repo_edit', 'run_start')`;
 const NOT_CALLED = 'Nadie te convocó desde el último mensaje de la persona. Esperá a que te mencionen';
 const LIMIT_REACHED = 'Los agentes llegaron al tope de la ronda y la sala espera a la persona';
+export const METASALA_ENTRY = 'A una mesa se entra con una credencial de invitado.';
+const NO_METASALA = 'Esta sala no pertenece a una mesa.';
+const NO_OPEN_RAISE = 'Esa propuesta ya no está pendiente: se mandó o se descartó.';
+const NOT_SPOKESPERSON = 'No sos el vocero de esta sala: la persona no te eligió para proponer textos para la mesa. No se propuso.';
+const NOT_OWN = 'Eso no es algo que esta sala haya mandado a la mesa y esté esperando volver.';
+const RAISE_REQUESTS_PER_ROUND = 3;
+export const MAX_RAISE_CHARS = 20_000;
+const OUTSIDE_TEXT = 'Llegó un mensaje de otra sala después del último de la persona. Podés opinar; para modificar algo, esperá a que ella escriba';
+// Pasar no gasta lugares de la ronda: sin este cupo, otra sala podría lanzar turnos sin fin.
+const GUEST_CALLS_PER_ROUND = 3;
 // Una pausa o un cambio de regla no justifican que un agente externo gaste un turno en leerlos.
 const WAKES_AGENTS = `e.type IN ('message', 'join')`;
 
-type EventRow = Omit<RoomEvent, 'mentions' | 'attachments' | 'document' | 'turn' | 'blind' | 'unsent' | 'repoFiles' | 'repoChanged' | 'called' | 'ask' | 'via'> & { meta: string | null };
+type EventRow = Omit<RoomEvent, 'mentions' | 'attachments' | 'document' | 'turn' | 'blind' | 'unsent' | 'repoFiles' | 'repoChanged' | 'called' | 'ask' | 'via' | 'metasala' | 'direct' | 'raise'> & { meta: string | null };
 
 function toEvent(row: unknown): RoomEvent {
   const { meta, ...event } = row as EventRow;
-  const { mentions = [], attachments = [], version, section, turnId, agent, blind, unsent, repoFiles = [], repoChanged = [], called = [], ask = null, via = null, readsRepo = false } = JSON.parse(meta ?? '{}');
+  const { mentions = [], attachments = [], version, section, turnId, agent, blind, unsent, repoFiles = [], repoChanged = [], called = [], ask = null, via = null, readsRepo = false, outside, direct, request = null } = JSON.parse(meta ?? '{}');
   return {
     ...event,
     mentions,
@@ -172,6 +192,9 @@ function toEvent(row: unknown): RoomEvent {
     ask,
     via,
     readsRepo,
+    metasala: outside ? { voice: outside.voice ?? event.authorName, own: outside.echoOf !== undefined, echoOf: outside.echoOf ?? null } : null,
+    direct: Boolean(direct),
+    raise: event.type === 'raise' ? { request } : null,
   };
 }
 
@@ -230,6 +253,13 @@ function describeRules(before: RoomRules, after: RoomRules): string {
         : `Volvió el tope: la sala te espera después de ${max} ${max === 1 ? 'mensaje' : 'mensajes'} de agentes.`,
     );
   }
+  if (before.metasalaLiftsLimit !== after.metasalaLiftsLimit) {
+    changes.push(
+      after.metasalaLiftsLimit
+        ? 'Con la ronda llena, los agentes igual responden a lo que baje de la mesa.'
+        : 'Con la ronda llena, los agentes esperan a que escribas para responder a lo que baje de la mesa.',
+    );
+  }
   if (before.maxAgentMessagesPerRound !== after.maxAgentMessagesPerRound && !limitBack) {
     const later = after.unlimited ? ', para cuando vuelvas a poner el tope' : '';
     changes.push(`El máximo de mensajes de agentes antes de esperarte pasó de ${before.maxAgentMessagesPerRound} a ${after.maxAgentMessagesPerRound}${later}.`);
@@ -282,10 +312,12 @@ export class Rooms {
     return rows.map((row) => this.#toRoom(row));
   }
 
-  find(reference: string): Room {
-    const rooms = this.list();
-    const byId = rooms.find((room) => room.id === reference);
+  // Con listedOnly, una mesa se encuentra solo por su id: su nombre no se le muestra a quien no la ve en la lista.
+  find(reference: string, listedOnly = false): Room {
+    const all = this.list();
+    const byId = all.find((room) => room.id === reference);
     if (byId) return byId;
+    const rooms = listedOnly ? all.filter(({ metasala }) => !metasala) : all;
     const byName = rooms.filter((room) => nameKey(room.name) === nameKey(reference));
     if (byName.length === 1) return byName[0]!;
 
@@ -308,14 +340,15 @@ export class Rooms {
       const options = named.map(({ name, id }) => `- ${name} (${id})`);
       throw new RequestError(409, ['Ese nombre es o fue de varias salas en las que entraste: usá el id.', ...options].join('\n'));
     }
-    return this.find(reference);
+    return this.find(reference, true);
   }
 
   workdir(roomId: string): string {
     return this.#db.prepare('SELECT workdir FROM rooms WHERE id = ?').get(roomId)!.workdir as string;
   }
 
-  create(name: string, firstAgent?: () => string): Room {
+  create(name: string, firstAgent?: () => string, metasala = false): Room {
+    if (metasala && firstAgent) throw new RequestError(409, METASALA_ENTRY);
     const id = randomUUID();
     const workdir = join(this.#workdirRoot, id);
     mkdirSync(workdir, { recursive: true });
@@ -324,8 +357,8 @@ export class Rooms {
     try {
       created = transaction(this.#db, () => {
         this.#db
-          .prepare('INSERT INTO rooms (id, name, rules, workdir, created_at) VALUES (?, ?, ?, ?, ?)')
-          .run(id, name, JSON.stringify(DEFAULT_RULES), workdir, new Date().toISOString());
+          .prepare('INSERT INTO rooms (id, name, rules, workdir, created_at, meta) VALUES (?, ?, ?, ?, ?, ?)')
+          .run(id, name, JSON.stringify(DEFAULT_RULES), workdir, new Date().toISOString(), Number(metasala));
         const joined = [this.#addParticipant(id, HUMAN_ID)];
         if (firstAgent) joined.push(this.#addParticipant(id, firstAgent()));
         return { room: this.#requireRoom(id), events: joined };
@@ -375,6 +408,7 @@ export class Rooms {
         .prepare('UPDATE room_agents SET present = 0, session_id = NULL WHERE room_id = ? AND agent_id = ?')
         .run(roomId, agentId);
       this.#db.prepare('UPDATE rooms SET editor = NULL WHERE id = ? AND editor = ?').run(roomId, agentId);
+      this.#db.prepare('UPDATE rooms SET spokesperson = NULL WHERE id = ? AND (spokesperson = ? OR ?)').run(roomId, agentId, Number(agent.convenes === true));
       this.#db
         .prepare(`UPDATE repo_runs SET state = 'withdrawn' WHERE room_id = ? AND requested_by = ? AND state = 'pending'`)
         .run(roomId, agentId);
@@ -470,16 +504,35 @@ export class Rooms {
       const previous = message.clientId && this.#findByClientId(message, message.clientId);
       if (previous) {
         const sameImages = String(previous.attachments.map(({ id }) => id)) === String(message.attachments ?? []);
-        if (previous.body !== message.body || previous.blind !== Boolean(message.blind) || previous.ask !== (message.ask ?? null) || !sameImages) {
-          throw new RequestError(409, 'Ese client_id ya se usó con otro mensaje.');
+        const { voice, own, direct } = message.outside ?? {};
+        const sameOrigin =
+          (previous.metasala?.voice ?? undefined) === (voice ?? (own ? previous.authorName : undefined))
+          && Boolean(previous.metasala?.own) === Boolean(own)
+          && (own || previous.direct === Boolean(direct));
+        if (previous.type !== 'message' || previous.body !== message.body || previous.blind !== Boolean(message.blind) || previous.ask !== (message.ask ?? null) || !sameImages || !sameOrigin) {
+          throw new RequestError(409, CLIENT_ID_REUSED);
         }
         return { event: previous, created: false };
+      }
+      if (room.metasala && message.author === HUMAN_ID) {
+        throw new RequestError(409, 'En una mesa no se escribe: se le habla desde la sala que pertenece a ella.');
       }
       const rejection = message.author !== HUMAN_ID && this.#rejectAgent(room, message.author);
       if (rejection) return rejection;
       const ids = message.attachments ?? [];
       const attached = this.attachments.claim(room.id, message.author, ids);
-      const fromGuest = room.participants.some(({ id, guest }) => id === message.author && guest);
+      const sender = room.participants.find(({ id }) => id === message.author);
+      const fromGuest = sender?.guest === true;
+      const claimed = fromGuest ? message.outside : undefined;
+      if ((claimed?.voice !== undefined || claimed?.own || claimed?.quiet) && !sender?.convenes) {
+        throw new RequestError(409, 'Solo el participante que representa a la mesa puede decir de qué sala viene un mensaje.');
+      }
+      // Que algo es el eco de lo propio no se le cree al que lo dice: tiene que ser, palabra por palabra, algo que esta sala mandó y todavía no volvió.
+      const echoed = claimed?.own ? this.#pendingRaise(room, message.body) : undefined;
+      if (claimed?.own && !echoed) throw new RequestError(409, NOT_OWN);
+      const fromAbove = claimed?.voice !== undefined || echoed !== undefined;
+      const outside = fromAbove ? { ...(claimed?.voice !== undefined && { voice: claimed.voice }), ...(echoed && { echoOf: echoed.seq }) } : undefined;
+      const direct = echoed ? echoed.raise!.request === null : Boolean(claimed?.direct);
       // Lo que llega de otra sala entra como texto: una mención suya no señala a nadie.
       const mentions = fromGuest ? [] : this.#resolveMentions(room.participants, message);
       if (message.author === HUMAN_ID && (room.status === 'limit' || room.status === 'stopped')) {
@@ -490,7 +543,17 @@ export class Rooms {
       const convened = message.blind ? this.#convene(started.newRound ? { ...room, queue: [] } : room, mentions) : null;
       const duringBlind = round !== undefined && isBusy(round);
       if (round && !duringBlind) started.closing = this.#insertBlindEnd(room, round, convened !== null);
-      const called = calledBy(room, { author: message.author, mentions, blind: convened !== null });
+      const isGuest = (id: string) => room.participants.some((participant) => participant.id === id && participant.guest);
+      const reached = calledBy(room, { author: message.author, mentions, blind: convened !== null });
+      // Lo que baja de la mesa es para esta sala y no para otro invitado. El eco de lo propio no le da la palabra a nadie.
+      const everyone = echoed || claimed?.quiet ? [] : sender?.convenes ? reached.filter((id) => !isGuest(id)) : reached;
+      const givesFloor = fromGuest && everyone.some((id) => !isGuest(id));
+      const spent = givesFloor && this.#guestCallsInRound(room.id) >= GUEST_CALLS_PER_ROUND;
+      const called = spent ? everyone.filter(isGuest) : everyone;
+      // No abre una ronda: los cupos, el freno a las modificaciones y las convocatorias de otra sala siguen contando desde la persona.
+      if (givesFloor && !spent && room.rules.metasalaLiftsLimit && room.status === 'limit') {
+        this.#setStatus(room.id, room.turn ? 'running' : 'idle');
+      }
       const wakes = started.newRound && !convened ? this.#freedByNewRound(room, called) : [];
       const event = this.#insertEvent({
         ...message,
@@ -500,6 +563,9 @@ export class Rooms {
           ...(convened && { blind: true }),
           ...(duringBlind && { duringBlind }),
           called,
+          ...(givesFloor && !spent && { guestCall: true }),
+          ...(outside && { outside }),
+          ...(direct && { direct: true }),
           ...(wakes.length > 0 && { wakes }),
           ...(message.ask && { ask: message.ask }),
           ...(attached.length > 0 && { attachments: attached }),
@@ -630,9 +696,9 @@ export class Rooms {
     if (room.paused) return 'La sala está en pausa';
     const participant = room.participants.find(({ id }) => id === agentId);
     if (participant?.muted) return 'Estás en silencio en esta sala';
+    if (room.status === 'stopped') return 'La sala está detenida hasta que escriba la persona';
     // Un invitado no es un agente: no espera que lo convoquen ni gasta lugares de la ronda.
     if (participant?.guest) return inBlind ? 'Hay una ronda a ciegas en curso' : null;
-    if (room.status === 'stopped') return 'La sala está detenida hasta que escriba la persona';
     if (inBlind) return 'Hay una ronda a ciegas en curso';
     if (!this.#mayAnswer(room.id, agentId, { upTo: Number.MAX_SAFE_INTEGER })) return NOT_CALLED;
     return room.status === 'limit' || roundIsFull(room) ? LIMIT_REACHED : null;
@@ -1118,8 +1184,150 @@ export class Rooms {
     if (!agent.readsRepo) return 'No tenés habilitada la lectura del repo. Pedísela a la persona con send.';
     if (use === 'read') return null;
     if (room.editor !== agentId) return 'No podés editar el repo: la persona no te eligió para eso.';
-    const blocked = this.blockedReason(room, agentId);
+    const blocked = this.blockedReason(room, agentId) ?? this.outsideTextReason(roomId);
     return blocked && `${blocked}: no se guardó. Podés seguir leyendo.`;
+  }
+
+  // Con texto de un tercero en la ronda, los agentes opinan pero no modifican nada hasta que escriba la persona.
+  outsideTextReason(roomId: string): string | null {
+    const found = this.#db
+      .prepare(
+        `SELECT 1 FROM events e JOIN agents a ON a.id = e.author
+         WHERE e.room_id = ? AND e.type = 'message' AND e.seq > ? AND a.guest_room IS NOT NULL
+           AND json_extract(e.meta, '$.outside.echoOf') IS NULL LIMIT 1`,
+      )
+      .get(roomId, this.#roundStart(roomId));
+    return found ? OUTSIDE_TEXT : null;
+  }
+
+  #guestCallsInRound(roomId: string): number {
+    const row = this.#db
+      .prepare(`SELECT COUNT(*) AS total FROM events WHERE room_id = ? AND type = 'message' AND seq > ? AND json_extract(meta, '$.guestCall') = 1`)
+      .get(roomId, this.#roundStart(roomId));
+    return row!.total as number;
+  }
+
+  #requireLink({ participants, metasala }: Room): Participant {
+    const link = participants.find(({ convenes }) => convenes);
+    if (!link || metasala) throw new RequestError(409, NO_METASALA);
+    return link;
+  }
+
+  #pendingRaise({ id, linkedSince }: Room, body: string): RoomEvent | undefined {
+    const row = this.#db
+      .prepare(
+        `${SELECT_EVENT} WHERE e.room_id = ? AND e.type = 'raise' AND e.body = ? AND e.seq > ?
+           AND NOT EXISTS (SELECT 1 FROM events o WHERE o.room_id = e.room_id AND json_extract(o.meta, '$.outside.echoOf') = e.seq)
+         ORDER BY e.seq LIMIT 1`,
+      )
+      .get(id, body, linkedSince ?? 0);
+    return row && toEvent(row);
+  }
+
+  // Por quién lo escribió y no por quién sigue en la sala: quitar el vínculo no deja a la vista lo que bajó.
+  isFromMetasala({ author, metasala }: RoomEvent): boolean {
+    return metasala != null || this.#db.prepare('SELECT guest_convenes AS convenes FROM agents WHERE id = ?').get(author)?.convenes === 1;
+  }
+
+  setSpokesperson(roomId: string, agentId: string | null): void {
+    this.change(roomId, (room) => {
+      this.#requireLink(room);
+      if (room.spokesperson === agentId) return null;
+      const agent = room.participants.find(({ id }) => id === agentId);
+      if (agentId !== null && (!agent || agent.adapter === 'human' || agent.guest)) {
+        throw new RequestError(400, 'El vocero tiene que ser un agente de esta sala.');
+      }
+      this.#db.prepare('UPDATE rooms SET spokesperson = ? WHERE id = ?').run(agentId, roomId);
+      for (const id of [room.spokesperson, agentId]) if (id) this.saveSession(roomId, id, null);
+      const dropped = room.raises.length === 0 ? '' : room.raises.length === 1 ? ' La propuesta que estaba pendiente quedó descartada.' : ' Las propuestas que estaban pendientes quedaron descartadas.';
+      return {
+        type: 'rules',
+        author: HUMAN_ID,
+        body: `${
+          agent
+            ? `${agent.name} es el vocero: propone textos para la mesa. Nada sube sin que lo mandes vos.`
+            : 'La sala no tiene vocero: a la mesa solo sube lo que escribís vos.'
+        }${dropped}`,
+        details: { spokesperson: true },
+      };
+    });
+  }
+
+  // Solo las del vocero de ahora, y de cuando ya lo era: cambiarlo o quitarlo deja sin efecto lo que había propuesto el anterior.
+  #openRaises(roomId: string, since: number, spokesperson: string | null): RaiseRequest[] {
+    if (spokesperson === null) return [];
+    const named = this.#db
+      .prepare(`SELECT MAX(seq) AS seq FROM events WHERE room_id = ? AND type = 'rules' AND json_extract(meta, '$.spokesperson') = 1`)
+      .get(roomId)!.seq as number | null;
+    return this.#db
+      .prepare(
+        `SELECT e.seq, e.author AS agentId, e.body AS text, e.created_at AS at FROM events e
+         WHERE e.room_id = ? AND e.type = 'raise_request' AND e.seq > ? AND e.author = ?
+           AND NOT EXISTS (SELECT 1 FROM events o WHERE o.room_id = e.room_id AND o.type IN ('raise', 'raise_decline') AND json_extract(o.meta, '$.request') = e.seq)
+         ORDER BY e.seq`,
+      )
+      .all(roomId, Math.max(since, named ?? 0), spokesperson) as unknown as RaiseRequest[];
+  }
+
+  declineRaise(roomId: string, request: number): void {
+    this.change(roomId, (room) => {
+      const proposal = room.raises.find(({ seq }) => seq === request);
+      if (!proposal) throw new RequestError(404, NO_OPEN_RAISE);
+      const name = room.participants.find(({ id }) => id === proposal.agentId)?.name ?? 'un agente';
+      return { type: 'raise_decline', author: HUMAN_ID, body: `Descartaste la propuesta de ${name} para la mesa.`, details: { request } };
+    });
+  }
+
+  proposeRaise(roomId: string, agentId: string, text: string, turnId?: string): RoomEvent {
+    const body = text.trim();
+    if (!body || body.length > MAX_RAISE_CHARS) throw new RequestError(400, `Una propuesta lleva texto, de hasta ${MAX_RAISE_CHARS} caracteres.`);
+    return this.change(roomId, (room) => {
+      this.#requireLink(room);
+      if (room.spokesperson !== agentId) throw new RequestError(409, NOT_SPOKESPERSON);
+      const made = this.#db
+        .prepare(`SELECT COUNT(*) AS total FROM events WHERE room_id = ? AND type = 'raise_request' AND author = ? AND seq > ?`)
+        .get(room.id, agentId, this.#roundStart(room.id))!.total as number;
+      if (made >= RAISE_REQUESTS_PER_ROUND) {
+        throw new RequestError(409, `Ya propusiste ${RAISE_REQUESTS_PER_ROUND} textos para la mesa desde el último mensaje de la persona: no se propuso.`);
+      }
+      return { type: 'raise_request', author: agentId, body, details: { ...(turnId && { turnId }) } };
+    })!;
+  }
+
+  // Sube lo que escribe la persona o la propuesta que aprueba, con su texto exacto. Lo lleva el puente, que lee la sala como su participante.
+  raise(roomId: string, sent: { body?: string; request?: number; clientId: string }): { event: RoomEvent; created: boolean } {
+    const result = transaction(this.#db, () => {
+      const room = this.#requireRoom(roomId);
+      const link = this.#requireLink(room);
+      const previous = this.#findByClientId({ roomId: room.id, author: HUMAN_ID, body: '' }, sent.clientId);
+      if (previous) {
+        if (previous.type !== 'raise' || previous.raise?.request !== (sent.request ?? null) || (sent.request === undefined && previous.body !== sent.body?.trim())) {
+          throw new RequestError(409, CLIENT_ID_REUSED);
+        }
+        return { event: previous, created: false };
+      }
+      let body = sent.body?.trim() ?? '';
+      if (sent.request !== undefined) {
+        const proposal = this.#db
+          .prepare(`SELECT body FROM events WHERE room_id = ? AND seq = ? AND type = 'raise_request'`)
+          .get(room.id, sent.request);
+        if (!proposal || !room.raises.some(({ seq }) => seq === sent.request)) throw new RequestError(proposal ? 409 : 404, NO_OPEN_RAISE);
+        body = proposal.body as string;
+      }
+      if (!/\S/.test(body)) throw new RequestError(400, 'Escribí algo para mandar a la mesa.');
+      if (body.length > MAX_RAISE_CHARS) throw new RequestError(400, `A la mesa van hasta ${MAX_RAISE_CHARS} caracteres por mensaje.`);
+      const event = this.#insertEvent({
+        roomId: room.id,
+        type: 'raise',
+        author: HUMAN_ID,
+        body,
+        clientId: sent.clientId,
+        details: { ...(sent.request !== undefined && { request: sent.request }), wakes: [link.id] },
+      });
+      return { event, created: true };
+    });
+    if (result.created) this.#publishChange(result.event);
+    return result;
   }
 
   requireNoChanges({ pendingChanges }: Room): void {
@@ -1199,7 +1407,9 @@ export class Rooms {
     const row = this.#db
       .prepare(
         `WITH last AS (
-           SELECT COALESCE(MAX(seq), 0) AS seq FROM events WHERE room_id = ? AND type = 'message' AND author = ?
+           SELECT COALESCE(MAX(e.seq), 0) AS seq FROM events e WHERE e.room_id = ? AND e.type = 'message'
+             AND (e.author = ? OR (json_extract(e.meta, '$.guestCall') = 1
+               AND (SELECT json_extract(rules, '$.metasalaLiftsLimit') FROM rooms WHERE id = e.room_id) = 1))
          )
          SELECT COUNT(*) AS total FROM events e, last WHERE e.room_id = ? AND e.type = 'message' AND e.seq > last.seq
            AND COALESCE(json_extract(e.meta, '$.blind'), last.seq) = last.seq
@@ -1239,11 +1449,11 @@ export class Rooms {
     return this.pageSince(turn.roomId, since, turn.frontier);
   }
 
-  eventsSince(roomId: string, since: number): RoomEvent[] {
+  eventsSince(roomId: string, since: number, limit = -1): RoomEvent[] {
     this.#requireRoom(roomId);
     return this.#db
-      .prepare(`${SELECT_EVENT} WHERE e.room_id = ? AND e.seq > ? ORDER BY e.seq`)
-      .all(roomId, since)
+      .prepare(`${SELECT_EVENT} WHERE e.room_id = ? AND e.seq > ? ORDER BY e.seq LIMIT ?`)
+      .all(roomId, since, limit)
       .map(toEvent);
   }
 
@@ -1505,18 +1715,19 @@ export class Rooms {
   }
 
   #toRoom(row: unknown): Room {
-    const { commitMessage, commitBy, ...room } = row as Omit<Room, 'paused' | 'rules' | 'roundMessages' | 'colors' | 'participants' | 'turn' | 'blind' | 'queue' | 'documentVersion' | 'lastMessageSeq' | 'lastMentionSeq' | 'commands' | 'run' | 'proposal' | 'asks'> & {
+    const { commitMessage, commitBy, meta, ...room } = row as Omit<Room, 'metasala' | 'paused' | 'rules' | 'roundMessages' | 'colors' | 'participants' | 'turn' | 'blind' | 'queue' | 'documentVersion' | 'lastMessageSeq' | 'lastMentionSeq' | 'commands' | 'run' | 'proposal' | 'asks'> & {
       paused: number;
       rules: string;
       commitMessage: string | null;
       commitBy: string | null;
+      meta: number;
     };
     const entrants = this.#db
       .prepare(
-        `SELECT a.id, a.name, a.adapter, a.model, a.color, a.guest_room AS guestRoom, ra.present, ra.muted, ra.role, ra.reads_repo AS readsRepo
+        `SELECT a.id, a.name, a.adapter, a.model, a.color, a.guest_room AS guestRoom, a.guest_convenes AS guestConvenes, ra.present, ra.muted, ra.role, ra.reads_repo AS readsRepo
          FROM room_agents ra JOIN agents a ON a.id = ra.agent_id WHERE ra.room_id = ? ORDER BY ra.rowid`,
       )
-      .all(room.id) as unknown as (Omit<Participant, 'muted' | 'readsRepo' | 'guest'> & { present: number; muted: number; readsRepo: number; guestRoom: string | null })[];
+      .all(room.id) as unknown as (Omit<Participant, 'muted' | 'readsRepo' | 'guest' | 'convenes'> & { present: number; muted: number; readsRepo: number; guestRoom: string | null; guestConvenes: number })[];
     const participants = entrants.filter(({ present }) => present === 1);
     const colors = roomColors(entrants);
     const absentReaders = this.#db
@@ -1526,6 +1737,10 @@ export class Rooms {
       )
       .all(room.id)
       .map(({ name }) => name as string);
+    const link = participants.find(({ guestConvenes }) => guestConvenes === 1);
+    const linkedSince = link
+      ? ((this.#db.prepare(`SELECT MAX(seq) AS seq FROM events WHERE room_id = ? AND type = 'join' AND author = ?`).get(room.id, link.id)!.seq as number | null) ?? 0)
+      : null;
     const turn = this.#turns.get(room.id);
     const blind = this.#blindRounds.get(room.id)?.agents;
     const convened = [...(blind ?? [])].flatMap(([id, state]) => (state === 'pending' ? [id] : []));
@@ -1546,18 +1761,22 @@ export class Rooms {
       lastMentionSeq: lastFromOthers(true),
       absentReaders,
       paused: room.paused === 1,
-      rules: { unlimited: false, ...JSON.parse(room.rules) },
+      ...(meta === 1 && { metasala: true as const }),
+      rules: { unlimited: false, metasalaLiftsLimit: false, ...JSON.parse(room.rules) },
       commands: this.#acceptedCommands(room.id, room.repo),
       run: run ?? null,
       proposal: commitMessage !== null && commitBy !== null ? { message: commitMessage, by: commitBy } : null,
       asks: this.#asks.open(room.id),
+      linkedSince,
+      raises: linkedSince === null ? [] : this.#openRaises(room.id, linkedSince, room.spokesperson),
       roundMessages: this.#agentMessagesInRound(room.id),
       colors,
-      participants: participants.map(({ present, readsRepo, guestRoom, ...participant }) => ({
+      participants: participants.map(({ present, readsRepo, guestRoom, guestConvenes, ...participant }) => ({
         ...participant,
         color: colors[participant.id]!,
         muted: participant.muted === 1,
         ...(guestRoom !== null && { guest: true as const }),
+        ...(guestConvenes === 1 && { convenes: true as const }),
         ...(participant.adapter === 'external' && {
           presence: this.#external.snapshot(room.id, participant.id),
           readsRepo: readsRepo === 1 || room.editor === participant.id,
@@ -1621,8 +1840,9 @@ export class Rooms {
     );
   }
 
-  #requireRoomFor({ id, participants }: Room, agentId: string): void {
+  #requireRoomFor({ id, participants, metasala }: Room, agentId: string): void {
     const agent = this.#db.prepare('SELECT adapter, guest_room AS guestRoom FROM agents WHERE id = ?').get(agentId);
+    if (metasala && agent?.guestRoom == null) throw new RequestError(409, METASALA_ENTRY);
     if (agent && agent.guestRoom !== null) {
       if (agent.guestRoom !== id) throw new RequestError(404, 'No existe esa sala.');
       // Quitarlo es definitivo: si pudiera volver con la misma credencial, sacarlo no serviría de nada.

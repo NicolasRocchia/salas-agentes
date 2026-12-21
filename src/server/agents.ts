@@ -59,17 +59,56 @@ export class Agents {
   }
 
   // La credencial es el permiso: vale por la entrada remota y solo para esa sala.
-  createGuest(rawName: string, roomReference: string): NewAgent & { roomId: string } {
+  createGuest(rawName: string, roomReference: string, convenes = false): NewAgent & { roomId: string } {
     return transaction(this.#db, () => {
       const rooms = this.#db.prepare('SELECT id, name FROM rooms').all() as { id: string; name: string }[];
       const found = rooms.filter(({ id, name }) => id === roomReference || nameKey(name) === nameKey(roomReference));
       if (found.length !== 1) {
         throw new RequestError(404, found.length > 1 ? 'Hay varias salas con ese nombre: usá el id.' : 'No existe esa sala.');
       }
+      const linked = this.#db
+        .prepare(
+          `SELECT 1 FROM agents a WHERE a.guest_room = ? AND a.guest_convenes = 1
+           AND NOT EXISTS (SELECT 1 FROM room_agents ra WHERE ra.room_id = a.guest_room AND ra.agent_id = a.id AND ra.present = 0)`,
+        )
+        .get(found[0]!.id);
+      if (convenes && linked) throw new RequestError(409, 'Esa sala ya pertenece a una mesa. Para cambiarla, quitá antes a su participante.');
       const guest = this.insertExternal(rawName, true);
-      this.#db.prepare('UPDATE agents SET guest_room = ? WHERE id = ?').run(found[0]!.id, guest.id);
+      this.#db.prepare('UPDATE agents SET guest_room = ?, guest_convenes = ? WHERE id = ?').run(found[0]!.id, Number(convenes), guest.id);
       return { ...guest, roomId: found[0]!.id };
     });
+  }
+
+  freeName(rawName: string): string {
+    const name = validName(rawName);
+    return this.#byName(name) ? this.#freeName(name) : name;
+  }
+
+  idByName(rawName: string): string | undefined {
+    return this.#byName(rawName)?.id;
+  }
+
+  guestsOf(roomId: string): { id: string; name: string; active: boolean }[] {
+    return this.#db
+      .prepare('SELECT id, name, token_hash IS NOT NULL AS active FROM agents WHERE guest_room = ? ORDER BY rowid')
+      .all(roomId)
+      .map(({ active, ...guest }) => ({ ...guest, active: active === 1 })) as { id: string; name: string; active: boolean }[];
+  }
+
+  renewGuest(id: string): { name: string; token: string } {
+    const token = newToken(true);
+    const { changes } = this.#db.prepare('UPDATE agents SET token_hash = ? WHERE id = ? AND guest_room IS NOT NULL').run(hashToken(token), id);
+    if (changes === 0) throw new RequestError(404, 'Ese invitado no existe.');
+    return { name: this.nameOf(id), token };
+  }
+
+  revokeGuest(id: string): void {
+    this.#db.prepare('UPDATE agents SET token_hash = NULL WHERE id = ? AND guest_room IS NOT NULL').run(id);
+  }
+
+  // Solo para un invitado que no llegó a entrar a su sala: después ya hay eventos a su nombre.
+  discardGuest(id: string): void {
+    this.#db.prepare('DELETE FROM agents WHERE id = ? AND guest_room IS NOT NULL AND NOT EXISTS (SELECT 1 FROM room_agents WHERE agent_id = ?)').run(id, id);
   }
 
   guestRoom(id: string): string | null {

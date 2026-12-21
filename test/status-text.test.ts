@@ -9,7 +9,7 @@ const startedAt = '2026-12-19T11:59:44.000Z';
 const agent = (name: string, over: Partial<Participant> = {}): Participant => ({
   id: name, name, adapter: 'codex', model: null, color: null, muted: false, role: null, ...over,
 });
-const rules: RoomRules = { responders: 'mentioned', maxAgentMessagesPerRound: 6, unlimited: false };
+const rules: RoomRules = { responders: 'mentioned', maxAgentMessagesPerRound: 6, unlimited: false, metasalaLiftsLimit: false };
 const room = (over: Partial<Room> = {}) => ({
   status: 'idle', paused: false, rules, roundMessages: 0, turn: null, blind: null, queue: [], run: null, editor: null,
   participants: [agent('Ana'), agent('Beto'), agent('Caro')], ...over,

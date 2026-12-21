@@ -292,7 +292,7 @@ test('una transacción deshecha no deja un pedido, aunque se reutilice su seq', 
 test('la línea sobre el campo resume lo que espera a la persona', () => {
   const participants = [{ id: 'ana', name: 'Ana' }, { id: 'beto', name: 'Beto' }] as never;
   const ask = (seq: number, agentId: string, text: string) => ({ seq, agentId, text, at: '' });
-  const room = { participants, asks: [], pendingChanges: 0, editor: 'ana', turn: null, run: null };
+  const room = { participants, asks: [], raises: [], pendingChanges: 0, editor: 'ana', turn: null, run: null };
   assert.equal(summarize(yourTurnOf(room)), '');
   assert.equal(announce(yourTurnOf(room)), '');
   assert.equal(summarize(yourTurnOf({ ...room, pendingChanges: 1 })), '1 archivo para aplicar');
@@ -314,7 +314,7 @@ test('la línea sobre el campo resume lo que espera a la persona', () => {
 test('la lista de salas dice primero lo que frena a un agente', () => {
   const participants = [{ id: 'ana', name: 'Ana' }] as never;
   const asks = [1, 2].map((seq) => ({ seq, agentId: 'ana', text: 'x', at: '' }));
-  const room = { participants, asks: [], pendingChanges: 0, editor: 'ana', turn: null, run: null };
+  const room = { participants, asks: [], raises: [], pendingChanges: 0, editor: 'ana', turn: null, run: null };
   const run = (state: 'pending' | 'running') => ({ state }) as never;
   assert.equal(rowSummary(room), null);
   assert.equal(rowSummary({ ...room, run: run('running') }), null);

@@ -145,6 +145,8 @@ export class Changes {
       if (room.repo !== edit.root || room.editor !== turn.agentId) {
         throw new RequestError(409, 'La persona cambió el acceso al repo: no se guardó.');
       }
+      const outside = this.#rooms.outsideTextReason(room.id);
+      if (outside) throw new RequestError(409, `${outside}: no se guardó.`);
       if (turn.id && turn.repoEdits >= MAX_EDITS) {
         throw new RequestError(409, `Llegaste a ${MAX_EDITS} ediciones en ${turn.id ? 'este turno' : 'esta ronda'}. Respondé con send.`);
       }
@@ -194,6 +196,8 @@ export class Changes {
       requireNotBlind(turn);
       if (turn.answered || turn.passed) throw new RequestError(409, 'Ya terminaste este turno: no se propuso.');
       if (room.editor !== turn.agentId) throw new RequestError(409, 'Solo quien edita el repo puede proponer un commit.');
+      const outside = this.#rooms.outsideTextReason(room.id);
+      if (outside) throw new RequestError(409, `${outside}: no se propuso.`);
       if (room.pendingChanges === 0) throw new RequestError(409, 'No hay cambios pendientes para commitear.');
       this.#db
         .prepare('UPDATE rooms SET commit_message = ?, commit_by = ?, commit_version = repo_version WHERE id = ?')

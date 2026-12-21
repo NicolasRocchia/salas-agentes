@@ -19,9 +19,7 @@ function oldBase(dir: string, keepLast = false): { latest: number; roomId: strin
   const { db, rooms } = openRooms(dir);
   const roomId = rooms.create('Pruebas').id;
   const latest = Number(db.prepare('PRAGMA user_version').get()?.user_version);
-  if (!keepLast) {
-    db.exec('ALTER TABLE agents DROP COLUMN guest_room');
-  }
+  if (!keepLast) db.exec('ALTER TABLE metasala_links DROP COLUMN remote_voice');
   db.exec(`PRAGMA user_version = ${latest - 1}`);
   db.close();
   return { latest, roomId };

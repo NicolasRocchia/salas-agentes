@@ -51,7 +51,13 @@ export function watchRooms(rooms: Rooms, announce: (announcement: Announcement) 
 
   const announceEvent = (event: RoomEvent) => {
     const { roomId, type, author, authorName, body, ask, blind } = event;
-    const { name, participants } = rooms.find(roomId);
+    const { name, participants, metasala } = rooms.find(roomId);
+    // Lo que se dice en una mesa ya baja a la sala privada: avisar acá lo duplicaría.
+    if (metasala) return;
+    if (type === 'raise_request') {
+      announce({ roomId, replaces: `${roomId} propuesta de ${author}`, needsPerson: true, title: `${authorName} propone mandar a la mesa`, body: `${excerpt(body ?? '')}\n${name}` });
+      return;
+    }
     if (type === 'run_request') {
       announce({ roomId, replaces: `${roomId} corrida`, needsPerson: true, title: `${authorName} pide permiso para correr un comando`, body: name });
       return;
@@ -96,7 +102,7 @@ export function watchRooms(rooms: Rooms, announce: (announcement: Announcement) 
     if (event.author === HUMAN_ID) return;
     const chat = running.get(event.roomId);
     if (chat) follow(chat, event);
-    if (event.type === 'message' || event.type === 'run_request') announceEvent(event);
+    if (event.type === 'message' || event.type === 'run_request' || event.type === 'raise_request') announceEvent(event);
     else if (event.type === 'pause' && event.author === SYSTEM_ID) announceLimit(event);
   });
 

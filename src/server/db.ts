@@ -191,6 +191,32 @@ const MIGRATIONS = [
   `
   ALTER TABLE agents ADD COLUMN guest_room TEXT REFERENCES rooms(id);
   `,
+  `
+  ALTER TABLE agents ADD COLUMN guest_convenes INTEGER NOT NULL DEFAULT 0;
+  `,
+  `
+  ALTER TABLE rooms ADD COLUMN meta INTEGER NOT NULL DEFAULT 0;
+  `,
+  `
+  CREATE TABLE metasala_links (
+    room_id TEXT PRIMARY KEY REFERENCES rooms(id),
+    role TEXT NOT NULL,
+    link_id TEXT NOT NULL REFERENCES agents(id),
+    meta_room TEXT NOT NULL,
+    voice_id TEXT REFERENCES agents(id),
+    url TEXT,
+    token TEXT,
+    lowered INTEGER NOT NULL DEFAULT 0,
+    raised INTEGER NOT NULL DEFAULT 0,
+    caught_up INTEGER NOT NULL DEFAULT 0
+  );
+  `,
+  `
+  ALTER TABLE rooms ADD COLUMN spokesperson TEXT REFERENCES agents(id);
+  `,
+  `
+  ALTER TABLE metasala_links ADD COLUMN remote_voice TEXT;
+  `,
 ];
 
 // work es síncrono: con una promesa, el COMMIT llegaría antes de que termine.

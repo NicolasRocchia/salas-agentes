@@ -10,7 +10,7 @@ const today = dayOf(at(2026, 12, 19));
 function eventsAt(...moments: [EventType, number, string?][]): RoomEvent[] {
   return moments.map(([type, moment, body = 'Hola'], index) => ({
     seq: index + 1, type, body, author: 'ana', authorName: 'Ana', createdAt: new Date(moment).toISOString(),
-    repoFiles: [], repoChanged: [], document: null, readsRepo: false,
+    repoFiles: [], repoChanged: [], document: null, readsRepo: false, metasala: null, direct: false, raise: null,
   }) as unknown as RoomEvent);
 }
 
