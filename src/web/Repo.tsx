@@ -13,10 +13,10 @@ export function Repo({ room }: { room: Room }) {
   const [asked, setAsked] = useState<string | null>(null);
   const { busy, problem, run } = useAction();
 
-  const externals = room.participants.filter(({ adapter }) => adapter === 'external');
+  const externals = room.participants.filter(({ adapter, guest }) => adapter === 'external' && !guest);
   const editor = externals.find(({ id }) => id === room.editor);
 
-  const agents = room.participants.filter(({ adapter }) => adapter !== 'human');
+  const agents = room.participants.filter(({ adapter, guest }) => adapter !== 'human' && !guest);
   const nextReaders = agents.filter(({ adapter, repoAllowed }) => adapter !== 'external' || repoAllowed).map(({ name }) => name);
   const willRead = useRef(0);
   willRead.current = nextReaders.length + room.absentReaders.length;
