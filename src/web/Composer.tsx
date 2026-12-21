@@ -219,13 +219,16 @@ export function Composer({ room, compact, prepared, greeting, onGreetingUsed, on
     if (previous?.body !== draft || previous.blind !== blind || String(previous.attachments) !== String(attachments)) {
       attemptRef.current = { body: draft, clientId: crypto.randomUUID(), blind, attachments };
     }
+    const sent = attemptRef.current!;
     setSending(true);
     setProblem('');
     onSend();
     try {
-      await postMessage(roomId, attemptRef.current!);
+      await postMessage(roomId, sent);
       attemptRef.current = null;
-      changeDraft('');
+      setDraft('');
+      // Con la respuesta demorada, la persona pudo cambiar de sala, volver y empezar otro mensaje.
+      if (localStorage.getItem(draftKey(roomId)) === sent.body) localStorage.setItem(draftKey(roomId), '');
       setBlind(false);
       for (const { preview } of images) URL.revokeObjectURL(preview);
       setImages([]);
