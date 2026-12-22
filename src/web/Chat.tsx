@@ -4,6 +4,7 @@ import { AddAgentDialog } from './AddAgent.tsx';
 import { attachmentUrl, retryTurn } from './api.ts';
 import { Composer } from './Composer.tsx';
 import { dateTimeFormat, daysOf, describeDay, timeFormat } from './days.ts';
+import { keepRaiseDrafts } from './draft.ts';
 import { describeFold, foldsOf, type Fold } from './folds.ts';
 import { MessageBody } from './MessageBody.tsx';
 import { RaiseActions } from './RaiseActions.tsx';
@@ -76,6 +77,7 @@ export function Chat({ ref, room, events: allEvents, reviewing, pendingShown, si
   useEffect(() => {
     unfoldedByRoom.set(room.id, unfolded);
   }, [room.id, unfolded]);
+  useEffect(() => keepRaiseDrafts(room.id, room.raises.map(({ seq }) => seq)), [room.id, room.raises]);
   const [opened, setOpened] = useState<Record<number, boolean>>({});
   const unread = read !== undefined && room.lastMessageSeq > read;
   const [readAtVisit, setReadAtVisit] = useState(() => (unread ? read : null));
