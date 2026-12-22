@@ -452,7 +452,7 @@ function EventItem({ event, notice, color, people, away, foldable, open, onOpen,
         </div>
         <div className="raise-request">
           <MessageBody text={event.body ?? ''} people={people} foldable={foldable} open={open} onOpen={onOpen} />
-          {openRaise && <RaiseActions roomId={openRaise} seq={event.seq} name={event.authorName} />}
+          {openRaise && <RaiseActions roomId={openRaise} seq={event.seq} name={event.authorName} text={event.body ?? ''} />}
         </div>
       </article>
     );

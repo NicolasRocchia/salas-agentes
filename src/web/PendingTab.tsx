@@ -93,7 +93,7 @@ export function PendingTab({ room, reviewing, onAnswer, onShowMessage, onReview 
               <time className="muted" dateTime={at}>{describeMoment(Date.parse(at), today)}</time>
             </p>
             <blockquote className="raise-text"><bdi>{text}</bdi></blockquote>
-            <RaiseActions roomId={room.id} seq={seq} name={name} />
+            <RaiseActions roomId={room.id} seq={seq} name={name} text={text} />
           </section>
         ))}
         {asks.length > 1 && (
