@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
+import { Fragment, useCallback, useEffect, useId, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
 import type { Room, RoomEvent, Via } from '../shared/types.ts';
 import { AddAgentDialog } from './AddAgent.tsx';
 import { attachmentUrl, retryTurn } from './api.ts';
@@ -12,7 +12,7 @@ import { mentionable, type Mentionable } from './mentions.ts';
 import { hasNew, isLinked, readUpTo, viewsOf, waitingNote, type Seen, type View } from './metasala.ts';
 import { MetasalaBox } from './MetasalaBox.tsx';
 import { MetasalaDialog } from './MetasalaDialog.tsx';
-import { describeNotice, groupPasses, lastOwnSeq } from './notices.ts';
+import { describeNotice, describeReceipt, lastOwnSeq, noticesOf, type Receipt } from './notices.ts';
 import { isOverlayOpen, onUncover } from './overlays.ts';
 import type { Prepared } from './prepared.ts';
 import { RoomHeader } from './RoomHeader.tsx';
@@ -54,9 +54,13 @@ interface ChatProps {
   onRead: (roomId: string, seq: number) => void;
   covered: boolean;
   onShowPending: () => void;
+  // null mientras no se puede cambiar de sala.
+  onGoTo: (() => void) | null;
 }
 
-export function Chat({ ref, room, events: allEvents, reviewing, pendingShown, sidebarButton, panelButton, greeting, onGreetingUsed, read, onRead, covered, onShowPending }: ChatProps) {
+const listFormat = new Intl.ListFormat('es-AR', { type: 'conjunction' });
+
+export function Chat({ ref, room, events: allEvents, reviewing, pendingShown, sidebarButton, panelButton, greeting, onGreetingUsed, read, onRead, covered, onShowPending, onGoTo }: ChatProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const [prepared, setPrepared] = useState<Prepared[]>([]);
   const [addingAgent, setAddingAgent] = useState(false);
@@ -68,11 +72,21 @@ export function Chat({ ref, room, events: allEvents, reviewing, pendingShown, si
   const { status: link, setStatus: setLink } = useMetasala(room.id, linked);
   const events = views ? views[view] : allEvents;
   const [seen, setSeen] = useState<Seen>(() => ({ room: read ?? 0, metasala: read ?? 0 }));
-  const notices = useMemo(() => groupPasses(events ?? []), [events]);
-  const days = useMemo(() => daysOf(events ?? [], notices), [events, notices]);
+  const { notices, receipts } = useMemo(() => noticesOf(events ?? []), [events]);
+  const days = useMemo(() => daysOf(events ?? [], notices, receipts), [events, notices, receipts]);
   const today = useToday();
   const answeredUpTo = useMemo(() => lastOwnSeq(events ?? []), [events]);
-  const folds = useMemo(() => foldsOf(events ?? [], notices, days, answeredUpTo), [events, notices, days, answeredUpTo]);
+  const newcomers = useMemo(
+    () => new Set((events ?? []).filter((event) => isNewcomer(room, events!, event)).map(({ seq }) => seq)),
+    [events, room.participants],
+  );
+  const folds = useMemo(
+    () => foldsOf(events ?? [], notices, days, answeredUpTo, { receipts, pinned: newcomers }),
+    [events, notices, receipts, days, answeredUpTo, newcomers],
+  );
+  // Lo que llega con la sala abierta entra con un movimiento corto. Lo que ya estaba, no.
+  const [arrivedAfter, setArrivedAfter] = useState<number | null>(null);
+  if (arrivedAfter === null && events) setArrivedAfter(events.at(-1)?.seq ?? 0);
   const [unfolded, setUnfolded] = useState(() => unfoldedByRoom.get(room.id) ?? new Set<number>());
   useEffect(() => {
     unfoldedByRoom.set(room.id, unfolded);
@@ -128,17 +142,20 @@ export function Chat({ ref, room, events: allEvents, reviewing, pendingShown, si
     const back = before instanceof HTMLElement && before.isConnected && before !== document.body ? before : scroller;
     back?.focus({ preventScroll: true });
   };
+  const openSearch = () => {
+    document.querySelector<HTMLElement>(':popover-open')?.hidePopover();
+    if (searchRef.current) searchRef.current.select();
+    else {
+      beforeSearchRef.current = document.activeElement;
+      setSearching(true);
+    }
+  };
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (!event.ctrlKey || event.shiftKey || event.altKey || event.metaKey || event.key.toLowerCase() !== 'f') return;
       if (covered || document.querySelector('dialog[open]')) return;
       event.preventDefault();
-      document.querySelector<HTMLElement>(':popover-open')?.hidePopover();
-      if (searchRef.current) searchRef.current.select();
-      else {
-        beforeSearchRef.current = document.activeElement;
-        setSearching(true);
-      }
+      openSearch();
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
@@ -155,9 +172,9 @@ export function Chat({ ref, room, events: allEvents, reviewing, pendingShown, si
     setOpened((before) => ({ ...before, [seq]: true }));
     goTo(seq);
   };
-  const unfold = ({ start, firstMessage }: Fold) => {
+  const unfold = ({ start, first }: Fold) => {
     setUnfolded((before) => new Set(before).add(start));
-    goTo(firstMessage);
+    goTo(first);
   };
   useEffect(() => {
     // Un cuadro después: un mensaje largo que se despliega suma «Ver menos», y los de una tanda recién abierta se achican.
@@ -199,6 +216,7 @@ export function Chat({ ref, room, events: allEvents, reviewing, pendingShown, si
   useEffect(() => markReadRef.current(), [focused, atEnd, covered, searching, room.id, shownUpTo, view]);
   const show = (next: View) => {
     setView(next);
+    setArrivedAfter(null);
     setAtEnd(true);
     scrollRef.current?.scrollTo({ top: 0 });
   };
@@ -215,7 +233,15 @@ export function Chat({ ref, room, events: allEvents, reviewing, pendingShown, si
 
   return (
     <>
-      <RoomHeader room={room} compact={reviewing} sidebarButton={sidebarButton} panelButton={panelButton} onMesa={() => setMesaOpen(true)} />
+      <RoomHeader
+        room={room}
+        compact={reviewing}
+        sidebarButton={sidebarButton}
+        panelButton={panelButton}
+        onMesa={() => setMesaOpen(true)}
+        onSearch={openSearch}
+        onGoTo={onGoTo}
+      />
       {mesaOpen && (
         <MetasalaDialog
           room={room}
@@ -304,9 +330,11 @@ export function Chat({ ref, room, events: allEvents, reviewing, pendingShown, si
                   open={opened[event.seq]}
                   onOpen={(open) => setOpened((before) => ({ ...before, [event.seq]: open }))}
                   agentName={room.participants.find(({ id }) => id === event.turn?.agentId)?.name}
+                  receipt={receipts.get(event.seq)}
+                  fresh={arrivedAfter !== null && event.seq > arrivedAfter && event.seq >= answeredUpTo}
                   onRetry={canRetry(room, events, event) ? () => retryTurn(room.id, event.turn!.id) : null}
                   onAddress={
-                    isNewcomer(room, events, event)
+                    newcomers.has(event.seq)
                       ? () => setPrepared((before) => [...before, { mention: greetingFor(event) }])
                       : null
                   }
@@ -411,12 +439,40 @@ function ViaMark({ via }: { via: Via | null }) {
   );
 }
 
-function RepoFiles({ title, files, hidden }: { title: string; files: string[]; hidden: boolean }) {
+const Files = ({ files }: { files: string[] }) => <ul className="mono">{files.map((file) => <li key={file}>{file}</li>)}</ul>;
+
+function ReceiptLine({ receipt, name, hidden }: { receipt: Receipt; name: string; hidden: boolean }) {
+  const [open, setOpen] = useState(false);
+  const detailId = useId();
+  const { attached, read, changed, commit, run } = receipt;
+  const who = attached ? 'En este turno' : `${name}, en este turno`;
+  const parts = describeReceipt(receipt);
   return (
-    <details className="repo-files" hidden={hidden}>
-      <summary>{title} {files.length === 1 ? '1 archivo' : `${files.length} archivos`} del repo</summary>
-      <ul className="mono">{files.map((file) => <li key={file}>{file}</li>)}</ul>
-    </details>
+    <div className={attached ? 'receipt attached' : 'receipt'} hidden={hidden}>
+      <button
+        type="button"
+        className="receipt-line"
+        aria-expanded={open}
+        aria-controls={open ? detailId : undefined}
+        aria-label={`${who}: ${listFormat.format(parts)}`}
+        title={open ? 'Ocultar el detalle' : 'Ver qué archivos fueron y qué pidió'}
+        onClick={() => setOpen(!open)}
+      >
+        <svg aria-hidden="true" width="8" height="10" viewBox="0 0 8 10" fill="none" stroke="currentColor" strokeWidth="1.4">
+          <path d="m2 1.5 3.5 3.5L2 8.5" />
+        </svg>
+        <span className="receipt-who">{who}</span>
+        <span className="receipt-parts">{parts.map((part) => <span key={part}>{part}</span>)}</span>
+      </button>
+      {open && (
+        <dl id={detailId} className="receipt-detail">
+          {read.length > 0 && <div><dt>Leyó</dt><dd><Files files={read} /></dd></div>}
+          {changed.length > 0 && <div><dt>Cambió en la copia</dt><dd><Files files={changed} /></dd></div>}
+          {commit !== null && <div className="wide"><dt>Mensaje de commit que propuso</dt><dd className="mono">{commit}</dd></div>}
+          {run !== null && <div className="wide"><dt>Corrida que pidió</dt><dd>{run}</dd></div>}
+        </dl>
+      )}
+    </div>
   );
 }
 
@@ -434,13 +490,15 @@ interface EventItemProps {
   askOpen: boolean;
   target: boolean;
   agentName: string | undefined;
+  receipt: Receipt | undefined;
+  fresh: boolean;
   onRetry: (() => Promise<unknown>) | null;
   onAddress: (() => void) | null;
   inMetasala: boolean;
   openRaise: string | null;
 }
 
-function EventItem({ event, notice, color, people, away, foldable, open, onOpen, forYou, found, askOpen, target, agentName, onRetry, onAddress, inMetasala, openRaise }: EventItemProps) {
+function EventItem({ event, notice, color, people, away, foldable, open, onOpen, forYou, found, askOpen, target, agentName, receipt, fresh, onRetry, onAddress, inMetasala, openRaise }: EventItemProps) {
   const sentAt = new Date(event.createdAt);
   if (event.type === 'raise_request') {
     return (
@@ -462,13 +520,12 @@ function EventItem({ event, notice, color, people, away, foldable, open, onOpen,
   if (event.type !== 'message') {
     const text = notice === undefined ? describeNotice(event) : notice;
     if (event.type === 'error') return <TurnError text={text ?? ''} onRetry={onRetry} />;
-    if (!text && event.repoFiles.length === 0 && event.repoChanged.length === 0) return null;
+    if (!text && !receipt) return null;
     return (
       <>
-        {event.repoFiles.length > 0 && <RepoFiles title={`${agentName} consultó`} files={event.repoFiles} hidden={away} />}
-        {event.repoChanged.length > 0 && <RepoFiles title={`${agentName} cambió en la copia`} files={event.repoChanged} hidden={away} />}
+        {receipt && <ReceiptLine receipt={receipt} name={receipt.name ?? agentName ?? 'Un agente'} hidden={away} />}
         {text && (
-          <div className="notice" hidden={away}>
+          <div className="notice" data-seq={event.seq} tabIndex={target ? -1 : undefined} hidden={away}>
             <span>{text}</span>
             <ViaMark via={event.via} />
             {onAddress && <button className="small" onClick={onAddress}>Darle la palabra</button>}
@@ -479,7 +536,7 @@ function EventItem({ event, notice, color, people, away, foldable, open, onOpen,
   }
   return (
     <article
-      className={`message${event.author === 'human' ? ' own' : forYou ? ' for-you' : ''}${found || (target && askOpen) ? ' found' : ''}`}
+      className={`message${event.author === 'human' ? ' own' : forYou ? ' for-you' : ''}${found || (target && askOpen) ? ' found' : ''}${fresh ? ' fresh' : ''}`}
       data-seq={event.seq}
       tabIndex={target ? -1 : undefined}
       hidden={away}

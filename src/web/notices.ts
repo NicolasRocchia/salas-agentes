@@ -18,11 +18,12 @@ export function lastOwnSeq(events: RoomEvent[]): number {
 
 const passOf = (event: RoomEvent): string | null => (event.type === 'turn_end' ? passedName(event.body) : null);
 
-export const isShown = (event: RoomEvent, notice: string | null = describeNotice(event)): boolean =>
+export const isShown = (event: RoomEvent, notice: string | null = describeNotice(event), receipt = false): boolean =>
   event.type === 'message' ||
   event.type === 'error' ||
   event.repoFiles.length > 0 ||
   event.repoChanged.length > 0 ||
+  receipt ||
   Boolean(notice);
 
 export function groupPasses(events: RoomEvent[]): Map<number, string | null> {
@@ -43,4 +44,82 @@ export function groupPasses(events: RoomEvent[]): Map<number, string | null> {
   }
   close();
   return notices;
+}
+
+// Lo que un agente hizo con el repo en un turno, junto en un renglón debajo de su mensaje.
+export interface Receipt {
+  agentId: string | null;
+  // Con qué nombre escribió en ese turno: después pudo irse de la sala.
+  name: string | null;
+  read: string[];
+  changed: string[];
+  // El mensaje de commit que propuso y el pedido de corrida, como quedaron en el registro.
+  commit: string | null;
+  run: string | null;
+  // Lo último que se ve antes es su mensaje de ese turno: no hace falta repetir quién fue.
+  attached: boolean;
+}
+
+const REQUESTS = new Set(['commit_request', 'run_request']);
+
+// El aviso dice quién lo propuso, una línea en blanco y el mensaje.
+const commitMessage = (body: string): string => body.slice(body.indexOf('\n\n') + 1).trim();
+
+// Los pedidos de un turno cerrado pasan al recibo y dejan de verse sueltos. Los de un turno en curso y los de
+// quien se conectó por su cuenta, que no tiene turnos, siguen como avisos.
+export function receiptsOf(events: RoomEvent[]): { receipts: Map<number, Receipt>; absorbed: Set<number> } {
+  const receipts = new Map<number, Receipt>();
+  const absorbed = new Set<number>();
+  let open: { id: string; agentId: string; name: string | null; requests: RoomEvent[]; attached: boolean } | null = null;
+  for (const event of events) {
+    const { type, turn, author } = event;
+    if (type === 'turn_start') {
+      open = turn && { id: turn.id, agentId: turn.agentId, name: null, requests: [], attached: false };
+      continue;
+    }
+    if (type === 'turn_end') {
+      const mine = open !== null && turn?.id === open.id ? open : null;
+      if (mine) open = null;
+      const requests = mine?.requests ?? [];
+      if (event.repoFiles.length === 0 && event.repoChanged.length === 0 && requests.length === 0) continue;
+      for (const { seq } of requests) absorbed.add(seq);
+      const last = (wanted: string) => requests.findLast((request) => request.type === wanted)?.body ?? null;
+      const commit = last('commit_request');
+      receipts.set(event.seq, {
+        agentId: turn?.agentId ?? null,
+        name: mine?.name ?? null,
+        read: event.repoFiles,
+        changed: event.repoChanged,
+        commit: commit === null ? null : commitMessage(commit),
+        run: last('run_request'),
+        attached: mine?.attached ?? false,
+      });
+      continue;
+    }
+    if (!open) continue;
+    if (author === open.agentId) open.name = event.authorName;
+    if (author === open.agentId && REQUESTS.has(type)) open.requests.push(event);
+    else if (type === 'message' && author === open.agentId) open.attached = true;
+    else if (isShown(event)) open.attached = false;
+  }
+  return { receipts, absorbed };
+}
+
+const countFiles = (count: number): string => (count === 1 ? '1 archivo' : `${count} archivos`);
+
+export function describeReceipt({ read, changed, commit, run }: Pick<Receipt, 'read' | 'changed' | 'commit' | 'run'>): string[] {
+  return [
+    ...(read.length > 0 ? [`leyó ${countFiles(read.length)}`] : []),
+    ...(changed.length > 0 ? [`cambió ${countFiles(changed.length)} en la copia`] : []),
+    ...(commit !== null ? ['propuso un commit'] : []),
+    ...(run !== null ? ['pidió correr un comando'] : []),
+  ];
+}
+
+// Los avisos de la charla, como se ven: los pases juntos y los pedidos de cada turno dentro de su recibo.
+export function noticesOf(events: RoomEvent[]): { notices: Map<number, string | null>; receipts: Map<number, Receipt> } {
+  const notices = groupPasses(events);
+  const { receipts, absorbed } = receiptsOf(events);
+  for (const seq of absorbed) notices.set(seq, null);
+  return { notices, receipts };
 }

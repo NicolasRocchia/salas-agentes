@@ -5,6 +5,7 @@ import { Chat, type ChatHandle } from './Chat.tsx';
 import { writeCommitDrafts } from './draft.ts';
 import { focusFirst, ROOM_START } from './focus.ts';
 import { GoToRoom } from './GoToRoom.tsx';
+import { nextWaiting } from './inbox.ts';
 import { describeClosing, returnsToRun } from './review.ts';
 import { Review } from './Review.tsx';
 import { RoomList } from './RoomList.tsx';
@@ -191,9 +192,23 @@ export function App() {
     });
   };
 
+  const showPending = () => {
+    pick('pending');
+    if (reviewing) hideReview();
+    if (panel.open && !reviewing) document.getElementById('tab-pending')?.focus();
+    else focusNextRef.current = ['#tab-pending'];
+    if (!panel.open) togglePanel();
+  };
+  // Si la única sala que espera es esta, muestra qué espera.
+  const goToNextTurn = () => {
+    const next = nextWaiting(listed, activeId);
+    if (next === activeId) showPending();
+    else if (next !== null) selectRoom(next);
+  };
+
   const canGoTo = !reviewing && trial?.working !== true && listed.length > 0;
-  const latestRef = useRef({ selectedId, reviewing, canGoTo, selectRoom, toggleSidebar, togglePanel, closeDrawers, hideReview });
-  latestRef.current = { selectedId, reviewing, canGoTo, selectRoom, toggleSidebar, togglePanel, closeDrawers, hideReview };
+  const latestRef = useRef({ selectedId, reviewing, canGoTo, selectRoom, toggleSidebar, togglePanel, closeDrawers, hideReview, goToNextTurn });
+  latestRef.current = { selectedId, reviewing, canGoTo, selectRoom, toggleSidebar, togglePanel, closeDrawers, hideReview, goToNextTurn };
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -212,6 +227,11 @@ export function App() {
       if (key === 'k' && !event.altKey) {
         event.preventDefault();
         if (shortcuts.canGoTo) setGoingTo(true);
+        return;
+      }
+      if (key === 'j' && !event.altKey) {
+        event.preventDefault();
+        if (shortcuts.canGoTo) shortcuts.goToNextTurn();
         return;
       }
       if (key !== 'b') return;
@@ -242,7 +262,7 @@ export function App() {
       className="plain"
       aria-expanded={sidebar.open}
       aria-controls="room-list"
-      title="Mostrar las salas. Ctrl+B las muestra o las oculta. Ctrl+K busca una."
+      title="Mostrar las salas. Ctrl+B las muestra o las oculta. Ctrl+K busca una. Ctrl+J abre la próxima que te espera."
       onClick={toggleSidebar}
     >
       Salas{elsewhereAlert && <span className={needsElsewhere ? 'side-alert your-turn-mark' : 'side-alert'} role="img" aria-label={elsewhereAlert}> ●</span>}
@@ -301,6 +321,7 @@ export function App() {
           addRooms([room]);
           selectRoom(room.id);
         }}
+        onNextTurn={canGoTo ? goToNextTurn : null}
       />
       {goingTo && (
         <GoToRoom
@@ -332,13 +353,8 @@ export function App() {
             read={readOf(activeRoom.id)}
             onRead={markRead}
             covered={drawer !== null || chatHidden}
-            onShowPending={() => {
-              pick('pending');
-              if (reviewing) hideReview();
-              if (panel.open && !reviewing) document.getElementById('tab-pending')?.focus();
-              else focusNextRef.current = ['#tab-pending'];
-              if (!panel.open) togglePanel();
-            }}
+            onShowPending={showPending}
+            onGoTo={canGoTo ? () => setGoingTo(true) : null}
           />
         ) : (
           rooms && (

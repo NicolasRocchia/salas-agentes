@@ -32,11 +32,11 @@ export function describeMoment(moment: number, today: number): string {
   return `${(sameYear(day, today) ? shortDayFormat : shortDayWithYearFormat).format(day)}, ${time}`;
 }
 
-export function daysOf(events: RoomEvent[], notices: Map<number, string | null>): Map<number, number> {
+export function daysOf(events: RoomEvent[], notices: Map<number, string | null>, receipts: ReadonlyMap<number, unknown> = new Map()): Map<number, number> {
   const days = new Map<number, number>();
   let last: number | null = null;
   for (const event of events) {
-    if (!isShown(event, notices.get(event.seq))) continue;
+    if (!isShown(event, notices.get(event.seq), receipts.has(event.seq))) continue;
     const day = dayOf(Date.parse(event.createdAt));
     if (day !== last) days.set(event.seq, day);
     last = day;

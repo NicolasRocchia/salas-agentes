@@ -1,6 +1,8 @@
 import { useRef, useState } from 'react';
 import type { Participant, Room } from '../shared/types.ts';
 import { renameRoom } from './api.ts';
+import { Glyph } from './Glyph.tsx';
+import { glyphOf } from './inbox.ts';
 import { NameForm } from './NameForm.tsx';
 import { UNREAD_LABEL, type Unread } from './unread.ts';
 import { rowSummary } from './yourTurn.ts';
@@ -41,6 +43,7 @@ export function RoomRow({ room, active, unread, disabled, onSelect }: RoomRowPro
   const menuRef = useRef<HTMLDivElement>(null);
   const menuId = `room-menu-${room.id}`;
   const status = describeStatus(room);
+  const glyph = glyphOf(room, unread);
 
   if (renaming) {
     return (
@@ -62,6 +65,7 @@ export function RoomRow({ room, active, unread, disabled, onSelect }: RoomRowPro
   return (
     <li className="room-row">
       <button className="room" disabled={disabled} aria-current={active ? 'page' : undefined} onClick={onSelect}>
+        {glyph && <Glyph kind={glyph} />}
         <span className={unread ? 'room-name unread' : 'room-name'}>{room.name}</span>
         <span className="muted">
           {status && <span className={room.turn ? 'room-status running' : 'room-status'}>{status}. </span>}
