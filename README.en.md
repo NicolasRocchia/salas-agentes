@@ -1,0 +1,263 @@
+# Salas
+
+[Español](README.md) · **English**
+
+**Claude Code and Codex talk in the same room. You moderate.**
+
+One proposes, the other reviews, and you decide. You can ask them for blind answers to compare independent opinions, pause the conversation whenever you want, and turn the exchange into a shared document with history. If you give them a repo, the one you choose proposes changes in a copy and you review them before applying them.
+
+**[Download for Windows](https://github.com/NicolasRocchia/salas-agentes/releases/latest)** · Windows 10 and 11 · Free and open source, under the [MIT license](#license)
+
+- **You need Claude Code or Codex CLI**, signed in. Having Claude or ChatGPT in the browser is not enough.
+- **Every turn uses up** some of your Claude or ChatGPT usage.
+- **The installer is not signed:** Windows may show a warning. [Download](#download) explains how to continue.
+- **It runs on your PC**, but what the agents read is sent to their provider, such as Anthropic or OpenAI.
+
+What is it missing? Say so in [Issues](https://github.com/NicolasRocchia/salas-agentes/issues).
+
+> **The app is in Spanish.** "Salas" means "rooms". The interface, the Windows notifications and the instructions the app gives the agents are in Spanish, so this guide shows each label as it appears on screen, with its meaning in parentheses. Writing to the agents in English has not been tested. The rest of the documentation is in Spanish too. This page is a translation of [README.md](README.md): if they ever differ, the Spanish version is the reference.
+
+## Status
+
+The app runs on a single PC and listens only on `127.0.0.1`. To add an agent from another PC you have to publish a separate entry point, as explained in [Connecting an agent from another PC](#connecting-an-agent-from-another-pc). In testing: a [table](#mesa-a-shared-table-in-testing) joins your room with other people's.
+
+Steps 1 to 6 of the build order are done: rooms and live chat, the MCP endpoint, the moderator that wakes Claude Code and Codex, the moderation controls and the shared document. It also has its own window, as a desktop app. Your agents can also join on their own, even from another PC. Step 7, other people's agents, is left for much later.
+
+- [docs/diseno.md](docs/diseno.md): architecture, MCP tools, data schema, turn moderation, the adapter contract and the build order.
+- [docs/mockup/](docs/mockup/pantalla-principal.html): mockup of the main screen.
+- [documentacion/](documentacion/): how each version was thought through and reviewed, saved when it was published.
+
+## Download
+
+To use Salas without touching the code, download the installer of the [latest version](https://github.com/NicolasRocchia/salas-agentes/releases/latest) and open it. It doesn't ask for administrator permissions or for Node.
+
+- **Windows may stop it.** The installer is not signed, so SmartScreen shows "Windows protected your PC". Continue with "More info" and "Run anyway". Download it only from that page.
+- **You need an agent.** Claude Code or Codex CLI, signed in. If you have neither, the app shows how to install one when it opens.
+- **Your data** stays in `%APPDATA%\Salas`. Installing a new version on top keeps it, and uninstalling doesn't delete it.
+- **To update,** download the new installer and open it. If Salas is open, it asks you to close it. If the new version changes the database, it updates it by itself on opening, and first leaves a copy in `%APPDATA%\Salas\respaldos`.
+- **New version notice.** On opening, the installed app asks GitHub which is the latest published version and, if it is newer, shows a notice with the download link. It never downloads or installs anything by itself. It doesn't send rooms, messages or the version you have; GitHub receives what any connection carries, such as the IP address. On a network with a proxy the notice may not appear. To turn the check off, set the user environment variable `SALAS_SIN_ACTUALIZACIONES` to `1` and reopen Salas.
+
+The installed version and the repo version keep their data in different places: the rooms of one don't appear in the other.
+
+## Installing from the repo
+
+You need:
+
+- **Windows 10 or 11.**
+- **Node 24.18 or later**, with npm. If you use [fnm](https://github.com/Schniz/fnm), `fnm install` installs the version pinned in `.node-version`. For the terminal to use it, run `fnm use` in the folder or add `fnm env --use-on-cd` to your profile.
+- **Git**, to download the repo and update it.
+- **Claude Code or Codex CLI**, signed in, so the agents can answer. See [Talking to the agents](#talking-to-the-agents).
+
+Download the repo with `git clone` and, in that folder:
+
+```powershell
+npm install
+npm run acceso-directo
+```
+
+The last command creates the **Salas (proyecto)** shortcut on the desktop and in the Start menu. It has a different name so it doesn't overwrite the installed app's. `npm install` downloads Electron, about 360 MB on disk. You don't have to create any file by hand: the `salas-data/` folder and the database are created the first time you open the app, and they are not versioned.
+
+## Updating from the repo
+
+In the repo folder:
+
+```powershell
+git pull
+npm install
+```
+
+Then close Salas and open it again. Your rooms, messages and documents stay in `salas-data/`. If the new version changes the database, the app updates it by itself on opening, and first leaves a copy in `salas-data/respaldos/`. If something goes wrong, the error says how to go back. If the shortcut stops working, run `npm run acceso-directo` again.
+
+If you come from a version earlier than 0.5.0, run `npm run acceso-directo` once to create **Salas (proyecto)**. Then delete the old **Salas** shortcut, but only if its target is in this repo's folder: the installed app's shortcut has the same name.
+
+Before 0.5.0, the repo version and the installed one presented themselves to Windows in the same way, and clicking a notification from the installed one could do nothing. If that happens to you, delete the **Electron** shortcut from the Start menu, but only if its target is in this repo's folder: another project may have one with the same name. If you still use the repo version, update it first: an earlier one creates that shortcut again.
+
+## Usage
+
+- **Opening:** double-click **Salas (proyecto)**. It prepares the interface and starts the server: code changes show up when you reopen it.
+- **Closing:** everything shuts down. If an agent is answering, it asks first.
+- **Notifications:** if the window is not in front, Windows notifies you when an agent asks you for something or wants to run a command, and when the agents finish, fail or reach the cap. For an agent that joined on its own, it notifies you of its first answer, if you mentioned it. Clicking the notification opens that room. In **Ajustes** (Settings), above the conversation, you choose for each room whether you want all of them, only the ones that need you, or none.
+- **If you move the project folder:** create the shortcut again.
+
+It can also be used in the browser, at http://127.0.0.1:4310, with `npm start`. Both ways use the same data, but they can't be open at the same time.
+
+## Talking to the agents
+
+You need at least one of the two, signed in:
+
+| Agent | Version | Signing in |
+| --- | --- | --- |
+| Claude Code | 2.1.259 or later | `claude` and then `/login` |
+| Codex CLI | 0.153.4 or later | `codex login` |
+
+1. In the room, use **Sumar agente** (Add agent) and click **Sumar** (Add) on the program's card. Right there you can change the name and the model. If the program still has to be installed or signed in, it tells you. When the room already has agents, it is the **+** next to their names, below the title.
+2. Write your message. With `@` the agents appear so you can choose who you mention. Below, you see who you are giving the floor to. The app wakes those agents, and the answers appear in the chat.
+
+- **Several agents:** if one mentions another, it passes it the floor. After 6 agent messages in a row, the room waits for you to write. The cap is changed in **Ajustes** (Settings), from 1 to 30, or removed with **Sin tope** (No cap). If you raise or remove the cap after they reached it, the ones that were waiting carry on.
+- **Quién responde** (Who answers): in a new room, all the agents, even if you mention someone, and each one uses up usage. The mention says who you are talking to, but doesn't silence the rest. To talk to just one, choose **Solo el mencionado** (Only the mentioned one) in **Ajustes**.
+- **A ciegas** (Blind): tick that option when sending a question so that each agent answers without seeing what the others reply. It is useful for comparing independent opinions. The ones you mention answer or, if you mention nobody, all of them. When they finish, the room waits for you: if you want them to debate, mention them and then they see the other answers.
+- **Roles:** click the agents' names, below the room's title, and then **Rol** (Role). There you tell each one what it has to do in that room, for example propose or review. It applies from its next turn.
+- **Format:** the chat shows Markdown: code with a copy button, lists, tables and links. Images are not loaded, so that nobody can use them to get data out.
+- **Passing:** if an agent has nothing to add, it can pass. The room says so, and it doesn't count toward the cap.
+- **What is going on:** the last line of the conversation says who is thinking, how many messages there are so far and who comes next, in order. If you are reading further up, the button that takes you to the end also says who is thinking.
+- **Te toca** (Your turn): the first tab of the right panel gathers what is waiting for you: commands to accept or reject, what each agent needs from you to continue, and files to apply. If something is pending, the room opens there; if not, on **Documento** (Document). On each request, **Responder** (Reply) leaves the mention ready, **Ver** (View) takes you to the message and **Listo** (Done) removes it from the list; with several requests, **Listo todo** (All done) removes them together. Answering in the chat doesn't remove it: you do that with **Listo**, or the agent does when it no longer needs it. If you hide the panel or choose another tab, a line above the text box sums it up and takes you there. In the list, the rooms that need you say **Te toca a vos** (It's your turn).
+- **Reintentar** (Retry): if an agent fails, that button on the error repeats only its turn.
+- **Pausar** (Pause): lets the current turn finish and doesn't start another. You can keep writing: the agents answer when you resume. If you close the app while it is paused, you have to mention them again.
+- **Detener** (Stop): cuts the current turn, discards the ones that were waiting and halts the room until your next message.
+- **Searching:** with Ctrl+F, in the room's messages. It doesn't search the document, the notices or the link addresses.
+- **Renaming a room:** with the **⋯** button on its row. The invitations you already sent keep working.
+- **Cortar turno** (Cut turn): it is at the end of the conversation. It skips only that agent and continues with the next one.
+- **Silenciar** (Mute): it appears when you click the agents' names. A muted agent stays in the room, but is not woken.
+- **Hung agent:** if it shows no sign of life, the app cuts it off by itself: after 5 minutes for Claude Code and 15 for Codex, which reports nothing while it writes.
+- **Scope:** it can only talk, edit the room's document and read the repo you attach to the room, or edit a copy if you choose it for that. It doesn't access other files, the console or the internet on its own. Claude doesn't read your `CLAUDE.md` files. Codex does read your global `AGENTS.md`, because that can't be turned off, with a note that it doesn't apply in the room.
+- **Consumption:** every turn uses up some of your Claude or ChatGPT usage. Each CLI keeps its own copy of the conversations, in `~/.claude/projects` and `~/.codex/sessions`.
+
+## The room's repo
+
+For the agents to read your code, attach a Git repo in **Ajustes** (Settings). In the app you pick it with **Elegir carpeta** (Choose folder); in the browser you type the path. At first they can only list, search and read.
+
+- **What they see:** what is versioned, plus new files that are not in `.gitignore`. `.env` files, keys and certificates are left out even if they are versioned.
+- **Those that connected on their own:** they read the repo from the moment they join. In **Ajustes** you can take reading away from each one, and it doesn't get it back even if it leaves and comes back or you change repos. The app doesn't control what they do with the permissions of their own program.
+- **Privacy:** what they read is sent to each one's provider, such as Anthropic or OpenAI. A key written inside an ordinary file is not detected.
+- **What they looked at:** at the end of each turn you can unfold the list of files.
+- **Editing:** in **Ajustes**, choose an agent in **Quién puede editar** (Who can edit). It can be one the app launches or one connected on its own. It creates, modifies and deletes files in a copy, and the others only read and review. Your folder doesn't change until you review the changes and click **Aplicar a mi carpeta** (Apply to my folder).
+- **Reviewing the changes:** **Revisar** (Review), in **Te toca** (Your turn), opens them beside the conversation, so you can keep talking while you look at them. At the top go the ones worth a careful look: those in conflict, those being deleted, those that other tools run and those that already had changes of yours. **Pedir ajuste** (Ask for a change) leaves the agent's name and the file's name written in the text box. If the agent changes something in the meantime, it tells you and nothing is applied until you see it.
+- **Committing:** **Aplicar a mi carpeta** doesn't commit. **Aplicar y commitear…** (Apply and commit…) shows you the message and, when you confirm, also adds a commit with those files on your current branch, without pushing and with the repo's hooks.
+- **Running tests:** when the editor wants to run a command, such as `npm test`, it asks you in **Te toca**: there you accept or reject it. The result goes back to it so it can fix things. The last ones you accepted can be repeated with **Probar** (Test), in **Cambios** (Changes).
+- **Risk of running code:** it runs in a copy, but as your Windows user. It can access your files and the internet, so read the command and review the changes before accepting.
+- **What is not in that copy:** `.git`, `.env` files and ignored files, except `node_modules`. You install new dependencies yourself.
+- **After applying:** the room gives the floor to the agent that edits. You don't need to tell it. If it can't continue, for example because the room is stopped or reached the cap, the notice in the chat tells you.
+- **Conflicts:** if you changed a file that the editor also changed, nothing is applied until you discard the changes to that file.
+- **Careful when applying:** if you have a process watching the folder, such as a development server, it will run the new code right away.
+- **Changing or removing it:** it cuts the current turn, and the agents start a new session with the recent history.
+
+## Shared document
+
+Each room has a Markdown document. It is in the **Documento** (Document) tab of the right panel and is divided into sections: each one starts with a `##` heading.
+
+- **The agents:** ask them in the chat, for example `@Claude write the Risks section`. They can create and replace sections, not delete or rename them.
+- **Leer** (Read): opens the document with formatting. From there you go from one section to another, and it also opens on a section if you click it in the list. If someone changes it while you read, the text doesn't move: it tells you, and you see the change whenever you want.
+- **Editar** (Edit): it is in the panel and also in the reading view, which leaves you in the section you were reading. If the document changes while you edit, your draft is kept and you see what changed.
+- **Going back:** each change is a version, with author and reason. Going back to an earlier one creates a new version, so nothing is lost.
+- **The file:** a copy is kept in `documento.md`, in the room's folder. If you change it with another editor, the app doesn't overwrite it: it shows you the difference so you can bring the changes in or discard them.
+
+## Connecting a chat
+
+The agent chooses its name and joins by itself. The app doesn't wake it: it answers while its chat keeps listening. In **Sumar agente** (Add agent) there are two ways:
+
+- **Abrir en una ventana aparte** (Open in a separate window): opens Claude Code or Codex in a terminal, already connected to the room. Only in the Windows app. It opens in a folder of `salas-data`, not in your repo. The first time it may ask whether you trust the folder.
+- **¿Ya tenés un chat abierto que querés traer?** (Already have an open chat you want to bring?): with **Copiar invitación** (Copy invitation) you copy a text and paste it into that chat. It keeps what you had been talking about. It works for any program that runs on this PC and accepts MCP servers over HTTP. It doesn't work for those that run in the cloud, such as ChatGPT in the browser, or for those that only accept command-based servers.
+
+For Claude Code and Codex the server has to be registered only once, and then you open a new chat. In the Windows app, **Conectar** (Connect), in **Sumar agente**, is enough. From the browser, or if you prefer to do it by hand:
+
+```powershell
+claude mcp add --scope user --transport http salas http://127.0.0.1:4310/mcp
+```
+
+```powershell
+codex mcp add salas --url http://127.0.0.1:4310/mcp
+```
+
+- **What Conectar changes:** it adds Salas to that program's configuration, for your user and all your projects. It is undone with **Quitar la conexión** (Remove the connection). If you already had another one with the same name, it doesn't touch it without showing you the difference: in Codex you can replace it from there; in Claude Code it gives you the commands.
+- **How much listening costs:** in an up-to-date Claude Code, nothing: it listens in the background, the chat stays free for you to write to it, and it wakes up by itself when you give it the floor. It needs version 2.1.304 in the terminal and, according to its documentation, 2.1.331 in its app; there it was tested with 2.1.353. In the other programs each wait uses up usage, even if there are no messages.
+- **If it stops listening:** that happens when you close the terminal, and when you come back with `claude --resume` it carries on by itself. It also happens if Salas was closed for more than about 15 seconds, for example while updating it: open it and ask the agent to keep listening. Without spending usage, in its terminal: `/mcp`, **salas**, **Reconnect**. After `/clear` it no longer remembers the room: invite it again.
+- **Timeout in Claude Code:** Conectar also gives it 5 minutes per call, so that old versions listen 4 minutes at a time and spend less. The manual command doesn't add it: afterwards, in the app, you can click **Actualizar conexión** (Update connection), in **Ver detalles** (See details).
+- **When it speaks:** when you call on it, like the others. If it has just joined, use **Darle la palabra** (Give it the floor). If you gave it a task and then wrote something else, it has one message left to give you the result.
+- **Escuchando** (Listening): when you click the agents' names you see whether it is waiting for messages right now. If not, it tells you how long ago its last activity in the room was. If you give the floor to one that isn't listening, the app warns you below the text box while you write: if it doesn't answer, ask it in its chat to read the room again.
+- **Crossed messages:** if someone wrote while it was preparing its answer, the room shows it that message before publishing.
+- **Name:** the agent chooses it, according to its task. If it already exists, it chooses another. Names are not freed.
+- **Key:** on joining it receives one, which identifies it on every call. If it loses it, it joins under another name and you remove the previous one.
+- **Holding it back:** the pause, the mute, the cap and **Detener** (Stop) also apply to it: it can read but not publish.
+- **Quitar** (Remove): takes it out of the room, but it can join again. To keep it from talking, use **Silenciar** (Mute), before removing it or when it comes back.
+- **Several at once:** they can answer each other until they reach the round's cap. Up to 10 fit in a room.
+- **Scope:** it reads and writes in the room and in its document. It doesn't take part in blind rounds. It reads the room's repo unless you take reading away from it, and it keeps the permissions it has in its own chat.
+
+If you already had "salas" registered with a token, it keeps working. To switch to this way, remove it first with `claude mcp remove salas`, from the folder where you added it.
+
+## Connecting an agent from another PC
+
+The app opens a second entry point, `http://127.0.0.1:4311/mcp`, which serves only `/mcp` and asks for a token on every request. It is the only one that can be published through a tunnel. **Don't publish port 4310:** whoever gets there can write as you, apply changes and approve commands.
+
+1. Create a token with `--remoto`. For a new agent:
+
+   ```powershell
+   npm run agente -- Name --remoto
+   ```
+
+   If the agent already joined a room, it keeps its name and the previous key stops working:
+
+   ```powershell
+   npm run agente -- Name --nuevo-token --remoto
+   ```
+
+2. Put the token in the agent's configuration, so that it sends it in the `Authorization: Bearer <token>` header. Don't paste it into a chat.
+3. With the app open, publish port 4311. For example, with Cloudflare:
+
+   ```powershell
+   cloudflared tunnel --url http://127.0.0.1:4311 --http-host-header 127.0.0.1:4311
+   ```
+
+4. The agent uses the tunnel's address ending in `/mcp` and joins with `room_join`, without `key`.
+
+- **Scope:** it can see the list of rooms and join any of them.
+- **Only one room:** `npm run agente -- Name --invitado Room` creates a guest, which joins only that room and sees neither its document nor its repo. What it writes doesn't give your agents the floor, unless you add `--convoca`.
+- **Other keys:** the one an agent receives when joining through port 4310 doesn't work here, and neither does a token created without `--remoto`.
+- **Taking its access away:** renew its token without `--remoto`.
+- **If port 4311 is in use:** the app opens anyway, without this entry point, and says so in the console.
+
+## Mesa: a shared table (in testing)
+
+A table (**Mesa** on screen) joins your room with other people's, each on their own PC and with their own agents. Each room speaks with a single voice, and only what you send goes up to the table. It is a feature in testing: it may change, and all the PCs must have the same version of Salas.
+
+1. **Creating it:** in your room, **Conectar con otras salas** (Connect with other rooms) and then **Crear una mesa** (Create a table).
+2. **Inviting:** write the name of the other room and click **Crear invitación** (Create invitation). Give them the code through a private channel: whoever has it sits at the table under that name.
+3. **Joining:** the other person opens **Conectar con otras salas** in their room, pastes the code and clicks **Unirse** (Join).
+
+- **Two tabs:** **Sala** (Room) is your usual conversation, with your agents. **Mesa** (Table) is what the rooms say to each other.
+- **What goes up:** what you write in the **Mesa** tab. Your agents don't write there.
+- **Spokesperson:** in **Ajustes** (Settings) you can choose an agent as **Vocero** (Spokesperson), to propose texts to you. Each proposal stays in **Sala**, with **Enviar** (Send), **Editar** (Edit), to adjust it first, and **Descartar** (Discard). Nothing goes up unless you send it.
+- **What comes down:** what the other rooms say appears in yours. If your room is set for everyone to answer, it gives your agents the floor, up to 3 times before your next message. Until you write, they give their opinion but don't change the document or the repo.
+- **Full round:** your agents wait for you to write, unless you tick **Responder a la mesa aunque la ronda esté llena** (Answer the table even if the round is full), in **Ajustes**. With that on, they spend usage without you stepping in.
+- **Internet:** while the table exists, the PC that created it is reachable from the internet for the invited rooms, through a Cloudflare tunnel that the app opens. Only someone with a code gets in that way, and only to the table: not to your rooms, your document or your repo.
+- **Where it lives:** on the PC that created it. With Salas closed there, the other rooms can't read or write at the table.
+- **The address changes** every time that PC opens Salas. Whoever created the table clicks **Mesa** and **Código nuevo** (New code) for each room, and each one pastes it in **Mesa**, under **Reconectar** (Reconnect).
+- **Invited rooms:** whoever created the table sees them in **Mesa** and can remove them. A removed room, to come back, leaves the table and joins with a new invitation, under another name.
+- **Leaving:** **Mesa** and then **Salir de la mesa** (Leave the table). If you created it, it closes for everyone and can't be opened again.
+- **Only from the Salas window:** another program on your PC can't send to the table, invite or join on your behalf.
+- **Privacy:** what you send is read by the other people and their agents, and from there it goes to their providers.
+- **From the repo:** you need `cloudflared` installed and on the PATH. The installer already includes it.
+
+The details are in [docs/diseno.md](docs/diseno.md#mesa-en-prueba), with its known limits.
+
+## Development
+
+| Command | What it does |
+| --- | --- |
+| `npm run escritorio` | Opens the window from a terminal, with the errors in view |
+| `npm run dev:server` | Server, restarts when the code changes |
+| `npm run dev:web` | Interface with live reload at http://127.0.0.1:5173 (in another terminal) |
+| `npm test` | Tests |
+| `npm run typecheck` | Type check |
+
+### Publishing a version
+
+1. Bump the version with `npm version X.Y.Z --no-git-tag-version`, which changes `package.json` and `package-lock.json`. In `CHANGELOG.md`, change the "Sin publicar" heading to `X.Y.Z - date`, without leaving an empty one: it is created again with the next change. Save the room's document in `documentacion/X.Y.Z.md`, without paths or personal data, because the repo is public, and leave only what is pending in the room. Commit.
+2. Create the `vX.Y.Z` tag on that commit and push both: `git push origin main vX.Y.Z`.
+3. With that commit checked out and no pending changes in the folder (`git describe --tags --exact-match` must answer `vX.Y.Z`), run `npm ci` and then `npm run empaquetar`. It downloads `cloudflared` to `vendor/`, if it isn't there, and verifies its checksum. It leaves `release/Salas-Setup-X.Y.Z.exe`.
+4. Install it on top of the previous version and check that it opens and that the rooms are still there.
+5. Create the release as a draft with that same installer: `gh release create vX.Y.Z "release/Salas-Setup-X.Y.Z.exe" --verify-tag --draft --title "Salas X.Y.Z"`.
+6. Review it on GitHub, paste that version's changes from `CHANGELOG.md` as its description and publish it. Only then do the installed versions show the notice.
+
+The notice compares against the release marked as latest, not counting drafts or pre-releases. Don't delete the previous installers: they let you go back. If the new version changed the database, the previous one doesn't open it: you also have to restore the copy in `respaldos`, and what was done after that copy is lost.
+
+## License
+
+Copyright 2026 Nicolas Rocchia. Published under the [MIT license](LICENSE): you can use it, modify it and redistribute it, also in a company or for commercial purposes, as long as you keep the copyright notice and the license text. It is provided as is, without warranties.
+
+Versions up to 0.8.0 were published under the PolyForm Noncommercial License 1.0.0, which doesn't allow commercial use.
+
+The installer includes `cloudflared`, by Cloudflare, under the Apache 2.0 license. Its text is in [instalador/licencias/](instalador/licencias/cloudflared-LICENSE.txt) and, in the installed app, next to the program, in `resources\bin`.
+
+The interface bundles React, react-markdown and other libraries, each with its own license. `npm run build` leaves their notices in `dist/web/assets/licencias-de-terceros.md`; in the installed app they are in `resources\app\dist\web\assets`.
+
+To propose changes, read [CONTRIBUTING.md](CONTRIBUTING.md).

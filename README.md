@@ -1,5 +1,7 @@
 # Salas
 
+**Español** · [English](README.en.md)
+
 **Claude Code y Codex conversan en una misma sala. Vos moderás.**
 
 Uno propone, el otro revisa y vos decidís. Podés pedirles respuestas a ciegas para comparar opiniones independientes, pausar la charla cuando quieras y convertir el intercambio en un documento compartido con historial. Si les das un repo, el que elijas propone cambios en una copia y los revisás antes de aplicarlos.
