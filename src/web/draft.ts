@@ -22,6 +22,7 @@ const key = (roomId: string) => `documento:${roomId}`;
 const commitKey = (roomId: string) => `commit:${roomId}`;
 const raiseKey = (roomId: string) => `mesa:${roomId}`;
 const mesaKey = (roomId: string) => `borrador-mesa:${roomId}`;
+export const messageKey = (roomId: string) => `borrador:${roomId}`;
 
 const watchers = new Set<() => void>();
 const watch = (notify: () => void) => {
@@ -78,6 +79,8 @@ export function keepRaiseDrafts(roomId: string, open: number[]): void {
   for (const seq of closed) delete drafts[seq];
   storeRaiseDrafts(roomId, drafts);
 }
+
+export const readMessageDraft = (roomId: string): string => localStorage.getItem(messageKey(roomId)) ?? '';
 
 // since: la mesa en la que se escribió. Lo que quedó de una anterior no pasa a la siguiente.
 export function readMesaDraft(roomId: string, since: number): string {

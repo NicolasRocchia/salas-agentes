@@ -8,6 +8,7 @@ import { describeChip, describeRecipients } from './audience.ts';
 import { complete, completionAt } from './completion.ts';
 import { Completions } from './Completions.tsx';
 import { Dot } from './Glyph.tsx';
+import { messageKey } from './draft.ts';
 import { prepare, type Prepared } from './prepared.ts';
 import { describeQuiet } from './presence.ts';
 import { useNow } from './useNow.ts';
@@ -26,7 +27,6 @@ interface PendingImage {
 
 const COMPLETIONS_ID = 'completions';
 
-const draftKey = (roomId: string) => `borrador:${roomId}`;
 
 function whyNotBlind({ turn, queue, status, run, participants }: Room): string | null {
   if (turn || (queue.length > 0 && status !== 'limit')) return queue.length > 0 ? 'hay turnos sin terminar' : 'hay un turno en curso';
@@ -48,10 +48,10 @@ interface ComposerProps {
 
 export function Composer({ room, compact, prepared, greeting, onGreetingUsed, onSend }: ComposerProps) {
   const roomId = room.id;
-  const [draft, setDraft] = useState(() => localStorage.getItem(draftKey(roomId)) ?? greeting ?? '');
+  const [draft, setDraft] = useState(() => localStorage.getItem(messageKey(roomId)) ?? greeting ?? '');
   useEffect(() => {
     if (!greeting) return;
-    if (localStorage.getItem(draftKey(roomId)) === null) localStorage.setItem(draftKey(roomId), greeting);
+    if (localStorage.getItem(messageKey(roomId)) === null) localStorage.setItem(messageKey(roomId), greeting);
     onGreetingUsed();
   }, []);
   const [sending, setSending] = useState(false);
@@ -143,7 +143,7 @@ export function Composer({ room, compact, prepared, greeting, onGreetingUsed, on
 
   const changeDraft = (value: string) => {
     setDraft(value);
-    localStorage.setItem(draftKey(roomId), value);
+    localStorage.setItem(messageKey(roomId), value);
   };
 
   const write = (next: string, caret: number) => {
@@ -232,7 +232,7 @@ export function Composer({ room, compact, prepared, greeting, onGreetingUsed, on
       attemptRef.current = null;
       setDraft('');
       // Con la respuesta demorada, la persona pudo cambiar de sala, volver y empezar otro mensaje.
-      if (localStorage.getItem(draftKey(roomId)) === sent.body) localStorage.setItem(draftKey(roomId), '');
+      if (localStorage.getItem(messageKey(roomId)) === sent.body) localStorage.setItem(messageKey(roomId), '');
       setBlind(false);
       for (const { preview } of images) URL.revokeObjectURL(preview);
       setImages([]);

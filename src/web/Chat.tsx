@@ -4,7 +4,7 @@ import { AddAgentDialog } from './AddAgent.tsx';
 import { attachmentUrl, retryTurn } from './api.ts';
 import { Composer } from './Composer.tsx';
 import { dateTimeFormat, daysOf, describeDay, timeFormat } from './days.ts';
-import { keepMesaDraft, keepRaiseDrafts } from './draft.ts';
+import { keepMesaDraft, keepRaiseDrafts, readMesaDraft, readMessageDraft } from './draft.ts';
 import { describeFold, foldsOf, type Fold } from './folds.ts';
 import { MessageBody } from './MessageBody.tsx';
 import { RaiseActions } from './RaiseActions.tsx';
@@ -228,6 +228,7 @@ export function Chat({ ref, room, events: allEvents, reviewing, pendingShown, si
   useEffect(() => onUncover(() => markReadRef.current()), []);
   const mentioned = JSON.stringify(room.participants.map(({ name, adapter, color }) => ({ name, adapter, color })));
   const people = useMemo(() => mentionable(JSON.parse(mentioned)), [mentioned]);
+  const hasDraft = (each: View) => (each === 'room' ? readMessageDraft(room.id) : readMesaDraft(room.id, room.linkedSince ?? 0)).trim() !== '';
   const below = [unread && 'Mensajes nuevos', describeActivity(room)].filter(Boolean).join('. ');
   const goToNew = () => {
     const scroller = scrollRef.current!;
@@ -281,6 +282,7 @@ export function Chat({ ref, room, events: allEvents, reviewing, pendingShown, si
               <button key={each} role="tab" aria-selected={view === each} aria-controls="chat-messages" onClick={() => show(each)}>
                 {each === 'room' ? 'Sala' : 'Mesa'}
                 {each !== view && hasNew(views[each], seen[each]) && <span className="tab-count"> · Nuevo</span>}
+                {each !== view && hasDraft(each) && <span className="tab-count"> · Borrador</span>}
                 {each === 'room' && view !== 'room' && room.raises.length > 0 && <span className="tab-count"> · {room.raises.length === 1 ? '1 propuesta' : `${room.raises.length} propuestas`}</span>}
               </button>
             ))}
