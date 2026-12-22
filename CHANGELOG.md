@@ -2,7 +2,7 @@
 
 Qué cambió en cada versión de Salas, escrito para quien la usa. La más nueva va arriba.
 
-## Sin publicar
+## 0.9.0 - 2026-12-22
 
 ### Agregado
 
