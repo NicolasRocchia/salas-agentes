@@ -67,6 +67,7 @@ export function Chat({ ref, room, events: allEvents, reviewing, pendingShown, si
   const [mesaOpen, setMesaOpen] = useState(false);
   const linked = isLinked(room);
   const [view, setView] = useState<View>('room');
+  if (!linked && view !== 'room') setView('room');
   const views = useMemo(() => (allEvents && linked ? viewsOf(allEvents, room.linkedSince ?? 0) : null), [allEvents, linked, room.linkedSince]);
   const inMetasala = views !== null && view === 'metasala';
   const { status: link, setStatus: setLink } = useMetasala(room.id, linked);
@@ -197,14 +198,27 @@ export function Chat({ ref, room, events: allEvents, reviewing, pendingShown, si
     });
     return () => cancelAnimationFrame(waiting);
   }, [target, loaded]);
+  // Lo que llega de afuera de la charla es de la sala: con la mesa abierta caería en el campo que leen las otras salas.
+  const toRoom = () => {
+    if (view !== 'room') show('room');
+  };
   useImperativeHandle(
     ref,
     () => ({
-      showMessage: showAsked,
-      answer: (name) => setPrepared((before) => [...before, { mention: `@${name},` }]),
-      askFor: (name, path) => setPrepared((before) => [...before, { name, path }]),
+      showMessage: (seq) => {
+        toRoom();
+        showAsked(seq);
+      },
+      answer: (name) => {
+        toRoom();
+        setPrepared((before) => [...before, { mention: `@${name},` }]);
+      },
+      askFor: (name, path) => {
+        toRoom();
+        setPrepared((before) => [...before, { name, path }]);
+      },
     }),
-    [],
+    [view],
   );
 
   const shownUpTo = useMemo(() => lastShownSeq(events), [events]);

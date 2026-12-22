@@ -384,7 +384,7 @@ export function App() {
           className={reviewing ? ' side-closed' : panel.className}
           onClose={() => panel.setOpen(false)}
           onAnswer={(name) => {
-            leavePanel('.composer textarea');
+            leavePanel('#message');
             chatRef.current?.answer(name);
           }}
           onShowMessage={(seq) => {
