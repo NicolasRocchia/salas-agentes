@@ -2,6 +2,19 @@
 
 Qué cambió en cada versión de Salas, escrito para quien la usa. La más nueva va arriba.
 
+## Sin publicar
+
+### Cambiado
+
+- Mesa: lo que estás escribiendo para la mesa se guarda, igual que el mensaje de la sala. Sigue ahí si cambiás de pestaña, de sala o cerrás la app.
+- Con la sala sentada a una mesa, la pestaña que no estás mirando dice **Borrador** cuando dejaste algo escrito en su campo.
+
+### Corregido
+
+- **Responder** y **Ver**, en **Te toca**, te llevan a la pestaña **Sala**. Con **Mesa** abierta y la ventana angosta, lo que escribías después de **Responder** caía en el campo de la mesa, que leen las otras salas, y **Ver** no mostraba el mensaje.
+- Pedir un ajuste sobre un archivo desde la revisión también te lleva a **Sala**: con **Mesa** abierta, el pedido quedaba preparado en un campo que no se veía.
+- Después de usar **Responder**, ir a **Mesa** y volver a **Sala**, el campo volvía a traer la mención y le daba la palabra a ese agente sin que lo eligieras.
+
 ## 0.9.0 - 2026-12-22
 
 ### Agregado
