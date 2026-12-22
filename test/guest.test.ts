@@ -243,6 +243,33 @@ test('el token de un invitado se renueva solo como remoto', async (t) => {
   assert.deepEqual((await caller(remote, token)('rooms_list')).rooms.map(({ id }: Json) => id), [room.id]);
 });
 
+for (const [when, joins] of [['después de entrar', true], ['sin haber entrado', false]] as const) {
+  test(`un invitado que sale ${when} se queda sin credencial`, async (t) => {
+    const { agents, rooms, room, guest, ana } = await setUpGuest(t);
+    if (joins) await ana('room_join', { room: room.id });
+
+    assert.deepEqual(await ana('room_leave', { room: room.id }), { left: true });
+    assert.equal(rooms.find(room.id).participants.some(({ id }) => id === guest.id), false);
+    assert.equal(agents.guestsOf(room.id).find(({ id }) => id === guest.id)?.active, false);
+    assert.equal((await ana('rooms_list')).status, 401);
+  });
+}
+
+test('un invitado que sale tampoco conserva el token que le renovaron mientras salía', async (t) => {
+  const { agents, rooms, room, guest, ana, caller, remote } = await setUpGuest(t);
+  await ana('room_join', { room: room.id });
+  const leave = rooms.leave.bind(rooms);
+  let renewed = '';
+  t.mock.method(rooms, 'leave', (...args: Parameters<typeof leave>) => {
+    leave(...args);
+    renewed = agents.renewToken('Ana', true).token;
+  });
+
+  assert.deepEqual(await ana('room_leave', { room: room.id }), { left: true });
+  assert.equal(agents.guestsOf(room.id).find(({ id }) => id === guest.id)?.active, false);
+  assert.equal((await caller(remote, renewed)('rooms_list')).status, 401);
+});
+
 test('un invitado tiene un cupo de mensajes por minuto y de esperas abiertas', async (t) => {
   const { rooms, agents, room, guest, ana, send, say, listening, caller, remote } = await setUpGuest(t);
   await ana('room_join', { room: room.id });
