@@ -11,7 +11,7 @@ const frameHeaders = {
 export default defineConfig({
   root: 'src/web',
   plugins: [react()],
-  build: { outDir: '../../dist/web', emptyOutDir: true },
+  build: { outDir: '../../dist/web', emptyOutDir: true, license: { fileName: 'assets/licencias-de-terceros.md' } },
   preview: { headers: frameHeaders },
   server: {
     headers: frameHeaders,
