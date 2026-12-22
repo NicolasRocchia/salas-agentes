@@ -176,6 +176,33 @@ test('quitar a un agente termina su espera, y puede volver donde estaba', async 
   assert.deepEqual(events.map((event: Json) => event.type), ['leave', 'message', 'join']);
 });
 
+test('renovar la credencial de un agente que entró solo deja sin respuesta a su espera abierta, y la lee con la nueva', async (t) => {
+  const { rooms, agents, enter, call, say } = await setUp(t);
+  const ana = await enter('Ana');
+  await ana.call('read');
+  const spy = t.mock.method(rooms, 'waitForUnread');
+  const waiting = ana.call('wait', { timeout: 5 });
+  await until(() => spy.mock.callCount() === 1);
+
+  const { token: key } = agents.renewToken('Ana');
+  say('@Ana esto ya no es para esa conexión');
+  assert.match((await waiting).error, /Esa key no es válida/);
+  const { events } = await call('read', { key });
+  assert.deepEqual(events.map(({ body }: Json) => body), ['@Ana esto ya no es para esa conexión']);
+});
+
+test('una espera que vence con la key ya renovada tampoco contesta', async (t) => {
+  const { rooms, agents, enter } = await setUp(t);
+  const ana = await enter('Ana');
+  await ana.call('read');
+  const spy = t.mock.method(rooms, 'waitForUnread');
+  const waiting = ana.call('wait', { timeout: 1 });
+  await until(() => spy.mock.callCount() === 1);
+
+  agents.renewToken('Ana');
+  assert.match((await waiting).error, /Esa key no es válida/);
+});
+
 test('volver enseguida no revive la espera anterior ni pierde mensajes', async (t) => {
   const { rooms, room, enter, say } = await setUp(t);
   const ana = await enter('Ana');

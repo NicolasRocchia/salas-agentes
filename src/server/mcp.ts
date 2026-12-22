@@ -738,7 +738,8 @@ export function createMcpEndpoint({ agents, rooms, documents, repos, editor, run
           const { id, agentId } = enter(room, key, false);
           const signal = AbortSignal.any([context.mcpReq.signal, closing.signal]);
           const left = until === undefined ? Infinity : Math.max(0, Date.parse(until) - Date.now());
-          const page = await rooms.waitForUnread(id, agentId, Math.min(timeout * 1000, left), signal);
+          // Renovar su credencial mientras esperaba lo deja sin la respuesta: la lee quien tenga la nueva.
+          const page = await rooms.waitForUnread(id, agentId, Math.min(timeout * 1000, left), signal, () => identify(key));
           const isDue = left <= timeout * 1000 && page.events.length === 0 && !signal.aborted;
           return { ...describeReading(id, agentId, page), ...(isDue && dueNotice(context)) };
         }),
@@ -918,9 +919,8 @@ export function createMcpEndpoint({ agents, rooms, documents, repos, editor, run
           try {
             const signal = AbortSignal.any([context.mcpReq.signal, closing.signal]);
             const left = until === undefined ? Infinity : Math.max(0, Date.parse(until) - Date.now());
-            const page = await rooms.waitForUnread(roomId, agentId, Math.min(timeout * 1000, left), signal);
             // Renovar el token mientras esperaba lo deja sin la respuesta: la lee quien tenga el nuevo.
-            requireToken();
+            const page = await rooms.waitForUnread(roomId, agentId, Math.min(timeout * 1000, left), signal, requireToken);
             return describeForGuest(page);
           } finally {
             const left = guestWaits.get(agentId)! - 1;

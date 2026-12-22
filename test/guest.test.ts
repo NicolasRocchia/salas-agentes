@@ -270,15 +270,28 @@ test('un invitado tiene un cupo de mensajes por minuto y de esperas abiertas', a
   assert.match(fromBeto[10]!.error, /Esta sala recibió muchos mensajes seguidos/);
 });
 
-test('renovar el token deja sin respuesta a una espera que ya estaba abierta', async (t) => {
-  const { agents, room, ana, say, listening } = await setUpGuest(t);
+test('renovar el token deja sin respuesta a una espera que ya estaba abierta, y la lee quien tiene el nuevo', async (t) => {
+  const { agents, room, ana, say, listening, caller, remote } = await setUpGuest(t);
   await ana('room_join', { room: room.id });
   await ana('read', { room: room.id });
 
   const waiting = ana('wait', { room: room.id, timeout: 5 });
   await listening();
-  agents.renewToken('Ana', true);
+  const { token } = agents.renewToken('Ana', true);
   say('esto ya no es para esa conexión');
+  assert.match((await waiting).error, /Tu token ya no es válido/);
+  const { events } = await caller(remote, token)('read', { room: room.id });
+  assert.deepEqual(events.map(({ body }: Json) => body), ['esto ya no es para esa conexión']);
+});
+
+test('la espera de un invitado que vence con el token ya renovado tampoco contesta', async (t) => {
+  const { agents, room, ana, listening } = await setUpGuest(t);
+  await ana('room_join', { room: room.id });
+  await ana('read', { room: room.id });
+
+  const waiting = ana('wait', { room: room.id, timeout: 1 });
+  await listening();
+  agents.renewToken('Ana', true);
   assert.match((await waiting).error, /Tu token ya no es válido/);
 });
 

@@ -20,6 +20,9 @@ function openRoom(t: TestContext) {
     get rooms() {
       return opened.rooms;
     },
+    get db() {
+      return opened.db;
+    },
     edit: () => opened.documents.patchAsExternal(external, { roomId: room.id, section: 'Idea', content: 'x', reason: 'prueba' }),
     say: (body: string, blind = false) =>
       opened.rooms.postMessage({ roomId: room.id, author: 'human', body, clientId: crypto.randomUUID(), blind }),
@@ -335,4 +338,27 @@ test('una convocatoria sigue contando aunque después empiece una ronda a ciegas
   assert.notEqual(at, null);
   say('¿Qué opinan?', true);
   assert.equal(rooms.newsAt(room.id, external, since), at);
+});
+
+test('la espera no lee lo pendiente si la comprobación de acceso falla', async (t) => {
+  const { rooms, room, external, read, say } = openRoom(t);
+  read();
+  say('@Externo hola');
+  const cursor = rooms.cursor(room.id, external);
+  const refuse = () => {
+    throw new Error('sin acceso');
+  };
+  await assert.rejects(rooms.waitForUnread(room.id, external, 1000, new AbortController().signal, refuse), /sin acceso/);
+  assert.equal(rooms.cursor(room.id, external), cursor);
+});
+
+test('la espera comprueba el acceso en la misma transacción que avanza el cursor', async (t) => {
+  const { rooms, db, room, external, read, say } = openRoom(t);
+  read();
+  say('@Externo hola');
+  let inTransaction = false;
+  await rooms.waitForUnread(room.id, external, 1000, new AbortController().signal, () => {
+    inTransaction = db.isTransaction;
+  });
+  assert.equal(inTransaction, true);
 });

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
 import { createRemoteApp } from '../src/server/remote.ts';
 import { startServer } from '../src/server/server.ts';
-import { callWithTasks, freePort, onEnd, tempDir, upgradeStatus, type TaskCaller } from './helpers.ts';
+import { callWithTasks, freePort, onEnd, tempDir, until, upgradeStatus, type TaskCaller } from './helpers.ts';
 import { setUp } from './moderator-setup.ts';
 
 async function callMcp(origin: string, headers: Record<string, string>, name = 'rooms_list', args: object = {}) {
@@ -78,6 +78,39 @@ test('con su token, un agente remoto entra a la sala', async (t) => {
   const { status } = await callMcp(remote, bearer(token), 'room_join', { room: room.id });
   assert.equal(status, 200);
   assert.ok(rooms.find(room.id).participants.some((participant) => participant.id === id));
+});
+
+test('sacarle el acceso a un agente remoto deja sin respuesta a su espera abierta', async (t) => {
+  const { remote, agents, rooms, room, say } = await setUpRemote(t);
+  const { token } = agents.create('Grok', true);
+  const call = (name: string, args: object = {}) => callMcp(remote, bearer(token), name, { room: room.id, ...args });
+  await call('room_join');
+  await call('read');
+  const spy = t.mock.method(rooms, 'waitForUnread');
+  const waiting = call('wait', { timeout: 5 });
+  await until(() => spy.mock.callCount() === 1);
+
+  agents.renewToken('Grok');
+  say('@Grok esto ya no es para esa conexión');
+  const { text } = await waiting;
+  assert.match(text, /Tu token ya no es válido/);
+  assert.doesNotMatch(text, /esto ya no es para esa conexión/);
+});
+
+test('renovarle el token a un agente remoto no marca como leído lo que su espera anterior no entregó', async (t) => {
+  const { remote, agents, rooms, room, say } = await setUpRemote(t);
+  const previous = agents.create('Grok', true).token;
+  const call = (token: string, name: string, args: object = {}) => callMcp(remote, bearer(token), name, { room: room.id, ...args });
+  await call(previous, 'room_join');
+  await call(previous, 'read');
+  const spy = t.mock.method(rooms, 'waitForUnread');
+  const waiting = call(previous, 'wait', { timeout: 5 });
+  await until(() => spy.mock.callCount() === 1);
+
+  const { token } = agents.renewToken('Grok', true);
+  say('@Grok esto llegó con el token ya renovado');
+  assert.match((await waiting).text, /Tu token ya no es válido/);
+  assert.match((await call(token, 'read')).text, /esto llegó con el token ya renovado/);
 });
 
 test('por la entrada remota, una espera se consulta cada 10 segundos y solo con el token de su agente', async (t) => {

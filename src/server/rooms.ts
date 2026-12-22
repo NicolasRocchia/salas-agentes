@@ -1601,8 +1601,10 @@ export class Rooms {
     return row!.cursor as number;
   }
 
-  readUnread(roomId: string, agentId: string): Page {
+  readUnread(roomId: string, agentId: string, requireAccess: () => void = () => {}): Page {
     return transaction(this.#db, () => {
+      // Dentro de la transacción: otro proceso no puede renovar la credencial entre este control y el avance del cursor.
+      requireAccess();
       const page = this.pageForExternal(roomId, this.cursor(roomId, agentId));
       this.#db
         .prepare('UPDATE room_agents SET last_read_seq = ? WHERE room_id = ? AND agent_id = ?')
@@ -1649,11 +1651,15 @@ export class Rooms {
     return news ? Date.parse(news.at as string) : null;
   }
 
-  async waitForUnread(roomId: string, agentId: string, timeoutMs: number, signal: AbortSignal): Promise<Page> {
+  async waitForUnread(roomId: string, agentId: string, timeoutMs: number, signal: AbortSignal, requireAccess: () => void = () => {}): Promise<Page> {
     this.requireMember(roomId, agentId);
     const end = this.startListening(roomId, agentId);
     try {
-      return await this.#waitForUnread(roomId, agentId, timeoutMs, signal);
+      const page = await this.#waitForUnread(roomId, agentId, timeoutMs, signal, requireAccess);
+      if (page) return page;
+      // Sin novedades tampoco contesta quien perdió el acceso mientras esperaba.
+      requireAccess();
+      return { events: [], nextCursor: this.cursor(roomId, agentId), hasMore: false };
     } finally {
       end();
     }
@@ -1681,15 +1687,15 @@ export class Rooms {
     return called || unfinished || this.#wasWoken(roomId, agentId, cursor) ? { called } : null;
   }
 
-  #readNews(roomId: string, agentId: string): Page | null {
+  #readNews(roomId: string, agentId: string, requireAccess: () => void): Page | null {
     const news = this.#newsFor(roomId, agentId);
     if (!news) return null;
-    const page = this.readUnread(roomId, agentId);
+    const page = this.readUnread(roomId, agentId, requireAccess);
     if (news.called && page.hasMore) this.#unfinished.set(`${roomId}:${agentId}`, this.#lastReadable(roomId));
     return page;
   }
 
-  #waitForUnread(roomId: string, agentId: string, timeoutMs: number, signal: AbortSignal): Promise<Page> {
+  #waitForUnread(roomId: string, agentId: string, timeoutMs: number, signal: AbortSignal, requireAccess: () => void): Promise<Page | null> {
     return new Promise((resolve, reject) => {
       let settled = false;
       const finish = (settle: () => void) => {
@@ -1700,13 +1706,10 @@ export class Rooms {
         signal.removeEventListener('abort', giveUp);
         settle();
       };
-      const giveUp = () =>
-        finish(() =>
-          resolve({ events: [], nextCursor: this.cursor(roomId, agentId), hasMore: false }),
-        );
+      const giveUp = () => finish(() => resolve(null));
       const check = () => {
         try {
-          const page = this.#readNews(roomId, agentId);
+          const page = this.#readNews(roomId, agentId, requireAccess);
           if (page) finish(() => resolve(page));
         } catch (error) {
           finish(() => reject(error));

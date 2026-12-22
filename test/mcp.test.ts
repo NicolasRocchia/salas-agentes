@@ -301,6 +301,33 @@ test('un token renovado deja de aceptar el anterior', async (t) => {
   assert.equal(response.status, 401);
 });
 
+test('renovar el token de un agente deja sin respuesta a su espera abierta', async (t) => {
+  const { rooms, agents, addAgent, say } = await setUp(t);
+  const claude = addAgent('Claude');
+  await claude.call('room_join');
+  await claude.call('read');
+  const spy = t.mock.method(rooms, 'waitForUnread');
+  const waiting = claude.call('wait', { timeout: 5 });
+  await until(() => spy.mock.callCount() === 1);
+
+  agents.renewToken('Claude');
+  say('@Claude esto ya no es para esa conexión');
+  assert.match((await waiting).error, /Tu token ya no es válido/);
+});
+
+test('una espera que vence con el token ya renovado tampoco contesta', async (t) => {
+  const { rooms, agents, addAgent } = await setUp(t);
+  const claude = addAgent('Claude');
+  await claude.call('room_join');
+  await claude.call('read');
+  const spy = t.mock.method(rooms, 'waitForUnread');
+  const waiting = claude.call('wait', { timeout: 1 });
+  await until(() => spy.mock.callCount() === 1);
+
+  agents.renewToken('Claude');
+  assert.match((await waiting).error, /Tu token ya no es válido/);
+});
+
 test('el servidor cierra aunque haya esperas abiertas', async (t) => {
   const { app, rooms, addAgent } = await setUp(t);
   const claude = addAgent('Claude');
