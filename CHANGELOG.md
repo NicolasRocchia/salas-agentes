@@ -2,6 +2,34 @@
 
 Qué cambió en cada versión de Salas, escrito para quien la usa. La más nueva va arriba.
 
+## Sin publicar
+
+### Agregado
+
+- Debajo de **Salas**, un renglón dice en cuántas salas te toca. Tocalo, o apretá **Ctrl+J**, para ir a la próxima que te espera.
+- Cada sala de la lista lleva una marca a la izquierda del nombre: te toca, en curso, en pausa, en el tope, detenida o con novedades.
+- Mientras un agente piensa, la línea de estado dice lo último que hizo, como **Lo último: leyó `src/cache.ts`**.
+- En el tope, la línea de estado trae **Seguir N más** y **Quitar el tope**; en pausa, **Reanudar**. **Seguir N más** sube el máximo de mensajes de esa sala, igual que cambiarlo en Ajustes.
+- El menú **⋯** de la cabecera tiene **Buscar en la sala** e **Ir a una sala**, con su atajo al lado.
+- Debajo del campo de mensaje dice que Enter envía y Shift+Enter agrega una línea.
+
+### Cambiado
+
+- Lo que un agente hizo en su turno va en un solo renglón: cuántos archivos leyó y cambió, si propuso un commit y si pidió correr un comando. Tocalo para ver el detalle. Antes eran hasta cuatro avisos.
+- Los avisos del armado de una sala (ingresos, repo, roles y reglas) se pliegan en una línea, como **Preparación de la sala: 3 ingresos, el repo y las reglas · Ver**, cuando quedaron antes de tu último mensaje.
+- Debajo del título, cada agente va en una etiqueta que dice qué está haciendo: pensando, sigue, en cola, espera tu permiso, edita, en silencio o sin escuchar. Con más de tres, o con poco lugar, quedan los nombres como antes.
+- En el campo de mensaje, los agentes y **A ciegas** son etiquetas. El motivo por el que **A ciegas** no está disponible pasó a un renglón debajo.
+- Cuando la ventana se achica, **Conectar con otras salas** y **Ajustes** pasan al menú **⋯** en lugar de apretar el título. **Pausar** y **Detener** quedan siempre a la vista.
+- **Detener** va en rojo solo cuando hay algo que cortar, y **Quitar**, recién al confirmar.
+- El texto de los mensajes es un poco más angosto, para leerlo mejor en ventanas anchas. El código y las tablas siguen usando todo el ancho.
+- Los mensajes que llegan, los menús, las ventanas y los laterales aparecen con un movimiento corto. Si en Windows tenés activado «reducir movimiento», no hay ninguno.
+- Con la ronda llena, la línea de estado dice cuántos mensajes van: **Ronda llena: van 6 de 6 mensajes**.
+
+### Corregido
+
+- Las listas de tareas de un mensaje o del documento (`- [ ]`) mostraban cada casilla como un campo de texto enorme. Ahora son casillas.
+- Si un agente salía de la sala, el resumen de los archivos que había consultado decía «undefined consultó…».
+
 ## 0.8.0 - 2026-12-21
 
 ### Agregado
