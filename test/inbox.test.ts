@@ -22,6 +22,13 @@ test('cada sala lleva una sola marca, por lo que más importa', () => {
   assert.equal(glyphOf(room('a', { editor: 'Ana', pendingChanges: 2 }), null), 'turn');
 });
 
+test('un comando corriendo marca la sala como en curso, y uno que espera permiso, como que te toca', () => {
+  const run = (state: 'pending' | 'running') => ({ id: 'r', state, command: 'npm test', requestedBy: 'Ana', requesterName: 'Ana' }) as NonNullable<Room['run']>;
+  assert.equal(glyphOf(room('a', { run: run('running') }), 'new'), 'running');
+  assert.equal(glyphOf(room('a', { run: run('running'), paused: true }), null), 'running');
+  assert.equal(glyphOf(room('a', { run: run('pending') }), null), 'turn');
+});
+
 test('la próxima sala que espera sigue el orden de la lista y da la vuelta', () => {
   const rooms = [room('a', { asks: [ask] }), room('b'), room('c', { pendingChanges: 1 }), room('d')];
   assert.deepEqual(waitingRooms(rooms).map(({ id }) => id), ['a', 'c']);

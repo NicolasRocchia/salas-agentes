@@ -7,8 +7,8 @@ import { NameForm } from './NameForm.tsx';
 import { UNREAD_LABEL, type Unread } from './unread.ts';
 import { rowSummary } from './yourTurn.ts';
 
-function describeStatus({ turn, paused, status }: Room): string {
-  if (turn) return 'En curso';
+function describeStatus({ turn, run, paused, status }: Room): string {
+  if (turn || run?.state === 'running') return 'En curso';
   if (paused) return 'En pausa';
   if (status === 'limit') return 'En el tope';
   return status === 'stopped' ? 'Detenida' : '';

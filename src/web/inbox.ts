@@ -9,7 +9,7 @@ type Listed = Pick<Room, 'id' | 'turn' | 'paused' | 'status'> & Parameters<typeo
 // Una sola marca por sala, por lo que más importa: primero lo que te espera, al final lo que solo es novedad.
 export function glyphOf(room: Omit<Listed, 'id'>, unread: Unread | null): GlyphKind | null {
   if (rowSummary(room) !== null) return 'turn';
-  if (room.turn) return 'running';
+  if (room.turn || room.run?.state === 'running') return 'running';
   if (room.paused) return 'paused';
   if (room.status === 'limit') return 'limit';
   if (room.status === 'stopped') return 'stopped';
