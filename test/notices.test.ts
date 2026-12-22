@@ -239,7 +239,23 @@ test('un pedido sin archivos también hace recibo, con la última propuesta del 
   const receipt = receipts.get(events[4]!.seq)!;
   assert.equal(receipt.commit, 'fix: dos');
   assert.deepEqual(describeReceipt(receipt), ['propuso un commit']);
-  assert.equal(absorbed.size, 2);
+  assert.deepEqual([...absorbed], [events[2]!.seq]);
+});
+
+test('un pedido anterior del mismo turno sigue a la vista: la persona pudo responderlo', () => {
+  const events = [
+    start(),
+    event('run_request', 'Claude', { body: 'Claude pidió correr “npm run lint”: mirar el estilo' }),
+    event('run_reject', 'Nico', { author: 'human', body: 'Rechazaste correr “npm run lint”.' }),
+    request(),
+    event('message', 'Claude', { body: 'Pedí los tests.' }),
+    end(),
+  ];
+  const { receipts, absorbed } = receiptsOf(events);
+  assert.deepEqual([...absorbed], [events[3]!.seq]);
+  assert.equal(receipts.get(events[5]!.seq)!.run, 'Claude pidió correr “npm test”: ver que pase');
+  const { notices } = noticesOf(events);
+  assert.deepEqual([notices.has(events[1]!.seq), notices.get(events[3]!.seq)], [false, null]);
 });
 
 test('el recibo va pegado al mensaje solo si nada visible quedó en el medio', () => {

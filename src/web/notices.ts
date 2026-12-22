@@ -65,8 +65,8 @@ const REQUESTS = new Set(['commit_request', 'run_request']);
 // El aviso dice quién lo propuso, una línea en blanco y el mensaje.
 const commitMessage = (body: string): string => body.slice(body.indexOf('\n\n') + 1).trim();
 
-// Los pedidos de un turno cerrado pasan al recibo y dejan de verse sueltos. Los de un turno en curso y los de
-// quien se conectó por su cuenta, que no tiene turnos, siguen como avisos.
+// El último pedido de cada clase de un turno cerrado pasa al recibo y deja de verse suelto. Siguen como avisos los
+// anteriores, que la persona pudo responder, los de un turno en curso y los de quien se conectó por su cuenta, que no tiene turnos.
 export function receiptsOf(events: RoomEvent[]): { receipts: Map<number, Receipt>; absorbed: Set<number> } {
   const receipts = new Map<number, Receipt>();
   const absorbed = new Set<number>();
@@ -82,16 +82,17 @@ export function receiptsOf(events: RoomEvent[]): { receipts: Map<number, Receipt
       if (mine) open = null;
       const requests = mine?.requests ?? [];
       if (event.repoFiles.length === 0 && event.repoChanged.length === 0 && requests.length === 0) continue;
-      for (const { seq } of requests) absorbed.add(seq);
-      const last = (wanted: string) => requests.findLast((request) => request.type === wanted)?.body ?? null;
+      const last = (wanted: string) => requests.findLast((request) => request.type === wanted);
       const commit = last('commit_request');
+      const run = last('run_request');
+      for (const request of [commit, run]) if (request) absorbed.add(request.seq);
       receipts.set(event.seq, {
         agentId: turn?.agentId ?? null,
         name: mine?.name ?? null,
         read: event.repoFiles,
         changed: event.repoChanged,
-        commit: commit === null ? null : commitMessage(commit),
-        run: last('run_request'),
+        commit: commit?.body ? commitMessage(commit.body) : null,
+        run: run?.body ?? null,
         attached: mine?.attached ?? false,
       });
       continue;
