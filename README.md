@@ -254,4 +254,6 @@ Las versiones hasta la 0.8.0 se publicaron bajo la PolyForm Noncommercial Licens
 
 El instalador incluye `cloudflared`, de Cloudflare, bajo la licencia Apache 2.0. Su texto está en [instalador/licencias/](instalador/licencias/cloudflared-LICENSE.txt) y, en la app instalada, junto al programa, en `resources\bin`.
 
+La interfaz lleva compiladas React, react-markdown y otras bibliotecas, cada una con su licencia. `npm run build` deja sus avisos en `dist/web/assets/licencias-de-terceros.md`; en la app instalada están en `resources\app\dist\web\assets`.
+
 Para proponer cambios, leé [CONTRIBUTING.md](CONTRIBUTING.md).
