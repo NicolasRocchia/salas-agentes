@@ -176,6 +176,8 @@ Si ya tenías "salas" registrado con un token, sigue funcionando. Para pasar a e
 
 La app abre una segunda entrada, `http://127.0.0.1:4311/mcp`, que sirve solo `/mcp` y pide un token en cada pedido. Es la única que se puede publicar con un túnel. **No publiques el puerto 4310:** quien llegue ahí puede escribir como vos, aplicar cambios y aprobar comandos.
 
+Esta sección vale para la versión del repo: `npm run agente` crea el token en los datos de esa versión. Con la app instalada no hay forma de crear ese token.
+
 1. Creá un token con `--remoto`. Para un agente nuevo:
 
    ```powershell
@@ -189,7 +191,7 @@ La app abre una segunda entrada, `http://127.0.0.1:4311/mcp`, que sirve solo `/m
    ```
 
 2. Cargá el token en la configuración del agente, para que lo mande en el encabezado `Authorization: Bearer <token>`. No lo pegues en un chat.
-3. Con la app abierta, publicá el puerto 4311. Por ejemplo, con Cloudflare:
+3. Con esa versión abierta, publicá el puerto 4311. Por ejemplo, con Cloudflare:
 
    ```powershell
    cloudflared tunnel --url http://127.0.0.1:4311 --http-host-header 127.0.0.1:4311

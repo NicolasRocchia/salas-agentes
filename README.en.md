@@ -178,6 +178,8 @@ If you already had "salas" registered with a token, it keeps working. To switch 
 
 The app opens a second entry point, `http://127.0.0.1:4311/mcp`, which serves only `/mcp` and asks for a token on every request. It is the only one that can be published through a tunnel. **Don't publish port 4310:** whoever gets there can write as you, apply changes and approve commands.
 
+This section applies to the repo version: `npm run agente` creates the token in that version's data. With the installed app there is no way to create that token.
+
 1. Create a token with `--remoto`. For a new agent:
 
    ```powershell
@@ -191,7 +193,7 @@ The app opens a second entry point, `http://127.0.0.1:4311/mcp`, which serves on
    ```
 
 2. Put the token in the agent's configuration, so that it sends it in the `Authorization: Bearer <token>` header. Don't paste it into a chat.
-3. With the app open, publish port 4311. For example, with Cloudflare:
+3. With that version open, publish port 4311. For example, with Cloudflare:
 
    ```powershell
    cloudflared tunnel --url http://127.0.0.1:4311 --http-host-header 127.0.0.1:4311
