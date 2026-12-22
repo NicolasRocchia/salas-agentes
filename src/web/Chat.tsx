@@ -393,6 +393,7 @@ export function Chat({ ref, room, events: allEvents, reviewing, pendingShown, si
           room={room}
           compact={reviewing}
           prepared={prepared}
+          onPreparedUsed={(used) => setPrepared((before) => before.filter((item) => !used.includes(item)))}
           greeting={greeting}
           onGreetingUsed={onGreetingUsed}
           onSend={() => scrollRef.current?.scrollTo({ top: 0 })}

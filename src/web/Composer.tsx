@@ -39,14 +39,15 @@ function whyNotBlind({ turn, queue, status, run, participants }: Room): string |
 interface ComposerProps {
   room: Room;
   compact: boolean;
-  // Solo crece: así no se pierde lo que se pidió durante un envío.
+  // Lo que todavía no entró al campo: durante un envío espera, para no perderse.
   prepared: Prepared[];
+  onPreparedUsed: (used: Prepared[]) => void;
   greeting: string | null;
   onGreetingUsed: () => void;
   onSend: () => void;
 }
 
-export function Composer({ room, compact, prepared, greeting, onGreetingUsed, onSend }: ComposerProps) {
+export function Composer({ room, compact, prepared, onPreparedUsed, greeting, onGreetingUsed, onSend }: ComposerProps) {
   const roomId = room.id;
   const [draft, setDraft] = useState(() => localStorage.getItem(messageKey(roomId)) ?? greeting ?? '');
   useEffect(() => {
@@ -115,7 +116,6 @@ export function Composer({ room, compact, prepared, greeting, onGreetingUsed, on
     event.preventDefault();
   };
   const caretRef = useRef<number | null>(null);
-  const usedRef = useRef(0);
   const unavailable = whyNotBlind(room);
   const recipients = recipientsOf(room, draft, blind);
   const mentioned = mentionedIds(room.participants, draft);
@@ -188,10 +188,9 @@ export function Composer({ room, compact, prepared, greeting, onGreetingUsed, on
   }, [draft]);
 
   useEffect(() => {
-    const pending = prepared.slice(usedRef.current);
-    if (sending || pending.length === 0) return;
-    usedRef.current = prepared.length;
-    const next = pending.reduce(prepare, draft);
+    if (sending || prepared.length === 0) return;
+    onPreparedUsed(prepared);
+    const next = prepared.reduce(prepare, draft);
     write(next, next.length);
   }, [prepared, sending]);
 
