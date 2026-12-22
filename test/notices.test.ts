@@ -179,9 +179,9 @@ test('lo escrito dentro de código no menciona a nadie', () => {
 });
 
 test('lo que la sala propone y manda a la mesa se lee como aviso', () => {
-  const raise = (request: number | null) => event('raise', 'Nico', { body: 'SQLite', raise: { request, edited: false } });
+  const raise = (request: number | null, edited = false) => event('raise', 'Nico', { body: 'SQLite', raise: { request, edited } });
   assert.deepEqual(
-    [event('raise_request', 'Claude', { body: 'SQLite' }), raise(null), raise(7)].map((item) => describeNotice(item)),
-    ['Claude propone mandar a la mesa: SQLite', 'Nico mandó a la mesa: SQLite', 'Nico mandó la propuesta a la mesa.'],
+    [event('raise_request', 'Claude', { body: 'SQLite' }), raise(null), raise(7), raise(7, true)].map((item) => describeNotice(item)),
+    ['Claude propone mandar a la mesa: SQLite', 'Nico mandó a la mesa: SQLite', 'Nico mandó la propuesta a la mesa.', 'Nico mandó la propuesta a la mesa con cambios: SQLite'],
   );
 });
