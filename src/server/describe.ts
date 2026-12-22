@@ -34,6 +34,7 @@ export function describeEvents(people: Person[], agentId: string, events: RoomEv
     ...(event.ask !== null && { ask: event.ask }),
     ...(event.metasala && { metasala: { voice: event.metasala.voice, ...(event.metasala.own && { own: true }) } }),
     ...((event.direct || event.raise?.request === null) && { direct: true }),
+    ...(event.raise?.edited && { edited: true }),
     ...(event.attachments.length > 0 && { attachments: event.attachments }),
     ...(event.mentions.length > 0 && {
       mentions: event.mentions.map((id) => byId.get(id)?.name ?? id),

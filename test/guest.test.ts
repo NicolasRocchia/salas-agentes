@@ -651,6 +651,7 @@ test('solo el vocero propone qué subir, y sube tal cual recién cuando la perso
   assert.deepEqual([approved.status, approved.body, approved.raise], [201, 'SQLite: ya lo usamos.', { request: proposal.seq, edited: false }]);
   const [carried] = (await bridge('read', { room: room.id })).events.filter(({ type }: Json) => type === 'raise');
   assert.deepEqual([carried.body, carried.direct], ['SQLite: ya lo usamos.', undefined]);
+  assert.equal((await local('read', { room: room.id, key, since: approved.seq - 1 })).events[0].edited, undefined);
   const back = await bridge('send', { room: room.id, body: 'SQLite: ya lo usamos.', voice: 'Equipo-Nico', own: true, direct: true, client_id: 'eco' });
   assert.equal(rooms.eventsSince(room.id, back.seq - 1)[0]!.direct, false);
   assert.deepEqual([(await raise({ request: proposal.seq })).status, (await raise({ request: 9999 })).status], [409, 404]);
@@ -684,7 +685,9 @@ test('solo el vocero propone qué subir, y sube tal cual recién cuando la perso
   const edited = await raise({ request: toEdit!.seq, body: '  Dos, con un ajuste.  ', clientId: 'editada' });
   assert.deepEqual([edited.status, edited.body, edited.raise], [201, 'Dos, con un ajuste.', { request: toEdit!.seq, edited: true }]);
   const [carriedEdit] = (await bridge('read', { room: room.id })).events.filter(({ type }: Json) => type === 'raise');
-  assert.deepEqual([carriedEdit.body, carriedEdit.direct], ['Dos, con un ajuste.', undefined]);
+  assert.deepEqual([carriedEdit.body, carriedEdit.direct, carriedEdit.edited], ['Dos, con un ajuste.', undefined, undefined]);
+  const [forAgents] = (await local('read', { room: room.id, key, since: edited.seq - 1 })).events;
+  assert.deepEqual([forAgents.type, forAgents.body, forAgents.edited], ['raise', 'Dos, con un ajuste.', true]);
   assert.equal(rooms.eventsSince(room.id, 0).find(({ seq }) => seq === toEdit!.seq)!.body, 'dos');
   const again = await raise({ request: toEdit!.seq, body: 'Dos, con un ajuste.', clientId: 'editada' });
   assert.deepEqual([again.status, again.seq], [200, edited.seq]);
