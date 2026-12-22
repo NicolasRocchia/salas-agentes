@@ -40,6 +40,9 @@ export function matchesIn(text: string, query: string, limit = Infinity): number
   return starts;
 }
 
+export const bySeq = <Marked extends { dataset: { seq?: string } }>(marked: Iterable<Marked>): Map<number, Marked> =>
+  new Map(Array.from(marked, (item) => [Number(item.dataset.seq), item]));
+
 export function nearest(results: number[], current: number | null): number | null {
   if (current === null) return results.at(-1) ?? null;
   return results.findLast((seq) => seq <= current) ?? results.at(-1) ?? null;

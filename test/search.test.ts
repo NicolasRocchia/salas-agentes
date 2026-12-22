@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { append, closestFirst, describeResults, fold, foldQuery, matchesIn, nearest, step } from '../src/web/search.ts';
+import { append, bySeq, closestFirst, describeResults, fold, foldQuery, matchesIn, nearest, step } from '../src/web/search.ts';
 
 const found = (text: string, query: string) => matchesIn(fold(text).text, foldQuery(query)).length;
 
@@ -78,6 +78,12 @@ test('avanza por seq y da la vuelta en las dos puntas', () => {
   assert.equal(step([3, 8, 12], 12, 'newer'), 3);
   assert.equal(step([3, 8, 12], 3, 'newer'), 8);
   assert.equal(step([], 3, 'older'), null);
+});
+
+test('cada mensaje se busca en su propio bloque, aunque antes haya avisos y propuestas marcados', () => {
+  const [joined, proposal, first, second] = [4, 6, 7, 9].map((seq) => ({ dataset: { seq: `${seq}` } }));
+  const shown = bySeq([joined!, proposal!, first!, second!]);
+  assert.deepEqual([shown.get(7), shown.get(9), shown.get(8)], [first, second, undefined]);
 });
 
 test('un mensaje nuevo que coincide cambia el total y no el resultado que se está mirando', () => {

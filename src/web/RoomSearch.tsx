@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
 import type { RoomEvent } from '../shared/types.ts';
 import type { Mentionable } from './mentions.ts';
-import { closestFirst, describeResults, foldQuery, nearest, step } from './search.ts';
+import { bySeq, closestFirst, describeResults, foldQuery, nearest, step } from './search.ts';
 import { rangesOf, readMessage, type MessageText } from './searchText.ts';
 
 // Una letra suelta puede aparecer un millón de veces, y resaltarlas todas traba la ventana.
@@ -57,12 +57,15 @@ export function RoomSearch({ scrollRef, inputRef, events, people, found, onFound
     const texts = textsRef.current;
     const next: number[] = [];
     if (query && events && scrollRef.current) {
-      const messages = scrollRef.current.querySelectorAll('[data-seq]');
-      events.filter(({ type }) => type === 'message').forEach((event, index) => {
+      // Por número y no por posición: en la charla también llevan data-seq los avisos y las propuestas para la mesa.
+      const shown = bySeq(scrollRef.current.querySelectorAll<HTMLElement>('[data-seq]'));
+      for (const event of events) {
+        const message = event.type === 'message' && shown.get(event.seq);
+        if (!message) continue;
         let known = texts.get(event.seq);
-        if (known?.event !== event) texts.set(event.seq, (known = { event, text: readMessage(messages[index]!) }));
+        if (known?.event !== event) texts.set(event.seq, (known = { event, text: readMessage(message) }));
         if (known.text.text.includes(query)) next.push(event.seq);
-      });
+      }
     }
     setResults(next);
     const current = foundRef.current?.seq ?? null;
