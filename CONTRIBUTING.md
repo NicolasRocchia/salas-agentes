@@ -4,12 +4,7 @@ Gracias por tu interés.
 
 ## Licencia
 
-Salas se publica bajo la **PolyForm Noncommercial License 1.0.0** (ver [LICENSE](LICENSE)). Podés ver el código, usarlo y modificarlo con fines no comerciales:
-
-- **Permitido:** uso personal, de hobby, de estudio o de investigación, y el de organizaciones sin fines de lucro, educativas o públicas.
-- **No permitido:** cualquier uso comercial. Eso incluye venderlo, incluirlo en un producto pago, ofrecerlo como servicio pago y **usarlo dentro de una empresa**, aunque sea solo para uso interno.
-
-Si querés usarlo comercialmente, escribí un issue y lo hablamos.
+Salas se publica bajo la **licencia MIT** (ver [LICENSE](LICENSE)). Podés ver el código, usarlo, modificarlo y redistribuirlo, también con fines comerciales, siempre que conserves el aviso de copyright y el texto de la licencia.
 
 ## Acuerdo de contribuidor (CLA)
 

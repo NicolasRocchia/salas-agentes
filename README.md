@@ -4,7 +4,7 @@
 
 Uno propone, el otro revisa y vos decidís. Podés pedirles respuestas a ciegas para comparar opiniones independientes, pausar la charla cuando quieras y convertir el intercambio en un documento compartido con historial. Si les das un repo, el que elijas propone cambios en una copia y los revisás antes de aplicarlos.
 
-**[Descargar para Windows](https://github.com/NicolasRocchia/salas-agentes/releases/latest)** · Windows 10 y 11 · Gratis para [uso no comercial](#licencia)
+**[Descargar para Windows](https://github.com/NicolasRocchia/salas-agentes/releases/latest)** · Windows 10 y 11 · Gratis y de código abierto, con [licencia MIT](#licencia)
 
 - **Hace falta Claude Code o Codex CLI**, con la sesión iniciada. No alcanza con tener Claude o ChatGPT en el navegador.
 - **Cada turno gasta** de tu uso de Claude o de ChatGPT.
@@ -248,7 +248,9 @@ El aviso compara contra el release marcado como último, sin contar borradores n
 
 ## Licencia
 
-Copyright 2026 Nicolas Rocchia. Se publica bajo la [PolyForm Noncommercial License 1.0.0](LICENSE): podés usarlo, estudiarlo y modificarlo con fines no comerciales. El uso comercial, incluido el uso interno en una empresa, no está permitido sin permiso del titular.
+Copyright 2026 Nicolas Rocchia. Se publica bajo la [licencia MIT](LICENSE): podés usarlo, modificarlo y redistribuirlo, también en una empresa o con fines comerciales, siempre que conserves el aviso de copyright y el texto de la licencia. Se entrega tal cual, sin garantías.
+
+Las versiones hasta la 0.8.0 se publicaron bajo la PolyForm Noncommercial License 1.0.0, que no permite el uso comercial.
 
 El instalador incluye `cloudflared`, de Cloudflare, bajo la licencia Apache 2.0. Su texto está en [instalador/licencias/](instalador/licencias/cloudflared-LICENSE.txt) y, en la app instalada, junto al programa, en `resources\bin`.
 
