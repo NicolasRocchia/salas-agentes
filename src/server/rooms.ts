@@ -7,7 +7,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdirSync, rmdirSync } from 'node:fs';
 import { join } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
-import { MAX_MESSAGE_CHARS, type Ask, type BlindState, type EventType, type Participant, type Person, type RaiseRequest, type Room, type RoomEvent, type RoomRules, type RoomStatus, type Run, type Via } from '../shared/types.ts';
+import { MAX_MESSAGE_CHARS, type Ask, type BlindState, type EventType, type Participant, type Person, type RaiseRequest, type Room, type RoomEvent, type RoomRules, type RoomStatus, type Run, type TurnStep, type Via } from '../shared/types.ts';
 import { HUMAN_ID, SYSTEM_ID, transaction } from './db.ts';
 import { RequestError } from './errors.ts';
 import { mentionedKeys, nameKey } from '../shared/names.ts';
@@ -62,6 +62,7 @@ export interface Turn {
   readonly repoFiles: Set<string>;
   repoEdits: number;
   readonly repoChanged: Set<string>;
+  step: TurnStep | null;
 }
 
 export interface TurnEnd {
@@ -771,6 +772,7 @@ export class Rooms {
         repoFiles: new Set(),
         repoEdits: 0,
         repoChanged: new Set(),
+        step: null,
       };
       return { turn, event };
     });
@@ -856,6 +858,14 @@ export class Rooms {
         )
         .get({ room: roomId, frontier, agent: agentId, human: HUMAN_ID }) !== undefined
     );
+  }
+
+  // Para un externo, que no tiene turnos, no hace nada.
+  noteStep({ id, roomId }: Pick<RepoAccess, 'id' | 'roomId'>, step: TurnStep): void {
+    const turn = this.#turns.get(roomId);
+    if (!turn?.open || turn.id !== id) return;
+    turn.step = step;
+    this.#publishRoom(roomId);
   }
 
   passTurn(turn: Turn): void {
@@ -1787,7 +1797,7 @@ export class Rooms {
           repoAllowed: readsRepo === 1,
         }),
       })),
-      turn: turn ? { id: turn.id, agentId: turn.agentId, startedAt: turn.startedAt } : null,
+      turn: turn ? { id: turn.id, agentId: turn.agentId, startedAt: turn.startedAt, ...(turn.step && { step: turn.step }) } : null,
       blind: blind ? Object.fromEntries(blind) : null,
       queue: [...new Set([...convened, ...(this.#queues.get(room.id) ?? [])])],
     };

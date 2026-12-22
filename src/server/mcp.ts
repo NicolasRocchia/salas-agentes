@@ -3,7 +3,7 @@ import { toNodeHandler } from '@modelcontextprotocol/node';
 import { createMcpHandler, McpServer } from '@modelcontextprotocol/server';
 import * as z from 'zod/v4';
 import manifest from '../../package.json' with { type: 'json' };
-import { MAX_COMMAND_CHARS, MAX_COMMIT_CHARS, MAX_MESSAGE_CHARS } from '../shared/types.ts';
+import { MAX_COMMAND_CHARS, MAX_COMMIT_CHARS, MAX_MESSAGE_CHARS, type StepTool } from '../shared/types.ts';
 import { MAX_ASK_CHARS } from './asks.ts';
 import { MAX_ATTACHMENTS } from './attachments.ts';
 import { describeAsk, describeEvents, describeRun, kindOf } from './describe.ts';
@@ -14,7 +14,7 @@ import type { Invitations } from './invitations.ts';
 import { MESA_PROTOCOL } from '../shared/network.ts';
 import { nameKey } from '../shared/names.ts';
 import type { RepoEditor } from './repo-edit.ts';
-import { MAX_FILE_BYTES, type Repos } from './repo.ts';
+import { asRepoPath, MAX_FILE_BYTES, type Repos } from './repo.ts';
 import { ENVELOPE_BYTES, fitText, MAX_RESPONSE_BYTES } from './response.ts';
 import { MAX_DOCUMENT_CHARS } from './sections.ts';
 import { MAX_RAISE_CHARS, requireNotBlind, requireOpen, type Page, type RepoAccess, type Rooms, type Turn } from './rooms.ts';
@@ -176,6 +176,13 @@ export function createMcpEndpoint({ agents, rooms, documents, repos, editor, run
     return { ...describePage(roomId, agentId, page), ...(ask && { open_ask: describeAsk(ask) }) };
   };
 
+  // El paso se anota cuando la herramienta ya salió bien: lo que se rechaza no es algo que el agente haya hecho.
+  const noting = async <T>(access: Pick<RepoAccess, 'id' | 'roomId'>, tool: StepTool, target: string | null, work: () => T | Promise<T>): Promise<T> => {
+    const result = await work();
+    rooms.noteStep(access, { tool, target });
+    return result;
+  };
+
   const createTurnServer = (turn: Turn) => {
     const server = new McpServer(SERVER_INFO, { instructions: TURN_INSTRUCTIONS });
 
@@ -205,6 +212,7 @@ export function createMcpEndpoint({ agents, rooms, documents, repos, editor, run
             ...(ask !== undefined && { ask }),
             ...(images && { images }),
           });
+          rooms.noteStep(turn, { tool: 'send', target: null });
           return { seq, next: 'Respuesta publicada. Terminá tu turno sin agregar nada.' };
         }),
     );
@@ -219,6 +227,7 @@ export function createMcpEndpoint({ agents, rooms, documents, repos, editor, run
       () =>
         answer(() => {
           rooms.passTurn(turn);
+          rooms.noteStep(turn, { tool: 'pass', target: null });
           return { next: 'Pasaste. Terminá tu turno sin agregar nada.' };
         }),
     );
@@ -230,6 +239,7 @@ export function createMcpEndpoint({ agents, rooms, documents, repos, editor, run
           requireNotBlind(turn);
           if (turn.answered || turn.passed) throw new RequestError(409, 'Ya terminaste este turno: no se propuso.');
           rooms.proposeRaise(turn.roomId, turn.agentId, text, turn.id);
+          rooms.noteStep(turn, { tool: 'mesa_propose', target: null });
           return RAISE_PROPOSED;
         }),
       );
@@ -241,6 +251,7 @@ export function createMcpEndpoint({ agents, rooms, documents, repos, editor, run
       ({ seq }) =>
         answer(() => {
           rooms.withdrawAskInTurn(turn, seq);
+          rooms.noteStep(turn, { tool: 'ask_done', target: null });
           return ASK_WITHDRAWN;
         }),
     );
@@ -256,6 +267,7 @@ export function createMcpEndpoint({ agents, rooms, documents, repos, editor, run
       ({ since }) =>
         answer(() => {
           const page = rooms.pageForTurn(turn, since);
+          rooms.noteStep(turn, { tool: 'read', target: null });
           return describePage(turn.roomId, turn.agentId, page);
         }),
     );
@@ -263,7 +275,12 @@ export function createMcpEndpoint({ agents, rooms, documents, repos, editor, run
     server.registerTool(
       'attachment_get',
       { description: GET_ATTACHMENT, inputSchema: z.object({ id: attachmentId }) },
-      ({ id }) => answerImage(() => rooms.attachmentForTurn(turn, id)),
+      ({ id }) =>
+        answerImage(() => {
+          const image = rooms.attachmentForTurn(turn, id);
+          rooms.noteStep(turn, { tool: 'attachment_get', target: null });
+          return image;
+        }),
     );
 
     server.registerTool(
@@ -272,14 +289,14 @@ export function createMcpEndpoint({ agents, rooms, documents, repos, editor, run
       ({ section }) =>
         answer(() => {
           requireOpen(turn);
-          return documents.read(turn.roomId, section);
+          return noting(turn, 'doc_read', section ?? null, () => documents.read(turn.roomId, section));
         }),
     );
 
     server.registerTool(
       'doc_patch',
       { description: PATCH_DOCUMENT, inputSchema: z.object(patchFields) },
-      (patch) => answer(() => documents.patchInTurn(turn, patch)),
+      (patch) => answer(() => noting(turn, 'doc_patch', patch.section ?? null, () => documents.patchInTurn(turn, patch))),
     );
 
     const { repo, editor } = rooms.find(turn.roomId);
@@ -302,7 +319,11 @@ export function createMcpEndpoint({ agents, rooms, documents, repos, editor, run
         inputSchema: z.object({ ...who, path: repoFolder, cursor: repoCursor }),
         _meta: LONG_RESULT,
       },
-      (scope) => answer(() => repos.list(accessOf(scope, 'read'), scope)),
+      (scope) =>
+        answer(() => {
+          const access = accessOf(scope, 'read');
+          return noting(access, 'repo_list', (scope.path && asRepoPath(scope.path)) || null, () => repos.list(access, scope));
+        }),
     );
 
     server.registerTool(
@@ -318,7 +339,11 @@ export function createMcpEndpoint({ agents, rooms, documents, repos, editor, run
         }),
         _meta: LONG_RESULT,
       },
-      (search) => answer(() => repos.search(accessOf(search, 'read'), search)),
+      (search) =>
+        answer(() => {
+          const access = accessOf(search, 'read');
+          return noting(access, 'repo_search', search.query, () => repos.search(access, search));
+        }),
     );
 
     server.registerTool(
@@ -333,7 +358,11 @@ export function createMcpEndpoint({ agents, rooms, documents, repos, editor, run
         }),
         _meta: LONG_RESULT,
       },
-      (range) => answer(() => repos.read(accessOf(range, 'read'), range)),
+      (range) =>
+        answer(() => {
+          const access = accessOf(range, 'read');
+          return noting(access, 'repo_read', asRepoPath(range.path), () => repos.read(access, range));
+        }),
     );
 
     server.registerTool(
@@ -344,7 +373,11 @@ export function createMcpEndpoint({ agents, rooms, documents, repos, editor, run
         inputSchema: z.object({ ...who, path: repoPath.optional() }),
         _meta: LONG_RESULT,
       },
-      ({ path, ...from }) => answer(() => editor.review(accessOf(from, 'read'), path)),
+      ({ path, ...from }) =>
+        answer(() => {
+          const access = accessOf(from, 'read');
+          return noting(access, 'repo_changes', path === undefined ? null : asRepoPath(path), () => editor.review(access, path));
+        }),
     );
 
     server.registerTool(
@@ -366,6 +399,7 @@ export function createMcpEndpoint({ agents, rooms, documents, repos, editor, run
           if (!run) throw new RequestError(404, 'No hay una corrida reciente con esos datos en esta sala.');
           const output = runs.output(turn.roomId, run.id);
           const shown = fitText(output, MAX_RESPONSE_BYTES - 2 * ENVELOPE_BYTES, 'end');
+          rooms.noteStep(turn, { tool: 'repo_run_result', target: null });
           return { ...describeRun(run, repoVersion), output: shown, ...(shown !== output && { truncated: true }) };
         }),
     );
@@ -387,6 +421,7 @@ export function createMcpEndpoint({ agents, rooms, documents, repos, editor, run
         answer(() => {
           const turn = accessOf(from, 'edit');
           runs.request(turn, command, reason);
+          rooms.noteStep(turn, { tool: 'repo_run', target: null });
           return {
             next: `Pedido hecho. Si editás algo más, tenés que pedirlo de nuevo. Contá con send qué hiciste${turn.id ? ' y terminá: si la persona acepta, vas a tener otro turno con el resultado.' : ': si la persona acepta, wait te avisa cuando termina. Leelo con repo_run_result.'}`,
           };
@@ -407,7 +442,9 @@ export function createMcpEndpoint({ agents, rooms, documents, repos, editor, run
       },
       ({ message, ...from }) =>
         answer(() => {
-          editor.propose(accessOf(from, 'edit'), message);
+          const access = accessOf(from, 'edit');
+          editor.propose(access, message);
+          rooms.noteStep(access, { tool: 'repo_commit', target: null });
           return { next: 'Propuesta guardada. Contá con send qué hiciste: la persona decide si aplica y commitea.' };
         }),
     );
@@ -428,7 +465,11 @@ export function createMcpEndpoint({ agents, rooms, documents, repos, editor, run
           reason: repoReason,
         }),
       },
-      (change) => answer(() => editor.edit(accessOf(change, 'edit'), change)),
+      (change) =>
+        answer(() => {
+          const access = accessOf(change, 'edit');
+          return noting(access, 'repo_edit', asRepoPath(change.path), () => editor.edit(access, change));
+        }),
     );
 
     server.registerTool(
@@ -437,7 +478,11 @@ export function createMcpEndpoint({ agents, rooms, documents, repos, editor, run
         description: 'Crea un archivo en la copia del repo, con las carpetas que hagan falta. No pisa uno existente.',
         inputSchema: z.object({ ...who, path: repoPath, content: fileText, reason: repoReason }),
       },
-      (change) => answer(() => editor.create(accessOf(change, 'edit'), change)),
+      (change) =>
+        answer(() => {
+          const access = accessOf(change, 'edit');
+          return noting(access, 'repo_create', asRepoPath(change.path), () => editor.create(access, change));
+        }),
     );
 
     server.registerTool(
@@ -446,7 +491,11 @@ export function createMcpEndpoint({ agents, rooms, documents, repos, editor, run
         description: 'Borra un archivo de la copia del repo.',
         inputSchema: z.object({ ...who, path: repoPath, revision: repoRevision, reason: repoReason }),
       },
-      (change) => answer(() => editor.remove(accessOf(change, 'edit'), change)),
+      (change) =>
+        answer(() => {
+          const access = accessOf(change, 'edit');
+          return noting(access, 'repo_delete', asRepoPath(change.path), () => editor.remove(access, change));
+        }),
     );
   };
 

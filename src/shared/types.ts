@@ -93,10 +93,40 @@ export type Person = Pick<Participant, 'id' | 'name' | 'adapter' | 'guest'>;
 
 export type BlindState = 'pending' | 'thinking' | 'answered' | 'failed' | 'skipped';
 
+export const STEP_TOOLS = [
+  'send',
+  'pass',
+  'mesa_propose',
+  'ask_done',
+  'read',
+  'attachment_get',
+  'doc_read',
+  'doc_patch',
+  'repo_list',
+  'repo_search',
+  'repo_read',
+  'repo_changes',
+  'repo_run_result',
+  'repo_run',
+  'repo_commit',
+  'repo_edit',
+  'repo_create',
+  'repo_delete',
+] as const;
+export type StepTool = (typeof STEP_TOOLS)[number];
+
+// La última herramienta que el agente usó bien en su turno. target es el archivo, la carpeta o el texto buscado.
+export interface TurnStep {
+  tool: StepTool;
+  target: string | null;
+}
+
 export interface ActiveTurn {
   id: string;
   agentId: string;
   startedAt: string;
+  // Vive en memoria y viaja con la sala: no es un evento del registro.
+  step?: TurnStep;
 }
 
 export type RunState =
