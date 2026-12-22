@@ -4,6 +4,9 @@ import { onUncover } from './overlays.ts';
 // Lo que Windows deja pasar, de fábrica, entre los dos clics de un doble clic.
 const SETTLE_MS = 500;
 
+// React copia en el contenido del campo lo que la persona escribe: cambia el texto y no corre ningún botón.
+const isTyping = ({ target }: MutationRecord) => target instanceof HTMLTextAreaElement;
+
 // Lo que aparece, cambia o se va corre los botones, y un pedido nuevo reemplaza al anterior: un clic que ya iba en
 // camino podría aceptar un comando que nadie leyó.
 export function useSettling(listRef: RefObject<HTMLElement | null>, version = ''): () => boolean {
@@ -17,7 +20,7 @@ export function useSettling(listRef: RefObject<HTMLElement | null>, version = ''
   useLayoutEffect(unsettle, [version]);
   useLayoutEffect(() => {
     const list = listRef.current!;
-    const observer = new MutationObserver(unsettle);
+    const observer = new MutationObserver((records) => records.every(isTyping) || unsettle());
     observer.observe(list, { childList: true, characterData: true, subtree: true });
     const listening = new AbortController();
     const { signal } = listening;
