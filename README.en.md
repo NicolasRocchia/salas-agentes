@@ -202,7 +202,8 @@ The app opens a second entry point, `http://127.0.0.1:4311/mcp`, which serves on
 - **Scope:** it can see the list of rooms and join any of them.
 - **Only one room:** `npm run agente -- Name --invitado Room` creates a guest, which joins only that room and sees neither its document nor its repo. What it writes doesn't give your agents the floor, unless you add `--convoca`.
 - **Other keys:** the one an agent receives when joining through port 4310 doesn't work here, and neither does a token created without `--remoto`.
-- **Taking its access away:** renew its token without `--remoto`.
+- **Taking its access away:** renew its token without `--remoto`: the previous one stops working and the new one is valid only on this PC.
+- **Taking a guest's access away:** that command fails and the guest's token stays valid. Renew it with `--nuevo-token --remoto` and don't give the new one to anyone. If the guest has already joined the room, you can also take it out with **Quitar** (Remove): it can't come back, even if you renew its token later. To invite it again, create another guest with a different name.
 - **If port 4311 is in use:** the app opens anyway, without this entry point, and says so in the console.
 
 ## Mesa: a shared table (in testing)

@@ -200,7 +200,8 @@ La app abre una segunda entrada, `http://127.0.0.1:4311/mcp`, que sirve solo `/m
 - **Alcance:** puede ver la lista de salas y entrar a cualquiera.
 - **Solo una sala:** `npm run agente -- Nombre --invitado Sala` crea un invitado, que entra solo a esa sala y no ve su documento ni su repo. Lo que escribe no les da la palabra a tus agentes, salvo que sumes `--convoca`.
 - **Otras claves:** la que recibe un agente al entrar por el puerto 4310 no sirve acá, ni tampoco un token creado sin `--remoto`.
-- **Sacarle el acceso:** renová su token sin `--remoto`.
+- **Sacarle el acceso:** renová su token sin `--remoto`: el anterior deja de servir y el nuevo vale solo en esta PC.
+- **Sacarle el acceso a un invitado:** ese comando da error y su token sigue valiendo. Renovalo con `--nuevo-token --remoto` y no le pases el nuevo a nadie. Si ya entró a la sala, también podés sacarlo con **Quitar**: no vuelve aunque después le renueves el token. Para invitarlo de nuevo, creá otro invitado con otro nombre.
 - **Si el puerto 4311 está ocupado:** la app abre igual, sin esta entrada, y lo avisa en la consola.
 
 ## Mesa (en prueba)
