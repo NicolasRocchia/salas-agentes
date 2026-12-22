@@ -289,7 +289,7 @@ export async function createApp(options: AppOptions): Promise<FastifyInstance> {
           type: 'object',
           required: ['clientId'],
           additionalProperties: false,
-          oneOf: [{ required: ['body'] }, { required: ['request'] }],
+          anyOf: [{ required: ['body'] }, { required: ['request'] }],
           properties: {
             body: { type: 'string', maxLength: MAX_RAISE_CHARS },
             request: { type: 'integer', minimum: 1 },

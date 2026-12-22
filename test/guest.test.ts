@@ -588,7 +588,7 @@ test('la persona manda a la mesa sin abrir una ronda, y lo lee solo quien la rep
 
   const waiting = bridge('wait', { room: room.id, timeout: 5 });
   const sent = await raise({ body: '  Hablo yo: el jueves lo cerramos.  ' });
-  assert.deepEqual([sent.status, sent.type, sent.body, sent.raise], [201, 'raise', 'Hablo yo: el jueves lo cerramos.', { request: null }]);
+  assert.deepEqual([sent.status, sent.type, sent.body, sent.raise], [201, 'raise', 'Hablo yo: el jueves lo cerramos.', { request: null, edited: false }]);
   const seen = (await waiting).events.filter(({ type }: Json) => type === 'raise');
   assert.deepEqual(seen.map(({ body, direct, from }: Json) => [body, direct, from.kind]), [['Hablo yo: el jueves lo cerramos.', true, 'user']]);
   assert.deepEqual((await ana('read', { room: room.id })).events.filter(({ type }: Json) => type === 'raise'), []);
@@ -596,7 +596,7 @@ test('la persona manda a la mesa sin abrir una ronda, y lo lee solo quien la rep
 
   assert.equal((await raise({ body: '   ' })).status, 400);
   assert.equal((await raise({})).status, 400);
-  assert.equal((await raise({ body: 'x', request: 1 })).status, 400);
+  assert.equal((await raise({ body: 'x', request: 1 })).status, 404);
 
   const again = await raise({ body: 'con el mismo identificador', clientId: 'repetido' });
   const collided = await fetch(`${origin}/api/rooms/${room.id}/messages`, {
@@ -648,7 +648,7 @@ test('solo el vocero propone qué subir, y sube tal cual recién cuando la perso
   assert.deepEqual((await bridge('read', { room: room.id, since: 0 })).events.filter(({ type }: Json) => type.startsWith('raise')), []);
 
   const approved = await raise({ request: proposal.seq });
-  assert.deepEqual([approved.status, approved.body, approved.raise], [201, 'SQLite: ya lo usamos.', { request: proposal.seq }]);
+  assert.deepEqual([approved.status, approved.body, approved.raise], [201, 'SQLite: ya lo usamos.', { request: proposal.seq, edited: false }]);
   const [carried] = (await bridge('read', { room: room.id })).events.filter(({ type }: Json) => type === 'raise');
   assert.deepEqual([carried.body, carried.direct], ['SQLite: ya lo usamos.', undefined]);
   const back = await bridge('send', { room: room.id, body: 'SQLite: ya lo usamos.', voice: 'Equipo-Nico', own: true, direct: true, client_id: 'eco' });
@@ -673,10 +673,29 @@ test('solo el vocero propone qué subir, y sube tal cual recién cuando la perso
   assert.equal(rooms.eventsSince(room.id, 0).filter(({ type }) => type === 'raise_request').length, 4);
   assert.equal(rooms.find(room.id).raises.length, 2);
 
+  // La persona ajusta la propuesta antes de mandarla: sube su texto, cierra la propuesta y sigue sin contar como escrita por ella.
+  const [toEdit] = rooms.find(room.id).raises;
+  assert.deepEqual(
+    [(await raise({ request: toEdit!.seq, body: '   ' })).status, (await raise({ request: toEdit!.seq, body: 'x'.repeat(20_001) })).status],
+    [400, 400],
+  );
+  assert.equal(rooms.find(room.id).raises.length, 2);
+  await bridge('read', { room: room.id });
+  const edited = await raise({ request: toEdit!.seq, body: '  Dos, con un ajuste.  ', clientId: 'editada' });
+  assert.deepEqual([edited.status, edited.body, edited.raise], [201, 'Dos, con un ajuste.', { request: toEdit!.seq, edited: true }]);
+  const [carriedEdit] = (await bridge('read', { room: room.id })).events.filter(({ type }: Json) => type === 'raise');
+  assert.deepEqual([carriedEdit.body, carriedEdit.direct], ['Dos, con un ajuste.', undefined]);
+  assert.equal(rooms.eventsSince(room.id, 0).find(({ seq }) => seq === toEdit!.seq)!.body, 'dos');
+  const again = await raise({ request: toEdit!.seq, body: 'Dos, con un ajuste.', clientId: 'editada' });
+  assert.deepEqual([again.status, again.seq], [200, edited.seq]);
+  assert.equal((await raise({ request: toEdit!.seq, body: 'Otro texto', clientId: 'editada' })).status, 409);
+  assert.equal((await raise({ request: toEdit!.seq, body: 'Otro texto' })).status, 409);
+  assert.equal(rooms.find(room.id).raises.length, 1);
+
   const [stale] = rooms.find(room.id).raises;
   rooms.setSpokesperson(room.id, null);
   assert.deepEqual(rooms.find(room.id).raises, []);
-  assert.match(rooms.eventsSince(room.id, 0).at(-1)!.body!, /no tiene vocero.*Las propuestas que estaban pendientes quedaron descartadas/);
+  assert.match(rooms.eventsSince(room.id, 0).at(-1)!.body!, /no tiene vocero.*La propuesta que estaba pendiente quedó descartada/);
   assert.deepEqual([(await raise({ request: stale!.seq })).status, await person('DELETE', `raises/${stale!.seq}`)], [409, 404]);
   rooms.setSpokesperson(room.id, idOf('Externo'));
   assert.deepEqual(rooms.find(room.id).raises, []);

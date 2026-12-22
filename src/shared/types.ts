@@ -218,7 +218,8 @@ export interface RoomEvent {
   // Quien lo mandó dice que lo escribió la persona de su sala. La app solo lo comprueba en el eco de lo propio.
   direct: boolean;
   // Lo que esta sala manda a la mesa: request es la propuesta aprobada, o null si lo escribió la persona.
-  raise: { request: number | null } | null;
+  // edited: la persona cambió el texto de la propuesta antes de mandarla.
+  raise: { request: number | null; edited: boolean } | null;
   createdAt: string;
 }
 

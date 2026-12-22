@@ -46,8 +46,8 @@ test('lo que baja se ve solo en la mesa, y lo que la persona manda espera ahí h
   const fromAna = lowered('Equipo-Ana');
   const answer = event('message', 'agente');
   const proposal = event('raise_request', 'agente', { body: 'SQLite' });
-  const approved = event('raise', 'human', { body: 'SQLite', raise: { request: proposal.seq } });
-  const direct = event('raise', 'human', { body: 'Hablo yo', raise: { request: null } });
+  const approved = event('raise', 'human', { body: 'SQLite', raise: { request: proposal.seq, edited: false } });
+  const direct = event('raise', 'human', { body: 'Hablo yo', raise: { request: null, edited: false } });
   const pendingProposal = event('raise_request', 'agente', { body: 'El jueves' });
 
   const waiting = viewsOf([own, fromAna, answer, proposal, approved, direct, pendingProposal], 0);
@@ -88,10 +88,10 @@ test('una propuesta del vocero cuenta entre lo que espera a la persona', () => {
 test('lo que se dijo en una mesa anterior no aparece en la mesa actual', () => {
   seq = 0;
   const before = lowered('Equipo-Viejo');
-  const unanswered = event('raise', 'human', { body: 'Nunca volvió', raise: { request: null } });
+  const unanswered = event('raise', 'human', { body: 'Nunca volvió', raise: { request: null, edited: false } });
   const joined = event('join', 'mesa');
   const now = lowered('Equipo-Ana');
-  const sent = event('raise', 'human', { body: 'Hola', raise: { request: null } });
+  const sent = event('raise', 'human', { body: 'Hola', raise: { request: null, edited: false } });
 
   const views = viewsOf([before, unanswered, joined, now, sent], joined.seq);
   assert.deepEqual(seqs(views.metasala), seqs([now, sent]));
