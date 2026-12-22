@@ -123,6 +123,70 @@ test('lo que se levanta no avisa a quien no puede publicar', async (t) => {
   assert.equal(await hears(), true);
 });
 
+const covers: Record<string, RegExp> = { 'la pausa': /pausa/, 'el silencio': /silencio/ };
+const limitNotices = ({ rooms, room }: Opened) =>
+  rooms.eventsSince(room.id, 0).filter(({ type, author }) => type === 'pause' && author === 'system').length;
+
+for (const [name, rejected] of Object.entries(covers)) {
+  const { stop, lift } = brakes[name]!;
+  const limit = brakes['el tope que rechazó una edición']!;
+
+  test(`con la ronda llena, ${name} tapa el tope al editar: queda registrado al reintentar y levantarlo avisa`, async (t) => {
+    const opened = openRoom(t);
+    const { rooms, room, say, read, reply, edit, hears } = opened;
+    rooms.setRules(room.id, { maxAgentMessagesPerRound: 1 });
+    say('@Externo investigá esto');
+    reply('empiezo');
+    stop(opened);
+    assert.throws(edit, rejected);
+    read();
+    assert.deepEqual([rooms.find(room.id).status, limitNotices(opened), await hears()], ['idle', 0, false]);
+
+    lift(opened);
+    assert.deepEqual([await hears(), await hears()], [true, false]);
+    for (let attempt = 0; attempt < 2; attempt++) assert.throws(edit, /tope/);
+    read();
+    assert.deepEqual([rooms.find(room.id).status, limitNotices(opened), await hears()], ['limit', 1, false]);
+
+    limit.lift(opened);
+    assert.deepEqual([await hears(), await hears()], [true, false]);
+    edit();
+  });
+
+  test(`si levantás el tope que frenó una edición durante ${name}, el externo se entera recién cuando termina`, async (t) => {
+    const opened = openRoom(t);
+    const { rooms, room, say, read, edit, hears } = opened;
+    say('@Externo investigá esto');
+    limit.stop(opened);
+    stop(opened);
+    read();
+    limit.lift(opened);
+    assert.deepEqual([rooms.find(room.id).status, await hears()], ['idle', false]);
+    assert.throws(edit, rejected);
+
+    lift(opened);
+    assert.deepEqual([await hears(), await hears()], [true, false]);
+    edit();
+  });
+
+  test(`${name} no levanta el tope que frenó una edición: el externo se entera cuando lo subís`, async (t) => {
+    const opened = openRoom(t);
+    const { rooms, room, say, read, edit, hears } = opened;
+    say('@Externo investigá esto');
+    limit.stop(opened);
+    read();
+    stop(opened);
+    lift(opened);
+    assert.deepEqual([rooms.find(room.id).status, await hears()], ['limit', false]);
+    assert.throws(edit, /tope/);
+    assert.equal(limitNotices(opened), 1);
+
+    limit.lift(opened);
+    assert.deepEqual([await hears(), await hears()], [true, false]);
+    edit();
+  });
+}
+
 test('si la persona levanta el tope hablándole a otro, se entera quien tenía una respuesta pendiente', async (t) => {
   const opened = openRoom(t);
   const { say, read, reply, hears } = opened;

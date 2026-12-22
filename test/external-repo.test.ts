@@ -222,6 +222,42 @@ test('una edición que el tope rechaza deja la sala esperando a la persona, y le
   assert.ok((await create(ana)).revision);
 });
 
+for (const cover of ['la pausa', 'el silencio'] as const) {
+  test(`con la ronda llena, ${cover} tapa el tope al editar por MCP: el editor se entera cuando termina y el tope queda registrado una vez`, async (t) => {
+    const { ana, request, rooms, room, say } = await setUp(t);
+    const [rejected, ends, set] =
+      cover === 'la pausa'
+        ? ([/pausa/, 'resume', (on: boolean) => rooms.setPaused(room.id, on)] as const)
+        : ([/silencio/, 'unmute', (on: boolean) => rooms.setMuted(room.id, ana.id, on)] as const);
+    await request('PUT', 'repo/editor', { agentId: ana.id });
+    rooms.setRules(room.id, { maxAgentMessagesPerRound: 1 });
+    say('@Ana editá');
+    await ana.call('read');
+    assert.ok((await ana.call('send', { body: 'empiezo' })).seq);
+    const edits = [
+      () => ana.call('repo_create', { path: 'b.txt', content: 'b', reason }),
+      () => ana.call('doc_patch', { section: 'Idea', content: 'x', reason }),
+    ];
+    const limitNotices = () => rooms.eventsSince(room.id, 0).filter(({ type, author }) => type === 'pause' && author === 'system').length;
+
+    set(true);
+    for (const edit of edits) assert.match((await edit()).error, rejected);
+    assert.deepEqual([rooms.find(room.id).status, limitNotices()], ['idle', 0]);
+    await ana.call('read');
+    const freed = ana.call('wait', { timeout: 20 });
+    set(false);
+    assert.equal((await freed).events.at(-1).type, ends);
+
+    for (const edit of edits) assert.match((await edit()).error, /tope/);
+    assert.deepEqual([rooms.find(room.id).status, limitNotices()], ['limit', 1]);
+    await ana.call('read');
+    const lifted = ana.call('wait', { timeout: 20 });
+    rooms.setRules(room.id, { maxAgentMessagesPerRound: 5 });
+    assert.equal((await lifted).events.at(-1).type, 'rules');
+    for (const edit of edits) assert.ok((await edit()).revision);
+  });
+}
+
 test('MCP explica el plazo de Sin tope y permite reintentar sin un mensaje humano', async (t) => {
   let now = 0;
   t.mock.method(performance, 'now', () => now);
