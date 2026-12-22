@@ -116,7 +116,7 @@ You need at least one of the two, signed in:
 
 For the agents to read your code, attach a Git repo in **Ajustes** (Settings). In the app you pick it with **Elegir carpeta** (Choose folder); in the browser you type the path. At first they can only list, search and read.
 
-- **What they see:** what is versioned, plus new files that are not in `.gitignore`. `.env` files, keys and certificates are left out even if they are versioned.
+- **What they see:** what is versioned, plus new files that are not in `.gitignore`. Even if they are versioned, files whose name suggests they hold secrets are left out: `.env` files, except `.env.example`, `.env.sample` and `.env.template`, and the most common names for keys and credentials, such as `.pem`, `.key`, `id_rsa` or `.npmrc`. The filter looks at the name, not the content: a `.crt` or `.cer` certificate, or a secret saved under another name, such as `secrets.yaml`, is not left out.
 - **Those that connected on their own:** they read the repo from the moment they join. In **Ajustes** you can take reading away from each one, and it doesn't get it back even if it leaves and comes back or you change repos. The app doesn't control what they do with the permissions of their own program.
 - **Privacy:** what they read is sent to each one's provider, such as Anthropic or OpenAI. A key written inside an ordinary file is not detected.
 - **What they looked at:** at the end of each turn you can unfold the list of files.
@@ -125,7 +125,7 @@ For the agents to read your code, attach a Git repo in **Ajustes** (Settings). I
 - **Committing:** **Aplicar a mi carpeta** doesn't commit. **Aplicar y commitear…** (Apply and commit…) shows you the message and, when you confirm, also adds a commit with those files on your current branch, without pushing and with the repo's hooks.
 - **Running tests:** when the editor wants to run a command, such as `npm test`, it asks you in **Te toca**: there you accept or reject it. The result goes back to it so it can fix things. The last ones you accepted can be repeated with **Probar** (Test), in **Cambios** (Changes).
 - **Risk of running code:** it runs in a copy, but as your Windows user. It can access your files and the internet, so read the command and review the changes before accepting.
-- **What is not in that copy:** `.git`, `.env` files and ignored files, except `node_modules`. You install new dependencies yourself.
+- **What is not in that copy:** `.git`, ignored files and the files left out by name, such as `.env` files. The exception is `node_modules`, which is copied whole and without that filter. You install new dependencies yourself.
 - **After applying:** the room gives the floor to the agent that edits. You don't need to tell it. If it can't continue, for example because the room is stopped or reached the cap, the notice in the chat tells you.
 - **Conflicts:** if you changed a file that the editor also changed, nothing is applied until you discard the changes to that file.
 - **Careful when applying:** if you have a process watching the folder, such as a development server, it will run the new code right away.

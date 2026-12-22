@@ -114,7 +114,7 @@ Hace falta al menos uno de los dos, con la sesión iniciada:
 
 Para que los agentes lean tu código, asociá un repo de Git en **Ajustes**. En la app se elige con **Elegir carpeta**; en el navegador se escribe la ruta. Al principio solo pueden listar, buscar y leer.
 
-- **Qué ven:** lo versionado y lo nuevo que no esté en `.gitignore`. Los `.env`, las claves y los certificados quedan afuera aunque estén versionados.
+- **Qué ven:** lo versionado y lo nuevo que no esté en `.gitignore`. Aunque estén versionados, quedan afuera los archivos que por su nombre suelen guardar secretos: los `.env`, salvo `.env.example`, `.env.sample` y `.env.template`, y los nombres más comunes de claves y credenciales, como `.pem`, `.key`, `id_rsa` o `.npmrc`. El filtro mira el nombre y no el contenido: un certificado `.crt` o `.cer`, o un secreto guardado con otro nombre, como `secrets.yaml`, no quedan afuera.
 - **Los que se conectaron por su cuenta:** leen el repo desde que entran. En **Ajustes** le podés quitar la lectura a cada uno, y no la recupera aunque salga y vuelva o cambies de repo. La app no controla lo que hacen con los permisos de su propio programa.
 - **Privacidad:** lo que leen se envía al proveedor de cada uno, como Anthropic u OpenAI. Una clave escrita dentro de un archivo común no se detecta.
 - **Qué consultaron:** al final de cada turno podés desplegar la lista de archivos.
@@ -123,7 +123,7 @@ Para que los agentes lean tu código, asociá un repo de Git en **Ajustes**. En 
 - **Commitear:** **Aplicar a mi carpeta** no commitea. **Aplicar y commitear…** te muestra el mensaje y, cuando confirmás, suma además un commit con esos archivos en tu rama actual, sin push y con los hooks del repo.
 - **Correr tests:** cuando el editor quiera correr un comando, como `npm test`, te lo pide en **Te toca**: ahí lo aceptás o lo rechazás. El resultado le vuelve para que corrija. Los últimos que aceptaste los podés repetir con **Probar**, en **Cambios**.
 - **Riesgo de correr código:** corre en una copia, pero con tu usuario de Windows. Puede acceder a tus archivos y a internet, así que leé el comando y revisá los cambios antes de aceptar.
-- **Qué no hay en esa copia:** `.git`, los `.env` ni los archivos ignorados, salvo `node_modules`. Las dependencias nuevas las instalás vos.
+- **Qué no hay en esa copia:** `.git`, los archivos ignorados ni los que quedan afuera por su nombre, como los `.env`. La excepción es `node_modules`, que se copia entero y sin ese filtro. Las dependencias nuevas las instalás vos.
 - **Después de aplicar:** la sala le da la palabra al agente que edita. No hace falta que le avises. Si no puede seguir, por ejemplo porque la sala está detenida o llegó al tope, el aviso del chat te lo dice.
 - **Conflictos:** si cambiaste un archivo que también cambió el editor, no se aplica nada hasta que descartes los cambios de ese archivo.
 - **Cuidado al aplicar:** si tenés un proceso que vigila la carpeta, como un servidor de desarrollo, va a ejecutar el código nuevo enseguida.
