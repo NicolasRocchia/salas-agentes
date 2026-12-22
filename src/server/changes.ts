@@ -135,7 +135,8 @@ export class Changes {
 
   // Todo lo que decide va después del último await: en el medio pudo cambiar el turno, el repo o el archivo.
   record(turn: RepoAccess, edit: Edit): void {
-    if (!turn.id) this.#rooms.noteRepoLimit(turn.roomId, turn.agentId);
+    // Lanza si quien pidió perdió la credencial mientras se preparaba la edición: ese pedido no anota el tope.
+    if (!turn.id) this.#rooms.noteRepoLimit(turn.roomId, turn.agentId, () => void turn.problem?.());
     let charge = () => {};
     this.#rooms.change(turn.roomId, (room) => {
       requireOpen(turn);

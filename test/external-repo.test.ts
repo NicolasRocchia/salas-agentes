@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
+import { requireOpen } from '../src/server/rooms.ts';
 import { tempDir, until } from './helpers.ts';
 import { setUp as setUpRoom, type Json } from './moderator-setup.ts';
 
@@ -16,7 +17,7 @@ async function setUp(t: TestContext) {
   writeFileSync(join(root, 'prueba.cjs'), "console.log(require('node:fs').readFileSync('a.txt', 'utf8'))");
   execFileSync('git', ['init', '-q', root]);
 
-  const enter = (name: string) => {
+  const enter = (name: string, bearer = false) => {
     const { token } = agents.create(name);
     const id = agents.idByToken(token)!;
     rooms.join(room.id, id);
@@ -27,12 +28,13 @@ async function setUp(t: TestContext) {
           'Content-Type': 'application/json',
           Accept: 'application/json, text/event-stream',
           'MCP-Protocol-Version': '2025-11-25',
+          ...(bearer && { Authorization: `Bearer ${token}` }),
         },
         body: JSON.stringify({
           jsonrpc: '2.0',
           id: 1,
           method: 'tools/call',
-          params: { name: tool, arguments: { room: room.id, key: token, ...args } },
+          params: { name: tool, arguments: { room: room.id, ...(!bearer && { key: token }), ...args } },
         }),
       });
       const text = await response.text();
@@ -50,7 +52,7 @@ async function setUp(t: TestContext) {
   const beto = enter('Beto');
   moderator.setRepo(room.id, root);
   const allow = (id: string, readsRepo = true) => request('PATCH', `agents/${id}`, { readsRepo });
-  return { ...started, root, ana, beto, request, allow };
+  return { ...started, root, ana, beto, request, allow, enter };
 }
 
 const reason = 'prueba';
@@ -433,4 +435,72 @@ test('con una ronda a ciegas abierta, aplicar no convoca al externo ni le muestr
   assert.match(applied.body!, /Para que Ana siga, escribile\.$/);
   const page = await ana.call('wait', { timeout: 0 });
   assert.doesNotMatch(JSON.stringify(page), /secreto/);
+});
+
+function renewWhileGitWorks(t: TestContext, { agents, rooms }: Pick<Awaited<ReturnType<typeof setUp>>, 'agents' | 'rooms'>, name: string) {
+  const access = rooms.repoAccess.bind(rooms);
+  t.mock.method(rooms, 'repoAccess', (...args: Parameters<typeof access>) => {
+    setImmediate(() => agents.renewToken(name));
+    return access(...args);
+  });
+}
+
+const INTERRUPTED = [
+  ['la lista de archivos', 'repo_list', {}],
+  ['una búsqueda', 'repo_search', { query: 'hola' }],
+  ['una lectura', 'repo_read', { path: 'a.txt' }],
+  ['el rechazo de una lectura', 'repo_read', { path: 'falta.txt' }],
+  ['un archivo nuevo', 'repo_create', { path: 'b.txt', content: 'b', reason }],
+  ['el rechazo de una edición', 'repo_edit', { path: 'a.txt', revision: 'otra', old_text: 'hola', new_text: 'chau', reason }],
+] as const;
+
+for (const [what, tool, args] of INTERRUPTED) {
+  test(`renovarle la credencial al agente mientras Git trabaja deja sin entregar ${what}`, async (t) => {
+    const context = await setUp(t);
+    const { ana, request, say, rooms, room } = context;
+    await request('PUT', 'repo/editor', { agentId: ana.id });
+    say('@Ana editá');
+    renewWhileGitWorks(t, context, 'Ana');
+    assert.match((await ana.call(tool, args)).error, /Esa key no es válida/);
+    assert.equal(rooms.find(room.id).pendingChanges, 0);
+  });
+}
+
+test('una lectura del repo en curso tampoco se entrega si al agente le renuevan el token', async (t) => {
+  const context = await setUp(t);
+  const carla = context.enter('Carla', true);
+  renewWhileGitWorks(t, context, 'Carla');
+  assert.match((await carla.call('repo_read', { path: 'a.txt' })).error, /Tu token ya no es válido/);
+});
+
+const refuse = () => {
+  throw new Error('credencial anterior');
+};
+
+test('cada pedido al repo comprueba su propia credencial, aunque el agente tenga otro en curso', async (t) => {
+  const { ana, rooms, room } = await setUp(t);
+  const previous = rooms.repoAccess(room.id, ana.id, 'read', refuse);
+  const current = rooms.repoAccess(room.id, ana.id, 'read');
+  assert.throws(() => requireOpen(previous), /credencial anterior/);
+  assert.doesNotThrow(() => requireOpen(current));
+});
+
+test('una edición que se queda sin credencial mientras se prepara no anota el tope de la ronda', async (t) => {
+  const { ana, request, rooms, room, say, changes, root, db } = await setUp(t);
+  await request('PUT', 'repo/editor', { agentId: ana.id });
+  rooms.setRules(room.id, { maxAgentMessagesPerRound: 2 });
+  say('@Ana editá');
+  await ana.call('read');
+  await ana.call('send', { body: 'empiezo' });
+  let renewed = false;
+  const inTransaction: boolean[] = [];
+  const before = rooms.repoAccess(room.id, ana.id, 'edit', () => {
+    inTransaction.push(db.isTransaction);
+    if (renewed) throw new Error('credencial anterior');
+  });
+  rooms.setRules(room.id, { maxAgentMessagesPerRound: 1 });
+  renewed = true;
+  assert.throws(() => changes.record(before, newFile(root)), /credencial anterior/);
+  assert.equal(rooms.find(room.id).status, 'idle');
+  assert.deepEqual(inTransaction, [true, true]);
 });

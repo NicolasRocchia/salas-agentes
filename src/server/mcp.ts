@@ -177,8 +177,15 @@ export function createMcpEndpoint({ agents, rooms, documents, repos, editor, run
   };
 
   // El paso se anota cuando la herramienta ya salió bien: lo que se rechaza no es algo que el agente haya hecho.
-  const noting = async <T>(access: Pick<RepoAccess, 'id' | 'roomId'>, tool: StepTool, target: string | null, work: () => T | Promise<T>): Promise<T> => {
-    const result = await work();
+  const noting = async <T>(access: RepoAccess, tool: StepTool, target: string | null, work: () => T | Promise<T>): Promise<T> => {
+    let result: T;
+    try {
+      result = await work();
+    } catch (error) {
+      // El motivo de un rechazo también habla del repo: no lo recibe quien perdió el acceso mientras se preparaba.
+      requireOpen(access);
+      throw error;
+    }
     rooms.noteStep(access, { tool, target });
     return result;
   };
@@ -757,7 +764,8 @@ export function createMcpEndpoint({ agents, rooms, documents, repos, editor, run
 
     const accessOf: AccessOf = (from, use) => {
       const { id, agentId } = enter(from.room, from.key);
-      return rooms.repoAccess(id, agentId, use);
+      // Se vuelve a identificar después de leer y antes de guardar: renovar la credencial corta también el pedido en curso.
+      return rooms.repoAccess(id, agentId, use, () => identify(from.key));
     };
     registerRepoTools(server, { room, key }, accessOf);
     registerEditTools(server, { room, key }, accessOf);

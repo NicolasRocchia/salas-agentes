@@ -677,16 +677,18 @@ export class Rooms {
   }
 
   // Editar no gasta lugares, pero si el tope lo impide también se registra: la persona ve que la sala la espera y, al levantarlo, el agente se entera.
-  noteLimit(roomId: string, agentId: string): void {
+  noteLimit(roomId: string, agentId: string, requireAccess: () => void = () => {}): void {
     const event = transaction(this.#db, () => {
+      // En la misma transacción: quien perdió la credencial mientras tanto no deja anotado el tope.
+      requireAccess();
       const room = this.#requireRoom(roomId);
       return this.#recordLimit(room, this.blockedReason(room, agentId));
     });
     if (event) this.#publishChange(event);
   }
 
-  noteRepoLimit(roomId: string, agentId: string): void {
-    if (this.#requireRoom(roomId).editor === agentId) this.noteLimit(roomId, agentId);
+  noteRepoLimit(roomId: string, agentId: string, requireAccess: () => void = () => {}): void {
+    if (this.#requireRoom(roomId).editor === agentId) this.noteLimit(roomId, agentId, requireAccess);
   }
 
   #recordLimit(room: Room, blocked: string | null): RoomEvent | null {
@@ -1153,8 +1155,8 @@ export class Rooms {
   }
 
   // Los permisos se miran en cada uso: la persona puede quitarlos en cualquier momento.
-  repoAccess(roomId: string, agentId: string, use: 'read' | 'edit'): RepoAccess {
-    if (use === 'edit') this.noteRepoLimit(roomId, agentId);
+  repoAccess(roomId: string, agentId: string, use: 'read' | 'edit', requireAccess: () => void = () => {}): RepoAccess {
+    if (use === 'edit') this.noteRepoLimit(roomId, agentId, requireAccess);
     const key = `${roomId}:${agentId}`;
     const round = this.#roundStart(roomId);
     if (this.#repoUse.get(key)?.round !== round) {
@@ -1177,6 +1179,7 @@ export class Rooms {
     }
     const { access } = this.#repoUse.get(key)!;
     const problem = () => {
+      requireAccess();
       // Cada ronda tiene su tope: una edición que quedó a medias no puede gastar el de la anterior.
       if (use === 'edit' && this.#roundStart(roomId) !== round) return 'La persona escribió mientras tanto: no se guardó. Leé lo nuevo y volvé a intentarlo';
       return this.#repoProblem(roomId, agentId, use);
