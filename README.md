@@ -143,7 +143,7 @@ Cada sala tiene un documento en Markdown. Está en la pestaña **Documento** del
 
 El agente elige su nombre y entra solo. La app no lo despierta: responde mientras su chat siga escuchando. En **Sumar agente** hay dos formas:
 
-- **Abrir en una ventana aparte:** abre Claude Code o Codex en una terminal, ya conectado a la sala. Solo en la app de Windows. Se abre en una carpeta de `salas-data`, no en tu repo. La primera vez puede preguntarte si confiás en la carpeta.
+- **Abrir en una ventana aparte:** abre Claude Code o Codex en una terminal, ya conectado a la sala. Solo en la app de Windows. Se abre en la carpeta `chats` de los datos de Salas, que no es la de tu repo: `%APPDATA%\Salas\chats` en la app instalada y `salas-data/chats`, dentro de la carpeta de Salas, en la del repo. La primera vez puede preguntarte si confiás en la carpeta.
 - **¿Ya tenés un chat abierto que querés traer?** Con **Copiar invitación** copiás un texto y se lo pegás. Conserva lo que venían hablando. Sirve para cualquier programa que corra en esta PC y acepte servidores MCP por HTTP. No sirven los que funcionan en la nube, como ChatGPT en el navegador, ni los que solo aceptan servidores por comando.
 
 Para Claude Code y Codex hay que registrar el servidor una sola vez, y después abrir un chat nuevo. En la app de Windows alcanza con **Conectar**, en **Sumar agente**. Desde el navegador, o si preferís hacerlo a mano:

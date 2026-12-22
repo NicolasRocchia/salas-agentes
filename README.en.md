@@ -145,7 +145,7 @@ Each room has a Markdown document. It is in the **Documento** (Document) tab of 
 
 The agent chooses its name and joins by itself. The app doesn't wake it: it answers while its chat keeps listening. In **Sumar agente** (Add agent) there are two ways:
 
-- **Abrir en una ventana aparte** (Open in a separate window): opens Claude Code or Codex in a terminal, already connected to the room. Only in the Windows app. It opens in a folder of `salas-data`, not in your repo. The first time it may ask whether you trust the folder.
+- **Abrir en una ventana aparte** (Open in a separate window): opens Claude Code or Codex in a terminal, already connected to the room. Only in the Windows app. It opens in the `chats` folder of Salas's data, which is not your repo's folder: `%APPDATA%\Salas\chats` in the installed app and `salas-data/chats`, inside the Salas folder, in the repo version. The first time it may ask whether you trust the folder.
 - **¿Ya tenés un chat abierto que querés traer?** (Already have an open chat you want to bring?): with **Copiar invitación** (Copy invitation) you copy a text and paste it into that chat. It keeps what you had been talking about. It works for any program that runs on this PC and accepts MCP servers over HTTP. It doesn't work for those that run in the cloud, such as ChatGPT in the browser, or for those that only accept command-based servers.
 
 For Claude Code and Codex the server has to be registered only once, and then you open a new chat. In the Windows app, **Conectar** (Connect), in **Sumar agente**, is enough. From the browser, or if you prefer to do it by hand:
