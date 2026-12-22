@@ -2,8 +2,9 @@ import { useId, useRef, useState, type KeyboardEvent } from 'react';
 import type { Participant, Room } from '../shared/types.ts';
 import { AddAgentDialog } from './AddAgent.tsx';
 import { AgentRole } from './AgentRole.tsx';
-import { describeAgent, describeRemoval } from './agentState.ts';
+import { chipOf, describeAgent, describeRemoval } from './agentState.ts';
 import { removeAgent, setMuted } from './api.ts';
+import { Dot } from './Glyph.tsx';
 import { useAction } from './useAction.ts';
 import { useNow } from './useNow.ts';
 import { useSettledClicks } from './useSettledClicks.ts';
@@ -22,6 +23,9 @@ export function Agents({ room, agents }: { room: Room; agents: Participant[] }) 
   const now = useNow();
   const names = listFormat.format(agents.map(({ name }) => name));
   const counted = agents.length > MAX_UNCOUNTED && `${agents.length} agentes: ${names}`;
+  // Con más de tres no entran: queda el texto, que dice cuántos son.
+  const chips = counted ? [] : agents.map((agent) => ({ agent, ...chipOf(room, agent) }));
+  const states = listFormat.format(chips.map(({ agent, tag }) => (tag ? `${agent.name} (${tag})` : agent.name)));
   const editing = agents.find(({ id }) => id === editingId);
   if (editingId && !editing) setEditingId(null);
   if (removingId && !agents.some(({ id }) => id === removingId)) setRemovingId(null);
@@ -44,12 +48,23 @@ export function Agents({ room, agents }: { room: Room; agents: Participant[] }) 
       {agents.length > 0 && (
         <div className="chat-agents">
           <button
-            className="agents-button"
-            aria-label={counted || `Agentes: ${names}`}
+            className={chips.length > 0 ? 'agents-button with-chips' : 'agents-button'}
+            aria-label={counted || `Agentes: ${states}`}
             title="Ver cómo está cada agente, silenciarlo, cambiarle el rol o quitarlo"
             popoverTarget={LIST_ID}
           >
-            <span>{counted || names}</span>
+            {chips.length > 0 && (
+              <span className="agent-chips" aria-hidden="true">
+                {chips.map(({ agent, tag, dot }) => (
+                  <span key={agent.id} className="agent-chip">
+                    <Dot state={dot} color={agent.color} />
+                    <b style={{ color: agent.color ?? undefined }}>{agent.name}</b>
+                    {tag && <small>{tag}</small>}
+                  </span>
+                ))}
+              </span>
+            )}
+            <span className="agents-names">{counted || names}</span>
             <svg aria-hidden="true" width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" strokeWidth="1.4">
               <path d="M1.5 3.5 5 7l3.5-3.5" />
             </svg>
@@ -151,7 +166,7 @@ function AgentRow({ room, agent, now, removing, onRemove, onKeep, onRole, onRemo
               {agent.muted ? 'Dejar hablar' : 'Silenciar'}
             </button>
             <button className="plain" aria-label={`Rol de ${agent.name}`} onClick={onRole}>Rol</button>
-            <button className="plain danger" disabled={busy} aria-label={`Quitar a ${agent.name}`} onClick={onRemove}>
+            <button className="plain danger calm" disabled={busy} aria-label={`Quitar a ${agent.name}`} onClick={onRemove}>
               Quitar
             </button>
           </>

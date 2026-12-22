@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { passNote } from '../src/shared/passes.ts';
 import type { EventType, RoomEvent } from '../src/shared/types.ts';
 import { freeName, type Names } from '../src/web/agentNames.ts';
-import { describeNotice, groupPasses, lastOwnSeq } from '../src/web/notices.ts';
+import { describeNotice, describeReceipt, groupPasses, lastOwnSeq, noticesOf, receiptsOf } from '../src/web/notices.ts';
 import { firstNewSeq, isForYou, lastShownSeq, unreadOf } from '../src/web/unread.ts';
 
 let seq = 0;
@@ -184,4 +184,95 @@ test('lo que la sala propone y manda a la mesa se lee como aviso', () => {
     [event('raise_request', 'Claude', { body: 'SQLite' }), raise(null), raise(7)].map((item) => describeNotice(item)),
     ['Claude propone mandar a la mesa: SQLite', 'Nico mandó a la mesa: SQLite', 'Nico mandó la propuesta a la mesa.'],
   );
+});
+
+const turn = { id: 't1', agentId: 'Claude' };
+const start = (ref = turn) => event('turn_start', 'system', { turn: ref });
+const end = (ref: typeof turn | null = turn, fields: Partial<RoomEvent> = {}) => event('turn_end', 'system', { turn: ref, ...fields });
+const proposal = (message: string) => event('commit_request', 'Claude', { body: `Claude propuso commitear los cambios con este mensaje:\n\n${message}` });
+const request = event.bind(null, 'run_request', 'Claude', { body: 'Claude pidió correr “npm test”: ver que pase' });
+
+test('lo que un agente hizo con el repo en un turno queda en un recibo, en el cierre del turno', () => {
+  const events = [
+    event('message', 'Nico', { author: 'human', body: '@Claude arreglalo' }),
+    start(),
+    event('repo_edit', 'Claude'),
+    proposal('fix(cache): vence a la hora\n\nAntes no vencía.'),
+    request(),
+    event('message', 'Claude', { body: 'Listo.' }),
+    end(turn, { repoFiles: ['src/cache.ts', 'test/cache.test.ts'], repoChanged: ['src/cache.ts'] }),
+  ];
+  const { receipts, absorbed } = receiptsOf(events);
+  assert.deepEqual([...receipts], [[events[6]!.seq, {
+    agentId: 'Claude',
+    name: 'Claude',
+    read: ['src/cache.ts', 'test/cache.test.ts'],
+    changed: ['src/cache.ts'],
+    commit: 'fix(cache): vence a la hora\n\nAntes no vencía.',
+    run: 'Claude pidió correr “npm test”: ver que pase',
+    attached: true,
+  }]]);
+  assert.deepEqual([...absorbed], [events[3]!.seq, events[4]!.seq]);
+  assert.deepEqual(describeReceipt(receipts.get(events[6]!.seq)!), ['leyó 2 archivos', 'cambió 1 archivo en la copia', 'propuso un commit', 'pidió correr un comando']);
+  // Los dos avisos dejan de verse sueltos, sin tocar el registro.
+  const { notices } = noticesOf(events);
+  assert.equal(notices.get(events[3]!.seq), null);
+  assert.equal(notices.get(events[4]!.seq), null);
+});
+
+test('mientras el turno sigue, sus pedidos se ven como avisos', () => {
+  const events = [start(), proposal('fix: uno'), request()];
+  const { receipts, absorbed } = receiptsOf(events);
+  assert.equal(receipts.size, 0);
+  assert.equal(absorbed.size, 0);
+  assert.equal(noticesOf(events).notices.size, 0);
+});
+
+test('un turno que no tocó el repo ni pidió nada no lleva recibo', () => {
+  const events = [start(), event('message', 'Claude', { body: 'Hola.' }), end()];
+  assert.equal(receiptsOf(events).receipts.size, 0);
+});
+
+test('un pedido sin archivos también hace recibo, con la última propuesta del turno', () => {
+  const events = [start(), proposal('fix: uno'), proposal('fix: dos'), event('message', 'Claude', { body: 'Propuse el commit.' }), end()];
+  const { receipts, absorbed } = receiptsOf(events);
+  const receipt = receipts.get(events[4]!.seq)!;
+  assert.equal(receipt.commit, 'fix: dos');
+  assert.deepEqual(describeReceipt(receipt), ['propuso un commit']);
+  assert.equal(absorbed.size, 2);
+});
+
+test('el recibo va pegado al mensaje solo si nada visible quedó en el medio', () => {
+  const attached = (between: RoomEvent[], last: Partial<RoomEvent> = { repoFiles: ['a.ts'] }) => {
+    const events = [start(), event('message', 'Claude', { body: 'Listo.' }), ...between, end(turn, last)];
+    return receiptsOf(events).receipts.get(events.at(-1)!.seq)!.attached;
+  };
+  assert.equal(attached([]), true);
+  assert.equal(attached([event('repo_edit', 'Claude')]), true);
+  assert.equal(attached([event('message', 'Nico', { author: 'human', body: 'esperá' })]), false);
+  assert.equal(attached([event('error', 'system', { body: 'Falló.', turn })]), false);
+  // Sin mensaje en el turno, el recibo tiene que decir de quién es.
+  const silent = [start(), request(), end()];
+  const receipt = receiptsOf(silent).receipts.get(silent[2]!.seq)!;
+  assert.equal(receipt.attached, false);
+  assert.equal(receipt.name, 'Claude');
+});
+
+test('los pedidos de quien no tiene turnos, o de un turno que no cerró, siguen sueltos', () => {
+  const external = [request(), end(null, { repoFiles: ['a.ts'] })];
+  assert.equal(receiptsOf(external).absorbed.size, 0);
+  assert.equal(receiptsOf(external).receipts.get(external[1]!.seq)!.agentId, null);
+  // La app se cerró con el turno abierto: el cierre no dice de qué turno es, y empieza otro.
+  const other = { id: 't2', agentId: 'Claude' };
+  const lost = [start(), request(), end(null, { body: 'El turno de Claude se interrumpió porque la app se cerró.' }), start(other), event('message', 'Claude', { body: 'Sigo.' }), end(other)];
+  const { receipts, absorbed } = receiptsOf(lost);
+  assert.equal(receipts.size, 0);
+  assert.equal(absorbed.size, 0);
+});
+
+test('los pedidos de otro agente durante un turno ajeno no entran en ese recibo', () => {
+  const events = [start(), event('run_request', 'Vigia', { body: 'Vigia pidió correr “npm test”: mirar' }), end(turn, { repoFiles: ['a.ts'] })];
+  const { receipts, absorbed } = receiptsOf(events);
+  assert.equal(receipts.get(events[2]!.seq)!.run, null);
+  assert.equal(absorbed.size, 0);
 });

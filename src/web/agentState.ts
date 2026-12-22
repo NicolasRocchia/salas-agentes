@@ -22,6 +22,25 @@ export function describeAgent(room: Room, { id, name, adapter, muted, presence, 
   return [origin, room.editor === id && 'Edita el repo', state].filter(Boolean).join('. ');
 }
 
+export interface AgentChip {
+  tag: string | null;
+  // away: no participa ahora, porque está en silencio o porque se conectó por su cuenta y no escucha.
+  dot: 'on' | 'away' | 'thinking';
+}
+
+// Una sola palabra por agente, la que más cambia lo que va a pasar. El detalle está en la lista.
+export function chipOf({ turn, queue, run, editor }: Pick<Room, 'turn' | 'queue' | 'run' | 'editor'>, { id, adapter, muted, presence }: Participant): AgentChip {
+  if (turn?.agentId === id) return { tag: 'pensando', dot: 'thinking' };
+  const listens = Object.hasOwn(ADAPTERS, adapter) || presence?.waiting === true;
+  const dot = muted || !listens ? 'away' : 'on';
+  if (muted) return { tag: 'en silencio', dot };
+  const position = queue.indexOf(id);
+  if (position !== -1) return { tag: position === 0 ? 'sigue' : 'en cola', dot };
+  if (run?.state === 'pending' && run.requestedBy === id) return { tag: 'espera tu permiso', dot };
+  if (editor === id) return { tag: 'edita', dot };
+  return { tag: listens ? null : 'sin escuchar', dot };
+}
+
 export function describeRemoval({ turn, run, editor }: Room, { id, adapter, guest }: Participant): string {
   const effects = listFormat.format([
     ...(turn?.agentId === id ? ['se corta su turno'] : []),

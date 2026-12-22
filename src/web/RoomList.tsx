@@ -1,6 +1,8 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import type { Room } from '../shared/types.ts';
 import { createRoom, fetchMe, renameMe } from './api.ts';
+import { Glyph } from './Glyph.tsx';
+import { describeInbox, waitingRooms } from './inbox.ts';
 import { NameForm } from './NameForm.tsx';
 import { RoomRow } from './RoomRow.tsx';
 import type { Unread } from './unread.ts';
@@ -15,12 +17,26 @@ interface RoomListProps {
   disabled: boolean;
   onSelect: (id: string) => void;
   onCreated: (room: Room) => void;
+  // null mientras no se puede cambiar de sala.
+  onNextTurn: (() => void) | null;
 }
 
-export function RoomList({ className, inert, rooms, activeId, unread, disabled, onSelect, onCreated }: RoomListProps) {
+export function RoomList({ className, inert, rooms, activeId, unread, disabled, onSelect, onCreated, onNextTurn }: RoomListProps) {
+  const waiting = waitingRooms(rooms).length;
+  // Siempre ocupa su renglón: si apareciera y se fuera, la lista saltaría justo cuando un agente pide algo.
+  const inbox =
+    waiting === 0 ? (
+      <span className="inbox muted">{describeInbox(0)}</span>
+    ) : (
+      <button className="inbox" disabled={disabled || !onNextTurn} title="Abre la próxima sala que te espera. Ctrl+J" onClick={onNextTurn ?? undefined}>
+        <Glyph kind="turn" />
+        <span className="your-turn-mark">{describeInbox(waiting)}</span>
+        <span className="keys" aria-hidden="true"><kbd>Ctrl</kbd> <kbd>J</kbd></span>
+      </button>
+    );
   return (
     <nav id="room-list" className={`sidebar${className}`} inert={inert} aria-label="Salas">
-      <NewRoom disabled={disabled} onCreated={onCreated} />
+      <NewRoom disabled={disabled} inbox={rooms.length > 0 && inbox} onCreated={onCreated} />
       <ul className="room-list">
         {rooms.map((room) => (
           <RoomRow
@@ -77,7 +93,7 @@ function YourName() {
   );
 }
 
-function NewRoom({ disabled, onCreated }: { disabled: boolean; onCreated: (room: Room) => void }) {
+function NewRoom({ disabled, inbox, onCreated }: { disabled: boolean; inbox: ReactNode; onCreated: (room: Room) => void }) {
   const [open, setOpen] = useState(false);
   const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
@@ -114,12 +130,16 @@ function NewRoom({ disabled, onCreated }: { disabled: boolean; onCreated: (room:
         <button className="plain" autoFocus={closedRef.current} disabled={disabled} aria-label="Nueva sala" onClick={() => setOpen(true)}>
           Nueva
         </button>
+        {inbox}
       </div>
     );
   }
   return (
     <>
-      <div className="sidebar-title">{title}</div>
+      <div className="sidebar-title">
+        {title}
+        {inbox}
+      </div>
       <form className="new-room-form" onSubmit={submit}>
         <label htmlFor="room-name">Nombre de la sala</label>
         <input

@@ -4,7 +4,7 @@ import { noReplyNote, passNote } from '../src/shared/passes.ts';
 import type { EventType, RoomEvent } from '../src/shared/types.ts';
 import { daysOf } from '../src/web/days.ts';
 import { describeFold, foldsOf } from '../src/web/folds.ts';
-import { groupPasses, lastOwnSeq } from '../src/web/notices.ts';
+import { groupPasses, lastOwnSeq, noticesOf } from '../src/web/notices.ts';
 
 let seq = 0;
 const event = (type: EventType, author: string, body: string, fields: Partial<RoomEvent> = {}): RoomEvent => ({
@@ -129,7 +129,7 @@ test('las ediciones del documento y los pases van adentro, sin contar como mensa
   const events = [nico('hola', ['Ana']), says('Ana1'), edit('Ana'), says('Ana2'), pass('Beto'), ...run(3, 5), nico('sigan', ['Ana'])];
   assert.deepEqual(folded(events), [['edición de Ana', 'Ana2', passNote('Beto'), 'Ana3', 'Ana4']]);
   const [fold] = new Set(foldsIn(events).values());
-  assert.equal(fold!.firstMessage, events.find(({ body }) => body === 'Ana2')!.seq);
+  assert.equal(fold!.first, events.find(({ body }) => body === 'Ana2')!.seq);
   assert.equal(describeFold(fold!), '3 mensajes de Ana');
   assert.deepEqual(folded([nico('hola', ['Ana']), says('Ana1'), edit('Ana'), edit('Beto'), edit('Ana'), says('Ana2'), nico('sigan', ['Ana'])]), []);
 });
@@ -161,8 +161,74 @@ test('un mensaje de una versión anterior, sin convocados, toma las menciones', 
 });
 
 test('la línea nombra a los agentes si son tres o menos', () => {
-  const fold = { start: 1, firstMessage: 1, messages: 14 };
+  const fold = { start: 1, first: 1, messages: 14 };
   assert.equal(describeFold({ ...fold, names: ['Ana'] }), '14 mensajes de Ana');
   assert.equal(describeFold({ ...fold, names: ['Ana', 'Beto', 'Ciro'] }), '14 mensajes de Ana, Beto y Ciro');
   assert.equal(describeFold({ ...fold, names: ['Ana', 'Beto', 'Ciro', 'Dani'] }), '14 mensajes de agentes');
+});
+
+const setup = (type: EventType, body: string) => event(type, type === 'join' || type === 'leave' ? body : 'human', body);
+const preparation = () => [
+  setup('join', 'Ana'),
+  setup('join', 'Beto'),
+  setup('repo', 'Los agentes pueden leer el repo C:\\repo.'),
+  setup('repo', 'Ana edita el repo.'),
+  setup('role', 'Rol de Ana: revisa'),
+  setup('rules', 'Reglas: responden todos.'),
+];
+
+test('los avisos de preparación anteriores a tu último mensaje se pliegan en una línea', () => {
+  const events = [...preparation(), nico('hola', ['Ana']), says('Ana1')];
+  assert.deepEqual(folded(events), [['Ana', 'Beto', 'Los agentes pueden leer el repo C:\\repo.', 'Ana edita el repo.', 'Rol de Ana: revisa', 'Reglas: responden todos.']]);
+  const [fold] = new Set(foldsIn(events).values());
+  assert.equal(fold!.first, events[0]!.seq);
+  assert.equal(describeFold(fold!), 'Preparación de la sala: 2 ingresos, el repo, 1 rol y las reglas');
+});
+
+test('la preparación que todavía no respondiste queda a la vista', () => {
+  assert.deepEqual(folded(preparation()), []);
+  assert.deepEqual(folded([nico('hola', []), ...preparation()]), []);
+});
+
+test('hacen falta tres avisos de preparación seguidos, y un mensaje o cualquier otro aviso los separa', () => {
+  const last = nico('sigan', []);
+  assert.deepEqual(folded([setup('join', 'Ana'), setup('role', 'Rol de Ana: revisa'), last]), []);
+  const cut = [setup('join', 'Ana'), setup('join', 'Beto'), event('pause', 'human', 'La sala quedó en pausa.'), setup('join', 'Caro'), setup('rules', 'Reglas'), last];
+  assert.deepEqual(folded(cut), []);
+});
+
+test('la preparación y la charla entre agentes no se mezclan en una misma tanda', () => {
+  const events = [nico('hola', ['Ana']), ...run(1, 5), setup('join', 'Beto'), setup('join', 'Caro'), setup('leave', 'Caro'), ...run(6, 9), nico('sigan', ['Ana'])];
+  assert.deepEqual(folded(events), [['Ana2', 'Ana3', 'Ana4', 'Ana5'], ['Beto', 'Caro', 'Caro'], ['Ana6', 'Ana7', 'Ana8']]);
+  const described = [...new Set(foldsIn(events).values())].map(describeFold);
+  assert.deepEqual(described, ['4 mensajes de Ana', 'Preparación de la sala: 2 ingresos y 1 salida', '3 mensajes de Ana']);
+});
+
+test('un ingreso que todavía espera la palabra no se pliega', () => {
+  const events = [...preparation(), nico('hola', ['Ana'])];
+  const notices = groupPasses(events);
+  const folds = foldsOf(events, notices, daysOf(events, notices), lastOwnSeq(events), { pinned: new Set([events[1]!.seq]) });
+  assert.equal(folds.has(events[1]!.seq), false);
+  assert.deepEqual([...new Set(folds.values())].map(describeFold), ['Preparación de la sala: el repo, 1 rol y las reglas']);
+});
+
+test('un recibo con una propuesta de commit o un pedido de corrida corta la tanda, y el que solo lista archivos va adentro', () => {
+  const turn = { id: 't', agentId: 'Ana' };
+  const round = (request: RoomEvent[]) => [
+    nico('hola', ['Ana']),
+    ...run(1, 3),
+    event('turn_start', 'system', '', { body: null, turn }),
+    ...request,
+    says('Ana4'),
+    event('turn_end', 'system', '', { body: null, turn, repoFiles: ['src/a.ts'] }),
+    ...run(5, 6),
+    nico('sigan', ['Ana']),
+  ];
+  const foldedWithReceipts = (events: RoomEvent[]) => {
+    const { notices, receipts } = noticesOf(events);
+    const folds = foldsOf(events, notices, daysOf(events, notices, receipts), lastOwnSeq(events), { receipts });
+    return [...new Set(folds.values())].map(({ messages }) => messages);
+  };
+  assert.deepEqual(foldedWithReceipts(round([])), [4]);
+  assert.deepEqual(foldedWithReceipts(round([event('run_request', 'Ana', 'Ana pidió correr “npm test”: probar')])), [3]);
 });

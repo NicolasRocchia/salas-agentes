@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Participant, Room, RoomRules, Run } from '../src/shared/types.ts';
-import { describeAgent, describeRemoval } from '../src/web/agentState.ts';
-import { describeActivity, describeStatus } from '../src/web/statusText.ts';
+import { chipOf, describeAgent, describeRemoval } from '../src/web/agentState.ts';
+import { describeActivity, describeStatus, describeStep, heldActions } from '../src/web/statusText.ts';
 
 const NOW = Date.parse('2026-12-19T12:00:00.000Z');
 const startedAt = '2026-12-19T11:59:44.000Z';
@@ -35,22 +35,62 @@ test('mientras alguien piensa, dice quién sigue y cuántos mensajes van', () =>
 });
 
 test('lo que frena la sala dice cómo seguir, sin contar mensajes', () => {
-  assert.equal(describeStatus(room({ paused: true, roundMessages: 2 })), 'Podés escribir: los agentes responden cuando reanudes la sala.');
+  assert.equal(describeStatus(room({ paused: true, roundMessages: 2 })), 'En pausa. Podés escribir: los agentes responden cuando la reanudes.');
   assert.equal(describeStatus(room({ status: 'stopped' })), 'Escribí algo para que los agentes sigan.');
   assert.equal(describeStatus(room({ status: 'limit', roundMessages: 6 })), 'Escribí algo para que los agentes sigan.');
   assert.equal(
     describeStatus(room({ status: 'limit', roundMessages: 6, queue: ['Beto'] })),
-    'Sigue Beto si en Ajustes quitás el tope o lo subís a más de 6. Si escribís algo, empieza otra ronda.',
+    'Ronda llena: van 6 de 6 mensajes. Sigue Beto. Si escribís algo, empieza otra ronda.',
+  );
+  assert.equal(
+    describeStatus(room({ status: 'limit', roundMessages: 1, rules: { ...rules, maxAgentMessagesPerRound: 1 }, queue: ['Beto', 'Caro'] })),
+    'Ronda llena: va 1 de 1 mensajes. Siguen Beto y Caro. Si escribís algo, empieza otra ronda.',
   );
   assert.equal(
     describeStatus(room({ paused: true, status: 'limit', queue: ['Beto'] })),
-    'Para que los agentes sigan, reanudá la sala y después escribí algo, o subí o quitá el tope en Ajustes.',
+    'En pausa, con la ronda llena. Para que los agentes sigan, reanudá la sala y después escribí algo, o subí o quitá el tope.',
   );
-  assert.equal(describeStatus(room({ paused: true, status: 'stopped' })), 'Para que los agentes sigan, reanudá la sala y después escribí algo.');
+  assert.equal(describeStatus(room({ paused: true, status: 'stopped' })), 'En pausa. Para que los agentes sigan, reanudá la sala y después escribí algo.');
   assert.equal(
     describeStatus(room({ blind: { Ana: 'answered', Beto: 'failed' } })),
     'Ronda a ciegas: falta la respuesta de Beto. Reintentá el turno, o escribí algo para cerrarla.',
   );
+});
+
+test('la línea de estado ofrece lo que destraba la sala sin escribir', () => {
+  const offered = (over: Partial<Room>) => heldActions(room(over));
+  assert.deepEqual(offered({}), []);
+  assert.deepEqual(offered({ status: 'stopped' }), []);
+  assert.deepEqual(offered({ paused: true }), [{ kind: 'resume' }]);
+  assert.deepEqual(offered({ paused: true, status: 'limit', roundMessages: 6, queue: ['Beto'] }), [{ kind: 'resume' }]);
+  // La pausa empieza al terminar el turno: mientras tanto no hay nada que destrabar.
+  assert.deepEqual(offered({ paused: true, status: 'running', turn }), []);
+  assert.deepEqual(offered({ status: 'limit', roundMessages: 6, queue: ['Beto'] }), [
+    { kind: 'more', count: 6, rules: { maxAgentMessagesPerRound: 12 } },
+    { kind: 'unlimited', rules: { unlimited: true } },
+  ]);
+  // Sin nadie esperando, subir el tope no arranca nada.
+  assert.deepEqual(offered({ status: 'limit', roundMessages: 6 }), []);
+});
+
+test('seguir un poco más nunca pasa del máximo que admiten las reglas', () => {
+  const offered = (max: number, roundMessages = max) =>
+    heldActions(room({ status: 'limit', roundMessages, queue: ['Beto'], rules: { ...rules, maxAgentMessagesPerRound: max } }));
+  assert.deepEqual(offered(20)[0], { kind: 'more', count: 10, rules: { maxAgentMessagesPerRound: 30 } });
+  assert.deepEqual(offered(30), [{ kind: 'unlimited', rules: { unlimited: true } }]);
+  // Si bajaron el tope con la ronda empezada, se cuenta desde lo que ya se dijo.
+  assert.deepEqual(offered(4, 9)[0], { kind: 'more', count: 4, rules: { maxAgentMessagesPerRound: 13 } });
+});
+
+test('del último paso del agente dice qué hizo y sobre qué', () => {
+  assert.deepEqual(describeStep({ tool: 'repo_read', target: 'src/cache.ts' }), { did: 'leyó', target: 'src/cache.ts' });
+  assert.deepEqual(describeStep({ tool: 'repo_list', target: null }), { did: 'listó los archivos del repo', target: null });
+  assert.deepEqual(describeStep({ tool: 'repo_list', target: 'src' }), { did: 'listó', target: 'src' });
+  assert.deepEqual(describeStep({ tool: 'repo_search', target: 'ttl' }), { did: 'buscó en el repo', target: '«ttl»' });
+  assert.deepEqual(describeStep({ tool: 'doc_patch', target: 'Plan' }), { did: 'editó en el documento la sección', target: 'Plan' });
+  assert.deepEqual(describeStep({ tool: 'send', target: null }), { did: 'publicó su respuesta', target: null });
+  assert.equal(describeStep({ tool: 'repo_read', target: 'a/'.repeat(60) })!.target!.length, 60);
+  assert.equal(describeStep({ tool: 'otra' as never, target: null }), null);
 });
 
 test('el botón que lleva al final dice solo lo que está en marcha', () => {
@@ -72,6 +112,22 @@ test('de cada agente de la app dice qué hace ahora', () => {
   assert.equal(said({ run: run('pending'), editor: 'Ana' }), 'Codex. Edita el repo. Espera tu permiso');
   assert.equal(said({ run: run('running') }), 'Codex. Esperando mención');
   assert.equal(said({ queue: ['Ana'] }, { muted: true }), 'Codex. En silencio');
+});
+
+test('en la cabecera cada agente lleva una sola palabra de estado', () => {
+  const chip = (over: Partial<Room> = {}, changes: Partial<Participant> = {}) => chipOf(room(over), agent('Ana', changes));
+  assert.deepEqual(chip(), { tag: null, dot: 'on' });
+  assert.deepEqual(chip({ editor: 'Ana' }), { tag: 'edita', dot: 'on' });
+  assert.deepEqual(chip({ editor: 'Ana', run: run('pending') }), { tag: 'espera tu permiso', dot: 'on' });
+  assert.deepEqual(chip({ editor: 'Ana', queue: ['Ana', 'Beto'] }), { tag: 'sigue', dot: 'on' });
+  assert.deepEqual(chip({ queue: ['Beto', 'Ana'] }), { tag: 'en cola', dot: 'on' });
+  assert.deepEqual(chip({ queue: ['Ana'] }, { muted: true }), { tag: 'en silencio', dot: 'away' });
+  assert.deepEqual(chip({ turn, editor: 'Ana', queue: ['Beto'] }, { muted: true }), { tag: 'pensando', dot: 'thinking' });
+  const external = (presence: Participant['presence']) => chip({}, { adapter: 'external', ...(presence && { presence }) });
+  assert.deepEqual(external({ waiting: true, lastContactAt: null }), { tag: null, dot: 'on' });
+  assert.deepEqual(external({ waiting: false, lastContactAt: startedAt }), { tag: 'sin escuchar', dot: 'away' });
+  assert.deepEqual(external(undefined), { tag: 'sin escuchar', dot: 'away' });
+  assert.deepEqual(chip({ editor: 'Ana' }, { adapter: 'external' }), { tag: 'edita', dot: 'away' });
 });
 
 test('no repite el programa si ya está en el nombre', () => {

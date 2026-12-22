@@ -2,10 +2,12 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, 
 import { ADAPTERS } from '../shared/adapters.ts';
 import { mentionedIds, newMentions, recipientsOf } from '../shared/recipients.ts';
 import { MAX_MESSAGE_CHARS, type Participant, type Room } from '../shared/types.ts';
+import { chipOf } from './agentState.ts';
 import { postMessage, uploadImage } from './api.ts';
 import { describeChip, describeRecipients } from './audience.ts';
 import { complete, completionAt } from './completion.ts';
 import { Completions } from './Completions.tsx';
+import { Dot } from './Glyph.tsx';
 import { prepare, type Prepared } from './prepared.ts';
 import { describeQuiet } from './presence.ts';
 import { useNow } from './useNow.ts';
@@ -129,6 +131,8 @@ export function Composer({ room, compact, prepared, greeting, onGreetingUsed, on
   const completion = sending || found?.start === dismissed ? null : found;
   const chosen = completion ? Math.min(choice, completion.options.length - 1) : 0;
   const now = useNow();
+  // Debajo de las opciones, en su propio renglón: así el campo no salta al empezar y al terminar cada turno.
+  const blindNote = blind ? 'A ciegas: responden sin ver lo que contestan los demás.' : unavailable && `A ciegas no está disponible: ${unavailable}.`;
   const quiet = draft.trim() === '' && images.length === 0 ? null : describeQuiet(room.participants, recipients, mentioned, now);
 
   const moveCaret = (position: number | null) => {
@@ -317,40 +321,40 @@ export function Composer({ room, compact, prepared, greeting, onGreetingUsed, on
           <div className="audience">
             <span role="status">{recipients.length > 0 ? 'Le das la palabra a' : 'Darle la palabra a'}</span>
             {agents.map((agent) => {
-              const { id, name } = agent;
+              const { id, name, color } = agent;
               const isMentioned = mentioned.includes(id);
               const isCalled = recipients.includes(id);
               return (
                 <button
                   key={id}
                   type="button"
-                  className={isCalled ? 'plain reaches' : 'plain'}
+                  className={isCalled ? 'chip on' : 'chip'}
+                  style={color ? { ['--agent' as string]: color } : undefined}
                   disabled={sending}
                   aria-pressed={isMentioned}
                   title={describeChip({ room, agent, mentioned: isMentioned, blind, anyMentioned: agents.some((other) => mentioned.includes(other.id)) })}
                   aria-label={`Mencionar a ${name}${isCalled ? ', le das la palabra' : ''}`}
                   onClick={() => mention(name)}
                 >
-                  {isCalled && <span aria-hidden="true">✓ </span>}
+                  <Dot state={chipOf(room, agent).dot === 'away' ? 'away' : 'on'} color={color} />
                   {name}
+                  {isCalled && <span aria-hidden="true">✓</span>}
                 </button>
               );
             })}
           </div>
         )}
         {(!compact || blind) && (
-          <div className="blind-slot">
-            <label className="blind-option" title={BLIND_HELP}>
-              <input
-                type="checkbox"
-                checked={blind}
-                disabled={sending || (unavailable !== null && !blind)}
-                aria-description={BLIND_HELP}
-                onChange={(event) => setBlind(event.target.checked)}
-              />
-              <span>A ciegas{unavailable && ` (${unavailable})`}</span>
-            </label>
-          </div>
+          <label className={unavailable !== null && !blind ? 'chip blind off' : 'chip blind'} title={BLIND_HELP}>
+            <input
+              type="checkbox"
+              checked={blind}
+              disabled={sending || (unavailable !== null && !blind)}
+              aria-description={unavailable ? `${BLIND_HELP} No está disponible: ${unavailable}.` : BLIND_HELP}
+              onChange={(event) => setBlind(event.target.checked)}
+            />
+            A ciegas
+          </label>
         )}
         <div className="composer-actions">
           <button
@@ -372,6 +376,12 @@ export function Composer({ room, compact, prepared, greeting, onGreetingUsed, on
           </button>
         </div>
       </div>
+      {!compact && (
+        <p className="hint">
+          <span>{blindNote}</span>
+          <span className="keys"><kbd>Enter</kbd> envía · <kbd>Shift</kbd> <kbd>Enter</kbd> agrega una línea</span>
+        </p>
+      )}
       {quiet && <p className="muted quiet-agents" role="status">{quiet}</p>}
       {problem && <p className="error" role="alert">{problem} Tu texto sigue acá.</p>}
     </form>
