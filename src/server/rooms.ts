@@ -177,7 +177,7 @@ type EventRow = Omit<RoomEvent, 'mentions' | 'attachments' | 'document' | 'turn'
 
 function toEvent(row: unknown): RoomEvent {
   const { meta, ...event } = row as EventRow;
-  const { mentions = [], attachments = [], version, section, turnId, agent, blind, unsent, repoFiles = [], repoChanged = [], called = [], ask = null, via = null, readsRepo = false, outside, direct, request = null } = JSON.parse(meta ?? '{}');
+  const { mentions = [], attachments = [], version, section, turnId, agent, blind, unsent, repoFiles = [], repoChanged = [], called = [], ask = null, via = null, readsRepo = false, outside, direct, request = null, edited } = JSON.parse(meta ?? '{}');
   return {
     ...event,
     mentions,
@@ -194,7 +194,7 @@ function toEvent(row: unknown): RoomEvent {
     readsRepo,
     metasala: outside ? { voice: outside.voice ?? event.authorName, own: outside.echoOf !== undefined, echoOf: outside.echoOf ?? null } : null,
     direct: Boolean(direct),
-    raise: event.type === 'raise' ? { request } : null,
+    raise: event.type === 'raise' ? { request, edited: Boolean(edited) } : null,
   };
 }
 
@@ -1294,25 +1294,27 @@ export class Rooms {
     })!;
   }
 
-  // Sube lo que escribe la persona o la propuesta que aprueba, con su texto exacto. Lo lleva el puente, que lee la sala como su participante.
+  // Sube lo que escribe la persona o la propuesta que aprueba: con su texto exacto, o con el que ella dejó al editarla. Lo lleva el puente, que lee la sala como su participante.
   raise(roomId: string, sent: { body?: string; request?: number; clientId: string }): { event: RoomEvent; created: boolean } {
     const result = transaction(this.#db, () => {
       const room = this.#requireRoom(roomId);
       const link = this.#requireLink(room);
       const previous = this.#findByClientId({ roomId: room.id, author: HUMAN_ID, body: '' }, sent.clientId);
       if (previous) {
-        if (previous.type !== 'raise' || previous.raise?.request !== (sent.request ?? null) || (sent.request === undefined && previous.body !== sent.body?.trim())) {
+        if (previous.type !== 'raise' || previous.raise?.request !== (sent.request ?? null) || (sent.body !== undefined && previous.body !== sent.body.trim())) {
           throw new RequestError(409, CLIENT_ID_REUSED);
         }
         return { event: previous, created: false };
       }
       let body = sent.body?.trim() ?? '';
+      let edited = false;
       if (sent.request !== undefined) {
         const proposal = this.#db
           .prepare(`SELECT body FROM events WHERE room_id = ? AND seq = ? AND type = 'raise_request'`)
           .get(room.id, sent.request);
         if (!proposal || !room.raises.some(({ seq }) => seq === sent.request)) throw new RequestError(proposal ? 409 : 404, NO_OPEN_RAISE);
-        body = proposal.body as string;
+        edited = sent.body !== undefined && body !== proposal.body;
+        if (sent.body === undefined) body = proposal.body as string;
       }
       if (!/\S/.test(body)) throw new RequestError(400, 'Escribí algo para mandar a la mesa.');
       if (body.length > MAX_RAISE_CHARS) throw new RequestError(400, `A la mesa van hasta ${MAX_RAISE_CHARS} caracteres por mensaje.`);
@@ -1322,7 +1324,7 @@ export class Rooms {
         author: HUMAN_ID,
         body,
         clientId: sent.clientId,
-        details: { ...(sent.request !== undefined && { request: sent.request }), wakes: [link.id] },
+        details: { ...(sent.request !== undefined && { request: sent.request }), ...(edited && { edited }), wakes: [link.id] },
       });
       return { event, created: true };
     });
