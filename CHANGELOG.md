@@ -2,6 +2,12 @@
 
 Qué cambió en cada versión de Salas, escrito para quien la usa. La más nueva va arriba.
 
+## Sin publicar
+
+### Agregado
+
+- Mesa: lo que propone el vocero ahora se puede ajustar antes de mandarlo. **Editar** abre el texto de la propuesta y **Enviar** manda lo que dejaste. La propuesta original queda en la sala.
+
 ## 0.8.0 - 2026-12-21
 
 ### Agregado
