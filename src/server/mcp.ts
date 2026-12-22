@@ -866,7 +866,8 @@ export function createMcpEndpoint({ agents, rooms, documents, repos, editor, run
         answer(() => {
           const found = enter(room);
           if (found.participants.some(({ id }) => id === agentId)) rooms.leave(roomId, agentId, agentId);
-          // Quien se va no deja una credencial que sirva para volver sin que lo inviten de nuevo.
+          // Por identidad, no por el token presentado: quien se va no conserva ninguna credencial, tampoco la que le renueven mientras sale.
+          // La mesa cuenta como invitadas a las voces que tienen una, y esta identidad ya no vuelve a entrar.
           agents.revokeGuest(agentId);
           return { left: true };
         }),
