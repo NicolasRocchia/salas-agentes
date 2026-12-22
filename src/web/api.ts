@@ -115,7 +115,7 @@ export const pauseRoom = (roomId: string) => request<Room>(`/api/rooms/${roomId}
 
 export const resumeRoom = (roomId: string) => request<Room>(`/api/rooms/${roomId}/resume`, {});
 
-export const raiseToMetasala = (roomId: string, raise: { body: string; clientId: string } | { request: number; clientId: string }) =>
+export const raiseToMetasala = (roomId: string, raise: { body: string; clientId: string } | { request: number; body?: string; clientId: string }) =>
   request<RoomEvent>(`/api/rooms/${roomId}/raises`, raise);
 
 type Linked = { status: MetasalaStatus | null };

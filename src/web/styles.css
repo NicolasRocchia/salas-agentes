@@ -262,6 +262,7 @@ label { font-size: 13px; color: var(--muted); }
 .voices li { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .voice-actions { display: flex; flex: none; gap: 8px; }
 .raise-request { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
+.raise-edit { align-self: stretch; min-height: 110px; max-height: 40vh; font-size: 14px; line-height: 22px; resize: vertical; }
 .raise-text { max-height: 30vh; margin: 0; padding-left: 12px; border-left: 2px solid var(--line); overflow-y: auto; white-space: pre-wrap; }
 .pending .secondary { padding: 0 16px; font-size: 14px; font-weight: 500; }
 .plain { min-height: 44px; padding: 0 8px; border: 0; background: transparent; font-size: 14px; }
