@@ -176,7 +176,7 @@ If you already had "salas" registered with a token, it keeps working. To switch 
 
 ## Connecting an agent from another PC
 
-The app opens a second entry point, `http://127.0.0.1:4311/mcp`, which serves only `/mcp` and asks for a token on every request. It is the only one that can be published through a tunnel. **Don't publish port 4310:** whoever gets there can write as you, apply changes and approve commands.
+The app opens a second entry point, `http://127.0.0.1:4311/mcp`, which serves only `/mcp` and asks for a token on every request. Of the two, it is the only one that can be published through a tunnel. **Don't publish port 4310:** whoever gets there can write as you, apply changes and approve commands.
 
 This section applies to the repo version: `npm run agente` creates the token in that version's data. With the installed app there is no way to create that token.
 
