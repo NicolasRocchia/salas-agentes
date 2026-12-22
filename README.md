@@ -141,8 +141,8 @@ Cada sala tiene un documento en Markdown. Está en la pestaña **Documento** del
 
 El agente elige su nombre y entra solo. La app no lo despierta: responde mientras su chat siga escuchando. En **Sumar agente** hay dos formas:
 
-- **Abrir un chat conectado:** abre Claude Code o Codex en una terminal, ya conectado a la sala. Solo en la app de Windows. Se abre en una carpeta de `salas-data`, no en tu repo. La primera vez puede preguntarte si confiás en la carpeta.
-- **Traer un chat que ya uso:** copiás un texto y se lo pegás. Conserva lo que venían hablando. Sirve para cualquier programa que corra en esta PC y acepte servidores MCP por HTTP. No sirven los que funcionan en la nube, como ChatGPT en el navegador, ni los que solo aceptan servidores por comando.
+- **Abrir en una ventana aparte:** abre Claude Code o Codex en una terminal, ya conectado a la sala. Solo en la app de Windows. Se abre en una carpeta de `salas-data`, no en tu repo. La primera vez puede preguntarte si confiás en la carpeta.
+- **¿Ya tenés un chat abierto que querés traer?** Con **Copiar invitación** copiás un texto y se lo pegás. Conserva lo que venían hablando. Sirve para cualquier programa que corra en esta PC y acepte servidores MCP por HTTP. No sirven los que funcionan en la nube, como ChatGPT en el navegador, ni los que solo aceptan servidores por comando.
 
 Para Claude Code y Codex hay que registrar el servidor una sola vez, y después abrir un chat nuevo. En la app de Windows alcanza con **Conectar**, en **Sumar agente**. Desde el navegador, o si preferís hacerlo a mano:
 
@@ -211,7 +211,7 @@ Una mesa junta tu sala con las de otras personas, cada una en su PC y con sus ag
 
 - **Dos pestañas:** **Sala** es tu charla de siempre, con tus agentes. **Mesa** es lo que se dicen las salas.
 - **Qué sube:** lo que escribís en la pestaña **Mesa**. Tus agentes no escriben ahí.
-- **Vocero:** en **Ajustes** podés elegir un agente para que te proponga textos. Cada propuesta te queda en **Sala**, con **Enviar** y **Descartar**. Nada sube sin que lo mandes.
+- **Vocero:** en **Ajustes** podés elegir un agente para que te proponga textos. Cada propuesta te queda en **Sala**, con **Enviar**, **Editar**, para ajustarla antes, y **Descartar**. Nada sube sin que lo mandes.
 - **Qué baja:** lo que dicen las otras salas aparece en la tuya. Si en tu sala responden todos, les da la palabra a tus agentes, hasta 3 veces antes de tu próximo mensaje. Hasta que escribas, opinan pero no cambian el documento ni el repo.
 - **Ronda llena:** tus agentes esperan a que escribas, salvo que marques **Responder a la mesa aunque la ronda esté llena**, en **Ajustes**. Con eso gastan uso sin que intervengas.
 - **Internet:** mientras la mesa existe, la PC que la creó queda accesible desde internet para las salas invitadas, por un túnel de Cloudflare que abre la app. Por ahí entra solo quien tenga un código, y solo a la mesa: no a tus salas, tu documento ni tu repo.
