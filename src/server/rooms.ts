@@ -1301,7 +1301,9 @@ export class Rooms {
       const link = this.#requireLink(room);
       const previous = this.#findByClientId({ roomId: room.id, author: HUMAN_ID, body: '' }, sent.clientId);
       if (previous) {
-        if (previous.type !== 'raise' || previous.raise?.request !== (sent.request ?? null) || (sent.body !== undefined && previous.body !== sent.body.trim())) {
+        // Sin texto pide la propuesta tal cual, y eso no es lo que subió si la persona la ajustó.
+        const otherText = sent.body === undefined ? previous.raise?.edited : previous.body !== sent.body.trim();
+        if (previous.type !== 'raise' || previous.raise?.request !== (sent.request ?? null) || otherText) {
           throw new RequestError(409, CLIENT_ID_REUSED);
         }
         return { event: previous, created: false };

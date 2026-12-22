@@ -689,6 +689,7 @@ test('solo el vocero propone qué subir, y sube tal cual recién cuando la perso
   const again = await raise({ request: toEdit!.seq, body: 'Dos, con un ajuste.', clientId: 'editada' });
   assert.deepEqual([again.status, again.seq], [200, edited.seq]);
   assert.equal((await raise({ request: toEdit!.seq, body: 'Otro texto', clientId: 'editada' })).status, 409);
+  assert.equal((await raise({ request: toEdit!.seq, clientId: 'editada' })).status, 409, 'sin texto pide la propuesta tal cual, que no es lo que subió');
   assert.equal((await raise({ request: toEdit!.seq, body: 'Otro texto' })).status, 409);
   assert.equal(rooms.find(room.id).raises.length, 1);
 
