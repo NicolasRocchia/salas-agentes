@@ -16,6 +16,7 @@ Qué cambió en cada versión de Salas, escrito para quien la usa. La más nueva
 
 ### Cambiado
 
+- **Salas pasa a la licencia MIT.** Podés usarla en una empresa o con fines comerciales, modificarla y redistribuirla, siempre que conserves el aviso de copyright y el texto de la licencia. Las versiones hasta la 0.8.0 se publicaron bajo PolyForm Noncommercial, que no permite el uso comercial.
 - Lo que un agente hizo en su turno va en un solo renglón: cuántos archivos leyó y cambió, si propuso un commit y si pidió correr un comando. Tocalo para ver el detalle. Antes eran hasta cuatro avisos. Si en un mismo turno pidió más de una vez, los pedidos anteriores siguen a la vista.
 - Los avisos del armado de una sala (ingresos, repo, roles y reglas) se pliegan en una línea, como **Preparación de la sala: 3 ingresos, el repo y las reglas · Ver**, cuando quedaron antes de tu último mensaje.
 - Debajo del título, cada agente va en una etiqueta que dice qué está haciendo: pensando, sigue, en cola, espera tu permiso, edita, en silencio o sin escuchar. Con más de tres, o con poco lugar, quedan los nombres como antes.
