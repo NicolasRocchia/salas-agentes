@@ -4,7 +4,7 @@ import { AddAgentDialog } from './AddAgent.tsx';
 import { attachmentUrl, retryTurn } from './api.ts';
 import { Composer } from './Composer.tsx';
 import { dateTimeFormat, daysOf, describeDay, timeFormat } from './days.ts';
-import { keepRaiseDrafts } from './draft.ts';
+import { keepMesaDraft, keepRaiseDrafts } from './draft.ts';
 import { describeFold, foldsOf, type Fold } from './folds.ts';
 import { MessageBody } from './MessageBody.tsx';
 import { RaiseActions } from './RaiseActions.tsx';
@@ -92,6 +92,7 @@ export function Chat({ ref, room, events: allEvents, reviewing, pendingShown, si
     unfoldedByRoom.set(room.id, unfolded);
   }, [room.id, unfolded]);
   useEffect(() => keepRaiseDrafts(room.id, room.raises.map(({ seq }) => seq)), [room.id, room.raises]);
+  useEffect(() => keepMesaDraft(room.id, room.linkedSince), [room.id, room.linkedSince]);
   const [opened, setOpened] = useState<Record<number, boolean>>({});
   const unread = read !== undefined && room.lastMessageSeq > read;
   const [readAtVisit, setReadAtVisit] = useState(() => (unread ? read : null));
@@ -370,7 +371,7 @@ export function Chat({ ref, room, events: allEvents, reviewing, pendingShown, si
       )}
       <YourTurnBar room={room} reviewing={reviewing} hidden={pendingShown} onOpen={onShowPending} />
       {inMetasala ? (
-        <MetasalaBox room={room} onSend={() => scrollRef.current?.scrollTo({ top: 0 })} />
+        <MetasalaBox key={room.linkedSince} room={room} onSend={() => scrollRef.current?.scrollTo({ top: 0 })} />
       ) : (
         <Composer
           room={room}

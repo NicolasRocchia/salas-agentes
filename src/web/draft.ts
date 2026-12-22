@@ -21,6 +21,7 @@ export interface CommitDrafts {
 const key = (roomId: string) => `documento:${roomId}`;
 const commitKey = (roomId: string) => `commit:${roomId}`;
 const raiseKey = (roomId: string) => `mesa:${roomId}`;
+const mesaKey = (roomId: string) => `borrador-mesa:${roomId}`;
 
 const watchers = new Set<() => void>();
 const watch = (notify: () => void) => {
@@ -76,4 +77,21 @@ export function keepRaiseDrafts(roomId: string, open: number[]): void {
   if (closed.length === 0) return;
   for (const seq of closed) delete drafts[seq];
   storeRaiseDrafts(roomId, drafts);
+}
+
+// since: la mesa en la que se escribió. Lo que quedó de una anterior no pasa a la siguiente.
+export function readMesaDraft(roomId: string, since: number): string {
+  const { text = '', since: written } = JSON.parse(localStorage.getItem(mesaKey(roomId)) ?? '{}');
+  return written === since ? text : '';
+}
+
+export function writeMesaDraft(roomId: string, since: number, text: string): void {
+  if (text) localStorage.setItem(mesaKey(roomId), JSON.stringify({ since, text }));
+  else localStorage.removeItem(mesaKey(roomId));
+}
+
+// Solo hacia adelante: otra ventana que quedó con datos viejos no borra lo que se escribió en una mesa posterior.
+export function keepMesaDraft(roomId: string, since: number | null): void {
+  const stored = localStorage.getItem(mesaKey(roomId));
+  if (stored !== null && (since === null || JSON.parse(stored).since < since)) localStorage.removeItem(mesaKey(roomId));
 }

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { keepRaiseDrafts, readCommitDrafts, readRaiseDraft, writeCommitDrafts, writeRaiseDraft } from '../src/web/draft.ts';
+import { keepMesaDraft, keepRaiseDrafts, readCommitDrafts, readMesaDraft, readRaiseDraft, writeCommitDrafts, writeMesaDraft, writeRaiseDraft } from '../src/web/draft.ts';
 
 const stored = new Map<string, string>();
 Object.defineProperty(globalThis, 'localStorage', {
@@ -40,4 +40,23 @@ test('lo que se edita de una propuesta para la mesa se guarda por propuesta, y s
   writeRaiseDraft('sala', 9, null);
   keepRaiseDrafts('otra', []);
   assert.equal(stored.size, 0);
+});
+
+test('lo que se escribe para la mesa se guarda por sala y no pasa a otra mesa', () => {
+  assert.equal(readMesaDraft('sala', 40), '');
+  writeMesaDraft('sala', 40, 'a medio escribir');
+  writeMesaDraft('otra', 12, 'de otra sala');
+  assert.deepEqual([readMesaDraft('sala', 40), readMesaDraft('otra', 12)], ['a medio escribir', 'de otra sala']);
+  assert.equal(readMesaDraft('sala', 55), '', 'la sala salió de esa mesa y entró a otra');
+  keepMesaDraft('sala', 40);
+  assert.equal(readMesaDraft('sala', 40), 'a medio escribir', 'sigue en la misma mesa');
+  keepMesaDraft('sala', 55);
+  assert.equal(readMesaDraft('sala', 40), '', 'lo de la mesa anterior se borra');
+  keepMesaDraft('otra', null);
+  assert.equal(stored.size, 0, 'una sala sin mesa no guarda nada');
+  writeMesaDraft('sala', 55, 'otro');
+  keepMesaDraft('sala', 40);
+  assert.equal(readMesaDraft('sala', 55), 'otro', 'una ventana con datos viejos no borra lo de la mesa nueva');
+  writeMesaDraft('sala', 55, '');
+  assert.equal(stored.size, 0, 'un campo vacío no se guarda');
 });
