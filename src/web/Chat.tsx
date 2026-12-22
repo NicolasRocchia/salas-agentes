@@ -12,7 +12,7 @@ import { mentionable, type Mentionable } from './mentions.ts';
 import { hasNew, isLinked, readUpTo, viewsOf, waitingNote, type Seen, type View } from './metasala.ts';
 import { MetasalaBox } from './MetasalaBox.tsx';
 import { MetasalaDialog } from './MetasalaDialog.tsx';
-import { describeNotice, describeReceipt, lastOwnSeq, noticesOf, type Receipt } from './notices.ts';
+import { describeNotice, describeReceipt, isAttached, lastOwnSeq, noticesOf, type Receipt } from './notices.ts';
 import { isOverlayOpen, onUncover } from './overlays.ts';
 import type { Prepared } from './prepared.ts';
 import { RoomHeader } from './RoomHeader.tsx';
@@ -172,6 +172,10 @@ export function Chat({ ref, room, events: allEvents, reviewing, pendingShown, si
     setOpened((before) => ({ ...before, [seq]: true }));
     goTo(seq);
   };
+  const isAway = (seq: number) => {
+    const fold = folds.get(seq);
+    return fold !== undefined && !unfolded.has(fold.start);
+  };
   const unfold = ({ start, first }: Fold) => {
     setUnfolded((before) => new Set(before).add(start));
     goTo(first);
@@ -309,6 +313,7 @@ export function Chat({ ref, room, events: allEvents, reviewing, pendingShown, si
           {events?.map((event) => {
             const fold = folds.get(event.seq);
             const away = fold !== undefined && !unfolded.has(fold.start);
+            const receipt = receipts.get(event.seq);
             return (
               <Fragment key={event.seq}>
                 {days.has(event.seq) && <div className="notice day-line"><span>{describeDay(days.get(event.seq)!, today)}</span></div>}
@@ -330,7 +335,8 @@ export function Chat({ ref, room, events: allEvents, reviewing, pendingShown, si
                   open={opened[event.seq]}
                   onOpen={(open) => setOpened((before) => ({ ...before, [event.seq]: open }))}
                   agentName={room.participants.find(({ id }) => id === event.turn?.agentId)?.name}
-                  receipt={receipts.get(event.seq)}
+                  receipt={receipt}
+                  attached={receipt !== undefined && isAttached(receipt, isAway)}
                   fresh={arrivedAfter !== null && event.seq > arrivedAfter && event.seq >= answeredUpTo}
                   onRetry={canRetry(room, events, event) ? () => retryTurn(room.id, event.turn!.id) : null}
                   onAddress={
@@ -441,10 +447,10 @@ function ViaMark({ via }: { via: Via | null }) {
 
 const Files = ({ files }: { files: string[] }) => <ul className="mono">{files.map((file) => <li key={file}>{file}</li>)}</ul>;
 
-function ReceiptLine({ receipt, name, hidden }: { receipt: Receipt; name: string; hidden: boolean }) {
+function ReceiptLine({ receipt, name, attached, hidden }: { receipt: Receipt; name: string; attached: boolean; hidden: boolean }) {
   const [open, setOpen] = useState(false);
   const detailId = useId();
-  const { attached, read, changed, commit, run } = receipt;
+  const { read, changed, commit, run } = receipt;
   const who = attached ? 'En este turno' : `${name}, en este turno`;
   const parts = describeReceipt(receipt);
   return (
@@ -491,6 +497,7 @@ interface EventItemProps {
   target: boolean;
   agentName: string | undefined;
   receipt: Receipt | undefined;
+  attached: boolean;
   fresh: boolean;
   onRetry: (() => Promise<unknown>) | null;
   onAddress: (() => void) | null;
@@ -498,7 +505,7 @@ interface EventItemProps {
   openRaise: string | null;
 }
 
-function EventItem({ event, notice, color, people, away, foldable, open, onOpen, forYou, found, askOpen, target, agentName, receipt, fresh, onRetry, onAddress, inMetasala, openRaise }: EventItemProps) {
+function EventItem({ event, notice, color, people, away, foldable, open, onOpen, forYou, found, askOpen, target, agentName, receipt, attached, fresh, onRetry, onAddress, inMetasala, openRaise }: EventItemProps) {
   const sentAt = new Date(event.createdAt);
   if (event.type === 'raise_request') {
     return (
@@ -523,7 +530,7 @@ function EventItem({ event, notice, color, people, away, foldable, open, onOpen,
     if (!text && !receipt) return null;
     return (
       <>
-        {receipt && <ReceiptLine receipt={receipt} name={receipt.name ?? agentName ?? 'Un agente'} hidden={away} />}
+        {receipt && <ReceiptLine receipt={receipt} name={receipt.name ?? agentName ?? 'Un agente'} attached={attached} hidden={away} />}
         {text && (
           <div className="notice" data-seq={event.seq} tabIndex={target ? -1 : undefined} hidden={away}>
             <span>{text}</span>

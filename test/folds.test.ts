@@ -4,7 +4,7 @@ import { noReplyNote, passNote } from '../src/shared/passes.ts';
 import type { EventType, RoomEvent } from '../src/shared/types.ts';
 import { daysOf } from '../src/web/days.ts';
 import { describeFold, foldsOf } from '../src/web/folds.ts';
-import { groupPasses, lastOwnSeq, noticesOf } from '../src/web/notices.ts';
+import { groupPasses, isAttached, lastOwnSeq, noticesOf } from '../src/web/notices.ts';
 
 let seq = 0;
 const event = (type: EventType, author: string, body: string, fields: Partial<RoomEvent> = {}): RoomEvent => ({
@@ -231,4 +231,26 @@ test('un recibo con una propuesta de commit o un pedido de corrida corta la tand
   };
   assert.deepEqual(foldedWithReceipts(round([])), [4]);
   assert.deepEqual(foldedWithReceipts(round([event('run_request', 'Ana', 'Ana pidió correr “npm test”: probar')])), [3]);
+});
+
+test('el recibo que quedó a la vista dice de quién es si su mensaje está en una tanda plegada', () => {
+  const turn = { id: 't', agentId: 'Ana' };
+  const events = [
+    nico('hola', ['Ana']),
+    ...run(1, 3),
+    event('turn_start', 'system', '', { body: null, turn }),
+    event('run_request', 'Ana', 'Ana pidió correr “npm test”: probar'),
+    says('Ana4'),
+    event('turn_end', 'system', '', { body: null, turn }),
+    ...run(5, 6),
+    nico('sigan', ['Ana']),
+  ];
+  const { notices, receipts } = noticesOf(events);
+  const folds = foldsOf(events, notices, daysOf(events, notices, receipts), lastOwnSeq(events), { receipts });
+  const [end, receipt] = [...receipts][0]!;
+  assert.equal(folds.has(end), false);
+  assert.equal(receipt.attachedTo, events[6]!.seq);
+  assert.equal(isAttached(receipt, (seq) => folds.has(seq)), false);
+  assert.equal(isAttached(receipt, () => false), true, 'con la tanda abierta vuelve a ir pegado a su mensaje');
+  assert.equal(isAttached({ attachedTo: null }, () => false), false);
 });

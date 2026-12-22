@@ -210,7 +210,7 @@ test('lo que un agente hizo con el repo en un turno queda en un recibo, en el ci
     changed: ['src/cache.ts'],
     commit: 'fix(cache): vence a la hora\n\nAntes no vencía.',
     run: 'Claude pidió correr “npm test”: ver que pase',
-    attached: true,
+    attachedTo: events[5]!.seq,
   }]]);
   assert.deepEqual([...absorbed], [events[3]!.seq, events[4]!.seq]);
   assert.deepEqual(describeReceipt(receipts.get(events[6]!.seq)!), ['leyó 2 archivos', 'cambió 1 archivo en la copia', 'propuso un commit', 'pidió correr un comando']);
@@ -261,7 +261,7 @@ test('un pedido anterior del mismo turno sigue a la vista: la persona pudo respo
 test('el recibo va pegado al mensaje solo si nada visible quedó en el medio', () => {
   const attached = (between: RoomEvent[], last: Partial<RoomEvent> = { repoFiles: ['a.ts'] }) => {
     const events = [start(), event('message', 'Claude', { body: 'Listo.' }), ...between, end(turn, last)];
-    return receiptsOf(events).receipts.get(events.at(-1)!.seq)!.attached;
+    return receiptsOf(events).receipts.get(events.at(-1)!.seq)!.attachedTo === events[1]!.seq;
   };
   assert.equal(attached([]), true);
   assert.equal(attached([event('repo_edit', 'Claude')]), true);
@@ -270,7 +270,7 @@ test('el recibo va pegado al mensaje solo si nada visible quedó en el medio', (
   // Sin mensaje en el turno, el recibo tiene que decir de quién es.
   const silent = [start(), request(), end()];
   const receipt = receiptsOf(silent).receipts.get(silent[2]!.seq)!;
-  assert.equal(receipt.attached, false);
+  assert.equal(receipt.attachedTo, null);
   assert.equal(receipt.name, 'Claude');
 });
 

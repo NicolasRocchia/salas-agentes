@@ -56,9 +56,13 @@ export interface Receipt {
   // El mensaje de commit que propuso y el pedido de corrida, como quedaron en el registro.
   commit: string | null;
   run: string | null;
-  // Lo último que se ve antes es su mensaje de ese turno: no hace falta repetir quién fue.
-  attached: boolean;
+  // Su mensaje de ese turno, mientras sea lo último que se ve antes del recibo.
+  attachedTo: number | null;
 }
+
+// Pegado a su mensaje no hace falta repetir quién fue. Si ese mensaje quedó dentro de una tanda plegada, sí.
+export const isAttached = ({ attachedTo }: Pick<Receipt, 'attachedTo'>, isAway: (seq: number) => boolean): boolean =>
+  attachedTo !== null && !isAway(attachedTo);
 
 const REQUESTS = new Set(['commit_request', 'run_request']);
 
@@ -70,11 +74,11 @@ const commitMessage = (body: string): string => body.slice(body.indexOf('\n\n') 
 export function receiptsOf(events: RoomEvent[]): { receipts: Map<number, Receipt>; absorbed: Set<number> } {
   const receipts = new Map<number, Receipt>();
   const absorbed = new Set<number>();
-  let open: { id: string; agentId: string; name: string | null; requests: RoomEvent[]; attached: boolean } | null = null;
+  let open: { id: string; agentId: string; name: string | null; requests: RoomEvent[]; attachedTo: number | null } | null = null;
   for (const event of events) {
     const { type, turn, author } = event;
     if (type === 'turn_start') {
-      open = turn && { id: turn.id, agentId: turn.agentId, name: null, requests: [], attached: false };
+      open = turn && { id: turn.id, agentId: turn.agentId, name: null, requests: [], attachedTo: null };
       continue;
     }
     if (type === 'turn_end') {
@@ -93,15 +97,15 @@ export function receiptsOf(events: RoomEvent[]): { receipts: Map<number, Receipt
         changed: event.repoChanged,
         commit: commit?.body ? commitMessage(commit.body) : null,
         run: run?.body ?? null,
-        attached: mine?.attached ?? false,
+        attachedTo: mine?.attachedTo ?? null,
       });
       continue;
     }
     if (!open) continue;
     if (author === open.agentId) open.name = event.authorName;
     if (author === open.agentId && REQUESTS.has(type)) open.requests.push(event);
-    else if (type === 'message' && author === open.agentId) open.attached = true;
-    else if (isShown(event)) open.attached = false;
+    else if (type === 'message' && author === open.agentId) open.attachedTo = event.seq;
+    else if (isShown(event)) open.attachedTo = null;
   }
   return { receipts, absorbed };
 }
