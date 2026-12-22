@@ -130,6 +130,15 @@ test('en la cabecera cada agente lleva una sola palabra de estado', () => {
   assert.deepEqual(chip({ editor: 'Ana' }, { adapter: 'external' }), { tag: 'edita', dot: 'away' });
 });
 
+test('la mesa no figura como alguien que dejó de escuchar', () => {
+  const mesa = agent('Mesa', { adapter: 'external', guest: true, convenes: true, presence: { waiting: false, lastContactAt: null } });
+  assert.deepEqual(chipOf(room(), mesa), { tag: null, dot: 'on' });
+  assert.deepEqual(chipOf(room(), { ...mesa, muted: true }), { tag: 'en silencio', dot: 'away' });
+  assert.equal(describeAgent(room(), mesa, NOW), 'Invitado de otra sala. Lee todo lo que se escribe acá y puede darles la palabra a tus agentes');
+  const { convenes: _, ...guest } = mesa;
+  assert.deepEqual(chipOf(room(), guest), { tag: 'sin escuchar', dot: 'away' });
+});
+
 test('no repite el programa si ya está en el nombre', () => {
   assert.equal(describeAgent(room(), agent('Codex'), NOW), 'Esperando mención');
   assert.equal(describeAgent(room(), agent('codex-2'), NOW), 'Esperando mención');

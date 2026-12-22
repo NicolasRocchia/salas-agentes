@@ -17,7 +17,7 @@ function describeWait({ queue, run, rules }: Room, agentId: string): string {
 export function describeAgent(room: Room, { id, name, adapter, muted, presence, guest, convenes }: Participant, now: number): string {
   const info = Object.hasOwn(ADAPTERS, adapter) ? ADAPTERS[adapter as AdapterId] : null;
   const origin = info ? !isNamedAfter(name, info) && info.label : guest ? `Invitado de otra sala. Lee todo lo que se escribe acá${convenes ? ' y puede darles la palabra a tus agentes' : ''}` : 'Conectado por su cuenta';
-  const idle = info ? describeWait(room, id) : presence ? describePresence(presence, now) : 'Sin escuchar';
+  const idle = info ? describeWait(room, id) : convenes ? null : presence ? describePresence(presence, now) : 'Sin escuchar';
   const state = room.turn?.agentId === id ? 'Pensando' : muted ? 'En silencio' : idle;
   return [origin, room.editor === id && 'Edita el repo', state].filter(Boolean).join('. ');
 }
@@ -29,9 +29,10 @@ export interface AgentChip {
 }
 
 // Una sola palabra por agente, la que más cambia lo que va a pasar. El detalle está en la lista.
-export function chipOf({ turn, queue, run, editor }: Pick<Room, 'turn' | 'queue' | 'run' | 'editor'>, { id, adapter, muted, presence }: Participant): AgentChip {
+export function chipOf({ turn, queue, run, editor }: Pick<Room, 'turn' | 'queue' | 'run' | 'editor'>, { id, adapter, muted, presence, convenes }: Participant): AgentChip {
   if (turn?.agentId === id) return { tag: 'pensando', dot: 'thinking' };
-  const listens = Object.hasOwn(ADAPTERS, adapter) || presence?.waiting === true;
+  // La mesa llega por el puente de la app, que no deja una espera como la de quien se conectó por su cuenta.
+  const listens = Object.hasOwn(ADAPTERS, adapter) || convenes === true || presence?.waiting === true;
   const dot = muted || !listens ? 'away' : 'on';
   if (muted) return { tag: 'en silencio', dot };
   const position = queue.indexOf(id);
