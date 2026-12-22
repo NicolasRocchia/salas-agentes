@@ -41,7 +41,11 @@ test('la sala dice cuál fue el último paso del agente en su turno, y lo olvida
       // Lo que se rechaza no es un paso: queda el último que salió bien.
       assert.match((await turn.call('repo_read', { path: 'src/no-existe.ts' })).error, /no existe/);
       assert.deepEqual(step(), { tool: 'repo_read', target: 'src/cache.ts' });
+      await turn.call('doc_patch', { section: 'Plan', content: 'uno', reason: 'empezar' });
+      assert.deepEqual(step(), { tool: 'doc_patch', target: 'Plan' });
       await turn.call('doc_read', {});
+      assert.deepEqual(step(), { tool: 'doc_read', target: null });
+      assert.equal((await turn.call('doc_patch', { section: 'Plan', content: 'uno', reason: 'repetir' })).saved, false, 'guardar lo mismo no es una edición');
       assert.deepEqual(step(), { tool: 'doc_read', target: null });
       await turn.say('listo');
       assert.deepEqual(step(), { tool: 'send', target: null });

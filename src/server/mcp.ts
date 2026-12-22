@@ -296,7 +296,12 @@ export function createMcpEndpoint({ agents, rooms, documents, repos, editor, run
     server.registerTool(
       'doc_patch',
       { description: PATCH_DOCUMENT, inputSchema: z.object(patchFields) },
-      (patch) => answer(() => noting(turn, 'doc_patch', patch.section ?? null, () => documents.patchInTurn(turn, patch))),
+      (patch) =>
+        answer(() => {
+          const result = documents.patchInTurn(turn, patch);
+          if (result.saved) rooms.noteStep(turn, { tool: 'doc_patch', target: patch.section ?? null });
+          return result;
+        }),
     );
 
     const { repo, editor } = rooms.find(turn.roomId);
