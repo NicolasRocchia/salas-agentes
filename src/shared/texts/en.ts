@@ -1,3 +1,4 @@
+import { errors } from './errors/en.ts';
 import type { es } from './es.ts';
 import type { Shape } from './write.ts';
 
@@ -56,4 +57,5 @@ export const en: Shape<typeof es> = {
     repoCreate: 'created {target}',
     repoDelete: 'deleted {target}',
   },
+  errors,
 };

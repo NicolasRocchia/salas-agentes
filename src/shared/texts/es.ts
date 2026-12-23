@@ -1,3 +1,5 @@
+import { errors } from './errors/es.ts';
+
 export const es = {
   status: {
     next: { one: 'Sigue {names}.', other: 'Siguen {names}.' },
@@ -56,4 +58,5 @@ export const es = {
     repoCreate: 'creó {target}',
     repoDelete: 'borró {target}',
   },
+  errors,
 } as const;

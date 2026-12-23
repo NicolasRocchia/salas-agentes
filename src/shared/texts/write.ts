@@ -4,7 +4,7 @@ export type Message = string | PluralForms;
 export type Catalog = { readonly [key: string]: Message | Catalog };
 
 type Holes<Text> = Text extends `${string}{${infer Name}}${infer Rest}` ? Name | Holes<Rest> : never;
-type HolesOf<M> = M extends string ? Holes<M> : Holes<M[keyof M]>;
+export type HolesOf<M> = M extends string ? Holes<M> : Holes<M[keyof M]>;
 type Value = string | number;
 // Una frase con formas elige la suya por count, aunque no lo muestre. Solo ella recibe listas: así quien la usa dice también cuántos son, y cada idioma puede concordar.
 type Values<M, Slot = never> = M extends string
@@ -33,6 +33,12 @@ export const HOLE = /\{([^}]*)\}/g;
 const HAS_HOLE = /\{[^}]*\}/;
 
 export const isForms = (node: Message | Catalog): node is PluralForms => typeof node === 'object' && typeof node.other === 'string';
+
+export function holesOf(message: Message): string[] {
+  const fixed = typeof message === 'string';
+  const named = (fixed ? [message] : Object.values(message)).flatMap((text) => [...text.matchAll(HOLE)].map((hole) => hole[1]!));
+  return [...new Set(fixed ? named : [...named, 'count'])];
+}
 
 function phrase(message: Message, { list, plural }: Formats) {
   const chosen = (values: Record<string, unknown>) => (typeof message === 'string' ? message : plural(values.count as number, message));
