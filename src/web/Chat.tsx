@@ -9,7 +9,7 @@ import { describeFold, foldsOf, type Fold } from './folds.ts';
 import { MessageBody } from './MessageBody.tsx';
 import { RaiseActions } from './RaiseActions.tsx';
 import { mentionable, type Mentionable } from './mentions.ts';
-import { hasNew, isLinked, readUpTo, viewsOf, waitingNote, type Seen, type View } from './metasala.ts';
+import { hasNew, isLinked, lookedAt, viewsOf, waitingNote, type Seen, type View } from './metasala.ts';
 import { MetasalaBox } from './MetasalaBox.tsx';
 import { MetasalaDialog } from './MetasalaDialog.tsx';
 import { describeNotice, describeReceipt, isAttached, lastOwnSeq, noticesOf, type Receipt } from './notices.ts';
@@ -226,11 +226,9 @@ export function Chat({ ref, room, events: allEvents, reviewing, pendingShown, si
   markReadRef.current = () => {
     const inView = focused && atEnd && !covered && !searching && !isOverlayOpen();
     if (!inView || shownUpTo === null) return;
-    if (!views) return onRead(room.id, shownUpTo);
-    const now = seen[view] >= shownUpTo ? seen : { ...seen, [view]: shownUpTo };
-    if (now !== seen) setSeen(now);
-    const upTo = readUpTo(views, now);
-    if (upTo !== null) onRead(room.id, upTo);
+    const looked = lookedAt(views, view, seen, shownUpTo);
+    if (looked.seen !== seen) setSeen(looked.seen);
+    if (looked.read !== null) onRead(room.id, looked.read);
   };
   useEffect(() => markReadRef.current(), [focused, atEnd, covered, searching, room.id, shownUpTo, view]);
   const show = (next: View) => {

@@ -35,3 +35,10 @@ export function readUpTo(views: Views, seen: Seen): number | null {
   const read = [...views.room, ...views.metasala].filter((event) => fromAgent(event) && event.seq < limit).map(({ seq }) => seq);
   return read.length > 0 ? Math.max(...read) : null;
 }
+
+// Sin mesa lo que se mira es la sala, y tiene que quedar visto: si no, al entrar a una mesa su pestaña avisa de mensajes ya leídos.
+export function lookedAt(views: Views | null, view: View, seen: Seen, upTo: number): { seen: Seen; read: number | null } {
+  const shown = views ? view : 'room';
+  const now = seen[shown] >= upTo ? seen : { ...seen, [shown]: upTo };
+  return { seen: now, read: views ? readUpTo(views, now) : upTo };
+}

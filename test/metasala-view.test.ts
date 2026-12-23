@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { EventType, RoomEvent } from '../src/shared/types.ts';
-import { hasNew, isLinked, readUpTo, viewsOf } from '../src/web/metasala.ts';
+import { hasNew, isLinked, lookedAt, readUpTo, viewsOf } from '../src/web/metasala.ts';
 import { pendingKeys, rowSummary, summarize, yourTurnOf } from '../src/web/yourTurn.ts';
 
 let seq = 0;
@@ -72,6 +72,22 @@ test('la lectura de la sala no pasa por encima de lo que falta ver en la otra pe
   assert.equal(readUpTo(views, { room: second.seq, metasala: fromAna.seq }), second.seq);
   assert.equal(readUpTo(views, { room: 0, metasala: fromAna.seq }), null);
   assert.equal(hasNew(views.metasala, fromAna.seq), false);
+});
+
+test('lo que se leyó en la sala antes de entrar a una mesa sigue visto después', () => {
+  seq = 0;
+  const first = event('message', 'agente');
+  const second = event('message', 'agente');
+  const unlinked = lookedAt(null, 'room', { room: 0, metasala: 0 }, second.seq);
+  assert.deepEqual(unlinked, { seen: { room: second.seq, metasala: 0 }, read: second.seq });
+
+  const fromAna = lowered('Equipo-Ana');
+  const views = viewsOf([first, second, fromAna], second.seq);
+  assert.equal(hasNew(views.room, unlinked.seen.room), false);
+  assert.deepEqual(lookedAt(views, 'metasala', unlinked.seen, fromAna.seq), { seen: { room: second.seq, metasala: fromAna.seq }, read: fromAna.seq });
+
+  const same = { room: second.seq, metasala: fromAna.seq };
+  assert.equal(lookedAt(views, 'room', same, first.seq).seen, same);
 });
 
 test('una propuesta del vocero cuenta entre lo que espera a la persona', () => {
