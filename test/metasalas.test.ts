@@ -721,7 +721,7 @@ test('con la app en su ventana, lo que sale hacia otras salas no se acepta desde
   };
   const room = await call('POST', 'rooms', { name: 'Sala' }, false);
   const mesa = `rooms/${room.id}/metasala`;
-  const refused = (answer: Json) => assert.deepEqual([answer.http, answer.message], [403, 'Eso se hace desde la ventana de Salas.']);
+  const refused = (answer: Json) => assert.deepEqual([answer.http, answer.message, answer.code], [403, 'Eso se hace desde la ventana de Salas.', 'window_only']);
 
   refused(await call('POST', mesa, undefined, false));
   assert.equal((await call('POST', mesa, undefined, true)).status.role, 'host');

@@ -483,7 +483,8 @@ test('una mesa no figura para los agentes y solo entran invitados', async (t) =>
     assert.match(error, /No existe esa sala/);
     assert.doesNotMatch(error, new RegExp(`Arriba|${above.id}`));
   }
-  assert.throws(() => addAgent('Claude', above.id), /credencial de invitado/);
+  const entry = { statusCode: 409, code: 'metasala_entry', message: 'A una mesa se entra con una credencial de invitado.' };
+  assert.throws(() => addAgent('Claude', above.id), entry);
   const added = await fetch(`${origin}/api/rooms/${above.id}/agents`, {
     method: 'POST',
     headers: { Origin: origin, 'Content-Type': 'application/json' },
@@ -491,7 +492,7 @@ test('una mesa no figura para los agentes y solo entran invitados', async (t) =>
   });
   assert.equal(added.status, 409);
   assert.equal(db.prepare('SELECT 1 FROM agents WHERE name = ?').get('Sobrante'), undefined);
-  assert.throws(() => rooms.create('Otra', () => 'x', true), /credencial de invitado/);
+  assert.throws(() => rooms.create('Otra', () => 'x', true), entry);
 
   const team = caller(remote, agents.createGuest('Equipo', above.id).token);
   assert.equal((await team('room_join', { room: above.id })).error, undefined);

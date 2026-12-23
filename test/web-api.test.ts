@@ -41,10 +41,10 @@ test('un rechazo conserva el estado, el código y los valores, y se escribe en e
   answers(t, 404, JSON.stringify({ ...missing, values: { rooms: ['Plan'] } }));
   assert.deepEqual(inBoth(await caught(() => fetchRooms())), [missing.message, missing.message]);
 
-  answers(t, 400, JSON.stringify({ message: 'Escribí algo o adjuntá una imagen.' }));
+  answers(t, 400, JSON.stringify({ message: 'Un rechazo sin código.' }));
   const plain = await caught(() => postMessage('sala', message));
   assert.ok(plain instanceof Refusal);
-  assert.deepEqual(inBoth(plain), ['Escribí algo o adjuntá una imagen.', 'Escribí algo o adjuntá una imagen.']);
+  assert.deepEqual(inBoth(plain), ['Un rechazo sin código.', 'Un rechazo sin código.']);
 
   answers(t, 409, JSON.stringify({ message: 'De una versión más nueva.', code: 'todavia_no_existe', values: { room: 'Plan' } }));
   assert.deepEqual(inBoth(await caught(() => postMessage('sala', message))), ['De una versión más nueva.', 'De una versión más nueva.']);
@@ -153,11 +153,12 @@ test('una respuesta buena con un cuerpo ilegible no es un rechazo ni un pedido s
 });
 
 test('al subir una imagen, un error llega con lo mismo que en cualquier otro pedido', async (t) => {
+  t.after(() => setLanguage('es'));
   const { signal } = new AbortController();
-  answers(t, 413, JSON.stringify({ message: 'La imagen pasa de 5 MB.' }));
+  answers(t, 413, JSON.stringify({ message: 'La imagen pasa de 5 MB.', code: 'image_too_large' }));
   const refused = await caught(() => uploadImage('sala', new Blob(['x']), signal));
   assert.ok(refused instanceof Refusal);
-  assert.equal(tell(texts(), refused), 'La imagen pasa de 5 MB.');
+  assert.deepEqual(inBoth(refused), ['La imagen pasa de 5 MB.', 'The image is over 5 MB.']);
   answers(t, 500, JSON.stringify({ message: 'Error interno del servidor.', code: 'internal' }));
   const failed = await caught(() => uploadImage('sala', new Blob(['x']), signal));
   assert.ok(failed instanceof Failure && !(failed instanceof Refusal));

@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import { crc32 } from 'node:zlib';
 import type { Attachment, ImageMime } from '../shared/types.ts';
-import { RequestError } from './errors.ts';
+import { refusal, RequestError } from './errors.ts';
 
 export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 export const MAX_ATTACHMENTS = 4;
@@ -177,7 +177,7 @@ export function detectImage(data: Uint8Array): ImageMime | null {
 
 export function requireImage(data: Uint8Array, declared?: string): ImageMime {
   if (data.length === 0) throw new RequestError(400, 'La imagen está vacía.');
-  if (data.length > MAX_IMAGE_BYTES) throw new RequestError(413, 'La imagen pasa de 5 MB.');
+  if (data.length > MAX_IMAGE_BYTES) throw refusal(413, 'image_too_large');
   const format = formatOf(data);
   if (!format) throw new RequestError(415, 'Solo se aceptan imágenes PNG, JPEG, WEBP o GIF.');
   if (declared !== undefined && declared !== format.mime) {

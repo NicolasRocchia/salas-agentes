@@ -87,6 +87,7 @@ test('reconoce las imágenes por su contenido y rechaza las cortadas o enormes',
   assert.throws(() => requireImage(withSize(PNG, 0)), /dañada o incompleta/);
   assert.throws(() => requireImage(withSize(PNG, 9000)), /9000×1/);
   assert.throws(() => requireImage(PNG, 'image/gif'), /no image\/gif/);
+  assert.throws(() => requireImage(Buffer.alloc(5 * 1024 * 1024 + 1)), { statusCode: 413, code: 'image_too_large', message: 'La imagen pasa de 5 MB.' });
 });
 
 test('se revisan los bloques y los cuadros, no solo el principio y el final', () => {
@@ -118,7 +119,7 @@ test('la persona sube una imagen válida y se rechazan las demás', async (t) =>
   assert.equal((await upload(PNG.subarray(0, PNG.length - 4))).status, 415);
   const huge = Buffer.concat([PNG, Buffer.alloc(5 * 1024 * 1024)]);
   const tooBig = await upload(huge);
-  assert.deepEqual([tooBig.status, tooBig.body.message], [413, 'La imagen pasa de 5 MB.']);
+  assert.deepEqual([tooBig.status, tooBig.body], [413, { message: 'La imagen pasa de 5 MB.', code: 'image_too_large' }]);
   assert.equal((await upload(PNG, 'image/png', 'otra')).status, 404);
   const large = pngOf(2 * 1024 * 1024);
   assert.deepEqual([(await upload(large)).status, (await upload(large)).body.bytes], [201, large.length]);

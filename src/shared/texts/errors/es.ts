@@ -2,11 +2,23 @@ import type { HoleKinds } from './kinds.ts';
 
 export const errors = {
   internal: 'Error interno del servidor.',
+  origin_not_allowed: 'Origen no permitido.',
   client_id_reused: 'Ese client_id ya se usó con otro mensaje.',
   not_own: 'Eso no es algo que esta sala haya mandado a la mesa y esté esperando volver.',
   // Cada sala llega en su renglón, con el salto de línea adelante: sin salas, el título queda solo.
   room_not_found: 'No existe esa sala.\nSalas disponibles:{rooms}',
   room_name_shared: 'Hay varias salas con ese nombre: usá el id.\nSalas disponibles:{rooms}',
+  empty_message: 'Escribí algo o adjuntá una imagen.',
+  window_only: 'Eso se hace desde la ventana de Salas.',
+  image_too_large: 'La imagen pasa de 5 MB.',
+  image_not_file: 'Mandá la imagen como archivo.',
+  alerts_app_only: 'Los avisos de Windows se eligen desde la app de Salas.',
+  connections_app_only: 'Para conectar con un botón, usá la app de Salas.',
+  chat_app_only: 'Abrí Salas en la app de Windows para iniciar un chat.',
+  picker_app_only: 'Escribí la ruta: el selector solo está en la app de escritorio.',
+  metasala_entry: 'A una mesa se entra con una credencial de invitado.',
+  metasala_no_stop: 'Una mesa no se detiene, porque solo la persona podría reanudarla y ahí no escribe. Pausala.',
+  metasala_rooms_removal: 'Las salas de una mesa se quitan desde «Mesa».',
 } as const;
 
 // Un hueco que no figura acá recibe un texto.

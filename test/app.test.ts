@@ -102,7 +102,7 @@ test('un error que el programa reconoce llega con su código, y los demás solo 
 
   await refused({ body: 'hola', clientId: 'a' });
   assert.deepEqual(await refused({ body: 'otro', clientId: 'a' }), { message: 'Ese client_id ya se usó con otro mensaje.', code: 'client_id_reused' });
-  assert.deepEqual(await refused({ body: ' ', clientId: 'b' }), { message: 'Escribí algo o adjuntá una imagen.' });
+  assert.deepEqual(await refused({ body: ' ', clientId: 'b' }), { message: 'Escribí algo o adjuntá una imagen.', code: 'empty_message' });
   const invalid = await refused({ body: 'sin identificador' });
   assert.deepEqual(Object.keys(invalid), ['message']);
   assert.match(invalid.message, /clientId/);
@@ -124,6 +124,31 @@ test('una sala que no está se rechaza con su código y con las que hay', async 
   assert.deepEqual([status, shared.code, Object.keys(shared.values)], [404, 'room_name_shared', ['rooms']]);
   assert.equal(shared.message, `Hay varias salas con ese nombre: usá el id.\nSalas disponibles:${shared.values.rooms}`);
   assert.deepEqual(shared.values.rooms.split('\n').sort(), ['', ...twins.map(({ id }) => `- Gemela (${id})`)].sort());
+});
+
+test('cada rechazo de la API llega con su código', async (t) => {
+  const { app, rooms, host } = await startApp(t);
+  const origin = `http://${host}`;
+  const call = async (method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, payload?: object, headers: Record<string, string> = { origin }) => {
+    const response = await app.inject({ method, url: `/api/${path}`, headers: { host, ...headers }, ...(payload && { payload }) });
+    return [response.statusCode, response.json()];
+  };
+  const room = rooms.create('Pruebas');
+  const mesa = rooms.create('Mesa', undefined, true);
+  const clientId = '11111111-1111-4111-8111-111111111111';
+  for (const [answer, expected] of [
+    [await call('POST', 'rooms', { name: 'x' }, {}), [403, { message: 'Origen no permitido.', code: 'origin_not_allowed' }]],
+    [await call('POST', `rooms/${room.id}/attachments`, { no: 'es un archivo' }), [415, { message: 'Mandá la imagen como archivo.', code: 'image_not_file' }]],
+    [await call('PUT', `rooms/${room.id}/alerts`, { level: 'never' }), [403, { message: 'Los avisos de Windows se eligen desde la app de Salas.', code: 'alerts_app_only' }]],
+    [await call('GET', 'connections/codex'), [403, { message: 'Para conectar con un botón, usá la app de Salas.', code: 'connections_app_only' }]],
+    [await call('POST', `rooms/${room.id}/chats`, { adapter: 'codex', clientId }), [409, { message: 'Abrí Salas en la app de Windows para iniciar un chat.', code: 'chat_app_only' }]],
+    [await call('POST', 'pick-folder'), [404, { message: 'Escribí la ruta: el selector solo está en la app de escritorio.', code: 'picker_app_only' }]],
+    [await call('POST', `rooms/${mesa.id}/agents`, { name: 'Claude', adapter: 'claude-code', model: null }), [409, { message: 'A una mesa se entra con una credencial de invitado.', code: 'metasala_entry' }]],
+    [await call('POST', `rooms/${mesa.id}/stop`), [409, { message: 'Una mesa no se detiene, porque solo la persona podría reanudarla y ahí no escribe. Pausala.', code: 'metasala_no_stop' }]],
+    [await call('DELETE', `rooms/${mesa.id}/agents/nadie`), [409, { message: 'Las salas de una mesa se quitan desde «Mesa».', code: 'metasala_rooms_removal' }]],
+  ]) {
+    assert.deepEqual(answer, expected);
+  }
 });
 
 test('un fallo del servidor llega con su código y sin el detalle', async (t) => {

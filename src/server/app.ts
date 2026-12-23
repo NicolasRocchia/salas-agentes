@@ -36,7 +36,7 @@ import { requireGitFolder } from './git.ts';
 import type { Moderator } from './moderator.ts';
 import { RepoEditor } from './repo-edit.ts';
 import { Repos } from './repo.ts';
-import { MAX_RAISE_CHARS, METASALA_ENTRY, type Rooms } from './rooms.ts';
+import { MAX_RAISE_CHARS, type Rooms } from './rooms.ts';
 import type { Runs } from './runs.ts';
 import type { UpdateCheck } from './update.ts';
 
@@ -111,7 +111,7 @@ export async function createApp(options: AppOptions): Promise<FastifyInstance> {
     const needsOrigin = !isMcp && (!READ_METHODS.has(request.method) || upgrade !== undefined);
     const originAllowed = origin === undefined ? !needsOrigin : origins.has(origin);
     if (!host || !hosts.has(host) || !originAllowed) {
-      return reply.code(403).send({ message: 'Origen no permitido.' });
+      return reply.code(403).send(refusal(403, 'origin_not_allowed').problem);
     }
   });
 
@@ -215,7 +215,7 @@ export async function createApp(options: AppOptions): Promise<FastifyInstance> {
     },
     async (request, reply) => {
       const { body, clientId, blind, attachments = [] } = request.body;
-      if (!/\S/.test(body) && attachments.length === 0) throw new RequestError(400, 'Escribí algo o adjuntá una imagen.');
+      if (!/\S/.test(body) && attachments.length === 0) throw refusal(400, 'empty_message');
       const { event, created } = rooms.postMessage({
         roomId: request.params.id,
         author: HUMAN_ID,
@@ -231,7 +231,7 @@ export async function createApp(options: AppOptions): Promise<FastifyInstance> {
   // Lo que sale de esta PC hacia otras personas lo decide la persona. Un agente con consola puede llamar a esta API,
   // pero no tiene la clave de la ventana; sin ventana (la app corrida desde el código) no hay con qué distinguirlos.
   const requireWindow = (request: FastifyRequest) => {
-    if (viaOf(request, windowKey) === 'other') throw new RequestError(403, 'Eso se hace desde la ventana de Salas.');
+    if (viaOf(request, windowKey) === 'other') throw refusal(403, 'window_only');
   };
 
   if (metasalas) {
@@ -350,7 +350,7 @@ export async function createApp(options: AppOptions): Promise<FastifyInstance> {
   // En un contexto propio: el cuerpo binario de 5 MB vale solo para subir imágenes.
   await app.register(async (uploads) => {
     uploads.setErrorHandler((error: Error & { code?: string }, _request, reply) => {
-      if (error.code === 'FST_ERR_CTP_BODY_TOO_LARGE') return reply.code(413).send({ message: 'La imagen pasa de 5 MB.' });
+      if (error.code === 'FST_ERR_CTP_BODY_TOO_LARGE') return reply.code(413).send(refusal(413, 'image_too_large').problem);
       throw error;
     });
     uploads.addContentTypeParser(
@@ -363,7 +363,7 @@ export async function createApp(options: AppOptions): Promise<FastifyInstance> {
       { bodyLimit: MAX_IMAGE_BYTES },
       async (request, reply) => {
         const { id } = rooms.find(request.params.id);
-        if (!Buffer.isBuffer(request.body)) throw new RequestError(415, 'Mandá la imagen como archivo.');
+        if (!Buffer.isBuffer(request.body)) throw refusal(415, 'image_not_file');
         return reply.code(201).send(rooms.attachments.store(id, HUMAN_ID, request.body));
       },
     );
@@ -396,7 +396,7 @@ export async function createApp(options: AppOptions): Promise<FastifyInstance> {
     async (request) => {
       const { id } = rooms.find(request.params.id);
       if (!alertLevels || viaOf(request, windowKey) !== 'window') {
-        throw new RequestError(403, 'Los avisos de Windows se eligen desde la app de Salas.');
+        throw refusal(403, 'alerts_app_only');
       }
       alertLevels.set(id, request.body.level);
       return { level: alertLevels.of(id) };
@@ -412,7 +412,7 @@ export async function createApp(options: AppOptions): Promise<FastifyInstance> {
   // Cualquier programa de la PC puede imitar un pedido de la interfaz: la configuración ajena solo se toca desde la ventana.
   const requireConnections = (request: FastifyRequest): Connections => {
     if (!connections || viaOf(request, windowKey) !== 'window') {
-      throw new RequestError(403, 'Para conectar con un botón, usá la app de Salas.');
+      throw refusal(403, 'connections_app_only');
     }
     return connections;
   };
@@ -491,7 +491,7 @@ export async function createApp(options: AppOptions): Promise<FastifyInstance> {
       },
     } } },
     async (request, reply) => {
-      if (!openChat) throw new RequestError(409, 'Abrí Salas en la app de Windows para iniciar un chat.');
+      if (!openChat) throw refusal(409, 'chat_app_only');
       const { id } = rooms.find(request.params.id);
       const { adapter, clientId, invitation, launchId } = request.body;
       const beforeLaunch = () => invitations.requireOpening(id, clientId, invitation);
@@ -525,7 +525,7 @@ export async function createApp(options: AppOptions): Promise<FastifyInstance> {
     },
     async (request) => {
       const { id, metasala } = rooms.find(request.params.id);
-      if (metasala) throw new RequestError(409, METASALA_ENTRY);
+      if (metasala) throw refusal(409, 'metasala_entry');
       const { name, adapter, model } = request.body;
       await moderator.requireAvailable(adapter);
       rooms.join(id, agents.ensureManaged(name, adapter, model));
@@ -535,7 +535,7 @@ export async function createApp(options: AppOptions): Promise<FastifyInstance> {
 
   app.post<{ Params: { id: string } }>('/api/rooms/:id/stop', async (request) => {
     const { id, metasala } = rooms.find(request.params.id);
-    if (metasala) throw new RequestError(409, 'Una mesa no se detiene, porque solo la persona podría reanudarla y ahí no escribe. Pausala.');
+    if (metasala) throw refusal(409, 'metasala_no_stop');
     moderator.stop(id);
     return rooms.find(id);
   });
@@ -592,7 +592,7 @@ export async function createApp(options: AppOptions): Promise<FastifyInstance> {
 
   app.delete<{ Params: { id: string; agentId: string } }>('/api/rooms/:id/agents/:agentId', async (request) => {
     const { id, metasala, participants } = rooms.find(request.params.id);
-    if (metasala) throw new RequestError(409, 'Las salas de una mesa se quitan desde «Mesa».');
+    if (metasala) throw refusal(409, 'metasala_rooms_removal');
     // Quitar al participante de la mesa es salir de ella.
     if (participants.some((agent) => agent.id === request.params.agentId && agent.convenes)) requireWindow(request);
     moderator.removeAgent(id, request.params.agentId);
@@ -747,7 +747,7 @@ export async function createApp(options: AppOptions): Promise<FastifyInstance> {
   );
 
   app.post('/api/pick-folder', async () => {
-    if (!pickFolder) throw new RequestError(404, 'Escribí la ruta: el selector solo está en la app de escritorio.');
+    if (!pickFolder) throw refusal(404, 'picker_app_only');
     return { path: await pickFolder() };
   });
 

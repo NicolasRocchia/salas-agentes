@@ -165,7 +165,6 @@ const SELECT_EVENT = `
 const FOR_AGENTS = `e.type NOT IN ('turn_start', 'turn_end', 'error', 'repo_edit', 'run_start')`;
 const NOT_CALLED = 'Nadie te convocó desde el último mensaje de la persona. Esperá a que te mencionen';
 const LIMIT_REACHED = 'Los agentes llegaron al tope de la ronda y la sala espera a la persona';
-export const METASALA_ENTRY = 'A una mesa se entra con una credencial de invitado.';
 const NO_METASALA = 'Esta sala no pertenece a una mesa.';
 const NO_OPEN_RAISE = 'Esa propuesta ya no está pendiente: se mandó o se descartó.';
 const NOT_SPOKESPERSON = 'No sos el vocero de esta sala: la persona no te eligió para proponer textos para la mesa. No se propuso.';
@@ -355,7 +354,7 @@ export class Rooms {
   }
 
   create(name: string, firstAgent?: () => string, metasala = false): Room {
-    if (metasala && firstAgent) throw new RequestError(409, METASALA_ENTRY);
+    if (metasala && firstAgent) throw refusal(409, 'metasala_entry');
     const id = randomUUID();
     const workdir = join(this.#workdirRoot, id);
     mkdirSync(workdir, { recursive: true });
@@ -1869,7 +1868,7 @@ export class Rooms {
 
   #requireRoomFor({ id, participants, metasala }: Room, agentId: string): void {
     const agent = this.#db.prepare('SELECT adapter, guest_room AS guestRoom FROM agents WHERE id = ?').get(agentId);
-    if (metasala && agent?.guestRoom == null) throw new RequestError(409, METASALA_ENTRY);
+    if (metasala && agent?.guestRoom == null) throw refusal(409, 'metasala_entry');
     if (agent && agent.guestRoom !== null) {
       if (agent.guestRoom !== id) throw new RequestError(404, 'No existe esa sala.');
       // Quitarlo es definitivo: si pudiera volver con la misma credencial, sacarlo no serviría de nada.
