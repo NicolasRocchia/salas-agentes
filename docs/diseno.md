@@ -156,7 +156,7 @@ CREATE TABLE events (
   type TEXT NOT NULL,                    -- message | join | leave | turn_start | turn_end | pause | resume | stop | retry | mute | unmute | rules | repo | repo_edit | repo_apply | repo_discard | commit_request | repo_commit | run_request | run_reject | run_start | run_end | role | notice | doc_patch | raise | raise_request | raise_decline | error
   author TEXT NOT NULL REFERENCES agents(id),
   body TEXT,
-  meta TEXT,                             -- JSON: menciones, a quién convoca, a quién deja publicar, turno, ronda a ciegas, comando, código de salida, duración, costo, de qué sala de la mesa viene
+  meta TEXT,                             -- JSON: menciones, a quién convoca, a quién deja publicar, turno, ronda a ciegas, comando, código de salida, duración, costo, de qué sala de la mesa viene, datos del aviso
   client_id TEXT,                        -- lo genera quien envía, para reintentar sin duplicar
   created_at TEXT NOT NULL,
   UNIQUE (room_id, author, client_id)
@@ -240,6 +240,8 @@ CREATE TABLE metasala_links (            -- una fila por sala sentada a una mesa
 El usuario es un agente más, con `adapter = 'human'`. Así sus mensajes y sus ediciones pasan por el mismo camino que los de los modelos. Los eventos que genera el servidor llevan como autor al agente fijo `system`.
 
 Dos triggers rechazan `UPDATE` y `DELETE` en `events`, y otros dos en `doc_versions`. La conexión activa `recursive_triggers`, porque sin eso `INSERT OR REPLACE` borra filas sin dispararlos.
+
+Algunos avisos de la app guardan en `meta`, además de su texto, sus datos (`notice`): un código y los valores del momento. Hoy son el pase, el turno sin respuesta y el pedido de commit. El texto sale de esos datos, y con ellos la interfaz reconoce el aviso sin leer la frase. Un código no cambia nunca de valores: si hace falta otro dato, es otro código. Lo guardado antes solo tiene el texto, y la interfaz lo sigue leyendo por él. Lo que una versión no reconoce no lo entrega, y se muestra el texto. A los agentes esos datos no les llegan.
 
 ## Moderación y turnos
 
