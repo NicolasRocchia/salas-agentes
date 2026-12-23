@@ -1,0 +1,36 @@
+import './dom.ts';
+import { after, type TestContext } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { act, type ReactNode } from 'react';
+import { createRoot } from 'react-dom/client';
+import { createServer, mergeConfig } from 'vite';
+import config from '../../vite.config.ts';
+
+const vite = await createServer(
+  mergeConfig(config, { server: { middlewareMode: true, ws: false, hmr: false }, appType: 'custom', logLevel: 'error' }),
+);
+after(() => vite.close());
+
+export const web = <T>(file: string) => vite.ssrLoadModule(`/${file}`) as Promise<T>;
+
+// Lo compartido se carga por el mismo camino que la pantalla: importado directo sería otra copia, con su propio idioma.
+export const shared = <T>(file: string) =>
+  vite.ssrLoadModule(`/@fs/${fileURLToPath(new URL(`../../src/shared/${file}`, import.meta.url)).replaceAll('\\', '/')}`) as Promise<T>;
+
+export async function mount(t: TestContext, node: ReactNode) {
+  const container = document.body.appendChild(document.createElement('div'));
+  const root = createRoot(container);
+  const unmount = () => act(() => root.unmount());
+  // Antes de dibujar: si el primer dibujo falla, el contenedor no le queda a la prueba siguiente.
+  t.after(async () => {
+    try {
+      await unmount();
+    } finally {
+      container.remove();
+    }
+  });
+  await act(() => root.render(node));
+  return { container, unmount };
+}
+
+export const settled = () => act(() => new Promise<void>((resolve) => setTimeout(resolve)));
