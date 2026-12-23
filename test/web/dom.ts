@@ -18,3 +18,6 @@ for (const [name, value] of Object.entries(globals)) Object.defineProperty(globa
 // happy-dom todavía no trae el popover, que la pantalla cierra al elegir una opción de un menú.
 if (!('hidePopover' in window.HTMLElement.prototype)) Object.assign(window.HTMLElement.prototype, { hidePopover() {} });
 after(() => window.happyDOM.close());
+
+// La biblioteca se guarda acá lo que falla dentro de un aviso suyo, como el de un observador. Leerlo lo vacía.
+export const pageErrors = () => window.happyDOM.virtualConsolePrinter.readAsString();

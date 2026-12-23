@@ -1,4 +1,5 @@
-import './dom.ts';
+import { pageErrors } from './dom.ts';
+import assert from 'node:assert/strict';
 import { after, type TestContext } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { act, type ReactNode } from 'react';
@@ -37,6 +38,8 @@ export async function mount(t: TestContext, node: ReactNode) {
     } finally {
       container.remove();
     }
+    // Sin esto, la prueba pasaría aunque la pantalla hubiera fallado por dentro.
+    assert.equal(pageErrors(), '');
   });
   await act(() => root.render(node));
   return { container, unmount };
