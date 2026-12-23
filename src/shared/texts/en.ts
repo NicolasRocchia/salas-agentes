@@ -6,7 +6,7 @@ export const en: Shape<typeof es> = {
   status: {
     next: { one: '{names} is next.', other: '{names} are next.' },
     writeToContinue: 'Write a message so the agents can continue.',
-    roundFull: { other: 'The round is full: {count} of {max} messages.' },
+    roundFull: { other: 'The round is full. Messages: {count} of {max}.' },
     newRoundHint: 'Writing a message starts a new round.',
     blind: 'Blind round.',
     blindMissing: { other: 'Blind round: no answer from {names}. Retry the turn, or write a message to close it.' },
@@ -14,7 +14,7 @@ export const en: Shape<typeof es> = {
     pausedFull: 'Paused, with the round full. For the agents to continue, resume the room and then write a message, or raise or remove the cap.',
     pausedStopped: 'Paused. For the agents to continue, resume the room and then write a message.',
     paused: 'Paused. You can keep writing: the agents answer when you resume.',
-    count: { other: '{count} of {max} messages so far.' },
+    count: { other: 'Messages so far: {count} of {max}.' },
     countUnlimited: { one: '{count} message so far, no cap.', other: '{count} messages so far, no cap.' },
     thinking: '{name} is thinking',
     runningCommand: 'Running a command',
