@@ -15,6 +15,7 @@ Qué cambió en cada versión de Salas, escrito para quien la usa. La más nueva
 - Pedir un ajuste sobre un archivo desde la revisión también te lleva a **Sala**: con **Mesa** abierta, el pedido quedaba preparado en un campo que no se veía.
 - Después de usar **Responder**, ir a **Mesa** y volver a **Sala**, el campo volvía a traer la mención y le daba la palabra a ese agente sin que lo eligieras.
 - Desde el repo: al renovar el token de un agente con `npm run agente`, el anterior deja de servir también para lo que ya estaba en curso: una espera abierta no recibe lo que se escriba después, y una lectura o una edición del repo que estaba esperando a Git no se entrega ni se guarda. Antes, esos pedidos terminaban como si el token siguiera valiendo.
+- Mesa: al crear una mesa o sumarte a una, la pestaña **Sala** ya no queda con **Nuevo** por mensajes que habías leído antes de entrar.
 
 ## 0.9.0 - 2026-12-22
 
