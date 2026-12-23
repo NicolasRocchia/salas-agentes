@@ -35,6 +35,13 @@ export async function mount(t: TestContext, node: ReactNode) {
 
 export const settled = () => act(() => new Promise<void>((resolve) => setTimeout(resolve)));
 
+// Con el setter original y no con field.value: React anota lo que se pone por ahí y no vería el cambio.
+export const typeInto = (field: HTMLInputElement | HTMLTextAreaElement, text: string) =>
+  act(() => {
+    Object.getOwnPropertyDescriptor(Object.getPrototypeOf(field), 'value')!.set!.call(field, text);
+    field.dispatchEvent(new window.Event('input', { bubbles: true }));
+  });
+
 const SPOKEN = ['aria-label', 'aria-description', 'title', 'alt', 'placeholder'];
 
 export function readable(root: Element): string[] {

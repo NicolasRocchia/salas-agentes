@@ -3,7 +3,7 @@ import { test, type TestContext } from 'node:test';
 import { act, createElement } from 'react';
 import type { Language } from '../../src/shared/texts/index.ts';
 import type { Room } from '../../src/shared/types.ts';
-import { mount, readable, settled, shared, web } from './mount.ts';
+import { mount, readable, settled, shared, typeInto, web } from './mount.ts';
 
 const { Composer } = await web<typeof import('../../src/web/Composer.tsx')>('Composer.tsx');
 const { setLanguage } = await shared<typeof import('../../src/shared/texts/index.ts')>('texts/index.ts');
@@ -171,11 +171,7 @@ async function writing(t: TestContext, inRoom: Room, draft: string, names: strin
   });
   const composer = await composerWith(t, names, inRoom, compact);
   const field = composer.container.querySelector('textarea')!;
-  // Con el setter original y no con field.value: React anota lo que se pone por ahí y no vería el cambio.
-  await act(() => {
-    Object.getOwnPropertyDescriptor(Object.getPrototypeOf(field), 'value')!.set!.call(field, draft);
-    field.dispatchEvent(new window.Event('input', { bubbles: true }));
-  });
+  await typeInto(field, draft);
   return {
     ...composer,
     field,
