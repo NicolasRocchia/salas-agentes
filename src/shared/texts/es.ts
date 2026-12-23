@@ -61,6 +61,8 @@ export const es = {
   problems: {
     status: 'El servidor respondió {status}.',
     textKept: '{problem} Tu texto sigue acá.',
+    unanswered: 'No hubo respuesta de Salas. Probá de nuevo.',
+    changeUnanswered: 'No hubo respuesta de Salas. Revisá si se hizo antes de repetirlo.',
   },
   errors,
 } as const;

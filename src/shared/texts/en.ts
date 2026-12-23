@@ -60,6 +60,8 @@ export const en: Shape<typeof es> = {
   problems: {
     status: 'The server responded with {status}.',
     textKept: '{problem} Your text is still here.',
+    unanswered: "Salas didn't respond. Try again.",
+    changeUnanswered: "Salas didn't respond. Check whether it went through before trying again.",
   },
   errors,
 };

@@ -24,23 +24,45 @@ async function failed(response: Response): Promise<Failure> {
   return new (response.status < 500 ? Refusal : Failure)(response.status, isProblem(body) ? body : null);
 }
 
-export function tell(t: Texts, error: unknown): string {
-  if (!(error instanceof Failure)) return error instanceof Error ? error.message : String(error);
-  return error.problem ? describeProblem(t.errors, error.problem) : t.problems.status({ status: error.status });
+// fetch rechaza con un TypeError cuando no hubo respuesta, y la lectura del cuerpo, cuando se corta. Se anota acá, donde se pide, y no por el tipo: un TypeError de cualquier otro lado es un error del programa.
+const unanswered = new WeakMap<object, { changes: boolean }>();
+
+async function answered<T>(sent: Promise<T>, changes: boolean): Promise<T> {
+  try {
+    return await sent;
+  } catch (error) {
+    if (error instanceof TypeError) unanswered.set(error, { changes });
+    throw error;
+  }
 }
 
-async function request<T>(url: string, body?: object, method = 'POST', signal?: AbortSignal): Promise<T> {
-  const response = await fetch(
-    url,
-    body && {
-      method,
-      signal,
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-    },
+export function tell(t: Texts, error: unknown): string {
+  if (error instanceof Failure) return error.problem ? describeProblem(t.errors, error.problem) : t.problems.status({ status: error.status });
+  if (!(error instanceof Error)) return String(error);
+  const lost = unanswered.get(error);
+  return lost ? (lost.changes ? t.problems.changeUnanswered : t.problems.unanswered) : error.message;
+}
+
+async function request<T>(
+  url: string,
+  body?: object,
+  method = 'POST',
+  { signal, changes = body !== undefined }: { signal?: AbortSignal; changes?: boolean } = {},
+): Promise<T> {
+  const response = await answered(
+    fetch(
+      url,
+      body && {
+        method,
+        signal,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      },
+    ),
+    changes,
   );
   if (!response.ok) throw await failed(response);
-  return response.json() as Promise<T>;
+  return answered(response.json() as Promise<T>, changes);
 }
 
 const documentUrl = (roomId: string) => `/api/rooms/${roomId}/document`;
@@ -83,7 +105,7 @@ export const createRoom = (name: string) => request<Room>('/api/rooms', { name }
 export const renameRoom = (roomId: string, name: string) => request<Room>(`/api/rooms/${roomId}/name`, { name }, 'PUT');
 
 export const createFirstRoom = (attempt: { clientId: string; name: string; adapter: AdapterId }) =>
-  request<FirstRoom>('/api/first-room', attempt, 'POST', AbortSignal.timeout(45_000));
+  request<FirstRoom>('/api/first-room', attempt, 'POST', { signal: AbortSignal.timeout(45_000) });
 
 export interface ChatOptions {
   canLaunch: boolean;
@@ -207,7 +229,7 @@ export const commitChanges = (roomId: string, token: string, message: string, he
 export const discardChanges = (roomId: string, token: string, path?: string) =>
   request<PendingChanges>(`${changesUrl(roomId)}/discard`, { token, path });
 
-export const pickFolder = () => request<{ path: string | null }>('/api/pick-folder', {});
+export const pickFolder = () => request<{ path: string | null }>('/api/pick-folder', {}, 'POST', { changes: false });
 
 export const postMessage = (
   roomId: string,
@@ -217,12 +239,15 @@ export const postMessage = (
 export const attachmentUrl = (roomId: string, id: string) => `/api/rooms/${roomId}/attachments/${id}`;
 
 export async function uploadImage(roomId: string, file: Blob, signal: AbortSignal): Promise<Attachment> {
-  const response = await fetch(`/api/rooms/${roomId}/attachments`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/octet-stream' },
-    body: file,
-    signal,
-  });
+  const response = await answered(
+    fetch(`/api/rooms/${roomId}/attachments`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/octet-stream' },
+      body: file,
+      signal,
+    }),
+    true,
+  );
   if (!response.ok) throw await failed(response);
-  return response.json() as Promise<Attachment>;
+  return answered(response.json() as Promise<Attachment>, true);
 }

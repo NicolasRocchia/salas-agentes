@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
 import { setLanguage, texts } from '../src/shared/texts/index.ts';
-import { Failure, fetchRooms, postMessage, Refusal, tell, uploadImage } from '../src/web/api.ts';
+import { Failure, fetchRooms, pickFolder, postMessage, Refusal, tell, uploadImage } from '../src/web/api.ts';
 
 const JSON_TYPE = 'application/json';
 const answers = (t: TestContext, status: number, body: string, type = JSON_TYPE) =>
@@ -76,15 +76,63 @@ test('el estado decide si fue un rechazo aunque el cuerpo no sea de Salas', asyn
   }
 });
 
+const CHANGE_UNANSWERED = ['No hubo respuesta de Salas. Revisá si se hizo antes de repetirlo.', "Salas didn't respond. Check whether it went through before trying again."];
+const READ_UNANSWERED = ['No hubo respuesta de Salas. Probá de nuevo.', "Salas didn't respond. Try again."];
+
 test('un pedido sin respuesta no pasa por rechazo ni por fallo del servidor', async (t) => {
+  t.after(() => setLanguage('es'));
   const lost = new TypeError('Failed to fetch');
   t.mock.method(globalThis, 'fetch', async () => {
     throw lost;
   });
   assert.equal(await caught(() => postMessage('sala', message)), lost);
   assert.equal(await caught(() => uploadImage('sala', new Blob(['x']), new AbortController().signal)), lost);
-  assert.equal(tell(texts(), lost), 'Failed to fetch');
+  assert.deepEqual(inBoth(lost), CHANGE_UNANSWERED);
+
+  const unread = new TypeError('Failed to fetch');
+  const stopped = new DOMException('The user aborted a request.', 'AbortError');
+  const thrown: unknown[] = [unread, stopped];
+  t.mock.method(globalThis, 'fetch', async () => {
+    throw thrown.shift();
+  });
+  assert.equal(await caught(() => fetchRooms()), unread);
+  assert.deepEqual(inBoth(unread), READ_UNANSWERED);
+  assert.equal(await caught(() => fetchRooms()), stopped);
+  assert.equal(tell(texts(), stopped), 'The user aborted a request.');
+  assert.equal(tell(texts(), new TypeError('Cannot read properties of undefined')), 'Cannot read properties of undefined');
   assert.equal(tell(texts(), 'algo que no es un error'), 'algo que no es un error');
+
+  const unpicked = new TypeError('Failed to fetch');
+  t.mock.method(globalThis, 'fetch', async () => {
+    throw unpicked;
+  });
+  assert.equal(await caught(() => pickFolder()), unpicked);
+  assert.deepEqual(inBoth(unpicked), READ_UNANSWERED);
+});
+
+test('una respuesta que se corta mientras llega cuenta como un pedido sin respuesta', async (t) => {
+  t.after(() => setLanguage('es'));
+  const cutAt = (status: number, error: TypeError) =>
+    t.mock.method(globalThis, 'fetch', async () => new Response(new ReadableStream({ start: (controller) => controller.error(error) }), { status }));
+  const changed = new TypeError('network error');
+  cutAt(201, changed);
+  assert.equal(await caught(() => postMessage('sala', message)), changed);
+  assert.deepEqual(inBoth(changed), CHANGE_UNANSWERED);
+
+  const uploaded = new TypeError('network error');
+  cutAt(201, uploaded);
+  assert.equal(await caught(() => uploadImage('sala', new Blob(['x']), new AbortController().signal)), uploaded);
+  assert.deepEqual(inBoth(uploaded), CHANGE_UNANSWERED);
+
+  const read = new TypeError('network error');
+  cutAt(200, read);
+  assert.equal(await caught(() => fetchRooms()), read);
+  assert.deepEqual(inBoth(read), READ_UNANSWERED);
+
+  cutAt(409, new TypeError('network error'));
+  const refused = await caught(() => postMessage('sala', message));
+  assert.ok(refused instanceof Refusal);
+  assert.equal(refused.problem, null);
 });
 
 test('una respuesta buena con un cuerpo ilegible no es un rechazo ni un pedido sin respuesta', async (t) => {
