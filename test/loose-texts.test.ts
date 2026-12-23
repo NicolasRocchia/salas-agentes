@@ -102,11 +102,19 @@ const MOVED = [
   'src/web/UpdateNotice.tsx',
   'src/web/AgentSetup.tsx',
   'src/web/CopyButton.tsx',
+  'src/web/Frame.tsx',
+  'src/web/RoomHeader.tsx',
+  'src/web/RoomPanel.tsx',
+  'src/web/shortcuts.ts',
 ];
+// Lo que la app escribe por la persona espera la decisión de si sigue al idioma de la pantalla: el nombre que se le propone a la primera sala y el saludo al primer agente.
+const WRITTEN_FOR_YOU = {
+  'src/web/Welcome.tsx': ['Primera sala'],
+  'src/web/App.tsx': [' presentate y contame qué podés hacer en esta sala.'],
+};
 const read = (path: string) => readFileSync(join(import.meta.dirname, '..', path), 'utf8');
 
 test('en los archivos que ya pasaron al catálogo no queda texto suelto', () => {
   assert.deepEqual(Object.fromEntries(MOVED.map((path) => [path, looseTexts(path, read(path))])), Object.fromEntries(MOVED.map((path) => [path, []])));
-  // El nombre que se le propone a la primera sala lo escribe la app por la persona: espera la decisión de si eso sigue al idioma de la pantalla.
-  assert.deepEqual(looseTexts('src/web/Welcome.tsx', read('src/web/Welcome.tsx')), ['Primera sala']);
+  for (const [path, texts] of Object.entries(WRITTEN_FOR_YOU)) assert.deepEqual(looseTexts(path, read(path)), texts, path);
 });

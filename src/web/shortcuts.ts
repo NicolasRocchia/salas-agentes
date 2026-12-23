@@ -5,3 +5,5 @@ export const SIDES_KEY = 'B';
 export const SEARCH_KEY = 'F';
 
 export const isKey = (event: { key: string }, letter: string) => event.key.toLowerCase() === letter.toLowerCase();
+
+export const combo = (...keys: string[]) => keys.join('+');

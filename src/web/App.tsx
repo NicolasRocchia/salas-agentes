@@ -4,6 +4,7 @@ import { createFirstRoom, Refusal } from './api.ts';
 import { Chat, type ChatHandle } from './Chat.tsx';
 import { writeCommitDrafts } from './draft.ts';
 import { focusFirst, ROOM_START } from './focus.ts';
+import { Offline, PanelButton, ReviewViews, SidebarButton, type ReviewSide } from './Frame.tsx';
 import { GoToRoom } from './GoToRoom.tsx';
 import { nextWaiting } from './inbox.ts';
 import { describeClosing, returnsToRun } from './review.ts';
@@ -25,8 +26,8 @@ const LAST_ROOM = 'ultima-sala';
 // Con el panel encima, la charla está inerte.
 const AFTER_REVIEW = [ROOM_START, '#tab-pending'];
 const readHash = () => location.hash.slice(1);
-const firstControl = (id: string) =>
-  `#${id} :is(button, input, textarea, select, a[href]):not(:disabled, [tabindex="-1"])`;
+const CONTROL = ':is(button,input,textarea,select,a[href]):not(:disabled,[tabindex="-1"])';
+const firstControl = (id: string) => [`#${id}`, CONTROL].join(' ');
 
 interface OpenReview {
   roomId: string;
@@ -57,7 +58,7 @@ export function App() {
   const { tab, pick } = usePanelTab(activeId, pending ? pendingKeys(pending) : []);
   const chatRef = useRef<ChatHandle>(null);
   const [review, setReview] = useState<OpenReview | null>(null);
-  const [reviewSide, setReviewSide] = useState<'files' | 'chat'>('files');
+  const [reviewSide, setReviewSide] = useState<ReviewSide>('files');
   const [goingTo, setGoingTo] = useState(false);
   const narrow = useMedia('(max-width: 900px)');
   if (review && review.roomId !== activeId) setReview(null);
@@ -253,36 +254,10 @@ export function App() {
   const busyElsewhere = elsewhere.some((room) => room.turn || room.status === 'limit');
   const newsElsewhere = elsewhere.some((room) => unread[room.id]);
   const needsElsewhere = elsewhere.some((room) => rowSummary(room) !== null);
-  const elsewhereAlert = needsElsewhere
-    ? ', otra sala te necesita'
-    : newsElsewhere
-      ? ', hay mensajes nuevos en otra sala'
-      : busyElsewhere
-        ? ', hay actividad en otra sala'
-        : null;
+  const elsewhereAlert = needsElsewhere ? 'needs' : newsElsewhere ? 'news' : busyElsewhere ? 'busy' : null;
   const chatAlert = pending && (pending.run || pending.asks.length > 0 || pending.raises.length > 0) ? 'pending' : activeRoom && unreadOf(activeRoom, readOf(activeRoom.id)) ? 'news' : null;
-  const sidebarButton = !(sidebar.docked && sidebar.open) && (
-    <button
-      className="plain"
-      aria-expanded={sidebar.open}
-      aria-controls="room-list"
-      title="Mostrar las salas. Ctrl+B las muestra o las oculta. Ctrl+K busca una. Ctrl+J abre la próxima que te espera."
-      onClick={toggleSidebar}
-    >
-      Salas{elsewhereAlert && <span className={needsElsewhere ? 'side-alert your-turn-mark' : 'side-alert'} role="img" aria-label={elsewhereAlert}> ●</span>}
-    </button>
-  );
-  const panelButton = !(panel.docked && panel.open) && (
-    <button
-      className="plain"
-      aria-expanded={panel.open}
-      aria-controls="room-panel"
-      title="Mostrar el panel. Ctrl+Alt+B lo muestra o lo oculta."
-      onClick={togglePanel}
-    >
-      Panel
-    </button>
-  );
+  const sidebarButton = !(sidebar.docked && sidebar.open) && <SidebarButton open={sidebar.open} alert={elsewhereAlert} onToggle={toggleSidebar} />;
+  const panelButton = !(panel.docked && panel.open) && <PanelButton open={panel.open} onToggle={togglePanel} />;
 
   useEffect(() => {
     const onHashChange = () => {
@@ -304,14 +279,7 @@ export function App() {
   return (
     <div className={reviewing ? 'layout reviewing' : 'layout'} onClickCapture={ignoreRepeatedClick}>
       <div className="sr-only" role="status">{pending && announce(pending)}</div>
-      {reviewing && narrow && (
-        <div className="review-views" role="group" aria-label="Qué ver">
-          <button aria-pressed={reviewSide === 'files'} onClick={() => setReviewSide('files')}>Archivos</button>
-          <button aria-pressed={reviewSide === 'chat'} onClick={() => setReviewSide('chat')}>
-            Charla{chatAlert && <span className={chatAlert === 'pending' ? 'side-alert your-turn-mark' : 'side-alert'} role="img" aria-label={chatAlert === 'pending' ? ', te toca a vos' : ', hay mensajes nuevos'}> ●</span>}
-          </button>
-        </div>
-      )}
+      {reviewing && narrow && <ReviewViews side={reviewSide} alert={chatAlert} onPick={setReviewSide} />}
       {drawer && <div className="side-backdrop" onClick={closeDrawers} />}
       <RoomList
         className={reviewing ? ' side-closed' : sidebar.className}
@@ -337,11 +305,7 @@ export function App() {
         />
       )}
       <main className={chatHidden ? 'main side-closed' : 'main'} inert={drawer !== null}>
-        {!connected && (
-          <div className="offline" role="status">
-            {rooms ? 'Sin conexión con el servidor. Reintentando…' : 'Conectando con el servidor…'}
-          </div>
-        )}
+        {!connected && <Offline loaded={rooms !== null} />}
         {activeRoom ? (
           <Chat
             key={activeRoom.id}

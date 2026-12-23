@@ -4,7 +4,9 @@ import { Agents } from './Agents.tsx';
 import { pauseRoom, resumeRoom, stopRoom } from './api.ts';
 import { isLinked } from './metasala.ts';
 import { RoomSettings } from './RoomSettings.tsx';
+import { GO_TO_KEY, SEARCH_KEY } from './shortcuts.ts';
 import { useAction } from './useAction.ts';
+import { useTexts } from './useTexts.ts';
 
 const MENU_ID = 'room-actions';
 
@@ -23,13 +25,12 @@ const isMoving = ({ turn, run, queue, paused, status }: Room): boolean =>
   turn !== null || run?.state === 'running' || (queue.length > 0 && !paused && status !== 'limit');
 
 export function RoomHeader({ room, compact, sidebarButton, panelButton, onMesa, onSearch, onGoTo }: RoomHeaderProps) {
+  const { roomHeader: t, status, goToRoom, keys } = useTexts();
   const [settingsOpen, setSettingsOpen] = useState(false);
   const { busy, problem, run } = useAction();
   const menuRef = useRef<HTMLDivElement>(null);
   const agents = room.participants.filter(({ adapter }) => adapter !== 'human');
-  const mesa = isLinked(room) ? 'Mesa' : 'Conectar con otras salas';
-  const mesaHelp = 'Une esta sala con las de otras personas, en una mesa compartida';
-  const settingsHelp = 'Repo, reglas y avisos de esta sala';
+  const mesa = isLinked(room) ? t.mesa : t.connect;
   // Al cerrarse, el menú le devuelve el foco a su botón: lo que se abra después vuelve ahí.
   const fromMenu = (action: () => void) => () => {
     menuRef.current?.hidePopover();
@@ -48,44 +49,44 @@ export function RoomHeader({ room, compact, sidebarButton, panelButton, onMesa, 
         </div>
         {!compact && (
           <div className="chat-actions">
-            <button className="plain wide-only" aria-haspopup="dialog" title={mesaHelp} onClick={onMesa}>
+            <button className="plain wide-only" aria-haspopup="dialog" title={t.mesaHelp} onClick={onMesa}>
               {mesa}
             </button>
-            <button className="plain mid-only" aria-haspopup="dialog" title={settingsHelp} onClick={() => setSettingsOpen(true)}>
-              Ajustes
+            <button className="plain mid-only" aria-haspopup="dialog" title={t.settingsHelp} onClick={() => setSettingsOpen(true)}>
+              {t.settings}
             </button>
             <button
               className="plain"
               disabled={busy}
-              title={room.paused ? 'Quita la pausa' : 'Deja terminar el turno y frena lo que sigue'}
+              title={room.paused ? status.resumeTitle : t.pauseHelp}
               onClick={() => run(() => (room.paused ? resumeRoom : pauseRoom)(room.id))}
             >
-              {room.paused ? 'Reanudar' : 'Pausar'}
+              {room.paused ? status.resume : t.pause}
             </button>
             <button
               className={isMoving(room) ? 'plain danger stop' : 'plain danger stop calm'}
-              title="Corta el turno ahora, descarta los que esperaban y frena la sala hasta que escribas"
+              title={t.stopHelp}
               disabled={busy || room.status === 'stopped'}
               onClick={() => run(() => stopRoom(room.id))}
             >
-              Detener
+              {t.stop}
             </button>
-            <button className="plain more" aria-label="Más acciones" title="Más acciones" popoverTarget={MENU_ID}>
+            <button className="plain more" aria-label={t.more} title={t.more} popoverTarget={MENU_ID}>
               ⋯
             </button>
             <div ref={menuRef} id={MENU_ID} className="room-menu" popover="auto">
-              <button className="narrow-only" aria-haspopup="dialog" title={mesaHelp} onClick={fromMenu(onMesa)}>
+              <button className="narrow-only" aria-haspopup="dialog" title={t.mesaHelp} onClick={fromMenu(onMesa)}>
                 {mesa}
               </button>
-              <button className="tight-only" aria-haspopup="dialog" title={settingsHelp} onClick={fromMenu(() => setSettingsOpen(true))}>
-                Ajustes
+              <button className="tight-only" aria-haspopup="dialog" title={t.settingsHelp} onClick={fromMenu(() => setSettingsOpen(true))}>
+                {t.settings}
               </button>
               <button onClick={fromMenu(onSearch)}>
-                Buscar en la sala <span className="keys" aria-hidden="true"><kbd>Ctrl</kbd> <kbd>F</kbd></span>
+                {t.search} <span className="keys" aria-hidden="true"><kbd>{keys.ctrl}</kbd> <kbd>{SEARCH_KEY}</kbd></span>
               </button>
               {onGoTo && (
                 <button aria-haspopup="dialog" onClick={fromMenu(onGoTo)}>
-                  Ir a una sala… <span className="keys" aria-hidden="true"><kbd>Ctrl</kbd> <kbd>K</kbd></span>
+                  {goToRoom.open} <span className="keys" aria-hidden="true"><kbd>{keys.ctrl}</kbd> <kbd>{GO_TO_KEY}</kbd></span>
                 </button>
               )}
             </div>

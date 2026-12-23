@@ -7,7 +7,7 @@ import { describeInbox, waitingRooms } from './inbox.ts';
 import { NameForm } from './NameForm.tsx';
 import { Rich } from './Rich.tsx';
 import { RoomRow } from './RoomRow.tsx';
-import { NEXT_WAITING_KEY } from './shortcuts.ts';
+import { combo, NEXT_WAITING_KEY } from './shortcuts.ts';
 import type { Unread } from './unread.ts';
 import { UpdateNotice } from './UpdateNotice.tsx';
 import { useTexts } from './useTexts.ts';
@@ -33,7 +33,7 @@ export function RoomList({ className, inert, rooms, activeId, unread, disabled, 
     waiting === 0 ? (
       <span className="inbox muted">{describeInbox(0)}</span>
     ) : (
-      <button className="inbox" disabled={disabled || !onNextTurn} title={t.nextWaiting({ ctrl: keys.ctrl, key: NEXT_WAITING_KEY })} onClick={onNextTurn ?? undefined}>
+      <button className="inbox" disabled={disabled || !onNextTurn} title={t.nextWaiting({ shortcut: combo(keys.ctrl, NEXT_WAITING_KEY) })} onClick={onNextTurn ?? undefined}>
         <Glyph kind="turn" />
         <span className="your-turn-mark">{describeInbox(waiting)}</span>
         <span className="keys" aria-hidden="true"><kbd>{keys.ctrl}</kbd> <kbd>{NEXT_WAITING_KEY}</kbd></span>

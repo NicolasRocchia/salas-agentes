@@ -121,6 +121,7 @@ export const es = {
     enter: 'Enter',
     shift: 'Shift',
     ctrl: 'Ctrl',
+    alt: 'Alt',
   },
   composer: {
     oneImageTooLarge: 'Una imagen pasa de 5 MB.',
@@ -191,8 +192,8 @@ export const es = {
     newRoom: 'Nueva sala',
     name: 'Nombre de la sala',
     createFailed: 'No se pudo crear la sala. Probá de nuevo.',
-    // {ctrl}+{key} es el atajo de teclado.
-    nextWaiting: 'Abre la próxima sala que te espera. {ctrl}+{key}',
+    // {shortcut} es un atajo de teclado, como Ctrl+J.
+    nextWaiting: 'Abre la próxima sala que te espera. {shortcut}',
     inbox: { none: 'Nada te espera', one: 'Te toca en {count} sala', other: 'Te toca en {count} salas' },
     yourName: 'Tu nombre: {name}',
     yourNameHelp: 'Tu nombre en las salas. Los agentes te mencionan con @ y este nombre.',
@@ -217,6 +218,8 @@ export const es = {
   },
   goToRoom: {
     title: 'Ir a una sala',
+    // En un menú: los puntos avisan que abre una ventana.
+    open: 'Ir a una sala…',
     search: 'Buscar por nombre',
     thisRoom: '(esta sala)',
     found: { none: 'No hay salas con ese nombre', one: '{count} sala', other: '{count} salas' },
@@ -247,6 +250,51 @@ export const es = {
     filesWaiting: 'hay archivos para aplicar',
     // {summary} junta con «. » lo que te espera: run, ask o asks, raise o raises y filesWaiting.
     announce: 'Te toca a vos: {summary}',
+  },
+  frame: {
+    // Cada hueco es un atajo de teclado, como Ctrl+B.
+    showRooms: 'Mostrar las salas. {toggle} las muestra o las oculta. {goTo} busca una. {next} abre la próxima que te espera.',
+    // Para quien usa lector de pantalla, siguen al nombre del botón: «Salas, otra sala te necesita».
+    elsewhere: {
+      needs: ', otra sala te necesita',
+      news: ', hay mensajes nuevos en otra sala',
+      busy: ', hay actividad en otra sala',
+    },
+    panel: 'Panel',
+    showPanel: 'Mostrar el panel. {toggle} lo muestra o lo oculta.',
+    // {shortcut} es un atajo de teclado, como Ctrl+Alt+B.
+    hidePanel: 'Ocultar el panel ({shortcut})',
+    panelLabel: 'Te toca, documento y cambios',
+    tabsLabel: 'Panel de la sala',
+    tabs: {
+      pending: 'Te toca',
+      document: 'Documento',
+      changes: 'Cambios',
+    },
+    // Al revisar cambios en una ventana angosta, el grupo de botones que elige entre los archivos y la charla.
+    views: 'Qué ver',
+    files: 'Archivos',
+    chat: 'Charla',
+    // Siguen a lo de chat, igual que los de elsewhere.
+    chatAlert: {
+      pending: ', te toca a vos',
+      news: ', hay mensajes nuevos',
+    },
+    offline: 'Sin conexión con el servidor. Reintentando…',
+    connecting: 'Conectando con el servidor…',
+  },
+  roomHeader: {
+    mesa: 'Mesa',
+    connect: 'Conectar con otras salas',
+    mesaHelp: 'Une esta sala con las de otras personas, en una mesa compartida',
+    settings: 'Ajustes',
+    settingsHelp: 'Repo, reglas y avisos de esta sala',
+    pause: 'Pausar',
+    pauseHelp: 'Deja terminar el turno y frena lo que sigue',
+    stop: 'Detener',
+    stopHelp: 'Corta el turno ahora, descarta los que esperaban y frena la sala hasta que escribas',
+    more: 'Más acciones',
+    search: 'Buscar en la sala',
   },
   errors,
 } as const;

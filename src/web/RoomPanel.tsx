@@ -4,9 +4,11 @@ import { ChangesTab } from './ChangesTab.tsx';
 import { DocumentTab } from './DocumentTab.tsx';
 import type { PanelTab } from './panelTab.ts';
 import { PendingTab } from './PendingTab.tsx';
+import { combo, SIDES_KEY } from './shortcuts.ts';
+import { useTexts } from './useTexts.ts';
 import { pendingKeys, yourTurnOf } from './yourTurn.ts';
 
-const TABS: Record<PanelTab, string> = { pending: 'Te toca', document: 'Documento', changes: 'Cambios' };
+const TABS: PanelTab[] = ['pending', 'document', 'changes'];
 
 interface RoomPanelProps {
   room: Room;
@@ -22,9 +24,8 @@ interface RoomPanelProps {
 }
 
 export function RoomPanel({ room, tab: wantedTab, onTab, open, reviewing, className, onClose, onAnswer, onShowMessage, onReview }: RoomPanelProps) {
-  const tabs = (Object.keys(TABS) as PanelTab[]).filter(
-    (id) => id !== 'changes' || room.editor !== null || room.pendingChanges > 0,
-  );
+  const { frame: t, keys, actions } = useTexts();
+  const tabs = TABS.filter((id) => id !== 'changes' || room.editor !== null || room.pendingChanges > 0);
   const tab = tabs.includes(wantedTab) ? wantedTab : 'document';
   const waiting = pendingKeys(yourTurnOf(room)).length;
   const goTo = (next: PanelTab) => {
@@ -39,9 +40,9 @@ export function RoomPanel({ room, tab: wantedTab, onTab, open, reviewing, classN
     goTo(tabs.at(target % tabs.length)!);
   };
   return (
-    <aside id="room-panel" className={`panel${className}`} aria-label="Te toca, documento y cambios">
+    <aside id="room-panel" className={`panel${className}`} aria-label={t.panelLabel}>
       <div className="tabs">
-        <div className="tab-list" role="tablist" aria-label="Panel de la sala" onKeyDown={onTabKey}>
+        <div className="tab-list" role="tablist" aria-label={t.tabsLabel} onKeyDown={onTabKey}>
           {tabs.map((id) => (
             <button
               key={id}
@@ -52,11 +53,11 @@ export function RoomPanel({ room, tab: wantedTab, onTab, open, reviewing, classN
               aria-controls="panel-content"
               onClick={() => onTab(id)}
             >
-              {TABS[id]}{id === 'pending' && waiting > 0 && <span className="tab-count"> {waiting}</span>}
+              {t.tabs[id]}{id === 'pending' && waiting > 0 && <span className="tab-count"> {waiting}</span>}
             </button>
           ))}
         </div>
-        <button className="small" title="Ocultar el panel (Ctrl+Alt+B)" onClick={onClose}>Cerrar</button>
+        <button className="small" title={t.hidePanel({ shortcut: combo(keys.ctrl, keys.alt, SIDES_KEY) })} onClick={onClose}>{actions.close}</button>
       </div>
       <div id="panel-content" className="panel-content" role="tabpanel" aria-labelledby={`tab-${tab}`}>
         {tab === 'pending' && open && (
