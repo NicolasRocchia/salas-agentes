@@ -2,7 +2,7 @@ import { randomInt } from 'node:crypto';
 import { once } from 'node:events';
 import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { request } from 'node:http';
-import { createServer } from 'node:net';
+import { createServer, type Server } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { TestContext } from 'node:test';
@@ -65,13 +65,15 @@ export function openRooms(dir: string) {
 }
 
 // Fuera del rango que reparte el sistema: ahí, otro test puede recibir el mismo puerto antes de que este lo abra.
-const PORTS = [20_000, 32_000] as const;
+export const PORTS = [20_000, 26_000] as const;
+// Quien tiene abierto el puerto P + RESERVE tiene reservado P hasta que su proceso termina: entre que freePort prueba un puerto y el test lo abre, otro proceso de la suite podría recibir el mismo. Las reservas caen en el tramo que sigue a PORTS, del mismo tamaño.
+export const RESERVE = PORTS[1] - PORTS[0];
 const PORT_ATTEMPTS = 5;
 // freePort no reparte dos veces un puerto en el mismo proceso: fetch guarda abiertas las conexiones de cada dirección, y a un servidor nuevo en el puerto de uno recién cerrado le mandaría el pedido por una que ya no existe.
 const tried = new Set<number>();
 
-function untriedPort(): number {
-  if (tried.size === PORTS[1] - PORTS[0]) throw new Error(`Este proceso ya probó todos los puertos entre ${PORTS[0]} y ${PORTS[1]}.`);
+function untriedPort(cause: unknown): number {
+  if (tried.size === PORTS[1] - PORTS[0]) throw new Error(`Este proceso ya probó todos los puertos entre ${PORTS[0]} y ${PORTS[1]}.`, { cause });
   for (;;) {
     const port = randomInt(...PORTS);
     if (tried.has(port)) continue;
@@ -80,23 +82,32 @@ function untriedPort(): number {
   }
 }
 
+// Corta toda conexión: una ajena que quedara abierta no dejaría terminar al proceso, y hay programas que insisten contra un puerto fijo de este rango.
+async function opened(port: number): Promise<Server> {
+  const server = createServer((socket) => socket.destroy()).listen(port, '127.0.0.1');
+  await once(server, 'listening');
+  return server;
+}
+
 export async function freePort(): Promise<number> {
   let cause: unknown;
-  for (let attempt = 1; attempt <= PORT_ATTEMPTS; attempt++) {
-    const port = untriedPort();
-    const server = createServer().listen(port, '127.0.0.1');
+  for (;;) {
+    const port = untriedPort(cause);
+    let reserve: Server | undefined;
     try {
-      await once(server, 'listening');
+      // Primero la reserva: probar un puerto que tiene otro proceso lo ocuparía un instante, justo cuando ese proceso puede estar por abrirlo.
+      reserve = await opened(port + RESERVE);
+      reserve.unref();
+      const probe = await opened(port);
+      probe.close();
+      await once(probe, 'close');
+      return port;
     } catch (error) {
+      reserve?.close();
       if (!['EADDRINUSE', 'EACCES'].includes((error as NodeJS.ErrnoException).code ?? '')) throw error;
       cause = error;
-      continue;
     }
-    server.close();
-    await once(server, 'close');
-    return port;
   }
-  throw new Error(`No se pudo abrir un puerto entre ${PORTS[0]} y ${PORTS[1]} en ${PORT_ATTEMPTS} intentos.`, { cause });
 }
 
 export async function startApp(t: TestContext, extraHosts: string[] = [], adapters: AgentAdapter[] = [], windowKey?: string, connections?: Connections, alertLevels?: AlertLevels) {
