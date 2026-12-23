@@ -1,8 +1,9 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { MetasalaStatus, Room } from '../shared/types.ts';
 import { createMetasala, inviteToMetasala, joinMetasala, leaveMetasala, removeFromMetasala } from './api.ts';
 import { CopyButton } from './CopyButton.tsx';
 import { Dialog } from './Dialog.tsx';
+import { isLinked } from './metasala.ts';
 import { useAction } from './useAction.ts';
 
 interface MetasalaDialogProps {
@@ -15,7 +16,14 @@ interface MetasalaDialogProps {
 }
 
 export function MetasalaDialog({ room, status, onClose, onEntered, onLeft, onStatus }: MetasalaDialogProps) {
-  const { busy, problem, run } = useAction();
+  const { busy: acting, problem, run } = useAction();
+  // La respuesta puede llegar antes que la sala ya vinculada, y hasta entonces no hay una mesa a la que pasar.
+  const [entered, setEntered] = useState(false);
+  const linked = isLinked(room);
+  useEffect(() => {
+    if (entered && linked) onEntered();
+  }, [entered, linked]);
+  const busy = acting || entered;
   const [code, setCode] = useState('');
   const [guest, setGuest] = useState('');
   const [invitation, setInvitation] = useState<{ code: string; name: string } | null>(null);
@@ -23,7 +31,7 @@ export function MetasalaDialog({ room, status, onClose, onEntered, onLeft, onSta
   const enter = (action: () => Promise<unknown>) =>
     run(async () => {
       await action();
-      onEntered();
+      setEntered(true);
     });
 
   return (
