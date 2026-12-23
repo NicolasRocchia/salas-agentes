@@ -4,8 +4,11 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { parseSync } from 'vite';
 
-const TECHNICAL = /^(on[A-Z].*|className|key|type|role|id|titleId|htmlFor|name|kind|href|src|rel|target|state|popover|data-.*|aria-(hidden|live|haspopup|controls|describedby|labelledby|current|expanded|selected|pressed|checked|modal|autocomplete))$/;
+const TECHNICAL = /^(on[A-Z].*|className|key|type|role|id|titleId|htmlFor|name|kind|href|src|rel|target|state|popover|selector|data-.*|aria-(hidden|live|haspopup|controls|describedby|labelledby|current|expanded|selected|pressed|checked|modal|autocomplete))$/;
 const LETTER = /\p{L}/u;
+// Lo que reciben es un selector o una consulta de CSS. Un método, solo si se lo llama por su nombre.
+const CSS_METHOD = /^(querySelector(All)?|closest|matches|matchMedia)$/;
+const CSS_FUNCTION = /^(matchMedia|useMedia)$/;
 
 function looksWritten(text: string): boolean {
   if (!LETTER.test(text)) return false;
@@ -30,7 +33,9 @@ function looseTexts(path: string, source: string): string[] {
       if (shown || attribute ? !compared : looksWritten(text) && !comparedWord) found.push(text);
     }
     const apart = ['JSXElement', 'CallExpression', 'ArrowFunctionExpression', 'FunctionExpression'].includes(node.type);
-    const inAttribute = node.type === 'JSXAttribute' ? String(node.name.name) : apart ? null : attribute;
+    const callee = node.type === 'CallExpression' ? node.callee : null;
+    const takesCss = callee?.type === 'MemberExpression' ? !callee.computed && CSS_METHOD.test(callee.property.name) : CSS_FUNCTION.test(callee?.name ?? '');
+    const inAttribute = node.type === 'JSXAttribute' ? String(node.name.name) : takesCss ? 'selector' : apart ? null : attribute;
     const isShown = node.type === 'JSXExpressionContainer' ? attribute === null : apart ? false : shown;
     const asksIfIncluded = node.type === 'CallExpression' && node.callee.type === 'MemberExpression' && node.callee.property.name === 'includes';
     const isCompared = node.type === 'TemplateLiteral' ? compared : asksIfIncluded || (node.type === 'BinaryExpression' && ['===', '!==', '==', '!='].includes(node.operator));
@@ -68,6 +73,9 @@ test('el detector de texto suelto ve lo que lee la persona y deja pasar lo técn
   assert.deepEqual(seen(`<p>{types.includes('Files') ? 'Soltá' : 'Arrastrá'}</p>`), ['Soltá', 'Arrastrá']);
   assert.deepEqual(seen(`<textarea aria-autocomplete="list" />`), []);
   assert.deepEqual(seen(`<Dialog titleId="go-to-room-title"><Glyph kind="turn" /><div popover="auto" /></Dialog>`), []);
+  assert.deepEqual(seen(`document.querySelector<HTMLElement>('dialog[open], :popover-open')?.closest(wide ? '.side .list' : 'li > a')`), []);
+  assert.deepEqual(seen(`useMedia('(max-width: 900px)') && node.matches(label('Dos palabras'))`), ['Dos palabras']);
+  assert.deepEqual(seen(`<p>{matches('Faltan datos')}{rules[closest]('Otro texto')}</p>`), ['Faltan datos', 'Otro texto']);
   assert.deepEqual(seen(`<i style={{ ['--agent' as string]: color, ['--caption' as string]: '"Subiendo imagen"' }} />`), ['"Subiendo imagen"']);
 });
 
