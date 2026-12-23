@@ -1,16 +1,14 @@
 import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
 import { act, createElement } from 'react';
-import type { Language } from '../../src/shared/texts/index.ts';
 import type { Kept } from '../../src/web/useProblem.ts';
-import { mount, shared, web } from './mount.ts';
+import { following, mount, web } from './mount.ts';
 
 const { useProblem } = await web<typeof import('../../src/web/useProblem.ts')>('useProblem.ts');
 const { Refusal } = await web<typeof import('../../src/web/api.ts')>('api.ts');
-const { setLanguage } = await shared<typeof import('../../src/shared/texts/index.ts')>('texts/index.ts');
 
 async function noticeOf(t: TestContext, kept: Kept) {
-  t.after(() => act(() => setLanguage('es')));
+  const speak = following(t);
   let keep!: (problem: Kept) => void;
   function Notice() {
     const [problem, setProblem] = useProblem();
@@ -19,7 +17,7 @@ async function noticeOf(t: TestContext, kept: Kept) {
   }
   const { container } = await mount(t, createElement(Notice));
   await act(() => keep(kept));
-  return { said: () => container.textContent, speak: (language: Language) => act(() => setLanguage(language)) };
+  return { said: () => container.textContent, speak };
 }
 
 test('un aviso que ya está a la vista cambia con el idioma, sin volver a guardarlo', async (t) => {

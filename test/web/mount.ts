@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { act, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createServer, mergeConfig } from 'vite';
+import type { Language } from '../../src/shared/texts/index.ts';
 import config from '../../vite.config.ts';
 
 const vite = await createServer(
@@ -16,6 +17,14 @@ export const web = <T>(file: string) => vite.ssrLoadModule(`/${file}`) as Promis
 // Lo compartido se carga por el mismo camino que la pantalla: importado directo sería otra copia, con su propio idioma.
 export const shared = <T>(file: string) =>
   vite.ssrLoadModule(`/@fs/${fileURLToPath(new URL(`../../src/shared/${file}`, import.meta.url)).replaceAll('\\', '/')}`) as Promise<T>;
+
+const { setLanguage } = await shared<typeof import('../../src/shared/texts/index.ts')>('texts/index.ts');
+
+// Devuelve cómo cambiar de idioma, y al terminar la prueba deja el español.
+export function following(t: TestContext) {
+  t.after(() => act(() => setLanguage('es')));
+  return (language: Language) => act(() => setLanguage(language));
+}
 
 export async function mount(t: TestContext, node: ReactNode) {
   const container = document.body.appendChild(document.createElement('div'));

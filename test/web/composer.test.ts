@@ -1,12 +1,10 @@
 import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
 import { act, createElement } from 'react';
-import type { Language } from '../../src/shared/texts/index.ts';
 import type { Room } from '../../src/shared/types.ts';
-import { mount, readable, settled, shared, typeInto, web } from './mount.ts';
+import { following, mount, readable, settled, typeInto, web } from './mount.ts';
 
 const { Composer } = await web<typeof import('../../src/web/Composer.tsx')>('Composer.tsx');
-const { setLanguage } = await shared<typeof import('../../src/shared/texts/index.ts')>('texts/index.ts');
 
 const room = {
   id: 'sala',
@@ -165,10 +163,8 @@ const notListening = { adapter: 'external', presence: { waiting: false, lastCont
 const roomWith = (...agents: object[]) => ({ ...room, participants: [...room.participants, ...agents] }) as unknown as Room;
 
 async function writing(t: TestContext, inRoom: Room, draft: string, names: string[] = [], compact = false) {
-  t.after(() => {
-    localStorage.clear();
-    return act(() => setLanguage('es'));
-  });
+  t.after(() => localStorage.clear());
+  const speak = following(t);
   const composer = await composerWith(t, names, inRoom, compact);
   const field = composer.container.querySelector('textarea')!;
   await typeInto(field, draft);
@@ -176,7 +172,7 @@ async function writing(t: TestContext, inRoom: Room, draft: string, names: strin
     ...composer,
     field,
     read: (selector: string) => readable(composer.container.querySelector(selector)!),
-    speak: (language: Language) => act(() => setLanguage(language)),
+    speak,
   };
 }
 

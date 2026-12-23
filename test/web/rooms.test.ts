@@ -1,14 +1,12 @@
 import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
 import { act, createElement } from 'react';
-import type { Language } from '../../src/shared/texts/index.ts';
 import type { Room } from '../../src/shared/types.ts';
-import { mount, readable, settled, shared, typeInto, web } from './mount.ts';
+import { following, mount, readable, settled, typeInto, web } from './mount.ts';
 
 const { RoomList } = await web<typeof import('../../src/web/RoomList.tsx')>('RoomList.tsx');
 const { GoToRoom } = await web<typeof import('../../src/web/GoToRoom.tsx')>('GoToRoom.tsx');
 const { YourTurnBar } = await web<typeof import('../../src/web/YourTurnBar.tsx')>('YourTurnBar.tsx');
-const { setLanguage } = await shared<typeof import('../../src/shared/texts/index.ts')>('texts/index.ts');
 
 const person = { id: 'human', name: 'Vos', adapter: 'human' };
 const ana = { id: 'ana', name: 'Ana', adapter: 'claude-code' };
@@ -56,11 +54,6 @@ function network(t: TestContext, latest: string | null = null) {
     return answers[call]?.() ?? Response.json(null, { status: 404 });
   });
   return calls;
-}
-
-function following(t: TestContext) {
-  t.after(() => act(() => setLanguage('es')));
-  return (language: Language) => act(() => setLanguage(language));
 }
 
 const row = (name: string, line: string[], more: string, options: string, rename: string) => [name, ...line, more, options, '⋯', rename];
