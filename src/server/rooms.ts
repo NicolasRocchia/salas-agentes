@@ -520,9 +520,7 @@ export class Rooms {
         }
         return { event: previous, created: false };
       }
-      if (room.metasala && message.author === HUMAN_ID) {
-        throw new RequestError(409, 'En una mesa no se escribe: se le habla desde la sala que pertenece a ella.');
-      }
+      if (room.metasala && message.author === HUMAN_ID) throw refusal(409, 'metasala_no_writing');
       const rejection = message.author !== HUMAN_ID && this.#rejectAgent(room, message.author);
       if (rejection) return rejection;
       const ids = message.attachments ?? [];

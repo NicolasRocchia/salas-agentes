@@ -36,6 +36,7 @@ export const errors = {
   metasala_entry: 'A una mesa se entra con una credencial de invitado.',
   metasala_no_stop: 'Una mesa no se detiene, porque solo la persona podría reanudarla y ahí no escribe. Pausala.',
   metasala_rooms_removal: 'Las salas de una mesa se quitan desde «Mesa».',
+  metasala_no_writing: 'En una mesa no se escribe: se le habla desde la sala que pertenece a ella.',
 } as const;
 
 // Un hueco que no figura acá recibe un texto.

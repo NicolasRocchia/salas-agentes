@@ -146,6 +146,10 @@ test('cada rechazo de la API llega con su código', async (t) => {
     [await call('POST', `rooms/${mesa.id}/agents`, { name: 'Claude', adapter: 'claude-code', model: null }), [409, { message: 'A una mesa se entra con una credencial de invitado.', code: 'metasala_entry' }]],
     [await call('POST', `rooms/${mesa.id}/stop`), [409, { message: 'Una mesa no se detiene, porque solo la persona podría reanudarla y ahí no escribe. Pausala.', code: 'metasala_no_stop' }]],
     [await call('DELETE', `rooms/${mesa.id}/agents/nadie`), [409, { message: 'Las salas de una mesa se quitan desde «Mesa».', code: 'metasala_rooms_removal' }]],
+    [
+      await call('POST', `rooms/${mesa.id}/messages`, { body: 'hola', clientId }),
+      [409, { message: 'En una mesa no se escribe: se le habla desde la sala que pertenece a ella.', code: 'metasala_no_writing' }],
+    ],
   ]) {
     assert.deepEqual(answer, expected);
   }

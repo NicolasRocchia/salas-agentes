@@ -36,4 +36,5 @@ export const errors: Shape<typeof original> = {
   metasala_entry: 'A table is joined with a guest credential.',
   metasala_no_stop: "A table can't be stopped, because only the person could resume it and they don't write there. Pause it instead.",
   metasala_rooms_removal: "A table's rooms are removed from “Table”.",
+  metasala_no_writing: "You can't write directly in a table. Talk to it from a room that's joined to it.",
 };
