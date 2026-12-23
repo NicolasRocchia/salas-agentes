@@ -106,7 +106,7 @@ You need at least one of the two, signed in:
 - **Detener** (Stop): cuts the current turn, discards the ones that were waiting and halts the room until your next message.
 - **Searching:** with Ctrl+F, in the room's messages. It doesn't search the document, the notices or the link addresses.
 - **Renaming a room:** with the **⋯** button on its row. The invitations you already sent keep working.
-- **Cortar turno** (Cut turn): it is at the end of the conversation. It skips only that agent and continues with the next one.
+- **Cortar turno** (Skip turn): it is at the end of the conversation. It skips only that agent and continues with the next one.
 - **Silenciar** (Mute): it appears when you click the agents' names. A muted agent stays in the room, but is not woken.
 - **Hung agent:** if it shows no sign of life, the app cuts it off by itself: after 5 minutes for Claude Code and 15 for Codex, which reports nothing while it writes.
 - **Scope:** it can only talk, edit the room's document and read the repo you attach to the room, or edit a copy if you choose it for that. It doesn't access other files, the console or the internet on its own. Claude doesn't read your `CLAUDE.md` files. Codex does read your global `AGENTS.md`, because that can't be turned off, with a note that it doesn't apply in the room.
