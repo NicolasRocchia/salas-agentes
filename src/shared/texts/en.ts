@@ -63,5 +63,14 @@ export const en: Shape<typeof es> = {
     unanswered: "Salas didn't respond. Try again.",
     changeUnanswered: "Salas didn't respond. Check whether it went through before trying again.",
   },
+  welcome: {
+    unconfirmed: "Salas couldn't confirm that the room was created. Try again.",
+  },
+  composer: {
+    oneImageTooLarge: 'One of the images is over 5 MB.',
+    uploadFailed: "The image couldn't be uploaded.",
+    sendFailed: "The message couldn't be sent. Try again.",
+    messageFull: "It doesn't fit: the message is already at the maximum length.",
+  },
   errors,
 };

@@ -64,5 +64,14 @@ export const es = {
     unanswered: 'No hubo respuesta de Salas. Probá de nuevo.',
     changeUnanswered: 'No hubo respuesta de Salas. Revisá si se hizo antes de repetirlo.',
   },
+  welcome: {
+    unconfirmed: 'No pude confirmar que la sala se creó. Reintentá.',
+  },
+  composer: {
+    oneImageTooLarge: 'Una imagen pasa de 5 MB.',
+    uploadFailed: 'No se pudo subir la imagen.',
+    sendFailed: 'No se pudo enviar. Probá de nuevo.',
+    messageFull: 'No entra: el mensaje ya tiene el largo máximo.',
+  },
   errors,
 } as const;

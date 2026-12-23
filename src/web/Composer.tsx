@@ -84,10 +84,10 @@ export function Composer({ room, compact, prepared, onPreparedUsed, greeting, on
     const chosen = files.filter(({ type }) => type.startsWith('image/'));
     if (chosen.length === 0) return false;
     const free = MAX_IMAGES - images.length;
-    setProblem(chosen.length > free ? `Hasta ${MAX_IMAGES} imágenes por mensaje.` : '');
+    setProblem(chosen.length > free ? { say: ({ errors }) => errors.too_many_images({ count: MAX_IMAGES }) } : '');
     for (const file of chosen.slice(0, Math.max(0, free))) {
       if (file.size > MAX_IMAGE_BYTES) {
-        setProblem('Una imagen pasa de 5 MB.');
+        setProblem({ say: ({ composer }) => composer.oneImageTooLarge });
         continue;
       }
       const key = crypto.randomUUID();
@@ -100,7 +100,7 @@ export function Composer({ room, compact, prepared, onPreparedUsed, greeting, on
           URL.revokeObjectURL(preview);
           if (signal.aborted) return;
           setImages((current) => current.filter((image) => image.key !== key));
-          setProblem(error instanceof TypeError ? 'No se pudo subir la imagen.' : { error });
+          setProblem(error instanceof TypeError ? { say: ({ composer }) => composer.uploadFailed } : { error });
         });
     }
     return true;
@@ -155,7 +155,7 @@ export function Composer({ room, compact, prepared, onPreparedUsed, greeting, on
       return;
     }
     if (next.length > MAX_MESSAGE_CHARS) {
-      setProblem('No entra: el mensaje ya tiene el largo máximo.');
+      setProblem({ say: ({ composer }) => composer.messageFull });
       inputRef.current?.focus();
       return;
     }
@@ -239,7 +239,7 @@ export function Composer({ room, compact, prepared, onPreparedUsed, greeting, on
       for (const { preview } of images) URL.revokeObjectURL(preview);
       setImages([]);
     } catch (error) {
-      setProblem(error instanceof TypeError ? 'No se pudo enviar. Probá de nuevo.' : { error });
+      setProblem(error instanceof TypeError ? { say: ({ composer }) => composer.sendFailed } : { error });
     } finally {
       setSending(false);
     }

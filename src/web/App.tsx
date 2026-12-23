@@ -95,7 +95,7 @@ export function App() {
         setTrialProblem({ error });
       } else {
         setTrial({ ...attempt, working: false });
-        setTrialProblem('No pude confirmar que la sala se creó. Reintentá.');
+        setTrialProblem({ say: ({ welcome }) => welcome.unconfirmed });
       }
     } finally {
       tryingRef.current = false;

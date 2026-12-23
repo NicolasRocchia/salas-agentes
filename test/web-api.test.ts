@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
 import { setLanguage, texts } from '../src/shared/texts/index.ts';
 import { Failure, fetchRooms, pickFolder, postMessage, Refusal, tell, uploadImage } from '../src/web/api.ts';
+import { shown, type Kept } from '../src/web/useProblem.ts';
 
 const JSON_TYPE = 'application/json';
 const answers = (t: TestContext, status: number, body: string, type = JSON_TYPE) =>
@@ -164,3 +165,26 @@ test('al subir una imagen, un error llega con lo mismo que en cualquier otro ped
   assert.ok(failed instanceof Failure && !(failed instanceof Refusal));
   assert.deepEqual(failed.problem, { message: 'Error interno del servidor.', code: 'internal' });
 });
+
+test('lo que la pantalla guarda de un problema se escribe en el idioma de cada momento', (t) => {
+  t.after(() => setLanguage('es'));
+  const own: Kept = { say: ({ composer }) => composer.oneImageTooLarge };
+  const counted: Kept = { say: ({ errors }) => errors.too_many_images({ count: 4 }) };
+  const refused: Kept = { error: new Refusal(413, { message: 'La imagen pasa de 5 MB.', code: 'image_too_large' }) };
+  assert.deepEqual([own, counted, refused].map((kept) => shown(texts(), kept)), ['Una imagen pasa de 5 MB.', 'Hasta 4 imágenes por mensaje.', 'La imagen pasa de 5 MB.']);
+  setLanguage('en');
+  assert.deepEqual([own, counted, refused].map((kept) => shown(texts(), kept)), ['One of the images is over 5 MB.', 'Up to 4 images per message.', 'The image is over 5 MB.']);
+  assert.deepEqual(
+    [texts().composer.uploadFailed, texts().composer.sendFailed, texts().composer.messageFull, texts().welcome.unconfirmed],
+    [
+      "The image couldn't be uploaded.",
+      "The message couldn't be sent. Try again.",
+      "It doesn't fit: the message is already at the maximum length.",
+      "Salas couldn't confirm that the room was created. Try again.",
+    ],
+  );
+  assert.equal(shown(texts(), ''), '');
+});
+
+// @ts-expect-error una frase ya escrita no se guarda: no cambiaría con el idioma
+export const writtenAhead: Kept = 'No se pudo enviar. Probá de nuevo.';
