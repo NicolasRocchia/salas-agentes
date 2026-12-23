@@ -117,7 +117,8 @@ export async function createApp(options: AppOptions): Promise<FastifyInstance> {
 
   app.setErrorHandler((error: Error & { statusCode?: number }, _request, reply) => {
     if (error.statusCode && error.statusCode < 500) {
-      return reply.code(error.statusCode).send({ message: error.message });
+      const code = error instanceof RequestError ? error.code : undefined;
+      return reply.code(error.statusCode).send({ message: error.message, ...(code && { code }) });
     }
     console.error(error);
     return reply.code(500).send({ message: 'Error interno del servidor.' });

@@ -94,6 +94,20 @@ test('la API valida los datos y responde reintentos y conflictos', async (t) => 
   assert.equal((await post('/api/rooms/nada/messages', { body: 'x', clientId: 'x' })).statusCode, 404);
 });
 
+test('un error que el programa reconoce llega con su código, y los demás solo con el mensaje', async (t) => {
+  const { app, rooms, host } = await startApp(t);
+  const url = `/api/rooms/${rooms.create('Pruebas').id}/messages`;
+  const refused = async (payload: object) =>
+    (await app.inject({ method: 'POST', url, headers: { host, origin: `http://${host}` }, payload })).json();
+
+  await refused({ body: 'hola', clientId: 'a' });
+  assert.deepEqual(await refused({ body: 'otro', clientId: 'a' }), { message: 'Ese client_id ya se usó con otro mensaje.', code: 'client_id_reused' });
+  assert.deepEqual(await refused({ body: ' ', clientId: 'b' }), { message: 'Escribí algo o adjuntá una imagen.' });
+  const invalid = await refused({ body: 'sin identificador' });
+  assert.deepEqual(Object.keys(invalid), ['message']);
+  assert.match(invalid.message, /clientId/);
+});
+
 test('rechaza hosts y orígenes ajenos por HTTP', async (t) => {
   const { app, rooms, host, origin } = await startApp(t);
   const status = async (method: 'GET' | 'POST', headers: Record<string, string>) =>
