@@ -15,6 +15,7 @@ import { useLiveRooms } from './useLiveRooms.ts';
 import { usePanelTab } from './usePanelTab.ts';
 import { useReads } from './useReads.ts';
 import { useMedia, useSide } from './useSide.ts';
+import { useTexts } from './useTexts.ts';
 import { Welcome, type Trial } from './Welcome.tsx';
 import { announce, pendingKeys, rowSummary, yourTurnOf } from './yourTurn.ts';
 
@@ -33,6 +34,8 @@ interface OpenReview {
 }
 
 export function App() {
+  // La raíz sigue al idioma aunque no escriba nada: así se redibuja también lo que arma su texto sin pedir el catálogo.
+  useTexts();
   const { rooms, eventsByRoom, connected, addRooms, subscribe } = useLiveRooms();
   const { readOf, markRead } = useReads(rooms);
   const [selectedId, setSelectedId] = useState(() => readHash() || localStorage.getItem(LAST_ROOM));
