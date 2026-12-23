@@ -33,6 +33,30 @@ test('otro idioma sale del mismo lugar, con los mismos pedidos', () => {
   assert.equal(formatsFor('en'), english);
 });
 
+test('con idioma y región distintos, las palabras salen del idioma y los números, de la región', () => {
+  const mixed = formatsFor('en', 'es-AR');
+  assert.equal(mixed.list(['Ana', 'Beto', 'Inés']), 'Ana, Beto, and Inés');
+  assert.equal(mixed.minutes(1.5), '1.5 minutes');
+  assert.equal(mixed.day(moment), 'Monday, December 21');
+  assert.equal(mixed.dayWithYear(moment), 'Monday, December 21, 2026');
+  assert.equal(mixed.number(100_000), '100.000');
+  assert.equal(mixed.shortDay(moment), '21/12');
+  assert.equal(mixed.shortDayWithYear(moment), '21/12/2026');
+  assert.equal(mixed.time(moment), '09:05');
+  assert.equal(mixed.dateTime(new Date(moment)), '21/12/26, 09:05');
+  assert.equal(formatsFor('en', 'es-AR'), mixed);
+  assert.notEqual(formatsFor('en'), mixed);
+});
+
+test('el plural elige la forma con las reglas del idioma, y none es el cero exacto', () => {
+  const forms = { none: 'ninguno', one: 'uno', other: 'varios' };
+  assert.deepEqual([0, 1, 2, 1_000_000].map((count) => recordFormats.plural(count, forms)), ['ninguno', 'uno', 'varios', 'varios']);
+  assert.equal(recordFormats.plural(0, { one: 'uno', other: 'varios' }), 'varios');
+  const russian = { one: 'один', few: 'несколько', many: 'много', other: 'дробь' };
+  assert.deepEqual([0, 1, 3, 5, 21, 1.5].map((count) => formatsFor('ru').plural(count, russian)), ['много', 'один', 'несколько', 'много', 'один', 'дробь']);
+  assert.equal(formatsFor('ru').plural(5, { one: 'один', other: 'остальные' }), 'остальные');
+});
+
 test('ningún otro archivo arma formatos ni nombra un idioma por su cuenta', () => {
   const src = join(import.meta.dirname, '..', 'src');
   const own = readdirSync(src, { recursive: true, encoding: 'utf8' })
