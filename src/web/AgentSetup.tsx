@@ -1,12 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ADAPTER_IDS, ADAPTERS, type AdapterId, type AdapterInfo } from '../shared/adapters.ts';
+import type { Texts } from '../shared/texts/index.ts';
 import type { AdapterStatus } from '../shared/types.ts';
 import { fetchAdapterStates } from './api.ts';
 import { CopyButton } from './CopyButton.tsx';
+import { Rich } from './Rich.tsx';
+import { useTexts } from './useTexts.ts';
 
 export type AdapterStates = Record<AdapterId, AdapterStatus>;
 
 export function AgentSetup({ onStates }: { onStates?: (states: AdapterStates | null) => void }) {
+  const t = useTexts().agentSetup;
   const [states, setStates] = useState<AdapterStates | null>(null);
   const report = (found: AdapterStates | null) => {
     setStates(found);
@@ -46,10 +50,8 @@ export function AgentSetup({ onStates }: { onStates?: (states: AdapterStates | n
 
   return (
     <div className="setup">
-      <p className="muted">
-        Los agentes son programas que instalás aparte y usan tu propia cuenta. Con uno alcanza.
-      </p>
-      {failed && <p className="error" role="alert">No pude comprobar qué tenés instalado. Probá de nuevo.</p>}
+      <p className="muted">{t.intro}</p>
+      {failed && <p className="error" role="alert">{t.checkFailed}</p>}
       <div role="status">
         {states && (
           <ul className="setup-list">
@@ -59,7 +61,7 @@ export function AgentSetup({ onStates }: { onStates?: (states: AdapterStates | n
       </div>
       <div className="row">
         <button type="button" className="small" disabled={checking} onClick={check}>
-          {checking ? 'Comprobando…' : 'Volver a comprobar'}
+          {checking ? t.checking : t.checkAgain}
         </button>
       </div>
     </div>
@@ -67,13 +69,12 @@ export function AgentSetup({ onStates }: { onStates?: (states: AdapterStates | n
 }
 
 function AdapterCard({ id, status }: { id: AdapterId; status: AdapterStatus }) {
+  const { state } = useTexts().agentSetup;
   return (
     <li className="setup-card">
       <div className="setup-head">
         <strong>{ADAPTERS[id].label}</strong>
-        <span className={stateClass(status)}>
-          {stateOf(status)}
-        </span>
+        <span className={stateClass(status)}>{stateOf(status, state)}</span>
       </div>
       <AdapterHelp id={id} status={status} />
     </li>
@@ -81,30 +82,27 @@ function AdapterCard({ id, status }: { id: AdapterId; status: AdapterStatus }) {
 }
 
 export function AdapterHelp({ id, status }: { id: AdapterId; status: AdapterStatus }) {
-  const { account, install, otherInstall, guide, login }: AdapterInfo = ADAPTERS[id];
+  const t = useTexts().agentSetup;
+  const { install, npmInstall, guide }: AdapterInfo = ADAPTERS[id];
+  const { account, login } = t.programs[id];
   const missing = !status.ok && status.reason === 'missing';
 
   return (
     <>
-      {status.ok && status.loggedIn === null && (
-        <p className="muted">
-          Versión {status.version}. No pude confirmar si tiene la sesión iniciada. Si al responder falla, {login}.
-        </p>
-      )}
-      {status.ok && status.loggedIn === false && <p>Para iniciar sesión, {login}. Después volvé a comprobar.</p>}
+      {status.ok && status.loggedIn === null && <p className="muted">{t.sessionUnknown({ version: status.version, login })}</p>}
+      {status.ok && status.loggedIn === false && <p>{t.logIn({ login })}</p>}
       {!status.ok && !missing && <p>{status.problem}</p>}
       {missing && (
         <>
           <p className="muted">{account}</p>
-          <p>Para instalarlo, abrí PowerShell desde el menú Inicio, pegá esto y apretá Enter:</p>
+          <p>{t.install}</p>
           <div className="install-command">
             <code>{install}</code>
-            <CopyButton small text={install} label="Copiar comando" />
+            <CopyButton small text={install} label={t.copyCommand} />
           </div>
-          {otherInstall && <p className="muted">{otherInstall}</p>}
+          {npmInstall && <p className="muted">{t.withNode({ command: npmInstall })}</p>}
           <p>
-            Cuando termine, {login}. Después volvé a comprobar.{' '}
-            <a href={guide} target="_blank" rel="noreferrer">Guía oficial de instalación</a>
+            <Rich parts={t.afterInstall.parts({ login, guide: <a href={guide} target="_blank" rel="noreferrer">{t.guide}</a> })} />
           </p>
         </>
       )}
@@ -113,14 +111,12 @@ export function AdapterHelp({ id, status }: { id: AdapterId; status: AdapterStat
 }
 
 export function stateClass(status: AdapterStatus): string {
-  if (!status.ok || status.loggedIn === false) return 'setup-state problem';
-  return status.loggedIn ? 'setup-state ready' : 'setup-state';
+  const tone = !status.ok || status.loggedIn === false ? 'problem' : status.loggedIn ? 'ready' : null;
+  return ['setup-state', tone].filter(Boolean).join(' ');
 }
 
-function stateOf(status: AdapterStatus): string {
-  if (!status.ok) {
-    return { missing: 'No lo encontré', outdated: 'Versión vieja', broken: 'No responde' }[status.reason];
-  }
-  if (status.loggedIn === false) return 'Falta iniciar sesión';
-  return status.loggedIn ? `Listo · versión ${status.version}` : 'Instalado';
+function stateOf(status: AdapterStatus, t: Texts['agentSetup']['state']): string {
+  if (!status.ok) return t[status.reason];
+  if (status.loggedIn === false) return t.loggedOut;
+  return status.loggedIn ? t.ready({ version: status.version }) : t.installed;
 }

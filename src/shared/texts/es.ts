@@ -66,6 +66,56 @@ export const es = {
   },
   welcome: {
     unconfirmed: 'No pude confirmar que la sala se creó. Reintentá.',
+    title: 'Te damos la bienvenida a Salas',
+    intro: 'En una sala conversás con uno o más agentes de IA, que también conversan entre ellos. Vos decidís quién habla y cuándo frenar.',
+    agentStep: '1. Tené listo un agente',
+    roomStep: '2. Creá tu primera sala',
+    creating: 'Creando la sala…',
+    retry: 'Reintentar',
+    tryNow: 'Probar ahora',
+    tryNowWith: 'Probar ahora con {agent}',
+    createEmpty: 'Crear una sala vacía',
+    // {tryNow} es el nombre del botón: lo de tryNow.
+    tryNowHelp: '«{tryNow}» crea la sala con {agent} adentro y te deja escrito el primer mensaje, sin enviarlo. Cada respuesta gasta uso de tu cuenta.',
+    noAgentHelp: 'Cuando haya un agente listo vas a poder probar con un clic. Mientras tanto podés crear una sala vacía y sumar el agente después.',
+  },
+  agentSetup: {
+    intro: 'Los agentes son programas que instalás aparte y usan tu propia cuenta. Con uno alcanza.',
+    checkFailed: 'No pude comprobar qué tenés instalado. Probá de nuevo.',
+    checking: 'Comprobando…',
+    checkAgain: 'Volver a comprobar',
+    state: {
+      missing: 'No lo encontré',
+      outdated: 'Versión vieja',
+      broken: 'No responde',
+      loggedOut: 'Falta iniciar sesión',
+      ready: 'Listo · versión {version}',
+      installed: 'Instalado',
+    },
+    // En las tres que siguen, {login} es lo de login de ese programa.
+    sessionUnknown: 'Versión {version}. No pude confirmar si tiene la sesión iniciada. Si al responder falla, {login}.',
+    logIn: 'Para iniciar sesión, {login}. Después volvé a comprobar.',
+    // {guide} es el enlace, que dice lo de guide.
+    afterInstall: 'Cuando termine, {login}. Después volvé a comprobar. {guide}',
+    guide: 'Guía oficial de instalación',
+    install: 'Para instalarlo, abrí PowerShell desde el menú Inicio, pegá esto y apretá Enter:',
+    copyCommand: 'Copiar comando',
+    withNode: 'Si ya tenés Node: {command}',
+    // De cada programa. login completa una frase: va en minúscula y sin punto.
+    programs: {
+      'claude-code': {
+        account: 'Usa tu cuenta de Claude. Hace falta un plan pago o una cuenta de Console con crédito: el plan gratuito no lo incluye.',
+        login: 'abrí una terminal, corré "claude" y usá /login',
+      },
+      codex: {
+        account: 'Usa tu cuenta de ChatGPT, con un plan que incluya Codex, o una clave de API de OpenAI.',
+        login: 'abrí una terminal y corré "codex login"',
+      },
+    },
+  },
+  copy: {
+    done: 'Copiado',
+    failed: 'No se pudo copiar',
   },
   keys: {
     enter: 'Enter',

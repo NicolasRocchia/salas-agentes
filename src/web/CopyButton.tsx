@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useTexts } from './useTexts.ts';
 
 const FEEDBACK_MS = 2000;
 
@@ -7,10 +8,10 @@ interface CopyButtonProps {
   label: string;
   title?: string;
   small?: boolean;
-  done?: string;
 }
 
-export function CopyButton({ text, label, title, small, done = 'Copiado' }: CopyButtonProps) {
+export function CopyButton({ text, label, title, small }: CopyButtonProps) {
+  const t = useTexts().copy;
   const [result, setResult] = useState<'done' | 'failed' | null>(null);
 
   useEffect(() => {
@@ -30,7 +31,7 @@ export function CopyButton({ text, label, title, small, done = 'Copiado' }: Copy
 
   return (
     <button className={small ? 'small' : 'secondary'} onClick={copy} title={title}>
-      <span aria-live="polite">{result === 'done' ? done : result === 'failed' ? 'No se pudo copiar' : label}</span>
+      <span aria-live="polite">{result === 'done' ? t.done : result === 'failed' ? t.failed : label}</span>
     </button>
   );
 }

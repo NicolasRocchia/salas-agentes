@@ -92,10 +92,13 @@ const MOVED = [
   'src/web/yourTurn.ts',
   'src/web/YourTurnBar.tsx',
   'src/web/UpdateNotice.tsx',
+  'src/web/AgentSetup.tsx',
+  'src/web/CopyButton.tsx',
 ];
 const read = (path: string) => readFileSync(join(import.meta.dirname, '..', path), 'utf8');
 
 test('en los archivos que ya pasaron al catálogo no queda texto suelto', () => {
   assert.deepEqual(Object.fromEntries(MOVED.map((path) => [path, looseTexts(path, read(path))])), Object.fromEntries(MOVED.map((path) => [path, []])));
-  assert.notDeepEqual(looseTexts('src/web/Welcome.tsx', read('src/web/Welcome.tsx')), []);
+  // El nombre que se le propone a la primera sala lo escribe la app por la persona: espera la decisión de si eso sigue al idioma de la pantalla.
+  assert.deepEqual(looseTexts('src/web/Welcome.tsx', read('src/web/Welcome.tsx')), ['Primera sala']);
 });
