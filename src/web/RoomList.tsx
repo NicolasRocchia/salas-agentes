@@ -7,11 +7,10 @@ import { describeInbox, waitingRooms } from './inbox.ts';
 import { NameForm } from './NameForm.tsx';
 import { Rich } from './Rich.tsx';
 import { RoomRow } from './RoomRow.tsx';
+import { NEXT_WAITING_KEY } from './shortcuts.ts';
 import type { Unread } from './unread.ts';
 import { UpdateNotice } from './UpdateNotice.tsx';
 import { useTexts } from './useTexts.ts';
-
-const NEXT_WAITING_KEY = 'J';
 
 interface RoomListProps {
   className: string;

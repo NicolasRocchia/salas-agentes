@@ -10,6 +10,7 @@ import { describeClosing, returnsToRun } from './review.ts';
 import { Review } from './Review.tsx';
 import { RoomList } from './RoomList.tsx';
 import { RoomPanel } from './RoomPanel.tsx';
+import { GO_TO_KEY, isKey, NEXT_WAITING_KEY, SIDES_KEY } from './shortcuts.ts';
 import { unreadOf } from './unread.ts';
 import { useLiveRooms } from './useLiveRooms.ts';
 import { usePanelTab } from './usePanelTab.ts';
@@ -227,18 +228,17 @@ export function App() {
         return;
       }
       if (!event.ctrlKey || event.shiftKey || event.metaKey) return;
-      const key = event.key.toLowerCase();
-      if (key === 'k' && !event.altKey) {
+      if (isKey(event, GO_TO_KEY) && !event.altKey) {
         event.preventDefault();
         if (shortcuts.canGoTo) setGoingTo(true);
         return;
       }
-      if (key === 'j' && !event.altKey) {
+      if (isKey(event, NEXT_WAITING_KEY) && !event.altKey) {
         event.preventDefault();
         if (shortcuts.canGoTo) shortcuts.goToNextTurn();
         return;
       }
-      if (key !== 'b') return;
+      if (!isKey(event, SIDES_KEY)) return;
       event.preventDefault();
       if (shortcuts.reviewing) return;
       if (event.altKey) shortcuts.togglePanel();

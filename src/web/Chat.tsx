@@ -18,6 +18,7 @@ import { isOverlayOpen, onUncover } from './overlays.ts';
 import type { Prepared } from './prepared.ts';
 import { RoomHeader } from './RoomHeader.tsx';
 import { RoomSearch, type Found } from './RoomSearch.tsx';
+import { isKey, SEARCH_KEY } from './shortcuts.ts';
 import { StatusLine } from './StatusLine.tsx';
 import { describeActivity } from './statusText.ts';
 import { firstNewSeq, isForYou, lastShownSeq } from './unread.ts';
@@ -153,7 +154,7 @@ export function Chat({ ref, room, events: allEvents, reviewing, pendingShown, si
   };
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (!event.ctrlKey || event.shiftKey || event.altKey || event.metaKey || event.key.toLowerCase() !== 'f') return;
+      if (!event.ctrlKey || event.shiftKey || event.altKey || event.metaKey || !isKey(event, SEARCH_KEY)) return;
       if (covered || document.querySelector('dialog[open]')) return;
       event.preventDefault();
       openSearch();
