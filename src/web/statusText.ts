@@ -1,4 +1,5 @@
-import { displayFormats } from '../shared/formats.ts';
+import { texts, type Texts } from '../shared/texts/index.ts';
+import type { NotList, Part, Phrase } from '../shared/texts/write.ts';
 import { MAX_MESSAGES_PER_ROUND, type Room, type RoomRules, type StepTool, type TurnStep } from '../shared/types.ts';
 
 function queueNames({ queue, participants }: Room): string[] {
@@ -8,42 +9,44 @@ function queueNames({ queue, participants }: Room): string[] {
 function describeQueue(room: Room): string | null {
   const names = queueNames(room);
   if (names.length === 0 || room.status === 'limit') return null;
-  return `${names.length === 1 ? 'Sigue' : 'Siguen'} ${displayFormats().list(names)}.`;
+  return texts().status.next({ count: names.length, names });
 }
 
 function describeLimit(room: Room): string {
+  const { status } = texts();
   const names = queueNames(room);
-  if (names.length === 0) return 'Escribí algo para que los agentes sigan.';
+  if (names.length === 0) return status.writeToContinue;
   const { roundMessages, rules } = room;
-  const full = `Ronda llena: ${roundMessages === 1 ? 'va' : 'van'} ${roundMessages} de ${rules.maxAgentMessagesPerRound} mensajes.`;
-  return `${full} ${names.length === 1 ? 'Sigue' : 'Siguen'} ${displayFormats().list(names)}. Si escribís algo, empieza otra ronda.`;
+  const full = status.roundFull({ count: roundMessages, max: rules.maxAgentMessagesPerRound });
+  return [full, status.next({ count: names.length, names }), status.newRoundHint].join(' ');
 }
 
 function describeBlind({ blind, turn, participants }: Room): string | null {
   if (!blind) return null;
   const failed = participants.filter(({ id }) => blind[id] === 'failed').map(({ name }) => name);
   const open = turn || Object.values(blind).includes('pending');
-  if (open || failed.length === 0) return 'Ronda a ciegas.';
-  return `Ronda a ciegas: falta la respuesta de ${displayFormats().list(failed)}. Reintentá el turno, o escribí algo para cerrarla.`;
+  if (open || failed.length === 0) return texts().status.blind;
+  return texts().status.blindMissing({ count: failed.length, names: failed });
 }
 
 function describeWait(room: Room): string | null {
   const { paused, status, turn } = room;
-  if (paused && turn) return 'La pausa empieza cuando termine este turno.';
-  if (paused && status === 'limit') return 'En pausa, con la ronda llena. Para que los agentes sigan, reanudá la sala y después escribí algo, o subí o quitá el tope.';
-  if (paused && status === 'stopped') return 'En pausa. Para que los agentes sigan, reanudá la sala y después escribí algo.';
-  if (paused) return 'En pausa. Podés escribir: los agentes responden cuando la reanudes.';
+  const t = texts().status;
+  if (paused && turn) return t.pauseAfterTurn;
+  if (paused && status === 'limit') return t.pausedFull;
+  if (paused && status === 'stopped') return t.pausedStopped;
+  if (paused) return t.paused;
   if (turn) return null;
   if (status === 'limit') return describeLimit(room);
-  if (status === 'stopped') return 'Escribí algo para que los agentes sigan.';
+  if (status === 'stopped') return t.writeToContinue;
   return null;
 }
 
 function describeCount({ turn, roundMessages, rules }: Room): string | null {
   if (!turn || roundMessages === 0) return null;
-  const single = roundMessages === 1;
-  if (!rules.unlimited) return `${single ? 'Va' : 'Van'} ${roundMessages} de ${rules.maxAgentMessagesPerRound} mensajes.`;
-  return single ? 'Va 1 mensaje, sin tope.' : `Van ${roundMessages} mensajes, sin tope.`;
+  const { status } = texts();
+  if (rules.unlimited) return status.countUnlimited({ count: roundMessages });
+  return status.count({ count: roundMessages, max: rules.maxAgentMessagesPerRound });
 }
 
 export function describeStatus(room: Room): string | null {
@@ -55,8 +58,8 @@ export function describeStatus(room: Room): string | null {
 
 export function describeActivity({ turn, run, participants }: Room): string | null {
   const name = participants.find(({ id }) => id === turn?.agentId)?.name;
-  if (name) return `${name} está pensando`;
-  return run?.state === 'running' ? 'Corriendo un comando' : null;
+  if (name) return texts().status.thinking({ name });
+  return run?.state === 'running' ? texts().status.runningCommand : null;
 }
 
 export type HeldAction =
@@ -80,30 +83,32 @@ export function heldActions({ turn, paused, status, queue, rules, roundMessages 
 const MAX_TARGET_CHARS = 60;
 const short = (text: string) => (text.length > MAX_TARGET_CHARS ? `${text.slice(0, MAX_TARGET_CHARS - 1)}…` : text);
 
-// En pasado: la herramienta ya terminó, y lo que el agente hace ahora es pensar con eso.
-const STEPS: Record<StepTool, (target: string | null) => { did: string; target?: string }> = {
-  send: () => ({ did: 'publicó su respuesta' }),
-  pass: () => ({ did: 'pasó' }),
-  mesa_propose: () => ({ did: 'propuso un texto para la mesa' }),
-  ask_done: () => ({ did: 'cerró un pedido' }),
-  read: () => ({ did: 'releyó la charla' }),
-  attachment_get: () => ({ did: 'miró una imagen' }),
-  doc_read: (section) => (section ? { did: 'leyó del documento la sección', target: section } : { did: 'leyó el documento' }),
-  doc_patch: (section) => (section ? { did: 'editó en el documento la sección', target: section } : { did: 'editó el documento' }),
-  repo_list: (folder) => (folder ? { did: 'listó', target: folder } : { did: 'listó los archivos del repo' }),
-  repo_search: (query) => ({ did: 'buscó en el repo', target: `«${query ?? ''}»` }),
-  repo_read: (path) => ({ did: 'leyó', target: path ?? '' }),
-  repo_changes: (path) => (path ? { did: 'revisó los cambios de', target: path } : { did: 'revisó los cambios pendientes' }),
-  repo_run_result: () => ({ did: 'leyó el resultado de una corrida' }),
-  repo_run: () => ({ did: 'pidió correr un comando' }),
-  repo_commit: () => ({ did: 'propuso un commit' }),
-  repo_edit: (path) => ({ did: 'editó', target: path ?? '' }),
-  repo_create: (path) => ({ did: 'creó', target: path ?? '' }),
-  repo_delete: (path) => ({ did: 'borró', target: path ?? '' }),
+type Did = string | { write: Phrase<'{target}'>; target: string | null };
+
+const STEPS: Record<StepTool, (t: Texts['steps'], target: string | null) => Did> = {
+  send: (t) => t.send,
+  pass: (t) => t.pass,
+  mesa_propose: (t) => t.mesaPropose,
+  ask_done: (t) => t.askDone,
+  read: (t) => t.read,
+  attachment_get: (t) => t.attachmentGet,
+  doc_read: (t, section) => (section ? { write: t.docReadSection, target: section } : t.docRead),
+  doc_patch: (t, section) => (section ? { write: t.docPatchSection, target: section } : t.docPatch),
+  repo_list: (t, folder) => (folder ? { write: t.repoListFolder, target: folder } : t.repoList),
+  repo_search: (t, query) => ({ write: t.repoSearch, target: t.repoSearchQuery({ query: query ?? '' }) }),
+  repo_read: (t, path) => ({ write: t.repoRead, target: path }),
+  repo_changes: (t, path) => (path ? { write: t.repoChangesOf, target: path } : t.repoChanges),
+  repo_run_result: (t) => t.repoRunResult,
+  repo_run: (t) => t.repoRun,
+  repo_commit: (t) => t.repoCommit,
+  repo_edit: (t, path) => ({ write: t.repoEdit, target: path }),
+  repo_create: (t, path) => ({ write: t.repoCreate, target: path }),
+  repo_delete: (t, path) => ({ write: t.repoDelete, target: path }),
 };
 
-export function describeStep({ tool, target }: TurnStep): { did: string; target: string | null } | null {
+export function describeStep<Slot extends NotList>({ tool, target }: TurnStep, mark: (target: string) => Slot): Part<Slot>[] | null {
   if (!Object.hasOwn(STEPS, tool)) return null;
-  const step = STEPS[tool](target);
-  return { did: step.did, target: step.target ? short(step.target) : null };
+  const did = STEPS[tool](texts().steps, target);
+  if (typeof did === 'string') return [{ key: 'text', part: did }];
+  return did.target ? did.write.parts({ target: mark(short(did.target)) }) : null;
 }

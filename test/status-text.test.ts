@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { Participant, Room, RoomRules, Run } from '../src/shared/types.ts';
+import type { Participant, Room, RoomRules, Run, TurnStep } from '../src/shared/types.ts';
 import { chipOf, describeAgent, describeRemoval } from '../src/web/agentState.ts';
 import { describeActivity, describeStatus, describeStep, heldActions } from '../src/web/statusText.ts';
 
@@ -82,15 +82,19 @@ test('seguir un poco más nunca pasa del máximo que admiten las reglas', () => 
   assert.deepEqual(offered(4, 9)[0], { kind: 'more', count: 4, rules: { maxAgentMessagesPerRound: 13 } });
 });
 
+const stepSaid = (step: TurnStep) =>
+  describeStep(step, (target) => ({ target }))?.map(({ part }) => (typeof part === 'string' ? part : `[${part.target}]`)).join('') ?? null;
+
 test('del último paso del agente dice qué hizo y sobre qué', () => {
-  assert.deepEqual(describeStep({ tool: 'repo_read', target: 'src/cache.ts' }), { did: 'leyó', target: 'src/cache.ts' });
-  assert.deepEqual(describeStep({ tool: 'repo_list', target: null }), { did: 'listó los archivos del repo', target: null });
-  assert.deepEqual(describeStep({ tool: 'repo_list', target: 'src' }), { did: 'listó', target: 'src' });
-  assert.deepEqual(describeStep({ tool: 'repo_search', target: 'ttl' }), { did: 'buscó en el repo', target: '«ttl»' });
-  assert.deepEqual(describeStep({ tool: 'doc_patch', target: 'Plan' }), { did: 'editó en el documento la sección', target: 'Plan' });
-  assert.deepEqual(describeStep({ tool: 'send', target: null }), { did: 'publicó su respuesta', target: null });
-  assert.equal(describeStep({ tool: 'repo_read', target: 'a/'.repeat(60) })!.target!.length, 60);
-  assert.equal(describeStep({ tool: 'otra' as never, target: null }), null);
+  assert.equal(stepSaid({ tool: 'repo_read', target: 'src/cache.ts' }), 'leyó [src/cache.ts]');
+  assert.equal(stepSaid({ tool: 'repo_list', target: null }), 'listó los archivos del repo');
+  assert.equal(stepSaid({ tool: 'repo_list', target: 'src' }), 'listó [src]');
+  assert.equal(stepSaid({ tool: 'repo_search', target: 'ttl' }), 'buscó en el repo [«ttl»]');
+  assert.equal(stepSaid({ tool: 'doc_patch', target: 'Plan' }), 'editó en el documento la sección [Plan]');
+  assert.equal(stepSaid({ tool: 'send', target: null }), 'publicó su respuesta');
+  assert.equal(stepSaid({ tool: 'repo_read', target: 'a/'.repeat(60) }), `leyó [${'a/'.repeat(29)}a…]`);
+  assert.equal(stepSaid({ tool: 'repo_read', target: null }), null);
+  assert.equal(stepSaid({ tool: 'otra' as never, target: null }), null);
 });
 
 test('el botón que lleva al final dice solo lo que está en marcha', () => {

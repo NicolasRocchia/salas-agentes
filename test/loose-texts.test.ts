@@ -1,0 +1,71 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { parseSync } from 'vite';
+
+const TECHNICAL = /^(on[A-Z].*|className|key|type|role|id|htmlFor|name|href|src|rel|target|state|data-.*|aria-(hidden|live|haspopup|controls|describedby|labelledby|current|expanded|selected|pressed|checked|modal))$/;
+const LETTER = /\p{L}/u;
+
+function looksWritten(text: string): boolean {
+  if (!LETTER.test(text)) return false;
+  if (/\s/.test(text)) return true;
+  if (/^[a-z0-9_.:/#@%+*=,;()[\]<>|&!?'"`~^$\\-]+$/.test(text)) return false;
+  if (/^[A-Za-z][A-Za-z0-9]*([A-Z][a-z0-9]+)+$/.test(text) || /^[A-Z0-9_]+$/.test(text)) return false;
+  return true;
+}
+
+// Una ayuda, no una garantía: no ve una palabra suelta en minúscula y sin tilde que no esté a la vista en el JSX.
+function looseTexts(path: string, source: string): string[] {
+  const { program, errors } = parseSync(path, source);
+  assert.deepEqual(errors, [], path);
+  const found: string[] = [];
+  const visit = (node: any, attribute: string | null, shown: boolean, compared: boolean): void => {
+    if (!node || typeof node.type !== 'string') return;
+    if (node.type === 'ImportDeclaration' || (node.type.startsWith('TS') && !['TSAsExpression', 'TSNonNullExpression', 'TSSatisfiesExpression'].includes(node.type))) return;
+    if (node.type === 'JSXText' && LETTER.test(node.value)) found.push(node.value.trim());
+    const text = node.type === 'Literal' ? node.value : node.type === 'TemplateElement' ? node.value.cooked : null;
+    if (typeof text === 'string' && LETTER.test(text) && !(attribute && TECHNICAL.test(attribute))) {
+      if (shown || attribute ? !compared : looksWritten(text)) found.push(text);
+    }
+    const apart = ['JSXElement', 'CallExpression', 'ArrowFunctionExpression', 'FunctionExpression'].includes(node.type);
+    const inAttribute = node.type === 'JSXAttribute' ? String(node.name.name) : apart ? null : attribute;
+    const isShown = node.type === 'JSXExpressionContainer' ? attribute === null : apart ? false : shown;
+    const isCompared = node.type === 'TemplateLiteral' ? compared : node.type === 'BinaryExpression' && ['===', '!==', '==', '!='].includes(node.operator);
+    for (const [key, value] of Object.entries(node)) {
+      if (key === 'type' || (node.type === 'Property' && key === 'key' && !node.computed) || (node.type === 'SwitchCase' && key === 'test')) continue;
+      const below = (child: unknown) => visit(child, inAttribute, isShown, isCompared);
+      if (Array.isArray(value)) value.forEach(below);
+      else if (value && typeof value === 'object') below(value);
+    }
+  };
+  visit(program, null, false, false);
+  return found;
+}
+
+test('el detector de texto suelto ve lo que lee la persona y deja pasar lo técnico', () => {
+  const seen = (code: string) => looseTexts('caso.tsx', `const x = ${code};`);
+  assert.deepEqual(seen(`<p>Hola</p>`), ['Hola']);
+  assert.deepEqual(seen(`<p>{'vos'}</p>`), ['vos']);
+  assert.deepEqual(seen(`<p>{own ? 'vos' : name}</p>`), ['vos']);
+  assert.deepEqual(seen(`<button title="cortar" aria-label={busy ? 'espera' : 'listo'} />`), ['cortar', 'espera', 'listo']);
+  assert.deepEqual(seen(`{ did: 'leyó' }`), ['leyó']);
+  assert.deepEqual(seen(`{ did: 'Cortar' }`), ['Cortar']);
+  assert.deepEqual(seen('`Van ${count} mensajes`'), ['Van ', ' mensajes']);
+  assert.deepEqual(seen(`<p className="now quiet" role="status" key="a">{kind === 'resume' && <b />}</p>`), []);
+  assert.deepEqual(seen(`{ kind: 'resume', path: \`/api/rooms/\${id}/events\` }`), []);
+  assert.deepEqual(seen(`<p>{label(kind === 'limit' ? 'tope' : 'pausa')}</p>`), []);
+  assert.deepEqual(seen('<button title={`cortar`} />'), ['cortar']);
+  assert.deepEqual(seen('<p>{`hola`}</p>'), ['hola']);
+  assert.deepEqual(seen('<p className={`now quiet`} />'), []);
+  assert.deepEqual(seen('<p>{kind === `en pausa` && <b />}</p>'), []);
+});
+
+// Los archivos que ya pasaron al catálogo. Cada zona suma los suyos.
+const MOVED = ['src/web/statusText.ts', 'src/web/StatusLine.tsx'];
+const read = (path: string) => readFileSync(join(import.meta.dirname, '..', path), 'utf8');
+
+test('en los archivos que ya pasaron al catálogo no queda texto suelto', () => {
+  assert.deepEqual(Object.fromEntries(MOVED.map((path) => [path, looseTexts(path, read(path))])), Object.fromEntries(MOVED.map((path) => [path, []])));
+  assert.notDeepEqual(looseTexts('src/web/Welcome.tsx', read('src/web/Welcome.tsx')), []);
+});
