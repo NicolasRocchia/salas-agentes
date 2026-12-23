@@ -180,7 +180,7 @@ test('lo que la pantalla guarda de un problema se escribe en el idioma de cada m
       "The image couldn't be uploaded.",
       "The message couldn't be sent. Try again.",
       "It doesn't fit: the message is already at the maximum length.",
-      "Salas couldn't confirm that the room was created. Try again.",
+      "Salas couldn't confirm that the room was created. Retry.",
     ],
   );
   assert.equal(shown(texts(), ''), '');

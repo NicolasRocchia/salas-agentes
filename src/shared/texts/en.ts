@@ -64,7 +64,7 @@ export const en: Shape<typeof es> = {
     changeUnanswered: "Salas didn't respond. Check whether it went through before trying again.",
   },
   welcome: {
-    unconfirmed: "Salas couldn't confirm that the room was created. Try again.",
+    unconfirmed: "Salas couldn't confirm that the room was created. Retry.",
   },
   composer: {
     oneImageTooLarge: 'One of the images is over 5 MB.',
