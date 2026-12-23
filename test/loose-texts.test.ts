@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { parseSync } from 'vite';
 
-const TECHNICAL = /^(on[A-Z].*|className|key|type|role|id|htmlFor|name|href|src|rel|target|state|data-.*|aria-(hidden|live|haspopup|controls|describedby|labelledby|current|expanded|selected|pressed|checked|modal))$/;
+const TECHNICAL = /^(on[A-Z].*|className|key|type|role|id|htmlFor|name|href|src|rel|target|state|data-.*|aria-(hidden|live|haspopup|controls|describedby|labelledby|current|expanded|selected|pressed|checked|modal|autocomplete))$/;
 const LETTER = /\p{L}/u;
 
 function looksWritten(text: string): boolean {
@@ -15,7 +15,7 @@ function looksWritten(text: string): boolean {
   return true;
 }
 
-// Una ayuda, no una garantía: no ve una palabra suelta en minúscula y sin tilde que no esté a la vista en el JSX.
+// Una ayuda, no una garantía: fuera del JSX no ve una palabra suelta en minúscula y sin tilde, ni una palabra sola que se compara.
 function looseTexts(path: string, source: string): string[] {
   const { program, errors } = parseSync(path, source);
   assert.deepEqual(errors, [], path);
@@ -26,15 +26,19 @@ function looseTexts(path: string, source: string): string[] {
     if (node.type === 'JSXText' && LETTER.test(node.value)) found.push(node.value.trim());
     const text = node.type === 'Literal' ? node.value : node.type === 'TemplateElement' ? node.value.cooked : null;
     if (typeof text === 'string' && LETTER.test(text) && !(attribute && TECHNICAL.test(attribute))) {
-      if (shown || attribute ? !compared : looksWritten(text)) found.push(text);
+      const comparedWord = compared && !/\s/.test(text);
+      if (shown || attribute ? !compared : looksWritten(text) && !comparedWord) found.push(text);
     }
     const apart = ['JSXElement', 'CallExpression', 'ArrowFunctionExpression', 'FunctionExpression'].includes(node.type);
     const inAttribute = node.type === 'JSXAttribute' ? String(node.name.name) : apart ? null : attribute;
     const isShown = node.type === 'JSXExpressionContainer' ? attribute === null : apart ? false : shown;
-    const isCompared = node.type === 'TemplateLiteral' ? compared : node.type === 'BinaryExpression' && ['===', '!==', '==', '!='].includes(node.operator);
+    const asksIfIncluded = node.type === 'CallExpression' && node.callee.type === 'MemberExpression' && node.callee.property.name === 'includes';
+    const isCompared = node.type === 'TemplateLiteral' ? compared : asksIfIncluded || (node.type === 'BinaryExpression' && ['===', '!==', '==', '!='].includes(node.operator));
     for (const [key, value] of Object.entries(node)) {
       if (key === 'type' || (node.type === 'Property' && key === 'key' && !node.computed) || (node.type === 'SwitchCase' && key === 'test')) continue;
-      const below = (child: unknown) => visit(child, inAttribute, isShown, isCompared);
+      // El nombre de una propiedad no se muestra por estar dentro de un atributo.
+      const names = node.type === 'Property' && key === 'key';
+      const below = (child: unknown) => (names ? visit(child, null, false, false) : visit(child, inAttribute, isShown, isCompared));
       if (Array.isArray(value)) value.forEach(below);
       else if (value && typeof value === 'object') below(value);
     }
@@ -59,6 +63,11 @@ test('el detector de texto suelto ve lo que lee la persona y deja pasar lo técn
   assert.deepEqual(seen('<p>{`hola`}</p>'), ['hola']);
   assert.deepEqual(seen('<p className={`now quiet`} />'), []);
   assert.deepEqual(seen('<p>{kind === `en pausa` && <b />}</p>'), []);
+  assert.deepEqual(seen(`event.key === 'Enter' || event.key !== 'Tab' || message.includes('Atención')`), []);
+  assert.deepEqual(seen(`message === 'No existe esa sala.' || message.includes('No existe')`), ['No existe esa sala.', 'No existe']);
+  assert.deepEqual(seen(`<p>{types.includes('Files') ? 'Soltá' : 'Arrastrá'}</p>`), ['Soltá', 'Arrastrá']);
+  assert.deepEqual(seen(`<textarea aria-autocomplete="list" />`), []);
+  assert.deepEqual(seen(`<i style={{ ['--agent' as string]: color, ['--caption' as string]: '"Subiendo imagen"' }} />`), ['"Subiendo imagen"']);
 });
 
 // Los archivos que ya pasaron al catálogo. Cada zona suma los suyos.
