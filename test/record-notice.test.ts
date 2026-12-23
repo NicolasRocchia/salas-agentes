@@ -149,7 +149,7 @@ test('el dato de un aviso no cambia cuánto entra en lo que lee un agente', (t) 
   assert.deepEqual(shown, [{ code: 'commit_requested', name: 'Ana', message }, undefined]);
 });
 
-test('un dato que no corresponde al evento no se guarda, y el texto de un aviso sale de sus datos', (t) => {
+test('un aviso guarda solo los valores de su código y el texto que sale de ellos, y uno que no corresponde al evento no se guarda', (t) => {
   const { db, rooms } = openRooms(tempDir(t));
   onEnd(t, () => db.close());
   const room = rooms.create('Pruebas');
@@ -161,9 +161,12 @@ test('un dato que no corresponde al evento no se guarda, y el texto de un aviso 
   );
   assert.equal(count(), before);
 
-  rooms.change(room.id, () => ({ type: 'turn_end', author: 'system', body: 'otro texto', notice: { code: 'turn_unanswered', name: 'Ana' } }));
-  const { body, notice } = rooms.eventsSince(room.id, 0).at(-1)!;
+  const withMore = { code: 'turn_unanswered', name: 'Ana', later: 'un valor de más' } as const;
+  rooms.change(room.id, () => ({ type: 'turn_end', author: 'system', body: 'otro texto', notice: withMore }));
+  const { seq, body, notice } = rooms.eventsSince(room.id, 0).at(-1)!;
   assert.deepEqual({ body, notice }, { body: noReplyNote('Ana'), notice: { code: 'turn_unanswered', name: 'Ana' } });
+  const { meta } = db.prepare('SELECT meta FROM events WHERE seq = ?').get(seq) as { meta: string };
+  assert.deepEqual(JSON.parse(meta).notice, { code: 'turn_unanswered', name: 'Ana' });
 });
 
 test('un dato que esta versión no reconoce no se entrega, y el texto guardado queda', (t) => {

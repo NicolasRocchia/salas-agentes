@@ -1932,13 +1932,14 @@ export class Rooms {
   }
 
   #insertEvent(event: NewEvent): RoomEvent {
+    const notice = event.notice && asRecordNotice(event.type, event.notice);
     // El registro no se corrige: lo que después no se podría leer no se guarda.
-    if (event.notice && !asRecordNotice(event.type, event.notice)) {
+    if (event.notice && !notice) {
       throw new Error(`El aviso ${event.notice.code} no va en un evento ${event.type}, o le falta un valor.`);
     }
     // El texto de un aviso con datos sale de ellos: así no pueden decir cosas distintas.
-    const body = event.notice ? recordText(event.notice) : event.body;
-    const meta = { ...(event.mentions?.length && { mentions: event.mentions }), ...event.details, ...(event.notice && { notice: event.notice }) };
+    const body = notice ? recordText(notice) : event.body;
+    const meta = { ...(event.mentions?.length && { mentions: event.mentions }), ...event.details, ...(notice && { notice }) };
     const { lastInsertRowid } = this.#db
       .prepare(
         `INSERT INTO events (room_id, type, author, body, meta, client_id, created_at)
