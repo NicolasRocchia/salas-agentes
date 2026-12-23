@@ -31,6 +31,16 @@ test('un rechazo conserva el estado, el código y los valores, y se escribe en e
   assert.equal(coded.message, 'Ese client_id ya se usó con otro mensaje.');
   assert.deepEqual(inBoth(coded), ['Ese client_id ya se usó con otro mensaje.', 'That client_id was already used with another message.']);
 
+  const rooms = '\n- Plan (un-id)\n- Otra {count} (otro-id)';
+  const missing = { message: `No existe esa sala.\nSalas disponibles:${rooms}`, code: 'room_not_found', values: { rooms } };
+  answers(t, 404, JSON.stringify(missing));
+  const valued = await caught(() => fetchRooms());
+  assert.ok(valued instanceof Refusal);
+  assert.deepEqual(valued.problem, missing);
+  assert.deepEqual(inBoth(valued), [missing.message, `That room doesn't exist.\nAvailable rooms:${rooms}`]);
+  answers(t, 404, JSON.stringify({ ...missing, values: { rooms: ['Plan'] } }));
+  assert.deepEqual(inBoth(await caught(() => fetchRooms())), [missing.message, missing.message]);
+
   answers(t, 400, JSON.stringify({ message: 'Escribí algo o adjuntá una imagen.' }));
   const plain = await caught(() => postMessage('sala', message));
   assert.ok(plain instanceof Refusal);

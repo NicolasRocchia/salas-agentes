@@ -328,9 +328,9 @@ export class Rooms {
     const byName = rooms.filter((room) => nameKey(room.name) === nameKey(reference));
     if (byName.length === 1) return byName[0]!;
 
-    const problem = byName.length > 1 ? 'Hay varias salas con ese nombre: usá el id.' : 'No existe esa sala.';
-    const options = (byName.length > 1 ? byName : rooms).map((room) => `- ${room.name} (${room.id})`);
-    throw new RequestError(404, [problem, 'Salas disponibles:', ...options].join('\n'));
+    const shared = byName.length > 1;
+    const options = (shared ? byName : rooms).map((room) => `\n- ${room.name} (${room.id})`);
+    throw refusal(404, shared ? 'room_name_shared' : 'room_not_found', { rooms: options.join('') });
   }
 
   // El nombre puede cambiar mientras un agente lo usa: el anterior sigue llevando a su sala, nunca a otra. Cuentan

@@ -161,8 +161,12 @@ test('cada error de Salas se escribe en el idioma de la pantalla, también en el
   assert.equal(describeProblem(texts().errors, internal), 'Internal server error.');
   assert.equal(describeProblem(texts().errors, sent(refusal(409, 'client_id_reused').problem)), 'That client_id was already used with another message.');
   assert.equal(describeProblem(texts().errors, { message: 'Sin código, queda como llegó.' }), 'Sin código, queda como llegó.');
+  const missing = sent(refusal(404, 'room_not_found', { rooms: '\n- Plan (un-id)' }).problem);
+  assert.equal(describeProblem(texts().errors, missing), "That room doesn't exist.\nAvailable rooms:\n- Plan (un-id)");
+  assert.equal(describeProblem(texts().errors, { ...missing, values: {} }), 'No existe esa sala.\nSalas disponibles:\n- Plan (un-id)');
   setLanguage('prueba');
   assert.match(describeProblem(texts().errors, internal), /^⟦E.*⟧$/);
+  assert.match(describeProblem(texts().errors, missing), /^⟦N[^]*\n- Plan \(un-id\)·*⟧$/);
 });
 
 export function wrongUses(): void {
@@ -197,6 +201,10 @@ export function wrongUses(): void {
     // @ts-expect-error con el código sin estrechar no se sabe qué valores pide
     refuse(400, code);
   either('gone');
+  const mixed = (code: 'busy' | 'raised') =>
+    // @ts-expect-error los valores de un código no sirven para otro
+    refuse(409, code, { room: 'Plan' });
+  mixed('busy');
   // @ts-expect-error un código no se pone a mano: sale de su frase
   new RequestError(409, 'Otra frase.', 'gone');
   // @ts-expect-error una lista no se declara en una frase fija

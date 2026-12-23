@@ -108,6 +108,24 @@ test('un error que el programa reconoce llega con su código, y los demás solo 
   assert.match(invalid.message, /clientId/);
 });
 
+test('una sala que no está se rechaza con su código y con las que hay', async (t) => {
+  const { app, rooms, host } = await startApp(t);
+  const stop = async (room: string) => {
+    const response = await app.inject({ method: 'POST', url: `/api/rooms/${room}/stop`, headers: { host, origin: `http://${host}` } });
+    return [response.statusCode, response.json()];
+  };
+
+  assert.deepEqual(await stop('nada'), [404, { message: 'No existe esa sala.\nSalas disponibles:', code: 'room_not_found', values: { rooms: '' } }]);
+  const listed = `\n- Pruebas (${rooms.create('Pruebas').id})`;
+  assert.deepEqual(await stop('nada'), [404, { message: `No existe esa sala.\nSalas disponibles:${listed}`, code: 'room_not_found', values: { rooms: listed } }]);
+
+  const twins = [rooms.create('Gemela'), rooms.create('Gemela')];
+  const [status, shared] = await stop('gemela');
+  assert.deepEqual([status, shared.code, Object.keys(shared.values)], [404, 'room_name_shared', ['rooms']]);
+  assert.equal(shared.message, `Hay varias salas con ese nombre: usá el id.\nSalas disponibles:${shared.values.rooms}`);
+  assert.deepEqual(shared.values.rooms.split('\n').sort(), ['', ...twins.map(({ id }) => `- Gemela (${id})`)].sort());
+});
+
 test('un fallo del servidor llega con su código y sin el detalle', async (t) => {
   const { app, rooms, host } = await startApp(t);
   const url = `/api/rooms/${rooms.create('Pruebas').id}/messages`;
