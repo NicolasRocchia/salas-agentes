@@ -1,7 +1,6 @@
 import { displayFormats } from '../shared/formats.ts';
-import { isNoReplyNote, passedName } from '../shared/passes.ts';
 import type { EventType, RoomEvent } from '../shared/types.ts';
-import { isShown, type Receipt } from './notices.ts';
+import { isShown, isUnanswered, passOf, type Receipt } from './notices.ts';
 
 export type SetupKind = 'join' | 'leave' | 'repo' | 'role' | 'rules';
 
@@ -47,8 +46,8 @@ function keptBySummons(events: RoomEvent[], upTo: number): Set<number> {
 }
 
 // Un turno cortado o interrumpido también termina en turn_end, y eso se tiene que ver.
-const isQuietEnd = ({ type, body }: RoomEvent) =>
-  type === 'turn_end' && (body === null || passedName(body) !== null || isNoReplyNote(body));
+const isQuietEnd = (event: RoomEvent) =>
+  event.type === 'turn_end' && (event.body === null || passOf(event) !== null || isUnanswered(event));
 
 // Un recibo que trae una propuesta de commit o un pedido de corrida se tiene que ver, como antes se veían sus avisos.
 const isLoud = (receipt: Receipt | undefined) => receipt !== undefined && (receipt.commit !== null || receipt.run !== null);

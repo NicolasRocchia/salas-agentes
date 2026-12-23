@@ -1,4 +1,4 @@
-import { passedName, passesNote } from '../shared/passes.ts';
+import { isNoReplyNote, passedName, passesNote } from '../shared/passes.ts';
 import type { RoomEvent } from '../shared/types.ts';
 
 export function describeNotice({ type, authorName, body, document, readsRepo, raise }: RoomEvent): string | null {
@@ -16,7 +16,16 @@ export function lastOwnSeq(events: RoomEvent[]): number {
   return events.findLast(({ type, author }) => type === 'message' && author === 'human')?.seq ?? 0;
 }
 
-const passOf = (event: RoomEvent): string | null => (event.type === 'turn_end' ? passedName(event.body) : null);
+// Lo guardado antes de que los avisos trajeran sus datos solo tiene la frase, y se sigue leyendo por ella.
+export function passOf({ type, body, notice }: RoomEvent): string | null {
+  if (notice) return notice.code === 'turn_passed' ? notice.name : null;
+  return type === 'turn_end' ? passedName(body) : null;
+}
+
+export function isUnanswered({ type, body, notice }: RoomEvent): boolean {
+  if (notice) return notice.code === 'turn_unanswered';
+  return type === 'turn_end' && isNoReplyNote(body);
+}
 
 export const isShown = (event: RoomEvent, notice: string | null = describeNotice(event), receipt = false): boolean =>
   event.type === 'message' ||
@@ -66,8 +75,11 @@ export const isAttached = ({ attachedTo }: Pick<Receipt, 'attachedTo'>, isAway: 
 
 const REQUESTS = new Set(['commit_request', 'run_request']);
 
-// El aviso dice quién lo propuso, una línea en blanco y el mensaje.
-const commitMessage = (body: string): string => body.slice(body.indexOf('\n\n') + 1).trim();
+// Sin sus datos, el aviso dice quién lo propuso, una línea en blanco y el mensaje.
+function commitMessage({ body, notice }: RoomEvent): string | null {
+  if (notice?.code === 'commit_requested') return notice.message;
+  return body ? body.slice(body.indexOf('\n\n') + 1).trim() : null;
+}
 
 // El último pedido de cada clase de un turno cerrado pasa al recibo y deja de verse suelto. Siguen como avisos los
 // anteriores, que la persona pudo responder, los de un turno en curso y los de quien se conectó por su cuenta, que no tiene turnos.
@@ -95,7 +107,7 @@ export function receiptsOf(events: RoomEvent[]): { receipts: Map<number, Receipt
         name: mine?.name ?? null,
         read: event.repoFiles,
         changed: event.repoChanged,
-        commit: commit?.body ? commitMessage(commit.body) : null,
+        commit: commit ? commitMessage(commit) : null,
         run: run?.body ?? null,
         attachedTo: mine?.attachedTo ?? null,
       });
