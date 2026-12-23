@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type FormEvent, type KeyboardEvent } from 'react';
 import { ADAPTERS } from '../shared/adapters.ts';
+import { displayFormats } from '../shared/formats.ts';
 import { mentionedIds, newMentions, recipientsOf } from '../shared/recipients.ts';
 import { MAX_MESSAGE_CHARS, type Participant, type Room } from '../shared/types.ts';
 import { chipOf } from './agentState.ts';
@@ -16,7 +17,6 @@ import { useNow } from './useNow.ts';
 const MAX_IMAGES = 4;
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 const IMAGE_TYPES = 'image/png,image/jpeg,image/webp,image/gif';
-const listFormat = new Intl.ListFormat('es-AR', { type: 'conjunction' });
 const BLIND_HELP = 'Responden sin ver lo que contestan los demás: los que menciones o, si no mencionás a nadie, todos.';
 
 interface PendingImage {
@@ -315,7 +315,7 @@ export function Composer({ room, compact, prepared, onPreparedUsed, greeting, on
         }}
       />
       <div className="composer-options">
-        {inWords && <p className="audience" role="status" title={listFormat.format(called)}>{describeRecipients(called)}</p>}
+        {inWords && <p className="audience" role="status" title={displayFormats().list(called)}>{describeRecipients(called)}</p>}
         {agents.length > 0 && !inWords && (
           <div className="audience">
             <span role="status">{recipients.length > 0 ? 'Le das la palabra a' : 'Darle la palabra a'}</span>

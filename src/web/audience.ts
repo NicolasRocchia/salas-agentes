@@ -1,4 +1,5 @@
 import { ADAPTERS } from '../shared/adapters.ts';
+import { displayFormats } from '../shared/formats.ts';
 import type { Participant, Room } from '../shared/types.ts';
 
 interface Chip {
@@ -9,12 +10,11 @@ interface Chip {
   anyMentioned: boolean;
 }
 
-const listFormat = new Intl.ListFormat('es-AR', { type: 'conjunction' });
 const MAX_NAMED = 2;
 
 export function describeRecipients(names: string[]): string {
   const shown = names.length > MAX_NAMED + 1 ? [...names.slice(0, MAX_NAMED), `${names.length - MAX_NAMED} más`] : names;
-  return `Le das la palabra a ${listFormat.format(shown)}`;
+  return `Le das la palabra a ${displayFormats().list(shown)}`;
 }
 
 export function describeChip({ room, agent, mentioned, blind, anyMentioned }: Chip): string {

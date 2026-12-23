@@ -7,6 +7,7 @@ import { INSTALLED_HELP, REPO_HELP } from '../server/db.ts';
 import { projectRoot } from '../server/paths.ts';
 import { isPortInUse, startServer } from '../server/server.ts';
 import { stopLeftovers, Tunnel } from '../server/tunnel.ts';
+import { displayFormats } from '../shared/formats.ts';
 import { HOST, WINDOW_HEADER } from '../shared/network.ts';
 import { watchRooms, type Announcement } from './announcer.ts';
 import { APP_ID, APP_NAME, ICON_PATH } from './identity.ts';
@@ -22,7 +23,6 @@ interface DesktopOptions {
 type Server = Awaited<ReturnType<typeof startServer>>;
 
 const BACKGROUND = '#101214';
-const listFormat = new Intl.ListFormat('es-AR', { type: 'conjunction' });
 
 export function openDesktop({ dataDir, port, remotePort }: DesktopOptions): void {
   const profileDir = join(dataDir, 'ventana');
@@ -246,7 +246,7 @@ async function confirmClose(window: BrowserWindow, { rooms }: Server): Promise<b
   const { response } = await dialog.showMessageBox(window, {
     type: 'question',
     title: APP_NAME,
-    message: `${listFormat.format(thinking)} ${thinking.length === 1 ? 'está respondiendo' : 'están respondiendo'}.`,
+    message: `${displayFormats().list(thinking)} ${thinking.length === 1 ? 'está respondiendo' : 'están respondiendo'}.`,
     detail: 'Si cerrás ahora, se corta la respuesta.',
     buttons: ['Cerrar igual', 'Seguir'],
     defaultId: 1,

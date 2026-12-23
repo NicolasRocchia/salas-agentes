@@ -1,11 +1,10 @@
+import { displayFormats } from '../shared/formats.ts';
 import type { ChangeKind, Room } from '../shared/types.ts';
 import { LastRun } from './LastRun.tsx';
 import { countFiles } from './review.ts';
 import { useChanges } from './useChanges.ts';
 
 const KINDS: Record<ChangeKind, string> = { created: 'Nuevo', modified: 'Modificado', deleted: 'Borrado' };
-
-const joinNames = new Intl.ListFormat('es-AR', { type: 'conjunction' });
 
 export function ChangesTab({ room, onReview }: { room: Room; onReview: () => void }) {
   const { view, failed } = useChanges(room);
@@ -33,7 +32,7 @@ export function ChangesTab({ room, onReview }: { room: Room; onReview: () => voi
             {files.map((file) => (
               <li key={file.path} className="change">
                 <span className="mono">{file.path}</span>
-                <span className="muted">{KINDS[file.kind]} · {joinNames.format(file.authors)}</span>
+                <span className="muted">{KINDS[file.kind]} · {displayFormats().list(file.authors)}</span>
                 {file.conflict && <span className="error">Conflicto: {file.conflict}</span>}
                 {file.sensitive && <span className="sensitive">Otras herramientas lo ejecutan u obedecen: revisalo bien</span>}
               </li>

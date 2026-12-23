@@ -1,11 +1,11 @@
 import { ADAPTERS } from '../shared/adapters.ts';
+import { displayFormats } from '../shared/formats.ts';
 import type { ExternalPresence, Participant } from '../shared/types.ts';
 
 const QUIET_MS = 5 * 60_000;
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
-const listFormat = new Intl.ListFormat('es-AR', { type: 'conjunction' });
 
 function describeAgo(ms: number): string {
   if (ms < MINUTE) return 'hace menos de 1 min';
@@ -38,7 +38,7 @@ export function describeQuiet(participants: Participant[], recipients: string[],
   const quiet = called.filter((agent) => isQuiet(agent, now));
   const shown = quiet.length === called.length ? quiet : quiet.filter(({ id }) => mentioned.includes(id));
   if (shown.length === 0) return null;
-  const names = listFormat.format(shown.map(({ name }) => name));
+  const names = displayFormats().list(shown.map(({ name }) => name));
   return shown.length === 1
     ? `${names} no está escuchando. Si no contesta, pedile en su chat que vuelva a leer la sala.`
     : `${names} no están escuchando. Si no contestan, pediles en sus chats que vuelvan a leer la sala.`;

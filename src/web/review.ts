@@ -1,10 +1,10 @@
 import type { DiffLine } from '../shared/diff.ts';
+import { displayFormats } from '../shared/formats.ts';
 import type { CommitProposal, PendingChange, PendingChanges, Room, Run } from '../shared/types.ts';
 import type { CommitDraft } from './draft.ts';
 
 const MAX_OPENED = 3;
 const MAX_NAMED = 3;
-const listFormat = new Intl.ListFormat('es-AR', { type: 'conjunction' });
 
 export interface News {
   changed: string[];
@@ -145,7 +145,7 @@ export const describeNews = ({ changed, added, removed }: News): string =>
 export function describeRemoved(paths: string[]): string {
   const more = paths.length - MAX_NAMED;
   const named = more > 0 ? [...paths.slice(0, MAX_NAMED), `${more} más`] : paths;
-  return `${paths.length === 1 ? 'Ya no está' : 'Ya no están'}: ${listFormat.format(named)}.`;
+  return `${paths.length === 1 ? 'Ya no está' : 'Ya no están'}: ${displayFormats().list(named)}.`;
 }
 
 // Lo que escribió la persona no puede esconderle una propuesta que llegó después.
@@ -160,7 +160,7 @@ export function describeEffect(files: PendingChange[]): string {
 }
 
 export function describeChange({ kind, authors, reason }: PendingChange): string {
-  const who = listFormat.format(authors);
+  const who = displayFormats().list(authors);
   const what = { created: `Nuevo, de ${who}`, modified: `Modificado por ${who}`, deleted: `Borrado por ${who}` }[kind];
   return `${what}. ${reason}`;
 }

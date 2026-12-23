@@ -1,5 +1,6 @@
 import { ADAPTERS, type AdapterId } from '../shared/adapters.ts';
 import type { Connection, ProgramConnection } from '../shared/connections.ts';
+import { displayFormats } from '../shared/formats.ts';
 
 export interface Target {
   name: string;
@@ -44,8 +45,6 @@ export function describeConnection(adapter: AdapterId, connection: ProgramConnec
 
 type Conflict = Extract<Connection, { state: 'different' }>;
 
-const listFormat = new Intl.ListFormat('es', { type: 'conjunction' });
-
 export function describeDifference({ difference, address, fields, unknownFields }: Conflict): string[] {
   const lines: string[] = [];
   if (difference === 'server') lines.push(`Servidor: ${address}`);
@@ -54,7 +53,7 @@ export function describeDifference({ difference, address, fields, unknownFields 
   if (difference === 'no_address') lines.push('No usa una dirección: abre un programa.');
   if (difference === 'unknown') lines.push('No pude reconocer a dónde apunta.');
   const others = `${unknownFields} ${unknownFields === 1 ? 'campo' : 'campos'} que Salas no conoce`;
-  if (fields.length > 0) lines.push(`También tiene: ${listFormat.format(unknownFields > 0 ? [...fields, others] : fields)}.`);
+  if (fields.length > 0) lines.push(`También tiene: ${displayFormats().list(unknownFields > 0 ? [...fields, others] : fields)}.`);
   else if (unknownFields > 0) lines.push(`Tiene ${others}.`);
   return lines;
 }

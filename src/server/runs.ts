@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
+import { recordFormats } from '../shared/formats.ts';
 import { isUnambiguous } from '../shared/unambiguous.ts';
 import { MAX_COMMAND_CHARS, type Room, type Run, type RunState } from '../shared/types.ts';
 import { awakeTimer } from './awake-timer.ts';
@@ -42,9 +43,6 @@ interface RunsOptions {
   dir: string;
   timeoutMs?: number;
 }
-
-const durationFormat = new Intl.NumberFormat('es-AR', { style: 'unit', unit: 'second', unitDisplay: 'long', maximumFractionDigits: 0 });
-const minutesFormat = new Intl.NumberFormat('es-AR', { style: 'unit', unit: 'minute', unitDisplay: 'long', maximumFractionDigits: 1 });
 
 export const NEWS_FOR_EDITOR = new Set<RunState>(['passed', 'failed', 'timeout', 'broken']);
 
@@ -256,10 +254,10 @@ export class Runs {
   }
 
   #describe(command: string, state: RunState, exitCode: number | null, seconds: number): string {
-    const duration = durationFormat.format(Math.max(1, seconds));
+    const duration = recordFormats.seconds(Math.max(1, seconds));
     if (state === 'passed') return `“${command}” terminó sin error en ${duration} (código 0).`;
     if (state === 'failed') return `“${command}” terminó con error en ${duration} (código ${exitCode}).`;
-    if (state === 'timeout') return `Corté “${command}”: pasó ${minutesFormat.format(this.#timeoutMs / 60_000)} sin terminar.`;
+    if (state === 'timeout') return `Corté “${command}”: pasó ${recordFormats.minutes(this.#timeoutMs / 60_000)} sin terminar.`;
     if (state === 'cut') return `Cortaste “${command}”.`;
     if (state === 'lost') return `“${command}” se interrumpió porque la app se cerró.`;
     return `No se pudo preparar la copia del repo para correr “${command}”.`;

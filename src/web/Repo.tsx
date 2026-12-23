@@ -1,11 +1,11 @@
 import { useRef, useState, type FormEvent } from 'react';
+import { displayFormats } from '../shared/formats.ts';
 import type { Room } from '../shared/types.ts';
 import { Dialog } from './Dialog.tsx';
 import { pickFolder, setEditor, setReadsRepo, setRepo } from './api.ts';
 import { useAction } from './useAction.ts';
 
 const isDesktop = navigator.userAgent.includes('Electron');
-const listFormat = new Intl.ListFormat('es-AR', { type: 'conjunction' });
 const folderOf = (path: string) => path.split(/[\\/]/).filter(Boolean).pop() ?? path;
 
 export function Repo({ room }: { room: Room }) {
@@ -133,9 +133,9 @@ export function Repo({ room }: { room: Room }) {
             <p className="repo-path mono">{asked}</p>
             <div id="repo-ask-readers">
               {nextReaders.length > 0 && (
-                <p>Van a poder leerlo: {listFormat.format(nextReaders)}. Lo que lean se envía al proveedor de cada uno.</p>
+                <p>Van a poder leerlo: {displayFormats().list(nextReaders)}. Lo que lean se envía al proveedor de cada uno.</p>
               )}
-              {room.absentReaders.length > 0 && <p className="muted">Si vuelven a la sala, {nextReaders.length > 0 ? 'también' : 'van a poder leerlo'}: {listFormat.format(room.absentReaders)}.</p>}
+              {room.absentReaders.length > 0 && <p className="muted">Si vuelven a la sala, {nextReaders.length > 0 ? 'también' : 'van a poder leerlo'}: {displayFormats().list(room.absentReaders)}.</p>}
               {editorName && <p className="muted">{editorName} deja de editar.</p>}
             </div>
             {problem && <p className="error" role="alert">{problem}</p>}

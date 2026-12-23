@@ -1,4 +1,5 @@
 import { useId, useRef, useState, type KeyboardEvent } from 'react';
+import { displayFormats } from '../shared/formats.ts';
 import type { Participant, Room } from '../shared/types.ts';
 import { AddAgentDialog } from './AddAgent.tsx';
 import { AgentRole } from './AgentRole.tsx';
@@ -11,7 +12,6 @@ import { useSettledClicks } from './useSettledClicks.ts';
 
 const LIST_ID = 'room-agents';
 const MAX_UNCOUNTED = 3;
-const listFormat = new Intl.ListFormat('es-AR', { type: 'conjunction' });
 
 export function Agents({ room, agents }: { room: Room; agents: Participant[] }) {
   const [addingFrom, setAddingFrom] = useState<'header' | 'list' | null>(null);
@@ -21,11 +21,11 @@ export function Agents({ room, agents }: { room: Room; agents: Participant[] }) 
   const listRef = useRef<HTMLUListElement>(null);
   const ignoreUnsettled = useSettledClicks(listRef);
   const now = useNow();
-  const names = listFormat.format(agents.map(({ name }) => name));
+  const names = displayFormats().list(agents.map(({ name }) => name));
   const counted = agents.length > MAX_UNCOUNTED && `${agents.length} agentes: ${names}`;
   // Con más de tres no entran: queda el texto, que dice cuántos son.
   const chips = counted ? [] : agents.map((agent) => ({ agent, ...chipOf(room, agent) }));
-  const states = listFormat.format(chips.map(({ agent, tag }) => (tag ? `${agent.name} (${tag})` : agent.name)));
+  const states = displayFormats().list(chips.map(({ agent, tag }) => (tag ? `${agent.name} (${tag})` : agent.name)));
   const editing = agents.find(({ id }) => id === editingId);
   if (editingId && !editing) setEditingId(null);
   if (removingId && !agents.some(({ id }) => id === removingId)) setRemovingId(null);

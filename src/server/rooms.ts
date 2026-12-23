@@ -7,6 +7,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdirSync, rmdirSync } from 'node:fs';
 import { join } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
+import { recordFormats } from '../shared/formats.ts';
 import { MAX_MESSAGE_CHARS, type Ask, type BlindState, type EventType, type Participant, type Person, type RaiseRequest, type Room, type RoomEvent, type RoomRules, type RoomStatus, type Run, type TurnStep, type Via } from '../shared/types.ts';
 import { HUMAN_ID, SYSTEM_ID, transaction } from './db.ts';
 import { RequestError } from './errors.ts';
@@ -129,7 +130,6 @@ export interface NewEvent {
   details?: Record<string, unknown>;
 }
 
-const listFormat = new Intl.ListFormat('es-AR', { type: 'conjunction' });
 const MAX_PROMPT_CHARS = 40_000;
 const MAX_PAGE_BYTES = MAX_RESPONSE_BYTES - ENVELOPE_BYTES;
 
@@ -281,7 +281,7 @@ export function requireNotBlind(turn: RepoAccess): void {
 }
 
 const describeAnswered = (names: string[]) =>
-  names.length === 0 ? 'No respondió nadie.' : `${names.length === 1 ? 'Respondió' : 'Respondieron'} ${listFormat.format(names)}.`;
+  names.length === 0 ? 'No respondió nadie.' : `${names.length === 1 ? 'Respondió' : 'Respondieron'} ${recordFormats.list(names)}.`;
 
 const externalsIn = ({ participants }: Room) => participants.filter(({ adapter }) => adapter === 'external').map(({ id }) => id);
 
@@ -433,7 +433,7 @@ export class Rooms {
     this.change(roomId, ({ asks, participants }) => {
       const closed = asks.filter(({ seq }) => seqs.includes(seq));
       if (closed.length === 0) return null;
-      const names = listFormat.format(closed.map(({ agentId }) => participants.find(({ id }) => id === agentId)!.name));
+      const names = recordFormats.list(closed.map(({ agentId }) => participants.find(({ id }) => id === agentId)!.name));
       const body = closed.length === 1 ? `El pedido de ${names} está listo.` : `Los pedidos de ${names} están listos.`;
       return { type: 'ask_done', author: HUMAN_ID, body, details: { closes: closed.map(({ seq }) => seq) } };
     });
@@ -630,7 +630,7 @@ export class Rooms {
         .map(({ name }) => name);
     const answered = namesOf(true);
     const silent = namesOf(false);
-    const missing = answered.length > 0 && silent.length > 0 ? ` Sin respuesta: ${listFormat.format(silent)}.` : '';
+    const missing = answered.length > 0 && silent.length > 0 ? ` Sin respuesta: ${recordFormats.list(silent)}.` : '';
     return this.#insertEvent({
       roomId: id,
       type: 'notice',

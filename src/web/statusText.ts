@@ -1,6 +1,5 @@
+import { displayFormats } from '../shared/formats.ts';
 import { MAX_MESSAGES_PER_ROUND, type Room, type RoomRules, type StepTool, type TurnStep } from '../shared/types.ts';
-
-const listFormat = new Intl.ListFormat('es-AR', { type: 'conjunction' });
 
 function queueNames({ queue, participants }: Room): string[] {
   return queue.map((id) => participants.find((participant) => participant.id === id)?.name ?? id);
@@ -9,7 +8,7 @@ function queueNames({ queue, participants }: Room): string[] {
 function describeQueue(room: Room): string | null {
   const names = queueNames(room);
   if (names.length === 0 || room.status === 'limit') return null;
-  return `${names.length === 1 ? 'Sigue' : 'Siguen'} ${listFormat.format(names)}.`;
+  return `${names.length === 1 ? 'Sigue' : 'Siguen'} ${displayFormats().list(names)}.`;
 }
 
 function describeLimit(room: Room): string {
@@ -17,7 +16,7 @@ function describeLimit(room: Room): string {
   if (names.length === 0) return 'Escribí algo para que los agentes sigan.';
   const { roundMessages, rules } = room;
   const full = `Ronda llena: ${roundMessages === 1 ? 'va' : 'van'} ${roundMessages} de ${rules.maxAgentMessagesPerRound} mensajes.`;
-  return `${full} ${names.length === 1 ? 'Sigue' : 'Siguen'} ${listFormat.format(names)}. Si escribís algo, empieza otra ronda.`;
+  return `${full} ${names.length === 1 ? 'Sigue' : 'Siguen'} ${displayFormats().list(names)}. Si escribís algo, empieza otra ronda.`;
 }
 
 function describeBlind({ blind, turn, participants }: Room): string | null {
@@ -25,7 +24,7 @@ function describeBlind({ blind, turn, participants }: Room): string | null {
   const failed = participants.filter(({ id }) => blind[id] === 'failed').map(({ name }) => name);
   const open = turn || Object.values(blind).includes('pending');
   if (open || failed.length === 0) return 'Ronda a ciegas.';
-  return `Ronda a ciegas: falta la respuesta de ${listFormat.format(failed)}. Reintentá el turno, o escribí algo para cerrarla.`;
+  return `Ronda a ciegas: falta la respuesta de ${displayFormats().list(failed)}. Reintentá el turno, o escribí algo para cerrarla.`;
 }
 
 function describeWait(room: Room): string | null {

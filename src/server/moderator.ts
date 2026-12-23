@@ -1,3 +1,4 @@
+import { recordFormats } from '../shared/formats.ts';
 import { noReplyNote, passNote } from '../shared/passes.ts';
 import { roundIsFull } from '../shared/recipients.ts';
 import type { AdapterStatus, Participant, RoomEvent, RoomRules, Via } from '../shared/types.ts';
@@ -37,17 +38,8 @@ interface ModeratorOptions {
   mcpUrl: string;
 }
 
-const minutesFormat = new Intl.NumberFormat('es-AR', {
-  style: 'unit',
-  unit: 'minute',
-  unitDisplay: 'long',
-  maximumFractionDigits: 1,
-});
-
-const listFormat = new Intl.ListFormat('es-AR', { type: 'conjunction' });
-
 function describeMuted(participants: Participant[]): string {
-  const names = listFormat.format(participants.map(({ name }) => name));
+  const names = recordFormats.list(participants.map(({ name }) => name));
   return participants.length === 1
     ? `${names} está en silencio: no va a responder.`
     : `${names} están en silencio: no van a responder.`;
@@ -395,7 +387,7 @@ export class Moderator {
       return { ...end, note: `El turno de ${name} se interrumpió porque la app se cerró.${kept}` };
     }
     if (cut === 'inactive') {
-      const limit = minutesFormat.format(adapter.inactivityTimeoutMs / 60_000);
+      const limit = recordFormats.minutes(adapter.inactivityTimeoutMs / 60_000);
       return {
         ...end,
         error: `Corté el turno de ${name}: pasó ${limit} sin dar señales de vida. Si lo volvés a mencionar, retoma la charla.${kept}`,

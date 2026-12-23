@@ -1,3 +1,4 @@
+import { displayFormats } from '../shared/formats.ts';
 import { isNoReplyNote, passedName } from '../shared/passes.ts';
 import type { EventType, RoomEvent } from '../shared/types.ts';
 import { isShown, type Receipt } from './notices.ts';
@@ -19,8 +20,6 @@ const MIN_SETUP = 3;
 const NAMED_UP_TO = 3;
 // Armar la sala: quién entra y sale, el repo y quién lo edita o lo lee, los roles y las reglas.
 const SETUP: ReadonlySet<EventType> = new Set<SetupKind>(['join', 'leave', 'repo', 'role', 'rules']);
-
-const listFormat = new Intl.ListFormat('es-AR', { type: 'conjunction' });
 
 const isOwn = ({ type, author }: RoomEvent) => type === 'message' && author === 'human';
 
@@ -123,11 +122,11 @@ function describeSetup(setup: NonNullable<Fold['setup']>): string {
     ...count(setup.role, '1 rol', 'roles'),
     ...(setup.rules === undefined ? [] : ['las reglas']),
   ];
-  return `Preparación de la sala: ${listFormat.format(parts)}`;
+  return `Preparación de la sala: ${displayFormats().list(parts)}`;
 }
 
 export function describeFold({ messages, names, setup }: Fold): string {
   if (setup) return describeSetup(setup);
-  const who = names.length <= NAMED_UP_TO ? listFormat.format(names) : 'agentes';
+  const who = names.length <= NAMED_UP_TO ? displayFormats().list(names) : 'agentes';
   return `${messages} mensajes de ${who}`;
 }

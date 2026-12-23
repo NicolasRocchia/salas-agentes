@@ -1,8 +1,7 @@
 import { ADAPTERS, type AdapterId, type AdapterInfo } from '../shared/adapters.ts';
+import { displayFormats } from '../shared/formats.ts';
 import type { Participant, Room } from '../shared/types.ts';
 import { describePresence } from './presence.ts';
-
-const listFormat = new Intl.ListFormat('es-AR', { type: 'conjunction' });
 
 const isNamedAfter = (name: string, { agentName }: AdapterInfo) => name.toLowerCase().startsWith(agentName.toLowerCase());
 
@@ -43,7 +42,7 @@ export function chipOf({ turn, queue, run, editor }: Pick<Room, 'turn' | 'queue'
 }
 
 export function describeRemoval({ turn, run, editor }: Room, { id, adapter, guest }: Participant): string {
-  const effects = listFormat.format([
+  const effects = displayFormats().list([
     ...(turn?.agentId === id ? ['se corta su turno'] : []),
     ...(run?.state === 'running' && run.requestedBy === id ? ['se corta el comando que pidió'] : []),
     ...(editor === id ? ['deja de editar el repo'] : []),

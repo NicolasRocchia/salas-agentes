@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { displayFormats } from '../shared/formats.ts';
 import type { Participant, Room } from '../shared/types.ts';
 import { renameRoom } from './api.ts';
 import { Glyph } from './Glyph.tsx';
@@ -14,12 +15,10 @@ function describeStatus({ turn, run, paused, status }: Room): string {
   return status === 'stopped' ? 'Detenida' : '';
 }
 
-const listFormat = new Intl.ListFormat('es-AR', { type: 'conjunction' });
-
 function describeParticipants(participants: Participant[]): string {
   const agents = participants.filter((participant) => participant.adapter !== 'human');
   return agents.length > 0
-    ? listFormat.format([...agents.map((agent) => agent.name), 'vos'])
+    ? displayFormats().list([...agents.map((agent) => agent.name), 'vos'])
     : 'Solo vos';
 }
 

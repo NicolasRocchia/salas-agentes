@@ -1,6 +1,5 @@
+import { displayFormats } from '../shared/formats.ts';
 import type { Room, Run } from '../shared/types.ts';
-
-const listFormat = new Intl.ListFormat('es-AR', { type: 'conjunction' });
 
 export interface OpenAsk {
   seq: number;
@@ -58,7 +57,7 @@ const describeRun = ({ requesterName }: Run): string => `${requesterName} pide p
 function describeAsks(asks: OpenAsk[]): string {
   return asks.length === 1
     ? `${asks[0]!.name} te pide: ${asks[0]!.text}`
-    : `${asks.length} pedidos: ${listFormat.format(asks.map(({ name }) => name))}`;
+    : `${asks.length} pedidos: ${displayFormats().list(asks.map(({ name }) => name))}`;
 }
 
 const describeRaises = (raises: OpenAsk[]): string =>

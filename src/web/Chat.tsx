@@ -1,9 +1,10 @@
 import { Fragment, useCallback, useEffect, useId, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
+import { displayFormats } from '../shared/formats.ts';
 import type { Room, RoomEvent, Via } from '../shared/types.ts';
 import { AddAgentDialog } from './AddAgent.tsx';
 import { attachmentUrl, retryTurn } from './api.ts';
 import { Composer } from './Composer.tsx';
-import { dateTimeFormat, daysOf, describeDay, timeFormat } from './days.ts';
+import { daysOf, describeDay } from './days.ts';
 import { keepMesaDraft, keepRaiseDrafts, readMesaDraft, readMessageDraft } from './draft.ts';
 import { describeFold, foldsOf, type Fold } from './folds.ts';
 import { MessageBody } from './MessageBody.tsx';
@@ -57,8 +58,6 @@ interface ChatProps {
   // null mientras no se puede cambiar de sala.
   onGoTo: (() => void) | null;
 }
-
-const listFormat = new Intl.ListFormat('es-AR', { type: 'conjunction' });
 
 export function Chat({ ref, room, events: allEvents, reviewing, pendingShown, sidebarButton, panelButton, greeting, onGreetingUsed, read, onRead, covered, onShowPending, onGoTo }: ChatProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -476,7 +475,7 @@ function ReceiptLine({ receipt, name, attached, hidden }: { receipt: Receipt; na
         className="receipt-line"
         aria-expanded={open}
         aria-controls={open ? detailId : undefined}
-        aria-label={`${who}: ${listFormat.format(parts)}`}
+        aria-label={`${who}: ${displayFormats().list(parts)}`}
         title={open ? 'Ocultar el detalle' : 'Ver qué archivos fueron y qué pidió'}
         onClick={() => setOpen(!open)}
       >
@@ -528,8 +527,8 @@ function EventItem({ event, notice, color, people, away, foldable, open, onOpen,
       <article className={`message${openRaise ? ' for-you' : ''}`} data-seq={event.seq} hidden={away}>
         <div className="message-author">
           <span style={{ color: color ?? undefined }}>{event.authorName}</span>
-          <time className="muted" dateTime={event.createdAt} title={dateTimeFormat.format(sentAt)}>
-            {timeFormat.format(sentAt)}
+          <time className="muted" dateTime={event.createdAt} title={displayFormats().dateTime(sentAt)}>
+            {displayFormats().time(sentAt)}
           </time>
           <span className={openRaise ? undefined : 'muted'}>propone para la mesa</span>
         </div>
@@ -566,8 +565,8 @@ function EventItem({ event, notice, color, people, away, foldable, open, onOpen,
     >
       <div className="message-author">
         <span style={{ color: color ?? undefined }}>{event.metasala?.voice ?? event.authorName}</span>
-        <time className="muted" dateTime={event.createdAt} title={dateTimeFormat.format(sentAt)}>
-          {timeFormat.format(sentAt)}
+        <time className="muted" dateTime={event.createdAt} title={displayFormats().dateTime(sentAt)}>
+          {displayFormats().time(sentAt)}
         </time>
         {event.metasala && inMetasala && event.metasala.own && <span className="muted">de esta sala</span>}
         {event.metasala && !inMetasala && <span className="muted">{event.metasala.own ? 'de esta sala, en la mesa' : 'en la mesa'}</span>}

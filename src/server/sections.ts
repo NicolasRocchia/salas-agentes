@@ -1,4 +1,5 @@
 import { RequestError } from './errors.ts';
+import { recordFormats } from '../shared/formats.ts';
 import { nameKey } from '../shared/names.ts';
 import { HEADING, parseSections, sectionKey, type Section } from '../shared/sections.ts';
 
@@ -16,7 +17,7 @@ export const normalizeText = (text: string) => text.replace(/^\uFEFF/, '').repla
 
 export function validateDocument(content: string): Section[] {
   if (content.length > MAX_DOCUMENT_CHARS) {
-    throw new RequestError(400, `El documento pasa el máximo de ${MAX_DOCUMENT_CHARS.toLocaleString('es-AR')} caracteres.`);
+    throw new RequestError(400, `El documento pasa el máximo de ${recordFormats.number(MAX_DOCUMENT_CHARS)} caracteres.`);
   }
   if (content.includes('\0')) throw new RequestError(400, 'El documento no es texto.');
   const { sections, unclosedFence } = parseSections(content);
