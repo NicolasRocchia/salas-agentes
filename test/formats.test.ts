@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { formatsFor, recordFormats } from '../src/shared/formats.ts';
+import { displayFormats, formatsFor, recordFormats } from '../src/shared/formats.ts';
+import { LANGUAGES, setLanguage } from '../src/shared/texts/index.ts';
 
 const moment = new Date(2026, 11, 21, 9, 5).getTime();
 
@@ -57,11 +58,27 @@ test('el plural elige la forma con las reglas del idioma, y none es el cero exac
   assert.equal(formatsFor('ru').plural(5, { one: 'один', other: 'остальные' }), 'остальные');
 });
 
-test('ningún otro archivo arma formatos ni nombra un idioma por su cuenta', () => {
+test('la pantalla sigue al idioma elegido sin cambiar de región', (t) => {
+  t.after(() => setLanguage('es'));
+  assert.equal(displayFormats(), recordFormats);
+  setLanguage('en');
+  assert.equal(displayFormats(), formatsFor('en', 'es-AR'));
+  assert.equal(recordFormats.day(moment), 'lunes 21 de diciembre');
+  setLanguage('es');
+  assert.equal(displayFormats(), recordFormats);
+});
+
+test('ningún otro archivo arma formatos, nombra un idioma ni cambia el de los formatos por su cuenta', () => {
   const src = join(import.meta.dirname, '..', 'src');
+  const names = new Set(Object.entries(LANGUAGES).flatMap(([language, { tag }]) => [language, tag]));
+  const named = new RegExp(`'(${[...names].join('|')})'`);
+  const list = 'shared/texts/index.ts';
   const own = readdirSync(src, { recursive: true, encoding: 'utf8' })
     .map((file) => file.replaceAll('\\', '/'))
     .filter((file) => /\.tsx?$/.test(file) && file !== 'shared/formats.ts')
-    .filter((file) => /\bIntl\.|\.toLocale\w*String\(|'es(-AR)?'/.test(readFileSync(join(src, file), 'utf8')));
-  assert.deepEqual(own, [], 'Los formatos que dependen del idioma se piden a src/shared/formats.ts.');
+    .filter((file) => {
+      const source = readFileSync(join(src, file), 'utf8');
+      return /\bIntl\.|\.toLocale\w*String\(/.test(source) || (file !== list && (named.test(source) || /\bsetDisplayLanguage\b/.test(source)));
+    });
+  assert.deepEqual(own, [], `Los formatos que dependen del idioma se piden a src/shared/formats.ts. Los idiomas se nombran solo en src/${list}, y el idioma se cambia con setLanguage.`);
 });

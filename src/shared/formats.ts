@@ -6,7 +6,7 @@ const DISPLAY_REGION = 'es-AR';
 // none es el cero exacto en cualquier idioma. No es zero, una categoría que solo algunos idiomas distinguen.
 export type PluralForms = { readonly other: string; readonly none?: string } & { readonly [Category in Intl.LDMLPluralRule]?: string };
 
-const languageOf = (tag: string): string => new Intl.Locale(tag).language;
+export const languageOf = (tag: string): string => new Intl.Locale(tag).language;
 
 // Lo que lleva palabras sale del idioma y lo que es solo números, de la región: elegir otro idioma no cambia el orden de día y mes.
 function build(language: string, region: string) {
@@ -59,5 +59,12 @@ export function formatsFor(language: string, region = language): Formats {
 
 export const recordFormats = formatsFor(RECORD_LOCALE);
 
-// La pantalla y el escritorio los piden cada vez que muestran algo: así el idioma se va a poder elegir sin tocar a quien los usa.
-export const displayFormats = (): Formats => formatsFor(RECORD_LOCALE, DISPLAY_REGION);
+let displayLanguage = RECORD_LOCALE;
+
+// Lo llama solo setLanguage, que cambia a la vez los textos: así no quedan en un idioma y los formatos en otro.
+export function setDisplayLanguage(language: string): void {
+  displayLanguage = language;
+}
+
+// La pantalla y el escritorio los piden cada vez que muestran algo: así siguen al idioma elegido sin tocar a quien los usa.
+export const displayFormats = (): Formats => formatsFor(displayLanguage, DISPLAY_REGION);
