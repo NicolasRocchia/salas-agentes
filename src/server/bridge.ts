@@ -1,8 +1,8 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 import { MESA_PROTOCOL } from '../shared/network.ts';
 import { MAX_NAME_CHARS } from './agents.ts';
-import { RequestError } from './errors.ts';
-import { CLIENT_ID_REUSED, withinLimit, type Rooms } from './rooms.ts';
+import { RequestError, type ErrorCode } from './errors.ts';
+import { withinLimit, type Rooms } from './rooms.ts';
 
 export interface UpMessage {
   seq: number;
@@ -249,7 +249,6 @@ interface BridgeOptions {
 
 // Por encima de lo que la entrada les deja mandar a todas las salas juntas: el atraso no se acumula.
 const LOWERS_PER_MINUTE = 40;
-const NOT_OWN = 'no es algo que esta sala haya mandado';
 
 class Gone extends Error {}
 
@@ -394,19 +393,19 @@ export class Bridge {
         clientId: `baja-${seq}`,
         outside: { voice, ...(asOwn ? { own: true } : direct && { direct: true }), ...(quiet && { quiet: true }) },
       });
-    const isAbout = (error: unknown, text: string) => error instanceof RequestError && error.message.includes(text);
+    const isAbout = (error: unknown, code: ErrorCode) => error instanceof RequestError && error.code === code;
     try {
       try {
         post(own);
       } catch (error) {
         // La sala decide si algo es el eco de lo propio. Si no lo reconoce, baja como texto de afuera.
         // Y si la app se cortó justo después de guardarlo así, al repetir ya figura con ese número.
-        if (!own || !(isAbout(error, NOT_OWN) || isAbout(error, CLIENT_ID_REUSED))) throw error;
+        if (!own || !(isAbout(error, 'not_own') || isAbout(error, 'client_id_reused'))) throw error;
         post(false);
       }
     } catch (error) {
       // Ese número ya bajó con otro contenido: reintentarlo no lo va a cambiar y frenaría todo lo que viene atrás.
-      if (!isAbout(error, CLIENT_ID_REUSED)) throw error;
+      if (!isAbout(error, 'client_id_reused')) throw error;
     }
   }
 

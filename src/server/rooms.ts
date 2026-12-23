@@ -106,7 +106,7 @@ interface NewMessage {
 const withAsk = <T extends { ask?: string }>(message: T): T =>
   message.ask === undefined ? message : { ...message, ask: normalizeAsk(message.ask) };
 
-export const CLIENT_ID_REUSED = 'Ese client_id ya se usó con otro mensaje.';
+const clientIdReused = () => new RequestError(409, 'Ese client_id ya se usó con otro mensaje.', 'client_id_reused');
 const CUT_NOTE = '\n\n(La app cortó este mensaje: era más largo de lo que entra en uno.)';
 const CUT_MENTION = /@[\p{L}\p{N}_-]*$/u;
 export const withinLimit = (body: string) =>
@@ -511,7 +511,7 @@ export class Rooms {
           && Boolean(previous.metasala?.own) === Boolean(own)
           && (own || previous.direct === Boolean(direct));
         if (previous.type !== 'message' || previous.body !== message.body || previous.blind !== Boolean(message.blind) || previous.ask !== (message.ask ?? null) || !sameImages || !sameOrigin) {
-          throw new RequestError(409, CLIENT_ID_REUSED);
+          throw clientIdReused();
         }
         return { event: previous, created: false };
       }
@@ -530,7 +530,7 @@ export class Rooms {
       }
       // Que algo es el eco de lo propio no se le cree al que lo dice: tiene que ser, palabra por palabra, algo que esta sala mandó y todavía no volvió.
       const echoed = claimed?.own ? this.#pendingRaise(room, message.body) : undefined;
-      if (claimed?.own && !echoed) throw new RequestError(409, NOT_OWN);
+      if (claimed?.own && !echoed) throw new RequestError(409, NOT_OWN, 'not_own');
       const fromAbove = claimed?.voice !== undefined || echoed !== undefined;
       const outside = fromAbove ? { ...(claimed?.voice !== undefined && { voice: claimed.voice }), ...(echoed && { echoOf: echoed.seq }) } : undefined;
       const direct = echoed ? echoed.raise!.request === null : Boolean(claimed?.direct);
@@ -1317,7 +1317,7 @@ export class Rooms {
         // Sin texto pide la propuesta tal cual, y eso no es lo que subió si la persona la ajustó.
         const otherText = sent.body === undefined ? previous.raise?.edited : previous.body !== sent.body.trim();
         if (previous.type !== 'raise' || previous.raise?.request !== (sent.request ?? null) || otherText) {
-          throw new RequestError(409, CLIENT_ID_REUSED);
+          throw clientIdReused();
         }
         return { event: previous, created: false };
       }

@@ -12,6 +12,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { createServer, type RequestListener } from 'node:http';
 import { once } from 'node:events';
 import { Bridge, RemoteUp, type Up, type UpMessage } from '../src/server/bridge.ts';
+import { RequestError } from '../src/server/errors.ts';
 import { Door } from '../src/server/door.ts';
 import { Metasalas } from '../src/server/metasalas.ts';
 import { MAX_MESSAGE_CHARS } from '../src/shared/types.ts';
@@ -349,6 +350,67 @@ test('una entrega que se repite después de un corte no traba lo que viene atrá
   above[0] = { ...above[0]!, body: 'El mismo número con otro texto' };
   await fromTheStart();
   assert.deepEqual(lowered(), [['Esto no lo mandó esta sala', false], ['Y esto sigue', false]]);
+});
+
+function setUpLowering(t: TestContext, above: UpMessage[]) {
+  const { rooms, agents, db } = openRooms(tempDir(t));
+  onEnd(t, () => db.close());
+  const room = rooms.create('Abajo');
+  const link = agents.createGuest('Metasala', room.id, true);
+  rooms.join(room.id, link.id);
+  const up: Up = {
+    join: async () => 0,
+    read: async (since) => ({ messages: above.filter(({ seq }) => seq > since), next: above.at(-1)!.seq, more: false }),
+    send: async () => {},
+    changed: (signal) => new Promise((resolve) => signal.addEventListener('abort', () => resolve(), { once: true })),
+    close() {},
+  };
+  const saved: number[] = [];
+  const bridge = () =>
+    new Bridge({ rooms, roomId: room.id, linkId: link.id, up, cursors: { lowered: 0, raised: 0 }, caughtUp: true, save: ({ lowered }) => saved.push(lowered), onGone: () => {}, retryMs: 10 });
+  const lowered = () => rooms.eventsSince(room.id, 0).filter(({ metasala }) => metasala).map(({ body, metasala }) => [body, metasala!.own]);
+  return { rooms, bridge, lowered, saved };
+}
+
+test('la mesa reconoce por el código lo que la sala rechaza, no por el texto del error', async (t) => {
+  const above: UpMessage[] = [
+    { seq: 5, voice: 'Otra-sala', own: true, body: 'Esto no lo mandó esta sala', direct: true },
+    { seq: 6, voice: 'Otra-sala', own: false, body: 'Y esto sigue', direct: true },
+  ];
+  const { rooms, bridge, lowered } = setUpLowering(t, above);
+  const post = rooms.postMessage.bind(rooms);
+  t.mock.method(rooms, 'postMessage', (...args: Parameters<typeof post>) => {
+    try {
+      return post(...args);
+    } catch (error) {
+      throw error instanceof RequestError ? new RequestError(error.statusCode, 'The same refusal, worded differently.', error.code) : error;
+    }
+  });
+  const fromTheStart = async () => {
+    const running = bridge();
+    running.start();
+    await until(() => running.problem === null);
+    running.stop();
+  };
+
+  await fromTheStart();
+  await fromTheStart();
+  above[0] = { ...above[0]!, body: 'El mismo número con otro texto' };
+  await fromTheStart();
+  assert.deepEqual(lowered(), [['Esto no lo mandó esta sala', false], ['Y esto sigue', false]]);
+});
+
+test('un rechazo sin código no pasa por una entrega repetida, aunque traiga las mismas frases', async (t) => {
+  const { rooms, bridge, lowered, saved } = setUpLowering(t, [{ seq: 5, voice: 'Otra-sala', own: true, body: 'Algo', direct: true }]);
+  t.mock.method(rooms, 'postMessage', () => {
+    throw new RequestError(409, 'Ese client_id ya se usó con otro mensaje. Eso no es algo que esta sala haya mandado a la mesa y esté esperando volver.');
+  });
+
+  const running = bridge();
+  running.start();
+  await until(() => running.problem?.startsWith('Lo que baja está esperando') === true);
+  running.stop();
+  assert.deepEqual([lowered(), saved.filter((cursor) => cursor >= 5)], [[], []]);
 });
 
 test('lo que responde la PC de la mesa se mide antes de usarlo', async (t) => {
