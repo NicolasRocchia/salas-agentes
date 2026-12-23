@@ -1,12 +1,13 @@
 import { ADAPTERS, type AdapterId } from '../shared/adapters.ts';
 import type { FirstRoom } from '../shared/types.ts';
 import type { Agents } from './agents.ts';
-import { RequestError } from './errors.ts';
+import { refusal, RequestError, type ErrorCode } from './errors.ts';
 import type { Moderator } from './moderator.ts';
 import type { Rooms } from './rooms.ts';
 
 const MAX_AGE = 10 * 60_000;
 const MAX_ATTEMPTS = 256;
+const LOGGED_OUT = { 'claude-code': 'claude_code_logged_out', codex: 'codex_logged_out' } as const satisfies Record<AdapterId, ErrorCode>;
 
 interface Attempt {
   signature: string;
@@ -21,10 +22,10 @@ export function createFirstRoom(agents: Agents, rooms: Rooms, moderator: Moderat
   const attempts = new Map<string, Attempt>();
 
   const create = async (name: string, adapter: AdapterId) => {
-    const { label, agentName, initialModel, login } = ADAPTERS[adapter];
+    const { agentName, initialModel } = ADAPTERS[adapter];
     const status = await moderator.describeAdapter(adapter, false);
     if (!status.ok) throw new RequestError(409, status.problem);
-    if (status.loggedIn === false) throw new RequestError(409, `Falta iniciar sesión en ${label}: ${login}.`);
+    if (status.loggedIn === false) throw refusal(409, LOGGED_OUT[adapter]);
     if (moderator.closing) throw new RequestError(409, 'Salas se está cerrando.');
     let agentId = '';
     const room = rooms.create(name, () => (agentId = agents.insertManaged(agentName, adapter, initialModel).id));

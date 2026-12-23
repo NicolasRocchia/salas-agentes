@@ -26,7 +26,8 @@ class Probe extends FakeAdapter {
 
 async function setup(t: TestContext) {
   const probe = new Probe();
-  const started = await startApp(t, [], [probe]);
+  const codex = new Probe('codex');
+  const started = await startApp(t, [], [probe, codex]);
   const post = async (payload: Json) => {
     const response = await fetch(`${started.origin}/api/first-room`, {
       method: 'POST',
@@ -38,7 +39,7 @@ async function setup(t: TestContext) {
   const agentNames = () =>
     (started.db.prepare(`SELECT name FROM agents WHERE adapter NOT IN ('human', 'system') ORDER BY name`).all() as Json[])
       .map(({ name }) => name);
-  return { ...started, probe, post, agentNames };
+  return { ...started, probe, codex, post, agentNames };
 }
 
 const attempt = (changes: Json = {}) => ({ clientId: randomUUID(), name: 'Primera sala', adapter: 'claude-code', ...changes });
@@ -60,6 +61,22 @@ test('la primera sala nace con el agente adentro y no arranca ningún turno', as
   await until(() => tab.events().length === 2);
   assert.deepEqual(tab.events().map(({ type }) => type), ['join', 'join']);
   assert.equal(probe.turns.length, 0);
+});
+
+test('a un programa sin la sesión iniciada le corresponde su propio aviso, con su código', async (t) => {
+  const { rooms, probe, codex, post } = await setup(t);
+  probe.session = false;
+  codex.session = false;
+
+  assert.deepEqual(await post(attempt()), {
+    status: 409,
+    body: { message: 'Falta iniciar sesión en Claude Code: abrí una terminal, corré "claude" y usá /login.', code: 'claude_code_logged_out' },
+  });
+  assert.deepEqual(await post(attempt({ adapter: 'codex' })), {
+    status: 409,
+    body: { message: 'Falta iniciar sesión en Codex: abrí una terminal y corré "codex login".', code: 'codex_logged_out' },
+  });
+  assert.equal(rooms.list().length, 0);
 });
 
 test('repetir el mismo intento devuelve la misma sala, también si llegan a la vez', async (t) => {

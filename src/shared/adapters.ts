@@ -10,7 +10,6 @@ export interface AdapterInfo {
   install: string;
   npmInstall?: string;
   guide: string;
-  login: string;
 }
 
 export const ADAPTERS = {
@@ -23,7 +22,6 @@ export const ADAPTERS = {
     initialModel: 'sonnet',
     install: 'irm https://claude.ai/install.ps1 | iex',
     guide: 'https://code.claude.com/docs/en/setup',
-    login: 'abrí una terminal, corré "claude" y usá /login',
   },
   codex: {
     label: 'Codex',
@@ -33,7 +31,6 @@ export const ADAPTERS = {
     install: 'powershell -ExecutionPolicy ByPass -c "irm https://chatgpt.com/codex/install.ps1 | iex"',
     npmInstall: 'npm install -g @openai/codex',
     guide: 'https://developers.openai.com/codex/cli',
-    login: 'abrí una terminal y corré "codex login"',
   },
 } satisfies Record<string, AdapterInfo>;
 
