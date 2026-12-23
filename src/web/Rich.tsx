@@ -1,6 +1,11 @@
-import { Fragment, type ReactElement } from 'react';
+import { Fragment, type ReactElement, type ReactNode } from 'react';
 import type { Part } from '../shared/texts/write.ts';
 
-export function Rich({ parts }: { parts: readonly Part<ReactElement>[] }) {
-  return parts.map(({ key, part }) => <Fragment key={key}>{part}</Fragment>);
+interface RichProps {
+  parts: readonly Part<ReactElement>[];
+  text?: (said: string) => ReactNode;
+}
+
+export function Rich({ parts, text = (said) => said }: RichProps) {
+  return parts.map(({ key, part }) => <Fragment key={key}>{typeof part === 'string' ? text(part) : part}</Fragment>);
 }

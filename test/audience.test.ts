@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { setLanguage } from '../src/shared/texts/index.ts';
 import type { ExternalPresence, Participant } from '../src/shared/types.ts';
 import { describeChip, describeQuiet, describeRecipients } from '../src/web/audience.ts';
 import { describePresence } from '../src/web/presence.ts';
@@ -74,4 +75,23 @@ test('cada nombre explica por qué le das la palabra', () => {
   assert.equal(said({ blind: true, anyMentioned: true }, 'all'), 'Darle la palabra a Ana. También podés escribir @Ana');
   assert.equal(said({ blind: true, agent: { name: 'DM', adapter: 'external', muted: false } }), 'A ciegas responden solo los agentes de la app');
   assert.equal(said({ agent: { name: 'Ana', adapter: 'codex', muted: true } }, 'all'), 'Ana está en silencio');
+});
+
+test('en inglés dice lo mismo, con las palabras del glosario', (t) => {
+  t.after(() => setLanguage('es'));
+  setLanguage('en');
+  const away = { waiting: false, lastContactAt: null };
+  const [vigia, dm] = [agent('Vigia', away), agent('DM', away)];
+  const muted = (one: Participant) => ({ ...one, muted: true });
+  const quiet = (all: Participant[], called: Participant[] = []) => describeQuiet(all, called.map(({ id }) => id), called.map(({ id }) => id), NOW);
+  assert.equal(quiet([vigia, dm], [vigia]), "Vigia isn't listening. If it doesn't answer, ask it in its chat to read the room again.");
+  assert.equal(quiet([vigia, dm], [vigia, dm]), "Vigia and DM aren't listening. If they don't answer, ask them in their chats to read the room again.");
+  assert.equal(quiet([vigia, dm]), 'No agents will answer this message. Click a name to give it the floor.');
+  assert.equal(quiet([muted(vigia)]), 'No agents will answer this message: Vigia is muted.');
+  assert.equal(quiet([muted(vigia), muted(dm)]), "No agents will answer this message: they're all muted.");
+  assert.equal(describeRecipients(['Ana']), "You're giving the floor to Ana");
+  assert.equal(describeRecipients(['Ana', 'Beto', 'Eva', 'Dora']), "You're giving the floor to Ana, Beto, and 2 more");
+  const rules = { responders: 'all', maxAgentMessagesPerRound: 6, unlimited: false, metasalaLiftsLimit: false } as const;
+  const chip = describeChip({ room: { rules }, agent: { name: 'Ana', adapter: 'codex', muted: false }, mentioned: false, blind: false, anyMentioned: false });
+  assert.equal(chip, "All agents answer under this room's rules");
 });

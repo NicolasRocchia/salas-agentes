@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, 
 import { ADAPTERS } from '../shared/adapters.ts';
 import { displayFormats } from '../shared/formats.ts';
 import { mentionedIds, newMentions, recipientsOf } from '../shared/recipients.ts';
+import type { Texts } from '../shared/texts/index.ts';
 import { MAX_MESSAGE_CHARS, type Participant, type Room } from '../shared/types.ts';
 import { chipOf } from './agentState.ts';
 import { postMessage, uploadImage } from './api.ts';
@@ -11,6 +12,7 @@ import { Completions } from './Completions.tsx';
 import { Dot } from './Glyph.tsx';
 import { messageKey } from './draft.ts';
 import { prepare, type Prepared } from './prepared.ts';
+import { Rich } from './Rich.tsx';
 import { useNow } from './useNow.ts';
 import { useProblem } from './useProblem.ts';
 import { useTexts } from './useTexts.ts';
@@ -18,7 +20,6 @@ import { useTexts } from './useTexts.ts';
 const MAX_IMAGES = 4;
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 const IMAGE_TYPES = 'image/png,image/jpeg,image/webp,image/gif';
-const BLIND_HELP = 'Responden sin ver lo que contestan los demás: los que menciones o, si no mencionás a nadie, todos.';
 
 interface PendingImage {
   key: string;
@@ -28,13 +29,12 @@ interface PendingImage {
 
 const COMPLETIONS_ID = 'completions';
 
-
-function whyNotBlind({ turn, queue, status, run, participants }: Room): string | null {
-  if (turn || (queue.length > 0 && status !== 'limit')) return queue.length > 0 ? 'hay turnos sin terminar' : 'hay un turno en curso';
-  if (run?.state === 'running') return 'hay una corrida en curso';
+function whyNotBlind({ turn, queue, status, run, participants }: Room): keyof Texts['composer']['blindReasons'] | null {
+  if (turn || (queue.length > 0 && status !== 'limit')) return queue.length > 0 ? 'turnsLeft' : 'turn';
+  if (run?.state === 'running') return 'run';
   const launched = participants.filter(({ adapter }) => Object.hasOwn(ADAPTERS, adapter));
-  if (launched.length < 2) return 'hacen falta 2 agentes de la app';
-  return launched.filter(({ muted }) => !muted).length < 2 ? 'hacen falta 2 agentes de la app sin silenciar' : null;
+  if (launched.length < 2) return 'fewAgents';
+  return launched.filter(({ muted }) => !muted).length < 2 ? 'fewUnmuted' : null;
 }
 
 interface ComposerProps {
@@ -57,7 +57,7 @@ export function Composer({ room, compact, prepared, onPreparedUsed, greeting, on
     onGreetingUsed();
   }, []);
   const [sending, setSending] = useState(false);
-  const t = useTexts().problems;
+  const { composer: t, keys, problems } = useTexts();
   const [problem, setProblem] = useProblem();
   const [blind, setBlind] = useState(false);
   const [images, setImages] = useState<PendingImage[]>([]);
@@ -122,6 +122,7 @@ export function Composer({ room, compact, prepared, onPreparedUsed, greeting, on
   };
   const caretRef = useRef<number | null>(null);
   const unavailable = whyNotBlind(room);
+  const reason = unavailable && t.blindReasons[unavailable];
   const recipients = recipientsOf(room, draft, blind);
   const mentioned = mentionedIds(room.participants, draft);
   const agents = room.participants.filter(({ adapter, convenes }) => adapter !== 'human' && !convenes);
@@ -137,8 +138,9 @@ export function Composer({ room, compact, prepared, onPreparedUsed, greeting, on
   const chosen = completion ? Math.min(choice, completion.options.length - 1) : 0;
   const now = useNow();
   // Debajo de las opciones, en su propio renglón: así el campo no salta al empezar y al terminar cada turno.
-  const blindNote = blind ? 'A ciegas: responden sin ver lo que contestan los demás.' : unavailable && `A ciegas no está disponible: ${unavailable}.`;
+  const blindNote = blind ? t.blindOn : reason && t.blindOff({ reason });
   const quiet = draft.trim() === '' && images.length === 0 ? null : describeQuiet(room.participants, recipients, mentioned, now);
+  const enter = <kbd>{keys.enter}</kbd>;
 
   const moveCaret = (position: number | null) => {
     if (position === caret) return;
@@ -255,6 +257,29 @@ export function Composer({ room, compact, prepared, onPreparedUsed, greeting, on
     if (!event.repeat) void send();
   };
 
+  const chips = agents.map((agent) => {
+    const { id, name, color } = agent;
+    const isMentioned = mentioned.includes(id);
+    const isCalled = recipients.includes(id);
+    return (
+      <button
+        key={id}
+        type="button"
+        className={isCalled ? 'chip on' : 'chip'}
+        style={color ? { ['--agent' as string]: color } : undefined}
+        disabled={sending}
+        aria-pressed={isMentioned}
+        title={describeChip({ room, agent, mentioned: isMentioned, blind, anyMentioned: agents.some((other) => mentioned.includes(other.id)) })}
+        aria-label={isCalled ? t.mentionCalling({ name }) : t.mention({ name })}
+        onClick={() => mention(name)}
+      >
+        <Dot state={chipOf(room, agent).dot === 'away' ? 'away' : 'on'} color={color} />
+        {name}
+        {isCalled && <span aria-hidden="true">✓</span>}
+      </button>
+    );
+  });
+
   return (
     <form
       className="composer"
@@ -267,13 +292,13 @@ export function Composer({ room, compact, prepared, onPreparedUsed, greeting, on
       }}
       onDrop={onDrop}
     >
-      <label htmlFor="message" className="sr-only">Tu mensaje</label>
+      <label htmlFor="message" className="sr-only">{t.label}</label>
       {images.length > 0 && (
-        <ul className="composer-images" aria-label="Imágenes para enviar">
+        <ul className="composer-images" aria-label={t.images}>
           {images.map(({ key, preview, id }) => (
             <li key={key} className={id === null ? 'uploading' : undefined}>
-              <img src={preview} alt={id === null ? 'Subiendo imagen' : 'Imagen para enviar'} />
-              <button type="button" className="small" disabled={sending} aria-label="Quitar imagen" onClick={() => removeImage(key)}>
+              <img src={preview} alt={id === null ? t.imageUploading : t.imageReady} />
+              <button type="button" className="small" disabled={sending} aria-label={t.removeImage} onClick={() => removeImage(key)}>
                 ×
               </button>
             </li>
@@ -288,7 +313,7 @@ export function Composer({ room, compact, prepared, onPreparedUsed, greeting, on
           autoFocus={agents.length > 0}
           rows={1}
           maxLength={MAX_MESSAGE_CHARS}
-          placeholder="Escribí a la sala…"
+          placeholder={t.placeholder}
           value={draft}
           readOnly={sending}
           aria-autocomplete="list"
@@ -323,41 +348,22 @@ export function Composer({ room, compact, prepared, onPreparedUsed, greeting, on
         {inWords && <p className="audience" role="status" title={displayFormats().list(called)}>{describeRecipients(called)}</p>}
         {agents.length > 0 && !inWords && (
           <div className="audience">
-            <span role="status">{recipients.length > 0 ? 'Le das la palabra a' : 'Darle la palabra a'}</span>
-            {agents.map((agent) => {
-              const { id, name, color } = agent;
-              const isMentioned = mentioned.includes(id);
-              const isCalled = recipients.includes(id);
-              return (
-                <button
-                  key={id}
-                  type="button"
-                  className={isCalled ? 'chip on' : 'chip'}
-                  style={color ? { ['--agent' as string]: color } : undefined}
-                  disabled={sending}
-                  aria-pressed={isMentioned}
-                  title={describeChip({ room, agent, mentioned: isMentioned, blind, anyMentioned: agents.some((other) => mentioned.includes(other.id)) })}
-                  aria-label={`Mencionar a ${name}${isCalled ? ', le das la palabra' : ''}`}
-                  onClick={() => mention(name)}
-                >
-                  <Dot state={chipOf(room, agent).dot === 'away' ? 'away' : 'on'} color={color} />
-                  {name}
-                  {isCalled && <span aria-hidden="true">✓</span>}
-                </button>
-              );
-            })}
+            <Rich
+              parts={(recipients.length > 0 ? t.calling : t.call).parts({ agents: <>{chips}</> })}
+              text={(said) => <span role="status">{said}</span>}
+            />
           </div>
         )}
         {(!compact || blind) && (
-          <label className={unavailable !== null && !blind ? 'chip blind off' : 'chip blind'} title={BLIND_HELP}>
+          <label className={unavailable !== null && !blind ? 'chip blind off' : 'chip blind'} title={t.blindHelp}>
             <input
               type="checkbox"
               checked={blind}
               disabled={sending || (unavailable !== null && !blind)}
-              aria-description={unavailable ? `${BLIND_HELP} No está disponible: ${unavailable}.` : BLIND_HELP}
+              aria-description={reason ? t.blindHelpOff({ help: t.blindHelp, reason }) : t.blindHelp}
               onChange={(event) => setBlind(event.target.checked)}
             />
-            A ciegas
+            {t.blind}
           </label>
         )}
         <div className="composer-actions">
@@ -365,29 +371,29 @@ export function Composer({ room, compact, prepared, onPreparedUsed, greeting, on
             type="button"
             className="plain"
             disabled={sending || images.length >= MAX_IMAGES}
-            title={`Adjuntar imágenes PNG, JPEG, WEBP o GIF, hasta ${MAX_IMAGES} de 5 MB. También podés pegarlas o arrastrarlas.`}
+            title={t.attachTitle({ count: MAX_IMAGES })}
             onClick={() => fileRef.current?.click()}
           >
-            Imagen
+            {t.attach}
           </button>
           <button
             type="submit"
             className="primary"
             disabled={!canSend}
-            title={uploading ? 'Esperá a que terminen de subir las imágenes' : 'Enter envía. Shift+Enter agrega una línea.'}
+            title={uploading ? t.waitUploads : t.sendTitle}
           >
-            Enviar
+            {t.send}
           </button>
         </div>
       </div>
       {!compact && (
         <p className="hint">
           <span>{blindNote}</span>
-          <span className="keys"><kbd>Enter</kbd> envía · <kbd>Shift</kbd> <kbd>Enter</kbd> agrega una línea</span>
+          <span className="keys"><Rich parts={t.sendKeys.parts({ enter })} /> · <Rich parts={t.lineKeys.parts({ shift: <kbd>{keys.shift}</kbd>, enter })} /></span>
         </p>
       )}
       {quiet && <p className="muted quiet-agents" role="status">{quiet}</p>}
-      {problem && <p className="error" role="alert">{t.textKept({ problem })}</p>}
+      {problem && <p className="error" role="alert">{problems.textKept({ problem })}</p>}
     </form>
   );
 }

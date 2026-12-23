@@ -34,3 +34,17 @@ export async function mount(t: TestContext, node: ReactNode) {
 }
 
 export const settled = () => act(() => new Promise<void>((resolve) => setTimeout(resolve)));
+
+const SPOKEN = ['aria-label', 'aria-description', 'title', 'alt', 'placeholder'];
+
+export function readable(root: Element): string[] {
+  const own = SPOKEN.flatMap((name) => root.getAttribute(name) || []);
+  // React copia al contenido del campo lo que escribió la persona: eso no lo dice la app.
+  if (root.tagName === 'TEXTAREA') return own;
+  const below = [...root.childNodes].flatMap((node) => {
+    if (node.nodeType === window.Node.ELEMENT_NODE) return readable(node as Element);
+    const text = node.nodeType === window.Node.TEXT_NODE ? node.textContent!.trim() : '';
+    return text ? [text] : [];
+  });
+  return [...own, ...below];
+}

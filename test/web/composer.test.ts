@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
 import { act, createElement } from 'react';
+import type { Language } from '../../src/shared/texts/index.ts';
 import type { Room } from '../../src/shared/types.ts';
-import { mount, settled, web } from './mount.ts';
+import { mount, readable, settled, shared, web } from './mount.ts';
 
 const { Composer } = await web<typeof import('../../src/web/Composer.tsx')>('Composer.tsx');
+const { setLanguage } = await shared<typeof import('../../src/shared/texts/index.ts')>('texts/index.ts');
 
 const room = {
   id: 'sala',
@@ -49,11 +51,11 @@ const stillArriving = (signal: AbortSignal, status: number) =>
 
 const stored = (id: string) => Response.json({ id, mime: 'image/png', bytes: 1 }, { status: 201 });
 
-async function composerWith(t: TestContext, names: string[]) {
+async function composerWith(t: TestContext, names: string[], inRoom = room, compact = false) {
   const uploads = network(t);
   const mounted = await mount(
     t,
-    createElement(Composer, { room, compact: false, prepared: [], onPreparedUsed() {}, greeting: null, onGreetingUsed() {}, onSend() {} }),
+    createElement(Composer, { room: inRoom, compact, prepared: [], onPreparedUsed() {}, greeting: null, onGreetingUsed() {}, onSend() {} }),
   );
   const { container } = mounted;
   const input = container.querySelector<HTMLInputElement>('input[type="file"]')!;
@@ -156,4 +158,130 @@ test('al salir de la sala se cortan las subidas en curso', async (t) => {
   const { unmount, uploads } = await composerWith(t, ['a.png', 'b.png']);
   await unmount();
   assert.deepEqual(uploads.map(({ signal }) => signal.aborted), [true, true]);
+});
+
+const agent = (name: string, over: object = {}) => ({ id: name, name, adapter: 'codex', model: null, color: null, muted: false, role: null, ...over });
+const notListening = { adapter: 'external', presence: { waiting: false, lastContactAt: null } };
+const roomWith = (...agents: object[]) => ({ ...room, participants: [...room.participants, ...agents] }) as unknown as Room;
+
+async function writing(t: TestContext, inRoom: Room, draft: string, names: string[] = [], compact = false) {
+  t.after(() => {
+    localStorage.clear();
+    return act(() => setLanguage('es'));
+  });
+  const composer = await composerWith(t, names, inRoom, compact);
+  const field = composer.container.querySelector('textarea')!;
+  // Con el setter original y no con field.value: React anota lo que se pone por ahí y no vería el cambio.
+  await act(() => {
+    Object.getOwnPropertyDescriptor(Object.getPrototypeOf(field), 'value')!.set!.call(field, draft);
+    field.dispatchEvent(new window.Event('input', { bubbles: true }));
+  });
+  return {
+    ...composer,
+    field,
+    read: (selector: string) => readable(composer.container.querySelector(selector)!),
+    speak: (language: Language) => act(() => setLanguage(language)),
+  };
+}
+
+test('el campo cambia de idioma sin perder lo escrito ni las imágenes', async (t) => {
+  const crowded = roomWith(agent('Ana'), agent('Beto', { muted: true }), agent('DM', notListening));
+  const { container, field, uploads, speak } = await writing(t, crowded, 'Che @DM, mirá esto', ['a.png', 'b.png']);
+  uploads[0]!.answer(stored('a'));
+  await settled();
+  const inSpanish = [
+    'Tu mensaje',
+    ...['Imágenes para enviar', 'Imagen para enviar', 'Quitar imagen', '×', 'Subiendo imagen', 'Quitar imagen', '×'],
+    'Escribí a la sala…',
+    'Le das la palabra a',
+    ...['Mencionar a Ana', 'Darle la palabra a Ana. También podés escribir @Ana', 'Ana'],
+    ...['Mencionar a Beto', 'Beto está en silencio', 'Beto'],
+    ...['Mencionar a DM, le das la palabra', 'Ya le das la palabra. Para quitarla, borrá su @', 'DM', '✓'],
+    'Responden sin ver lo que contestan los demás: los que menciones o, si no mencionás a nadie, todos.',
+    'Responden sin ver lo que contestan los demás: los que menciones o, si no mencionás a nadie, todos. No está disponible: hacen falta 2 agentes de la app sin silenciar.',
+    'A ciegas',
+    ...['Adjuntar imágenes PNG, JPEG, WEBP o GIF, hasta 4 de 5 MB. También podés pegarlas o arrastrarlas.', 'Imagen'],
+    ...['Esperá a que terminen de subir las imágenes', 'Enviar'],
+    'A ciegas no está disponible: hacen falta 2 agentes de la app sin silenciar.',
+    ...['Enter', 'envía', '·', 'Shift', 'Enter', 'agrega una línea'],
+    'DM no está escuchando. Si no contesta, pedile en su chat que vuelva a leer la sala.',
+  ];
+  // El inventario no mira los espacios entre un texto y un elemento: en las teclas se comparan aparte.
+  const keys = () => container.querySelector('.keys')!.textContent;
+  assert.deepEqual(readable(container), inSpanish);
+  assert.equal(keys(), 'Enter envía · Shift Enter agrega una línea');
+
+  await speak('en');
+  assert.deepEqual(readable(container), [
+    'Your message',
+    ...['Images to send', 'Image to send', 'Remove image', '×', 'Uploading image', 'Remove image', '×'],
+    'Write to the room…',
+    "You're giving the floor to",
+    ...['Mention Ana', 'Give the floor to Ana. You can also type @Ana', 'Ana'],
+    ...['Mention Beto', 'Beto is muted', 'Beto'],
+    ...["Mention DM. You're giving it the floor.", "You're already giving it the floor. To take it back, delete its @mention", 'DM', '✓'],
+    "Agents answer without seeing each other's replies: the ones you mention or, if you mention nobody, all of them.",
+    "Agents answer without seeing each other's replies: the ones you mention or, if you mention nobody, all of them. It isn't available: at least 2 unmuted agents launched by the app are required.",
+    'Blind',
+    ...['Attach PNG, JPEG, WEBP or GIF images: up to 4, 5 MB each. You can also paste or drag them in.', 'Image'],
+    ...['Wait for the images to finish uploading', 'Send'],
+    "Blind isn't available: at least 2 unmuted agents launched by the app are required.",
+    ...['Enter', 'sends', '·', 'Shift', 'Enter', 'adds a line'],
+    "DM isn't listening. If it doesn't answer, ask it in its chat to read the room again.",
+  ]);
+  assert.equal(keys(), 'Enter sends · Shift Enter adds a line');
+  assert.equal(field.value, 'Che @DM, mirá esto');
+
+  await speak('es');
+  assert.deepEqual(readable(container), inSpanish);
+  assert.equal(keys(), 'Enter envía · Shift Enter agrega una línea');
+  assert.equal(field.value, 'Che @DM, mirá esto');
+});
+
+test('la lista de agentes abierta también cambia de idioma', async (t) => {
+  const { field, read, speak } = await writing(t, roomWith(agent('Ana'), agent('Beto', { muted: true })), 'Che @');
+  assert.deepEqual(read('[role="listbox"]'), ['Agentes', 'Ana', 'Beto', 'en silencio']);
+  assert.deepEqual(read('[type="submit"]'), ['Enter envía. Shift+Enter agrega una línea.', 'Enviar']);
+
+  await speak('en');
+  assert.deepEqual(read('[role="listbox"]'), ['Agents', 'Ana', 'Beto', 'muted']);
+  assert.deepEqual(read('[type="submit"]'), ['Enter sends. Shift+Enter adds a line.', 'Send']);
+  assert.equal(field.value, 'Che @');
+});
+
+test('a ciegas se explica en el idioma de la pantalla', async (t) => {
+  const { container, read, speak } = await writing(t, roomWith(agent('Ana'), agent('Beto'), agent('DM', notListening)), 'Che');
+  const help = 'Responden sin ver lo que contestan los demás: los que menciones o, si no mencionás a nadie, todos.';
+  assert.deepEqual(read('.chip.blind'), [help, help, 'A ciegas']);
+  assert.deepEqual(read('.hint span'), []);
+
+  await act(() => container.querySelector<HTMLInputElement>('.chip.blind input')!.click());
+  assert.deepEqual(read('.audience'), [
+    'Le das la palabra a',
+    ...['Mencionar a Ana, le das la palabra', 'A ciegas responden todos los agentes de la app', 'Ana', '✓'],
+    ...['Mencionar a Beto, le das la palabra', 'A ciegas responden todos los agentes de la app', 'Beto', '✓'],
+    ...['Mencionar a DM', 'A ciegas responden solo los agentes de la app', 'DM'],
+  ]);
+  assert.deepEqual(read('.hint span'), ['A ciegas: responden sin ver lo que contestan los demás.']);
+
+  await speak('en');
+  assert.deepEqual(read('.audience'), [
+    "You're giving the floor to",
+    ...["Mention Ana. You're giving it the floor.", 'In a blind round, all agents launched by the app answer', 'Ana', '✓'],
+    ...["Mention Beto. You're giving it the floor.", 'In a blind round, all agents launched by the app answer', 'Beto', '✓'],
+    ...['Mention DM', 'In a blind round, only agents launched by the app answer', 'DM'],
+  ]);
+  assert.deepEqual(read('.hint span'), ["Blind: agents answer without seeing each other's replies."]);
+});
+
+test('en poco lugar, el resumen de a quién le das la palabra también cambia de idioma', async (t) => {
+  const everyone = { ...roomWith(agent('Ana'), agent('Beto'), agent('Caro'), agent('Dora')), rules: { ...room.rules, responders: 'all' } } as unknown as Room;
+  const { read, speak } = await writing(t, everyone, 'Che', [], true);
+  assert.deepEqual(read('.audience'), ['Ana, Beto, Caro y Dora', 'Le das la palabra a Ana, Beto y 2 más']);
+
+  await speak('en');
+  assert.deepEqual(read('.audience'), ['Ana, Beto, Caro, and Dora', "You're giving the floor to Ana, Beto, and 2 more"]);
+
+  await speak('es');
+  assert.deepEqual(read('.audience'), ['Ana, Beto, Caro y Dora', 'Le das la palabra a Ana, Beto y 2 más']);
 });
