@@ -10,6 +10,8 @@ const globals = {
   location: window.location,
   localStorage: window.localStorage,
   HTMLElement: window.HTMLElement,
+  HTMLTextAreaElement: window.HTMLTextAreaElement,
+  MutationObserver: window.MutationObserver,
   IS_REACT_ACT_ENVIRONMENT: true,
 };
 for (const [name, value] of Object.entries(globals)) Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
