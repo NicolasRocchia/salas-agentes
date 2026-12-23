@@ -1,3 +1,4 @@
+import { texts } from '../shared/texts/index.ts';
 import type { Room } from '../shared/types.ts';
 import type { Unread } from './unread.ts';
 import { rowSummary } from './yourTurn.ts';
@@ -25,5 +26,4 @@ export function nextWaiting(rooms: Listed[], activeId: string | undefined): stri
   return waitingRooms(after)[0]?.id ?? null;
 }
 
-export const describeInbox = (count: number): string =>
-  count === 0 ? 'Nada te espera' : `Te toca en ${count === 1 ? '1 sala' : `${count} salas`}`;
+export const describeInbox = (count: number): string => texts().rooms.inbox({ count });

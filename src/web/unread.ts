@@ -2,8 +2,6 @@ import type { Room, RoomEvent } from '../shared/types.ts';
 
 export type Unread = 'mention' | 'new';
 
-export const UNREAD_LABEL: Record<Unread, string> = { mention: 'Te escribieron', new: 'Nuevo' };
-
 export function unreadOf({ lastMessageSeq, lastMentionSeq }: Pick<Room, 'lastMessageSeq' | 'lastMentionSeq'>, read: number | undefined): Unread | null {
   if (read === undefined) return null;
   if (lastMentionSeq > read) return 'mention';

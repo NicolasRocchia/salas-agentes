@@ -82,6 +82,16 @@ const MOVED = [
   'src/web/Composer.tsx',
   'src/web/Completions.tsx',
   'src/web/audience.ts',
+  'src/web/RoomList.tsx',
+  'src/web/RoomRow.tsx',
+  'src/web/NameForm.tsx',
+  'src/web/inbox.ts',
+  'src/web/unread.ts',
+  'src/web/GoToRoom.tsx',
+  'src/web/goToRoom.ts',
+  'src/web/yourTurn.ts',
+  'src/web/YourTurnBar.tsx',
+  'src/web/UpdateNotice.tsx',
 ];
 const read = (path: string) => readFileSync(join(import.meta.dirname, '..', path), 'utf8');
 

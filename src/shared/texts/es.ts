@@ -70,6 +70,7 @@ export const es = {
   keys: {
     enter: 'Enter',
     shift: 'Shift',
+    ctrl: 'Ctrl',
   },
   composer: {
     oneImageTooLarge: 'Una imagen pasa de 5 MB.',
@@ -127,6 +128,75 @@ export const es = {
       one: '{names} no está escuchando. Si no contesta, pedile en su chat que vuelva a leer la sala.',
       other: '{names} no están escuchando. Si no contestan, pediles en sus chats que vuelvan a leer la sala.',
     },
+  },
+  actions: {
+    save: 'Guardar',
+    cancel: 'Cancelar',
+    close: 'Cerrar',
+    create: 'Crear',
+  },
+  rooms: {
+    title: 'Salas',
+    new: 'Nueva',
+    newRoom: 'Nueva sala',
+    name: 'Nombre de la sala',
+    createFailed: 'No se pudo crear la sala. Probá de nuevo.',
+    // {ctrl}+{key} es el atajo de teclado.
+    nextWaiting: 'Abre la próxima sala que te espera. {ctrl}+{key}',
+    inbox: { none: 'Nada te espera', one: 'Te toca en {count} sala', other: 'Te toca en {count} salas' },
+    yourName: 'Tu nombre: {name}',
+    yourNameHelp: 'Tu nombre en las salas. Los agentes te mencionan con @ y este nombre.',
+    renameYou: 'Cambiar tu nombre',
+    poweredBy: 'Powered by {company}',
+    // Terminan en punto: en la lista les sigue quiénes están en la sala.
+    state: {
+      running: 'En curso.',
+      paused: 'En pausa.',
+      limit: 'En el tope.',
+      stopped: 'Detenida.',
+    },
+    onlyYou: 'Solo vos',
+    // Cierra la lista de quiénes están en la sala, después de los nombres de los agentes.
+    you: 'vos',
+    // {summary} junta con « · » las frases de yourTurn.counts que correspondan.
+    yourTurn: 'Te toca a vos: {summary}',
+    unread: { mention: 'Te escribieron', new: 'Nuevo' },
+    options: 'Opciones',
+    optionsOf: 'Opciones de {name}',
+    rename: 'Cambiar nombre',
+  },
+  goToRoom: {
+    title: 'Ir a una sala',
+    search: 'Buscar por nombre',
+    thisRoom: '(esta sala)',
+    found: { none: 'No hay salas con ese nombre', one: '{count} sala', other: '{count} salas' },
+  },
+  update: {
+    // {download} es el enlace, que dice lo de download.
+    available: 'Hay una versión nueva: {version}. {download}',
+    download: 'Descargar',
+    help: 'Se abre en tu navegador. Para instalarla vas a tener que cerrar Salas. Tus salas se conservan.',
+  },
+  yourTurn: {
+    title: 'Te toca a vos',
+    open: 'Ver',
+    // En lugar del nombre de un agente que ya no está en la sala.
+    someAgent: 'Un agente',
+    counts: {
+      permits: { one: '{count}\u00a0permiso', other: '{count}\u00a0permisos' },
+      asks: { one: '{count}\u00a0pedido', other: '{count}\u00a0pedidos' },
+      raises: { one: '{count}\u00a0propuesta', other: '{count}\u00a0propuestas' },
+      files: { one: '{count}\u00a0archivo', other: '{count}\u00a0archivos' },
+    },
+    files: { one: '{count} archivo para aplicar', other: '{count} archivos para aplicar' },
+    run: '{name} pide permiso para correr un comando',
+    ask: '{name} te pide: {text}',
+    asks: { other: '{count} pedidos: {names}' },
+    raise: '{name} propone mandar a la mesa',
+    raises: { other: '{count} propuestas para la mesa' },
+    filesWaiting: 'hay archivos para aplicar',
+    // {summary} junta con «. » lo que te espera: run, ask o asks, raise o raises y filesWaiting.
+    announce: 'Te toca a vos: {summary}',
   },
   errors,
 } as const;

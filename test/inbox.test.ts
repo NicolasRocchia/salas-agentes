@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { setLanguage } from '../src/shared/texts/index.ts';
 import type { Room } from '../src/shared/types.ts';
 import { describeInbox, glyphOf, nextWaiting, waitingRooms } from '../src/web/inbox.ts';
 
@@ -51,4 +52,12 @@ test('el renglón de la lista dice en cuántas salas te toca', () => {
   assert.equal(describeInbox(0), 'Nada te espera');
   assert.equal(describeInbox(1), 'Te toca en 1 sala');
   assert.equal(describeInbox(3), 'Te toca en 3 salas');
+});
+
+test('en inglés, el renglón de la lista dice lo mismo', (t) => {
+  t.after(() => setLanguage('es'));
+  setLanguage('en');
+  assert.equal(describeInbox(0), 'Nothing is waiting for you');
+  assert.equal(describeInbox(1), 'Your turn in 1 room');
+  assert.equal(describeInbox(3), 'Your turn in 3 rooms');
 });

@@ -4,6 +4,7 @@ import { Dialog } from './Dialog.tsx';
 import { describeRoomsFound, roomsToGo } from './goToRoom.ts';
 import { RoomNews } from './RoomRow.tsx';
 import type { Unread } from './unread.ts';
+import { useTexts } from './useTexts.ts';
 
 const LIST_ID = 'go-to-room-list';
 
@@ -16,6 +17,8 @@ interface GoToRoomProps {
 }
 
 export function GoToRoom({ rooms, activeId, unread, onPick, onClose }: GoToRoomProps) {
+  const texts = useTexts();
+  const t = texts.goToRoom;
   const [typed, setTyped] = useState('');
   const [choice, setChoice] = useState<string | null>(null);
   const listRef = useRef<HTMLUListElement>(null);
@@ -43,18 +46,18 @@ export function GoToRoom({ rooms, activeId, unread, onPick, onClose }: GoToRoomP
     <Dialog titleId="go-to-room-title" onClose={onClose}>
       <div className="dialog-form">
         <div className="dialog-head">
-          <h2 id="go-to-room-title">Ir a una sala</h2>
-          <button className="small" onClick={onClose}>Cerrar</button>
+          <h2 id="go-to-room-title">{t.title}</h2>
+          <button className="small" onClick={onClose}>{texts.actions.close}</button>
         </div>
         <input
           data-initial-focus
           role="combobox"
-          aria-label="Nombre de la sala"
+          aria-label={texts.rooms.name}
           aria-expanded="true"
           aria-autocomplete="list"
           aria-controls={LIST_ID}
           aria-activedescendant={options.length > 0 ? optionId(chosen) : undefined}
-          placeholder="Buscar por nombre"
+          placeholder={t.search}
           value={typed}
           onChange={(event) => {
             setTyped(event.target.value);
@@ -62,7 +65,7 @@ export function GoToRoom({ rooms, activeId, unread, onPick, onClose }: GoToRoomP
           }}
           onKeyDown={onKeyDown}
         />
-        <ul ref={listRef} id={LIST_ID} className="room-options" role="listbox" aria-label="Salas" onMouseDown={(event) => event.preventDefault()}>
+        <ul ref={listRef} id={LIST_ID} className="room-options" role="listbox" aria-label={texts.rooms.title} onMouseDown={(event) => event.preventDefault()}>
           {options.map((room, index) => (
             <li
               key={room.id}
@@ -74,7 +77,7 @@ export function GoToRoom({ rooms, activeId, unread, onPick, onClose }: GoToRoomP
             >
               <span>
                 {room.name}
-                {room.id === activeId && <span className="muted"> (esta sala)</span>}
+                {room.id === activeId && <span className="muted"> {t.thisRoom}</span>}
               </span>
               <RoomNews room={room} unread={unread[room.id] ?? null} />
             </li>

@@ -5,6 +5,7 @@ import { normalizeAsk, openAsks, type AskChange } from '../src/server/asks.ts';
 import { openDatabase, transaction } from '../src/server/db.ts';
 import { MAX_RESPONSE_BYTES, sizeOf } from '../src/server/response.ts';
 import { Rooms } from '../src/server/rooms.ts';
+import { setLanguage } from '../src/shared/texts/index.ts';
 import { announce, isAskOpen, pendingKeys, rowSummary, summarize, yourTurnOf } from '../src/web/yourTurn.ts';
 import { setUp as setUpRoom, type Json } from './moderator-setup.ts';
 
@@ -320,4 +321,24 @@ test('la lista de salas dice primero lo que frena a un agente', () => {
   assert.equal(rowSummary({ ...room, run: run('running') }), null);
   assert.equal(rowSummary({ ...room, pendingChanges: 1 }), '1\u00a0archivo');
   assert.equal(rowSummary({ ...room, run: run('pending'), asks, pendingChanges: 3 }), '1\u00a0permiso · 2\u00a0pedidos · 3\u00a0archivos');
+});
+
+test('en inglés, lo que espera a la persona se dice con las palabras del glosario', (t) => {
+  t.after(() => setLanguage('es'));
+  setLanguage('en');
+  const participants = [{ id: 'ana', name: 'Ana' }, { id: 'beto', name: 'Beto' }, { id: 'caro', name: 'Caro' }] as never;
+  const ask = (seq: number, agentId: string, text: string) => ({ seq, agentId, text, at: '' });
+  const room = { participants, asks: [], raises: [], pendingChanges: 0, editor: 'ana', turn: null, run: null };
+  const asking = { ...room, pendingChanges: 9, asks: [ask(1, 'ana', 'Pick A or B')], run: { id: 'corrida', state: 'pending', requesterName: 'Beto' } as never };
+  assert.equal(summarize(yourTurnOf(asking)), 'Beto asks for permission to run a command · Ana asks you: Pick A or B · 9 files to apply');
+  assert.equal(announce(yourTurnOf(asking)), 'Your turn: Beto asks for permission to run a command. Ana asks you: Pick A or B. There are files to apply');
+  assert.equal(rowSummary(asking), '1\u00a0permission · 1\u00a0request · 9\u00a0files');
+  const several = { ...room, pendingChanges: 1, asks: [ask(1, 'ana', 'x'), ask(2, 'beto', 'y'), ask(3, 'caro', 'z')], raises: [ask(4, 'ana', 'w')] };
+  assert.equal(summarize(yourTurnOf(several)), '3 requests: Ana, Beto, and Caro · Ana proposes sending a message to the table · 1 file to apply');
+  assert.equal(rowSummary(several), '3\u00a0requests · 1\u00a0proposal · 1\u00a0file');
+  const proposals = { ...room, raises: [ask(4, 'ana', 'w'), ask(5, 'beto', 'v')] };
+  assert.equal(summarize(yourTurnOf(proposals)), '2 proposals for the table');
+  assert.equal(rowSummary(proposals), '2\u00a0proposals');
+  assert.equal(announce(yourTurnOf({ ...room, pendingChanges: 2 })), 'Your turn: There are files to apply');
+  assert.equal(summarize(yourTurnOf({ ...room, asks: [ask(1, 'nadie', 'z')] })), 'An agent asks you: z');
 });

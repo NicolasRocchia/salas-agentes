@@ -1,30 +1,33 @@
 import { useRef, useState } from 'react';
 import { displayFormats } from '../shared/formats.ts';
+import { texts } from '../shared/texts/index.ts';
 import type { Participant, Room } from '../shared/types.ts';
 import { renameRoom } from './api.ts';
 import { Glyph } from './Glyph.tsx';
 import { glyphOf } from './inbox.ts';
 import { NameForm } from './NameForm.tsx';
-import { UNREAD_LABEL, type Unread } from './unread.ts';
+import type { Unread } from './unread.ts';
+import { useTexts } from './useTexts.ts';
 import { rowSummary } from './yourTurn.ts';
 
-function describeStatus({ turn, run, paused, status }: Room): string {
-  if (turn || run?.state === 'running') return 'En curso';
-  if (paused) return 'En pausa';
-  if (status === 'limit') return 'En el tope';
-  return status === 'stopped' ? 'Detenida' : '';
+function describeState({ turn, run, paused, status }: Room): string {
+  const t = texts().rooms.state;
+  if (turn || run?.state === 'running') return t.running;
+  if (paused) return t.paused;
+  if (status === 'limit') return t.limit;
+  return status === 'stopped' ? t.stopped : '';
 }
 
 function describeParticipants(participants: Participant[]): string {
+  const t = texts().rooms;
   const agents = participants.filter((participant) => participant.adapter !== 'human');
-  return agents.length > 0
-    ? displayFormats().list([...agents.map((agent) => agent.name), 'vos'])
-    : 'Solo vos';
+  return agents.length > 0 ? displayFormats().list([...agents.map((agent) => agent.name), t.you]) : t.onlyYou;
 }
 
 export function RoomNews({ room, unread }: { room: Room; unread: Unread | null }) {
+  const t = useTexts().rooms;
   const yourTurn = rowSummary(room);
-  const news = yourTurn ? `Te toca a vos: ${yourTurn}` : unread && UNREAD_LABEL[unread];
+  const news = yourTurn ? t.yourTurn({ summary: yourTurn }) : unread && t.unread[unread];
   return news ? <span className={yourTurn ? 'room-unread your-turn-mark' : 'room-unread'}>{news}</span> : null;
 }
 
@@ -37,11 +40,12 @@ interface RoomRowProps {
 }
 
 export function RoomRow({ room, active, unread, disabled, onSelect }: RoomRowProps) {
+  const t = useTexts().rooms;
   const [renaming, setRenaming] = useState(false);
   const closedRef = useRef(false);
   const menuRef = useRef<HTMLDivElement>(null);
   const menuId = `room-menu-${room.id}`;
-  const status = describeStatus(room);
+  const state = describeState(room);
   const glyph = glyphOf(room, unread);
 
   if (renaming) {
@@ -49,7 +53,7 @@ export function RoomRow({ room, active, unread, disabled, onSelect }: RoomRowPro
       <li>
         <NameForm
           id={`room-name-${room.id}`}
-          label="Nombre de la sala"
+          label={t.name}
           initial={room.name}
           maxLength={80}
           onSave={(name) => renameRoom(room.id, name)}
@@ -67,12 +71,12 @@ export function RoomRow({ room, active, unread, disabled, onSelect }: RoomRowPro
         {glyph && <Glyph kind={glyph} />}
         <span className={unread ? 'room-name unread' : 'room-name'}>{room.name}</span>
         <span className="muted">
-          {status && <span className={room.turn ? 'room-status running' : 'room-status'}>{status}. </span>}
+          {state && <span className={room.turn ? 'room-status running' : 'room-status'}>{state} </span>}
           {describeParticipants(room.participants)}
         </span>
         <RoomNews room={room} unread={unread} />
       </button>
-      <button className="room-more" autoFocus={closedRef.current} aria-label={`Opciones de ${room.name}`} title="Opciones" popoverTarget={menuId}>
+      <button className="room-more" autoFocus={closedRef.current} aria-label={t.optionsOf({ name: room.name })} title={t.options} popoverTarget={menuId}>
         ⋯
       </button>
       <div ref={menuRef} id={menuId} className="room-menu" popover="auto">
@@ -82,7 +86,7 @@ export function RoomRow({ room, active, unread, disabled, onSelect }: RoomRowPro
             setRenaming(true);
           }}
         >
-          Cambiar nombre
+          {t.rename}
         </button>
       </div>
     </li>

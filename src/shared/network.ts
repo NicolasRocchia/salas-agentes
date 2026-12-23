@@ -7,3 +7,4 @@ export const WINDOW_HEADER = 'x-salas-ventana';
 // Cambia cuando dos versiones de Salas dejan de entenderse en una mesa.
 export const MESA_PROTOCOL = 1;
 export const DOWNLOAD_URL = 'https://github.com/NicolasRocchia/salas-agentes/releases/latest';
+export const MAKER = { name: 'Pelatech', url: 'https://pelatech.com.ar' } as const;

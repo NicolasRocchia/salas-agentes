@@ -1,8 +1,11 @@
 import { useEffect, useState } from 'react';
 import { DOWNLOAD_URL } from '../shared/network.ts';
 import { fetchUpdate } from './api.ts';
+import { Rich } from './Rich.tsx';
+import { useTexts } from './useTexts.ts';
 
 export function UpdateNotice() {
+  const t = useTexts().update;
   const [latest, setLatest] = useState<string | null>(null);
 
   useEffect(() => {
@@ -18,12 +21,9 @@ export function UpdateNotice() {
       {latest && (
         <div className="update-notice">
           <p>
-            Hay una versión nueva: {latest}.{' '}
-            <a href={DOWNLOAD_URL} target="_blank" rel="noopener noreferrer">Descargar</a>
+            <Rich parts={t.available.parts({ version: latest, download: <a href={DOWNLOAD_URL} target="_blank" rel="noopener noreferrer">{t.download}</a> })} />
           </p>
-          <p className="muted">
-            Se abre en tu navegador. Para instalarla vas a tener que cerrar Salas. Tus salas se conservan.
-          </p>
+          <p className="muted">{t.help}</p>
         </div>
       )}
     </div>

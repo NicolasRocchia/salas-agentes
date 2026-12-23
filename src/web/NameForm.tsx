@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { useAction } from './useAction.ts';
+import { useTexts } from './useTexts.ts';
 
 interface NameFormProps {
   id: string;
@@ -13,6 +14,7 @@ interface NameFormProps {
 export function NameForm({ id, label, initial, maxLength, onSave, onClose }: NameFormProps) {
   const [draft, setDraft] = useState(initial);
   const { busy, problem, run } = useAction();
+  const { actions } = useTexts();
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -37,8 +39,8 @@ export function NameForm({ id, label, initial, maxLength, onSave, onClose }: Nam
       />
       {problem && <p className="error" role="alert">{problem}</p>}
       <div className="row">
-        <button type="submit" className="primary" disabled={!draft.trim() || busy}>Guardar</button>
-        <button type="button" className="secondary" onClick={onClose}>Cancelar</button>
+        <button type="submit" className="primary" disabled={!draft.trim() || busy}>{actions.save}</button>
+        <button type="button" className="secondary" onClick={onClose}>{actions.cancel}</button>
       </div>
     </form>
   );

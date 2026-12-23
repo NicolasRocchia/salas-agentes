@@ -1,4 +1,4 @@
-import { displayFormats } from '../shared/formats.ts';
+import { texts } from '../shared/texts/index.ts';
 import type { Room, Run } from '../shared/types.ts';
 
 export interface OpenAsk {
@@ -19,7 +19,7 @@ export function yourTurnOf({ asks, raises, participants, pendingChanges, editor,
   const editing = turn !== null && turn.agentId === editor;
   const named = ({ seq, agentId, text, at }: Room['asks'][number]): OpenAsk => ({
     seq,
-    name: participants.find(({ id }) => id === agentId)?.name ?? 'Un agente',
+    name: participants.find(({ id }) => id === agentId)?.name ?? texts().yourTurn.someAgent,
     text,
     at,
   });
@@ -42,26 +42,27 @@ export const pendingKeys = ({ run, asks, raises, files }: YourTurn): string[] =>
   ...(files > 0 ? ['files'] : []),
 ];
 
-const count = (total: number, one: string, many: string): string | false => total > 0 && `${total}\u00a0${total === 1 ? one : many}`;
-
 // En la lista de salas va primero lo que frena a un agente.
 export function rowSummary(room: Parameters<typeof yourTurnOf>[0]): string | null {
   const { run, asks, raises, files } = yourTurnOf(room);
-  return [count(run ? 1 : 0, 'permiso', 'permisos'), count(asks.length, 'pedido', 'pedidos'), count(raises.length, 'propuesta', 'propuestas'), count(files, 'archivo', 'archivos')].filter(Boolean).join(' · ') || null;
+  const t = texts().yourTurn.counts;
+  const waiting = [[run ? 1 : 0, t.permits], [asks.length, t.asks], [raises.length, t.raises], [files, t.files]] as const;
+  return waiting.filter(([count]) => count > 0).map(([count, phrase]) => phrase({ count })).join(' · ') || null;
 }
 
-export const describeFiles = (files: number): string => `${files === 1 ? '1 archivo' : `${files} archivos`} para aplicar`;
+export const describeFiles = (files: number): string => texts().yourTurn.files({ count: files });
 
-const describeRun = ({ requesterName }: Run): string => `${requesterName} pide permiso para correr un comando`;
+const describeRun = ({ requesterName }: Run): string => texts().yourTurn.run({ name: requesterName });
 
 function describeAsks(asks: OpenAsk[]): string {
-  return asks.length === 1
-    ? `${asks[0]!.name} te pide: ${asks[0]!.text}`
-    : `${asks.length} pedidos: ${displayFormats().list(asks.map(({ name }) => name))}`;
+  const t = texts().yourTurn;
+  return asks.length === 1 ? t.ask(asks[0]!) : t.asks({ count: asks.length, names: asks.map(({ name }) => name) });
 }
 
-const describeRaises = (raises: OpenAsk[]): string =>
-  raises.length === 1 ? `${raises[0]!.name} propone mandar a la mesa` : `${raises.length} propuestas para la mesa`;
+function describeRaises(raises: OpenAsk[]): string {
+  const t = texts().yourTurn;
+  return raises.length === 1 ? t.raise(raises[0]!) : t.raises({ count: raises.length });
+}
 
 export function summarize({ run, asks, raises, files }: YourTurn): string {
   return [run && describeRun(run), asks.length > 0 && describeAsks(asks), raises.length > 0 && describeRaises(raises), files > 0 && describeFiles(files)].filter(Boolean).join(' · ');
@@ -69,6 +70,7 @@ export function summarize({ run, asks, raises, files }: YourTurn): string {
 
 // Sin la cantidad de archivos: un lector de pantalla repetiría el aviso con cada archivo que edita el agente.
 export function announce({ run, asks, raises, files }: YourTurn): string {
-  const text = [run && describeRun(run), asks.length > 0 && describeAsks(asks), raises.length > 0 && describeRaises(raises), files > 0 && 'hay archivos para aplicar'].filter(Boolean).join('. ');
-  return text && `Te toca a vos: ${text}`;
+  const t = texts().yourTurn;
+  const summary = [run && describeRun(run), asks.length > 0 && describeAsks(asks), raises.length > 0 && describeRaises(raises), files > 0 && t.filesWaiting].filter(Boolean).join('. ');
+  return summary && t.announce({ summary });
 }

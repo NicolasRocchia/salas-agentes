@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { setLanguage } from '../src/shared/texts/index.ts';
 import type { Room } from '../src/shared/types.ts';
 import { describeRoomsFound, roomsToGo } from '../src/web/goToRoom.ts';
 
@@ -50,4 +51,12 @@ test('dice cuántas salas encontró', () => {
   assert.equal(describeRoomsFound(0), 'No hay salas con ese nombre');
   assert.equal(describeRoomsFound(1), '1 sala');
   assert.equal(describeRoomsFound(4), '4 salas');
+});
+
+test('en inglés también dice cuántas salas encontró', (t) => {
+  t.after(() => setLanguage('es'));
+  setLanguage('en');
+  assert.equal(describeRoomsFound(0), 'No rooms with that name');
+  assert.equal(describeRoomsFound(1), '1 room');
+  assert.equal(describeRoomsFound(4), '4 rooms');
 });

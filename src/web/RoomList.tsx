@@ -1,12 +1,17 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { MAKER } from '../shared/network.ts';
 import type { Room } from '../shared/types.ts';
 import { createRoom, fetchMe, renameMe } from './api.ts';
 import { Glyph } from './Glyph.tsx';
 import { describeInbox, waitingRooms } from './inbox.ts';
 import { NameForm } from './NameForm.tsx';
+import { Rich } from './Rich.tsx';
 import { RoomRow } from './RoomRow.tsx';
 import type { Unread } from './unread.ts';
 import { UpdateNotice } from './UpdateNotice.tsx';
+import { useTexts } from './useTexts.ts';
+
+const NEXT_WAITING_KEY = 'J';
 
 interface RoomListProps {
   className: string;
@@ -22,20 +27,21 @@ interface RoomListProps {
 }
 
 export function RoomList({ className, inert, rooms, activeId, unread, disabled, onSelect, onCreated, onNextTurn }: RoomListProps) {
+  const { rooms: t, keys } = useTexts();
   const waiting = waitingRooms(rooms).length;
   // Siempre ocupa su renglón: si apareciera y se fuera, la lista saltaría justo cuando un agente pide algo.
   const inbox =
     waiting === 0 ? (
       <span className="inbox muted">{describeInbox(0)}</span>
     ) : (
-      <button className="inbox" disabled={disabled || !onNextTurn} title="Abre la próxima sala que te espera. Ctrl+J" onClick={onNextTurn ?? undefined}>
+      <button className="inbox" disabled={disabled || !onNextTurn} title={t.nextWaiting({ ctrl: keys.ctrl, key: NEXT_WAITING_KEY })} onClick={onNextTurn ?? undefined}>
         <Glyph kind="turn" />
         <span className="your-turn-mark">{describeInbox(waiting)}</span>
-        <span className="keys" aria-hidden="true"><kbd>Ctrl</kbd> <kbd>J</kbd></span>
+        <span className="keys" aria-hidden="true"><kbd>{keys.ctrl}</kbd> <kbd>{NEXT_WAITING_KEY}</kbd></span>
       </button>
     );
   return (
-    <nav id="room-list" className={`sidebar${className}`} inert={inert} aria-label="Salas">
+    <nav id="room-list" className={`sidebar${className}`} inert={inert} aria-label={t.title}>
       <NewRoom disabled={disabled} inbox={rooms.length > 0 && inbox} onCreated={onCreated} />
       <ul className="room-list">
         {rooms.map((room) => (
@@ -53,7 +59,7 @@ export function RoomList({ className, inert, rooms, activeId, unread, disabled, 
         <UpdateNotice />
         <YourName />
         <p className="muted">
-          Powered by <a href="https://pelatech.com.ar" target="_blank" rel="noopener noreferrer">Pelatech</a>
+          <Rich parts={t.poweredBy.parts({ company: <a href={MAKER.url} target="_blank" rel="noopener noreferrer">{MAKER.name}</a> })} />
         </p>
       </div>
     </nav>
@@ -61,6 +67,7 @@ export function RoomList({ className, inert, rooms, activeId, unread, disabled, 
 }
 
 function YourName() {
+  const t = useTexts().rooms;
   const [name, setName] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
   const closedRef = useRef(false);
@@ -75,7 +82,7 @@ function YourName() {
     return (
       <NameForm
         id="your-name"
-        label="Tu nombre en las salas. Los agentes te mencionan con @ y este nombre."
+        label={t.yourNameHelp}
         initial={name}
         maxLength={32}
         onSave={async (draft) => setName((await renameMe(draft)).name)}
@@ -87,13 +94,14 @@ function YourName() {
     );
   }
   return (
-    <button className="plain your-name" autoFocus={closedRef.current} title="Cambiar tu nombre" onClick={() => setEditing(true)}>
-      Tu nombre: <span>{name}</span>
+    <button className="plain your-name" autoFocus={closedRef.current} title={t.renameYou} onClick={() => setEditing(true)}>
+      <Rich parts={t.yourName.parts({ name: <span>{name}</span> })} />
     </button>
   );
 }
 
 function NewRoom({ disabled, inbox, onCreated }: { disabled: boolean; inbox: ReactNode; onCreated: (room: Room) => void }) {
+  const { rooms: t, actions } = useTexts();
   const [open, setOpen] = useState(false);
   const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
@@ -122,13 +130,13 @@ function NewRoom({ disabled, inbox, onCreated }: { disabled: boolean; inbox: Rea
     }
   };
 
-  const title = <span title={location.host}>Salas</span>;
+  const title = <span title={location.host}>{t.title}</span>;
   if (!open) {
     return (
       <div className="sidebar-title">
         {title}
-        <button className="plain" autoFocus={closedRef.current} disabled={disabled} aria-label="Nueva sala" onClick={() => setOpen(true)}>
-          Nueva
+        <button className="plain" autoFocus={closedRef.current} disabled={disabled} aria-label={t.newRoom} onClick={() => setOpen(true)}>
+          {t.new}
         </button>
         {inbox}
       </div>
@@ -141,7 +149,7 @@ function NewRoom({ disabled, inbox, onCreated }: { disabled: boolean; inbox: Rea
         {inbox}
       </div>
       <form className="new-room-form" onSubmit={submit}>
-        <label htmlFor="room-name">Nombre de la sala</label>
+        <label htmlFor="room-name">{t.name}</label>
         <input
           id="room-name"
           autoFocus
@@ -150,10 +158,10 @@ function NewRoom({ disabled, inbox, onCreated }: { disabled: boolean; inbox: Rea
           onChange={(event) => setName(event.target.value)}
           onKeyDown={(event) => event.key === 'Escape' && close()}
         />
-        {failed && <p className="error" role="alert">No se pudo crear la sala. Probá de nuevo.</p>}
+        {failed && <p className="error" role="alert">{t.createFailed}</p>}
         <div className="row">
-          <button type="submit" className="primary" disabled={!name.trim() || busy || disabled}>Crear</button>
-          <button type="button" className="secondary" onClick={close}>Cancelar</button>
+          <button type="submit" className="primary" disabled={!name.trim() || busy || disabled}>{actions.create}</button>
+          <button type="button" className="secondary" onClick={close}>{actions.cancel}</button>
         </div>
       </form>
     </>
