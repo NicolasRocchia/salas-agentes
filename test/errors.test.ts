@@ -166,13 +166,19 @@ test('cada error de Salas se escribe en el idioma de la pantalla, también en el
   const missing = sent(refusal(404, 'room_not_found', { rooms: '\n- Plan (un-id)' }).problem);
   assert.equal(describeProblem(texts().errors, missing), "That room doesn't exist.\nAvailable rooms:\n- Plan (un-id)");
   assert.equal(describeProblem(texts().errors, { ...missing, values: {} }), 'No existe esa sala.\nSalas disponibles:\n- Plan (un-id)');
+  const long = sent(refusal(413, 'image_side_too_long', { width: 8001, height: 2, count: 8000 }).problem);
+  assert.equal(describeProblem(texts().errors, long), 'The image is 8001×2: the maximum is 8000 pixels per side.');
+  assert.equal(describeProblem(texts().errors, { ...long, values: { ...long.values, width: '8001' } }), 'La imagen mide 8001×2: el máximo es 8000 píxeles por lado.');
+  assert.equal(describeProblem(texts().errors, sent(refusal(400, 'too_many_images', { count: 1 }).problem)), 'Up to 1 image per message.');
+  const mismatch = sent(refusal(415, 'image_mismatch', { actual: 'image/png', declared: '{count} $& <b>' }).problem);
+  assert.equal(describeProblem(texts().errors, mismatch), 'The image is image/png, not {count} $& <b>.');
   setLanguage('prueba');
   assert.match(describeProblem(texts().errors, internal), /^⟦E.*⟧$/);
   assert.match(describeProblem(texts().errors, missing), /^⟦N[^]*\n- Plan \(un-id\)·*⟧$/);
 });
 
 // Los archivos del servidor que ya pasaron al catálogo. Cada zona suma los suyos.
-const CODED = ['src/server/app.ts', 'src/server/tool-result.ts'];
+const CODED = ['src/server/app.ts', 'src/server/attachments.ts', 'src/server/tool-result.ts'];
 const HAND_MADE = /new RequestError\(|\.send\(\{\s*message:\s*['"`]/;
 const source = (path: string) => readFileSync(join(import.meta.dirname, '..', path), 'utf8');
 

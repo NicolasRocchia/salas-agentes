@@ -12,6 +12,23 @@ export const errors = {
   window_only: 'Eso se hace desde la ventana de Salas.',
   image_too_large: 'La imagen pasa de 5 MB.',
   image_not_file: 'Mandá la imagen como archivo.',
+  image_empty: 'La imagen está vacía.',
+  image_format: 'Solo se aceptan imágenes PNG, JPEG, WEBP o GIF.',
+  image_mismatch: 'La imagen es {actual}, no {declared}.',
+  image_damaged: 'La imagen está dañada o incompleta.',
+  image_side_too_long: {
+    one: 'La imagen mide {width}×{height}: el máximo es {count} píxel por lado.',
+    other: 'La imagen mide {width}×{height}: el máximo es {count} píxeles por lado.',
+  },
+  animation_too_long: { one: 'La animación tiene más de {count} cuadro.', other: 'La animación tiene más de {count} cuadros.' },
+  images_asked_too_fast: 'Pediste demasiadas imágenes seguidas. Esperá unos minutos.',
+  images_sent_too_fast: 'Mandaste demasiadas imágenes seguidas. Esperá unos minutos.',
+  images_full_unsaved: 'Se llenó el espacio para imágenes de Salas (1 GB). No se guardó.',
+  images_full_unposted: 'Se llenó el espacio para imágenes de Salas (1 GB). No se publicó.',
+  too_many_images: { one: 'Hasta {count} imagen por mensaje.', other: 'Hasta {count} imágenes por mensaje.' },
+  image_repeated: 'Una imagen está repetida.',
+  image_gone: 'Una de las imágenes ya no se puede enviar. Volvé a adjuntarla.',
+  image_not_found: 'Esa imagen no existe en esta sala.',
   alerts_app_only: 'Los avisos de Windows se eligen desde la app de Salas.',
   connections_app_only: 'Para conectar con un botón, usá la app de Salas.',
   chat_app_only: 'Abrí Salas en la app de Windows para iniciar un chat.',
@@ -22,4 +39,6 @@ export const errors = {
 } as const;
 
 // Un hueco que no figura acá recibe un texto.
-export const holes = {} as const satisfies HoleKinds<typeof errors>;
+export const holes = {
+  image_side_too_long: { width: 'number', height: 'number' },
+} as const satisfies HoleKinds<typeof errors>;

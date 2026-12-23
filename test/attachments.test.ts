@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { crc32 } from 'node:zlib';
-import { detectImage, DOWNLOAD_WINDOW_MS, MAX_DOWNLOAD_BYTES, requireImage } from '../src/server/attachments.ts';
+import { detectImage, DOWNLOAD_WINDOW_MS, MAX_DOWNLOAD_BYTES, MAX_UPLOAD_BYTES, prepareImage, requireImage } from '../src/server/attachments.ts';
+import type { RequestError } from '../src/server/errors.ts';
 import { onEnd, openRooms, tempDir, until } from './helpers.ts';
 import { setUp, type Json } from './moderator-setup.ts';
 
@@ -25,9 +26,10 @@ const JPEG = Buffer.from(
 );
 const SVG = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"></svg>');
 
-const withSize = (png: Buffer, width: number) => {
+const withSize = (png: Buffer, width: number, height = 1) => {
   const copy = Buffer.from(png);
   copy.writeUInt32BE(width, 16);
+  copy.writeUInt32BE(height, 20);
   copy.writeUInt32BE(crc32(copy.subarray(12, 29)), 29);
   return copy;
 };
@@ -52,6 +54,15 @@ const movedFrame = (left: number) => {
   const frame = Buffer.from(GIF_FRAME);
   frame.writeUInt16LE(left, 1);
   return frame;
+};
+
+const refusedBy = (work: () => unknown) => {
+  try {
+    work();
+  } catch (error) {
+    return [(error as RequestError).statusCode, (error as RequestError).problem];
+  }
+  return null;
 };
 
 async function setUpImages(t: Parameters<typeof setUp>[0]) {
@@ -90,6 +101,27 @@ test('reconoce las imágenes por su contenido y rechaza las cortadas o enormes',
   assert.throws(() => requireImage(Buffer.alloc(5 * 1024 * 1024 + 1)), { statusCode: 413, code: 'image_too_large', message: 'La imagen pasa de 5 MB.' });
 });
 
+test('cada rechazo de una imagen lleva su código y sus valores', () => {
+  const refused = (data: Buffer, declared?: string) => refusedBy(() => requireImage(data, declared));
+  const declared = '{count} $& <b>';
+  for (const [answer, expected] of [
+    [refused(Buffer.alloc(0)), [400, { message: 'La imagen está vacía.', code: 'image_empty' }]],
+    [refused(SVG), [415, { message: 'Solo se aceptan imágenes PNG, JPEG, WEBP o GIF.', code: 'image_format' }]],
+    [refused(PNG.subarray(0, 12)), [415, { message: 'La imagen está dañada o incompleta.', code: 'image_damaged' }]],
+    [refused(PNG, declared), [415, { message: `La imagen es image/png, no ${declared}.`, code: 'image_mismatch', values: { actual: 'image/png', declared } }]],
+    [
+      refused(withSize(PNG, 8001, 2)),
+      [413, { message: 'La imagen mide 8001×2: el máximo es 8000 píxeles por lado.', code: 'image_side_too_long', values: { width: 8001, height: 2, count: 8000 } }],
+    ],
+    [
+      refused(gifWith(Array(1001).fill(GIF_FRAME))),
+      [413, { message: 'La animación tiene más de 1000 cuadros.', code: 'animation_too_long', values: { count: 1000 } }],
+    ],
+  ]) {
+    assert.deepEqual(answer, expected);
+  }
+});
+
 test('se revisan los bloques y los cuadros, no solo el principio y el final', () => {
   const halved = Buffer.concat([PNG.subarray(0, 40), PNG.subarray(PNG.length - 12)]);
   assert.throws(() => requireImage(halved), /dañada o incompleta/);
@@ -111,12 +143,20 @@ test('se revisan los bloques y los cuadros, no solo el principio y el final', ()
 });
 
 test('la persona sube una imagen válida y se rechazan las demás', async (t) => {
-  const { app, host, origin, db, upload } = await setUpImages(t);
+  const { app, host, origin, db, rooms, room, upload } = await setUpImages(t);
   const sent = await upload(PNG, 'image/jpeg');
   assert.equal(sent.status, 201);
   assert.deepEqual({ mime: sent.body.mime, bytes: sent.body.bytes }, { mime: 'image/png', bytes: PNG.length });
-  assert.equal((await upload(SVG, 'application/octet-stream')).status, 415);
-  assert.equal((await upload(PNG.subarray(0, PNG.length - 4))).status, 415);
+  const refused = async (data: Buffer, type?: string) => {
+    const { status, body } = await upload(data, type);
+    return [status, body];
+  };
+  assert.deepEqual(await refused(SVG, 'application/octet-stream'), [415, { message: 'Solo se aceptan imágenes PNG, JPEG, WEBP o GIF.', code: 'image_format' }]);
+  assert.deepEqual(await refused(PNG.subarray(0, PNG.length - 4)), [415, { message: 'La imagen está dañada o incompleta.', code: 'image_damaged' }]);
+  assert.deepEqual(await refused(withSize(PNG, 8001, 2)), [
+    413,
+    { message: 'La imagen mide 8001×2: el máximo es 8000 píxeles por lado.', code: 'image_side_too_long', values: { width: 8001, height: 2, count: 8000 } },
+  ]);
   const huge = Buffer.concat([PNG, Buffer.alloc(5 * 1024 * 1024)]);
   const tooBig = await upload(huge);
   assert.deepEqual([tooBig.status, tooBig.body], [413, { message: 'La imagen pasa de 5 MB.', code: 'image_too_large' }]);
@@ -134,8 +174,11 @@ test('la persona sube una imagen válida y se rechazan las demás', async (t) =>
 
   db.prepare('UPDATE attachments SET bytes = ? WHERE id = ?').run(1024 ** 3, sent.body.id);
   const full = await upload(GIF);
-  assert.equal(full.status, 409);
-  assert.match(full.body.message, /Se llenó el espacio/);
+  assert.deepEqual([full.status, full.body], [409, { message: 'Se llenó el espacio para imágenes de Salas (1 GB). No se guardó.', code: 'images_full_unsaved' }]);
+  assert.deepEqual(refusedBy(() => rooms.attachments.saveSent(room.id, 'ana', [prepareImage(PNG)], 1)), [
+    409,
+    { message: 'Se llenó el espacio para imágenes de Salas (1 GB). No se publicó.', code: 'images_full_unposted' },
+  ]);
   db.prepare(`UPDATE attachments SET created_at = '2000-01-01T00:00:00.000Z' WHERE id = ?`).run(sent.body.id);
   assert.equal((await upload(GIF)).status, 201);
 });
@@ -171,7 +214,8 @@ test('un mensaje lleva sus imágenes, que se sirven con cabeceras seguras', asyn
   assert.equal(served.headers['x-content-type-options'], 'nosniff');
   assert.equal(served.headers['content-security-policy'], "default-src 'none', frame-ancestors 'none'");
   assert.equal(served.headers['x-frame-options'], 'DENY');
-  assert.equal((await fetchImage('nada')).statusCode, 404);
+  const absent = await fetchImage('nada');
+  assert.deepEqual([absent.statusCode, absent.json()], [404, { message: 'Esa imagen no existe en esta sala.', code: 'image_not_found' }]);
 
   const other = rooms.create('Otra');
   const fromOther = await app.inject({ method: 'GET', url: `/api/rooms/${other.id}/attachments/${image.id}`, headers: { host } });
@@ -183,9 +227,17 @@ test('una imagen no se envía dos veces, ni en otra sala, ni de a más de cuatro
   assert.equal((await post('  ')).status, 400);
   const ids: string[] = [];
   for (let index = 0; index < 5; index++) ids.push((await upload(PNG)).body.id);
-  assert.throws(() => rooms.attachments.claim(room.id, 'system', [ids[1]!]), /ya no se puede enviar/);
+  assert.deepEqual(refusedBy(() => rooms.attachments.claim(room.id, 'system', [ids[1]!])), [
+    409,
+    { message: 'Una de las imágenes ya no se puede enviar. Volvé a adjuntarla.', code: 'image_gone' },
+  ]);
   assert.equal((await post('muchas', ids)).status, 400);
-  assert.equal((await post('repetida', [ids[0]!, ids[0]!])).status, 400);
+  assert.deepEqual(refusedBy(() => rooms.attachments.claim(room.id, 'human', ids)), [
+    400,
+    { message: 'Hasta 4 imágenes por mensaje.', code: 'too_many_images', values: { count: 4 } },
+  ]);
+  const repeated = await post('repetida', [ids[0]!, ids[0]!]);
+  assert.deepEqual([repeated.status, repeated.body], [400, { message: 'Una imagen está repetida.', code: 'image_repeated' }]);
 
   const other = rooms.create('Otra');
   const foreign = (await upload(GIF, 'image/gif', other.id)).body.id;
@@ -295,10 +347,16 @@ test('cada agente tiene un tope de bytes de imágenes por ventana de 10 minutos,
   const read = (reader?: string, now?: number) => rooms.attachments.read(id, image.id, undefined, reader, now);
 
   for (let index = 0; index < Math.floor(MAX_DOWNLOAD_BYTES / image.bytes); index++) read('ana', 0);
-  assert.throws(() => read('ana', 1000), /Pediste demasiadas imágenes seguidas/);
+  assert.deepEqual(refusedBy(() => read('ana', 1000)), [429, { message: 'Pediste demasiadas imágenes seguidas. Esperá unos minutos.', code: 'images_asked_too_fast' }]);
   assert.equal(read('beto', 1000).mime, 'image/png');
   assert.equal(read().mime, 'image/png');
   assert.equal(read('ana', DOWNLOAD_WINDOW_MS).mime, 'image/png');
+
+  rooms.attachments.chargeUpload('ana', MAX_UPLOAD_BYTES, 0);
+  assert.deepEqual(refusedBy(() => rooms.attachments.requireUpload('ana', 1, 1000)), [
+    429,
+    { message: 'Mandaste demasiadas imágenes seguidas. Esperá unos minutos.', code: 'images_sent_too_fast' },
+  ]);
 });
 
 test('al abrir se borran las imágenes que nunca se enviaron, y quedan las enviadas', (t) => {

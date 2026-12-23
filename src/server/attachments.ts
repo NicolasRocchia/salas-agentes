@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import { crc32 } from 'node:zlib';
 import type { Attachment, ImageMime } from '../shared/types.ts';
-import { refusal, RequestError } from './errors.ts';
+import { refusal } from './errors.ts';
 
 export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 export const MAX_ATTACHMENTS = 4;
@@ -44,7 +44,7 @@ class Extent {
   }
 
   frame(left: number, top: number, width: number, height: number): boolean {
-    if (++this.frames > MAX_FRAMES) throw new RequestError(413, `La animación tiene más de ${MAX_FRAMES} cuadros.`);
+    if (++this.frames > MAX_FRAMES) throw refusal(413, 'animation_too_long', { count: MAX_FRAMES });
     this.width = Math.max(this.width, left + width);
     this.height = Math.max(this.height, top + height);
     return width > 0 && height > 0;
@@ -176,17 +176,15 @@ export function detectImage(data: Uint8Array): ImageMime | null {
 }
 
 export function requireImage(data: Uint8Array, declared?: string): ImageMime {
-  if (data.length === 0) throw new RequestError(400, 'La imagen está vacía.');
+  if (data.length === 0) throw refusal(400, 'image_empty');
   if (data.length > MAX_IMAGE_BYTES) throw refusal(413, 'image_too_large');
   const format = formatOf(data);
-  if (!format) throw new RequestError(415, 'Solo se aceptan imágenes PNG, JPEG, WEBP o GIF.');
-  if (declared !== undefined && declared !== format.mime) {
-    throw new RequestError(415, `La imagen es ${format.mime}, no ${declared}.`);
-  }
+  if (!format) throw refusal(415, 'image_format');
+  if (declared !== undefined && declared !== format.mime) throw refusal(415, 'image_mismatch', { actual: format.mime, declared });
   const size = format.size(data);
-  if (!size || size.width === 0 || size.height === 0) throw new RequestError(415, 'La imagen está dañada o incompleta.');
+  if (!size || size.width === 0 || size.height === 0) throw refusal(415, 'image_damaged');
   if (size.width > MAX_IMAGE_SIDE || size.height > MAX_IMAGE_SIDE) {
-    throw new RequestError(413, `La imagen mide ${size.width}×${size.height}: el máximo es ${MAX_IMAGE_SIDE} píxeles por lado.`);
+    throw refusal(413, 'image_side_too_long', { width: size.width, height: size.height, count: MAX_IMAGE_SIDE });
   }
   return format.mime;
 }
@@ -206,11 +204,11 @@ export function prepareImage(data: Uint8Array): PreparedImage {
 class Quota {
   readonly #windows = new Map<string, { start: number; bytes: number }>();
   readonly #max: number;
-  readonly #message: string;
+  readonly #spent: 'images_asked_too_fast' | 'images_sent_too_fast';
 
-  constructor(max: number, message: string) {
+  constructor(max: number, spent: 'images_asked_too_fast' | 'images_sent_too_fast') {
     this.#max = max;
-    this.#message = message;
+    this.#spent = spent;
   }
 
   #window(agentId: string, now: number) {
@@ -219,7 +217,7 @@ class Quota {
   }
 
   require(agentId: string, bytes: number, now: number): void {
-    if (this.#window(agentId, now).bytes + bytes > this.#max) throw new RequestError(429, this.#message);
+    if (this.#window(agentId, now).bytes + bytes > this.#max) throw refusal(429, this.#spent);
   }
 
   add(agentId: string, bytes: number, now: number): void {
@@ -245,9 +243,7 @@ export class Attachments {
     const mime = requireImage(data, declared);
     this.pruneUnsent();
     const { total } = this.#db.prepare('SELECT COALESCE(SUM(bytes), 0) AS total FROM attachments').get() as { total: number };
-    if (total + data.length > MAX_STORED_BYTES) {
-      throw new RequestError(409, 'Se llenó el espacio para imágenes de Salas (1 GB). No se guardó.');
-    }
+    if (total + data.length > MAX_STORED_BYTES) throw refusal(409, 'images_full_unsaved');
     const id = randomUUID();
     const sha256 = createHash('sha256').update(data).digest('hex');
     this.#db
@@ -261,13 +257,13 @@ export class Attachments {
 
   // Dentro de la transacción del mensaje: si el mensaje no se guarda, los adjuntos siguen libres.
   claim(roomId: string, author: string, ids: string[]): Attachment[] {
-    if (ids.length > MAX_ATTACHMENTS) throw new RequestError(400, `Hasta ${MAX_ATTACHMENTS} imágenes por mensaje.`);
-    if (new Set(ids).size !== ids.length) throw new RequestError(400, 'Una imagen está repetida.');
+    if (ids.length > MAX_ATTACHMENTS) throw refusal(400, 'too_many_images', { count: MAX_ATTACHMENTS });
+    if (new Set(ids).size !== ids.length) throw refusal(400, 'image_repeated');
     return ids.map((id) => {
       const row = this.#db
         .prepare('SELECT mime, bytes FROM attachments WHERE id = ? AND room_id = ? AND uploaded_by = ? AND event_seq IS NULL')
         .get(id, roomId, author) as { mime: ImageMime; bytes: number } | undefined;
-      if (!row) throw new RequestError(409, 'Una de las imágenes ya no se puede enviar. Volvé a adjuntarla.');
+      if (!row) throw refusal(409, 'image_gone');
       return { id, ...row };
     });
   }
@@ -282,14 +278,14 @@ export class Attachments {
     const found = this.#db
       .prepare('SELECT mime, bytes FROM attachments WHERE id = ? AND room_id = ? AND event_seq IS NOT NULL AND event_seq <= ?')
       .get(id, roomId, upTo) as { mime: ImageMime; bytes: number } | undefined;
-    if (!found) throw new RequestError(404, 'Esa imagen no existe en esta sala.');
+    if (!found) throw refusal(404, 'image_not_found');
     if (reader !== undefined) this.#downloads.charge(reader, found.bytes, now);
     const { data } = this.#db.prepare('SELECT data FROM attachments WHERE id = ?').get(id) as { data: Uint8Array };
     return { mime: found.mime, data };
   }
 
-  readonly #downloads = new Quota(MAX_DOWNLOAD_BYTES, 'Pediste demasiadas imágenes seguidas. Esperá unos minutos.');
-  readonly #uploads = new Quota(MAX_UPLOAD_BYTES, 'Mandaste demasiadas imágenes seguidas. Esperá unos minutos.');
+  readonly #downloads = new Quota(MAX_DOWNLOAD_BYTES, 'images_asked_too_fast');
+  readonly #uploads = new Quota(MAX_UPLOAD_BYTES, 'images_sent_too_fast');
 
   requireUpload(agentId: string, bytes: number, now = Date.now()): void {
     this.#uploads.require(agentId, bytes, now);
@@ -306,9 +302,7 @@ export class Attachments {
     this.#uploads.require(author, size, now);
     this.pruneUnsent(now);
     const { total } = this.#db.prepare('SELECT COALESCE(SUM(bytes), 0) AS total FROM attachments').get() as { total: number };
-    if (total + size > MAX_STORED_BYTES) {
-      throw new RequestError(409, 'Se llenó el espacio para imágenes de Salas (1 GB). No se publicó.');
-    }
+    if (total + size > MAX_STORED_BYTES) throw refusal(409, 'images_full_unposted');
     const insert = this.#db.prepare(
       `INSERT INTO attachments (id, room_id, uploaded_by, mime, bytes, sha256, data, event_seq, created_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
