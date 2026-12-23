@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { ADAPTER_IDS, ADAPTERS, MAX_MODEL_CHARS, modelsOf, type AdapterId } from '../shared/adapters.ts';
+import type { Texts } from '../shared/texts/index.ts';
 import type { AdapterStatus, Participant, Room } from '../shared/types.ts';
 import { freeName, isTaken, sameName, type Names } from './agentNames.ts';
-import { addAgent, fetchAdapters, fetchChatOptions, fetchRooms, Refusal, type ChatOptions } from './api.ts';
+import { addAgent, fetchAdapters, fetchChatOptions, fetchRooms, Refusal, tell, type ChatOptions } from './api.ts';
 import { AdapterHelp, stateClass } from './AgentSetup.tsx';
 import { ExistingChat, NewChat } from './ConnectChat.tsx';
 import { Dialog } from './Dialog.tsx';
+import { useTexts } from './useTexts.ts';
 
 type Adapters = Record<AdapterId, AdapterStatus>;
 
@@ -21,13 +23,13 @@ const canAdd = (status: AdapterStatus | undefined) => status?.ok === true && sta
 const firstReady = (adapters: Adapters | null): AdapterId =>
   ADAPTER_IDS.find((id) => canAdd(adapters?.[id])) ?? 'claude-code';
 const NAME_CONFLICT = 409;
-function whyNotAdded(error: unknown, name: string): string {
+function whyNotAdded(t: Texts, error: unknown, name: string): string {
   if (error instanceof Refusal && error.status === NAME_CONFLICT) {
     return `"${name}" ya lo usa otro participante de Salas. Sumalo con el nombre nuevo que te propongo, o elegí otro.`;
   }
-  if (error instanceof Refusal) return `No se pudo sumar. ${error.message}`;
+  if (error instanceof Refusal) return `No se pudo sumar. ${tell(t, error)}`;
   if (error instanceof TypeError) return 'No se pudo sumar: no hay conexión con Salas. Probá de nuevo.';
-  return `No se pudo sumar. ${(error as Error).message} Probá de nuevo.`;
+  return `No se pudo sumar. ${tell(t, error)} Probá de nuevo.`;
 }
 
 export function AddAgentDialog({ room, onClose }: { room: Room; onClose: () => void }) {
@@ -40,7 +42,8 @@ export function AddAgentDialog({ room, onClose }: { room: Room; onClose: () => v
   const [rejected, setRejected] = useState<string[]>([]);
   const [adding, setAdding] = useState<AdapterId | null>(null);
   const [opening, setOpening] = useState(false);
-  const [problem, setProblem] = useState<{ adapter: AdapterId; text: string } | null>(null);
+  const t = useTexts();
+  const [problem, setProblem] = useState<{ adapter: AdapterId; error: unknown; name: string } | null>(null);
   const mountedRef = useRef(false);
   const busy = adding !== null || opening;
 
@@ -88,7 +91,7 @@ export function AddAgentDialog({ room, onClose }: { room: Room; onClose: () => v
     } catch (error) {
       if (!mountedRef.current) return;
       if (error instanceof Refusal && error.status === NAME_CONFLICT) setRejected((before) => [...before, agent.name]);
-      setProblem({ adapter: agent.adapter, text: whyNotAdded(error, agent.name) });
+      setProblem({ adapter: agent.adapter, error, name: agent.name });
     } finally {
       if (mountedRef.current) setAdding(null);
     }
@@ -132,7 +135,7 @@ export function AddAgentDialog({ room, onClose }: { room: Room; onClose: () => v
                 adding={adding === id}
                 busy={busy}
                 checking={checking}
-                problem={problem?.adapter === id ? problem.text : ''}
+                problem={problem?.adapter === id ? whyNotAdded(t, problem.error, problem.name) : ''}
                 onAdd={add}
                 onCheck={() => void check()}
               />

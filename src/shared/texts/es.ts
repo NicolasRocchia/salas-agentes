@@ -58,5 +58,9 @@ export const es = {
     repoCreate: 'creó {target}',
     repoDelete: 'borró {target}',
   },
+  problems: {
+    status: 'El servidor respondió {status}.',
+    textKept: '{problem} Tu texto sigue acá.',
+  },
   errors,
 } as const;

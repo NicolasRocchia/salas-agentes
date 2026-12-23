@@ -1,0 +1,107 @@
+import assert from 'node:assert/strict';
+import { test, type TestContext } from 'node:test';
+import { setLanguage, texts } from '../src/shared/texts/index.ts';
+import { Failure, fetchRooms, postMessage, Refusal, tell, uploadImage } from '../src/web/api.ts';
+
+const JSON_TYPE = 'application/json';
+const answers = (t: TestContext, status: number, body: string, type = JSON_TYPE) =>
+  t.mock.method(globalThis, 'fetch', async () => new Response(body, { status, headers: { 'Content-Type': type } }));
+const caught = (work: () => Promise<unknown>): Promise<unknown> =>
+  work().then(
+    () => assert.fail('El pedido tenía que fallar.'),
+    (error: unknown) => error,
+  );
+const message = { body: 'hola', clientId: 'a', blind: false, attachments: [] };
+const inBoth = (error: unknown): [string, string] => {
+  setLanguage('es');
+  const spanish = tell(texts(), error);
+  setLanguage('en');
+  const english = tell(texts(), error);
+  setLanguage('es');
+  return [spanish, english];
+};
+
+test('un rechazo conserva el estado, el código y los valores, y se escribe en el idioma de la pantalla', async (t) => {
+  t.after(() => setLanguage('es'));
+  answers(t, 409, JSON.stringify({ message: 'Ese client_id ya se usó con otro mensaje.', code: 'client_id_reused' }));
+  const coded = await caught(() => postMessage('sala', message));
+  assert.ok(coded instanceof Refusal);
+  assert.equal(coded.status, 409);
+  assert.deepEqual(coded.problem, { message: 'Ese client_id ya se usó con otro mensaje.', code: 'client_id_reused' });
+  assert.equal(coded.message, 'Ese client_id ya se usó con otro mensaje.');
+  assert.deepEqual(inBoth(coded), ['Ese client_id ya se usó con otro mensaje.', 'That client_id was already used with another message.']);
+
+  answers(t, 400, JSON.stringify({ message: 'Escribí algo o adjuntá una imagen.' }));
+  const plain = await caught(() => postMessage('sala', message));
+  assert.ok(plain instanceof Refusal);
+  assert.deepEqual(inBoth(plain), ['Escribí algo o adjuntá una imagen.', 'Escribí algo o adjuntá una imagen.']);
+
+  answers(t, 409, JSON.stringify({ message: 'De una versión más nueva.', code: 'todavia_no_existe', values: { room: 'Plan' } }));
+  assert.deepEqual(inBoth(await caught(() => postMessage('sala', message))), ['De una versión más nueva.', 'De una versión más nueva.']);
+
+  for (const code of [['client_id_reused'], { toString: null }, 7, null]) {
+    answers(t, 409, JSON.stringify({ message: 'Con un código que no es un texto.', code }));
+    assert.deepEqual(inBoth(await caught(() => postMessage('sala', message))), ['Con un código que no es un texto.', 'Con un código que no es un texto.'], JSON.stringify(code));
+  }
+});
+
+test('un fallo del servidor no pasa por rechazo, con cuerpo de Salas o sin él', async (t) => {
+  t.after(() => setLanguage('es'));
+  answers(t, 500, JSON.stringify({ message: 'Error interno del servidor.', code: 'internal' }));
+  const coded = await caught(() => postMessage('sala', message));
+  assert.ok(coded instanceof Failure && !(coded instanceof Refusal));
+  assert.equal(coded.status, 500);
+  assert.deepEqual(inBoth(coded), ['Error interno del servidor.', 'Internal server error.']);
+
+  answers(t, 502, '<html><body>Bad Gateway</body></html>', 'text/html');
+  const foreign = await caught(() => postMessage('sala', message));
+  assert.ok(foreign instanceof Failure && !(foreign instanceof Refusal));
+  assert.equal(foreign.problem, null);
+  assert.equal(foreign.message, 'El servidor respondió 502.');
+  assert.deepEqual(inBoth(foreign), ['El servidor respondió 502.', 'The server responded with 502.']);
+});
+
+test('el estado decide si fue un rechazo aunque el cuerpo no sea de Salas', async (t) => {
+  t.after(() => setLanguage('es'));
+  answers(t, 404, '<html><body>Not Found</body></html>', 'text/html');
+  const foreign = await caught(() => fetchRooms());
+  assert.ok(foreign instanceof Refusal);
+  assert.equal(foreign.status, 404);
+  assert.deepEqual(inBoth(foreign), ['El servidor respondió 404.', 'The server responded with 404.']);
+  for (const body of ['{}', '"texto"', '[1]', '{"message":7}', 'null', '{"message":']) {
+    answers(t, 409, body);
+    const odd = await caught(() => fetchRooms());
+    assert.ok(odd instanceof Refusal, body);
+    assert.equal(odd.problem, null, body);
+  }
+});
+
+test('un pedido sin respuesta no pasa por rechazo ni por fallo del servidor', async (t) => {
+  const lost = new TypeError('Failed to fetch');
+  t.mock.method(globalThis, 'fetch', async () => {
+    throw lost;
+  });
+  assert.equal(await caught(() => postMessage('sala', message)), lost);
+  assert.equal(await caught(() => uploadImage('sala', new Blob(['x']), new AbortController().signal)), lost);
+  assert.equal(tell(texts(), lost), 'Failed to fetch');
+  assert.equal(tell(texts(), 'algo que no es un error'), 'algo que no es un error');
+});
+
+test('una respuesta buena con un cuerpo ilegible no es un rechazo ni un pedido sin respuesta', async (t) => {
+  answers(t, 201, '{"seq":');
+  const unreadable = await caught(() => postMessage('sala', message));
+  assert.ok(unreadable instanceof SyntaxError);
+  assert.equal(tell(texts(), unreadable), unreadable.message);
+});
+
+test('al subir una imagen, un error llega con lo mismo que en cualquier otro pedido', async (t) => {
+  const { signal } = new AbortController();
+  answers(t, 413, JSON.stringify({ message: 'La imagen pasa de 5 MB.' }));
+  const refused = await caught(() => uploadImage('sala', new Blob(['x']), signal));
+  assert.ok(refused instanceof Refusal);
+  assert.equal(tell(texts(), refused), 'La imagen pasa de 5 MB.');
+  answers(t, 500, JSON.stringify({ message: 'Error interno del servidor.', code: 'internal' }));
+  const failed = await caught(() => uploadImage('sala', new Blob(['x']), signal));
+  assert.ok(failed instanceof Failure && !(failed instanceof Refusal));
+  assert.deepEqual(failed.problem, { message: 'Error interno del servidor.', code: 'internal' });
+});

@@ -10,6 +10,7 @@ import { isWaiting } from './invitation.ts';
 import { invitationText } from './invitationText.ts';
 import { ProgramConnections } from './ProgramConnections.tsx';
 import { useInvitation } from './useInvitation.ts';
+import { useProblem } from './useProblem.ts';
 
 interface NewChatProps {
   room: Room;
@@ -22,7 +23,7 @@ interface NewChatProps {
 
 export function NewChat({ room, options, adapters, initial, busy, setBusy }: NewChatProps) {
   const [picked, setPicked] = useState<AdapterId | null>(null);
-  const [problem, setProblem] = useState('');
+  const [problem, setProblem] = useProblem();
   const { attempt, step, start, change, forget } = useInvitation(room.id, 'opened');
   const waiting = step !== null && isWaiting(step);
   const again = waiting && (problem !== '' || step === 'slow');
@@ -39,7 +40,7 @@ export function NewChat({ room, options, adapters, initial, busy, setBusy }: New
       await openLocalChat(room.id, adapter, started.clientId, started.ticket!.code, crypto.randomUUID());
       change(started.clientId, { startedAt: Date.now() });
     } catch (error) {
-      setProblem((error as Error).message);
+      setProblem({ error });
     } finally {
       setBusy(false);
     }
@@ -102,7 +103,7 @@ function ReadsRepo({ room }: { room: Room }) {
 export function ExistingChat({ room, options }: { room: Room; options: ChatOptions }) {
   const { attempt, step, start, change, forget } = useInvitation(room.id, 'copied');
   const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState('');
+  const [problem, setProblem] = useProblem();
   const [connections, setConnections] = useState<Partial<Record<AdapterId, ProgramConnection | null>>>({});
   const [program, setProgram] = useState<AdapterId | ''>('');
   const noteState = useCallback(
@@ -140,7 +141,7 @@ export function ExistingChat({ room, options }: { room: Room; options: ChatOptio
       const again = attempt?.clientId === started.clientId && attempt.copy !== 'pending';
       change(started.clientId, { copy: !copied ? 'failed' : again ? 'again' : 'done', startedAt: Date.now() });
     } catch (error) {
-      setProblem((error as Error).message);
+      setProblem({ error });
     } finally {
       setBusy(false);
     }

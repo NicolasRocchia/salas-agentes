@@ -15,6 +15,7 @@ import { useLiveRooms } from './useLiveRooms.ts';
 import { usePanelTab } from './usePanelTab.ts';
 import { useReads } from './useReads.ts';
 import { useMedia, useSide } from './useSide.ts';
+import { useProblem } from './useProblem.ts';
 import { useTexts } from './useTexts.ts';
 import { Welcome, type Trial } from './Welcome.tsx';
 import { announce, pendingKeys, rowSummary, yourTurnOf } from './yourTurn.ts';
@@ -42,7 +43,7 @@ export function App() {
   const sidebar = useSide('salas-ocultas', 800);
   const panel = useSide('panel-oculto', 1100);
   const [trial, setTrial] = useState<Trial | null>(null);
-  const [trialProblem, setTrialProblem] = useState('');
+  const [trialProblem, setTrialProblem] = useProblem();
   const [greeting, setGreeting] = useState<{ roomId: string; text: string } | null>(null);
   const tryingRef = useRef(false);
   const mountedRef = useRef(false);
@@ -91,7 +92,7 @@ export function App() {
       if (!mountedRef.current) return;
       if (error instanceof Refusal) {
         setTrial(null);
-        setTrialProblem(error.message);
+        setTrialProblem({ error });
       } else {
         setTrial({ ...attempt, working: false });
         setTrialProblem('No pude confirmar que la sala se creó. Reintentá.');

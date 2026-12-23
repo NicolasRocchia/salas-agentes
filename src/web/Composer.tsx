@@ -13,6 +13,8 @@ import { messageKey } from './draft.ts';
 import { prepare, type Prepared } from './prepared.ts';
 import { describeQuiet } from './presence.ts';
 import { useNow } from './useNow.ts';
+import { useProblem } from './useProblem.ts';
+import { useTexts } from './useTexts.ts';
 
 const MAX_IMAGES = 4;
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
@@ -56,7 +58,8 @@ export function Composer({ room, compact, prepared, onPreparedUsed, greeting, on
     onGreetingUsed();
   }, []);
   const [sending, setSending] = useState(false);
-  const [problem, setProblem] = useState('');
+  const t = useTexts().problems;
+  const [problem, setProblem] = useProblem();
   const [blind, setBlind] = useState(false);
   const [images, setImages] = useState<PendingImage[]>([]);
   const attemptRef = useRef<{ body: string; clientId: string; blind: boolean; attachments: string[] } | null>(null);
@@ -97,7 +100,7 @@ export function Composer({ room, compact, prepared, onPreparedUsed, greeting, on
           URL.revokeObjectURL(preview);
           if (signal.aborted) return;
           setImages((current) => current.filter((image) => image.key !== key));
-          setProblem(error instanceof TypeError ? 'No se pudo subir la imagen.' : (error as Error).message);
+          setProblem(error instanceof TypeError ? 'No se pudo subir la imagen.' : { error });
         });
     }
     return true;
@@ -236,7 +239,7 @@ export function Composer({ room, compact, prepared, onPreparedUsed, greeting, on
       for (const { preview } of images) URL.revokeObjectURL(preview);
       setImages([]);
     } catch (error) {
-      setProblem(error instanceof TypeError ? 'No se pudo enviar. Probá de nuevo.' : (error as Error).message);
+      setProblem(error instanceof TypeError ? 'No se pudo enviar. Probá de nuevo.' : { error });
     } finally {
       setSending(false);
     }
@@ -382,7 +385,7 @@ export function Composer({ room, compact, prepared, onPreparedUsed, greeting, on
         </p>
       )}
       {quiet && <p className="muted quiet-agents" role="status">{quiet}</p>}
-      {problem && <p className="error" role="alert">{problem} Tu texto sigue acá.</p>}
+      {problem && <p className="error" role="alert">{t.textKept({ problem })}</p>}
     </form>
   );
 }

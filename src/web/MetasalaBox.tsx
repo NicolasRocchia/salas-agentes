@@ -3,6 +3,7 @@ import type { Room } from '../shared/types.ts';
 import { raiseToMetasala } from './api.ts';
 import { readMesaDraft, writeMesaDraft } from './draft.ts';
 import { useAction } from './useAction.ts';
+import { useTexts } from './useTexts.ts';
 
 const MAX_RAISE_CHARS = 20_000;
 
@@ -13,6 +14,7 @@ export function MetasalaBox({ room, onSend }: { room: Room; onSend: () => void }
     setDraft(text);
     writeMesaDraft(room.id, since, text);
   };
+  const t = useTexts().problems;
   const { busy, problem, run } = useAction();
   const attemptRef = useRef<{ body: string; clientId: string } | null>(null);
   const body = draft.trim();
@@ -68,7 +70,7 @@ export function MetasalaBox({ room, onSend }: { room: Room; onSend: () => void }
             </button>
           </div>
         </div>
-        {problem && <p className="error" role="alert">{problem} Tu texto sigue acá.</p>}
+        {problem && <p className="error" role="alert">{t.textKept({ problem })}</p>}
       </form>
     </>
   );

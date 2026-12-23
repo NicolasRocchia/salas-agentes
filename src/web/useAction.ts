@@ -1,8 +1,9 @@
 import { useState } from 'react';
+import { useProblem } from './useProblem.ts';
 
 export function useAction() {
   const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState('');
+  const [problem, setProblem] = useProblem();
 
   const run = async (action: () => Promise<unknown>) => {
     setBusy(true);
@@ -10,7 +11,7 @@ export function useAction() {
     try {
       await action();
     } catch (error) {
-      setProblem((error as Error).message);
+      setProblem({ error });
     } finally {
       setBusy(false);
     }

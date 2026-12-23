@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ADAPTER_IDS, ADAPTERS, type AdapterId } from '../shared/adapters.ts';
 import type { Connection, ProgramConnection } from '../shared/connections.ts';
-import { changeConnection, fetchConnection } from './api.ts';
+import { changeConnection, fetchConnection, tell } from './api.ts';
 import { Command } from './Command.tsx';
 import { commandFor, describeConnection, describeDifference, type Target } from './connectionText.ts';
 import { CopyButton } from './CopyButton.tsx';
 import { Dialog } from './Dialog.tsx';
+import { useTexts } from './useTexts.ts';
 
 type Conflict = Extract<Connection, { state: 'different' }>;
 type Action = 'connect' | 'update' | 'remove';
@@ -75,10 +76,13 @@ interface ProgramRowProps {
 }
 
 function ProgramRow({ adapter, target, onState }: ProgramRowProps) {
+  const t = useTexts();
   const { state, failed, checking, refresh } = useConnection(adapter, onState);
   const [working, setWorking] = useState<Action | null>(null);
   const [slow, setSlow] = useState(false);
-  const [problem, setProblem] = useState('');
+  const [failure, setFailure] = useState<{ action: Action; error: unknown } | null>(null);
+  const told = failure && tell(t, failure.error);
+  const problem = failure?.action === 'connect' ? `No se pudo conectar: ${told}` : told;
   const [justDone, setJustDone] = useState<'connect' | 'update'>();
   const [removing, setRemoving] = useState(false);
   const [conflict, setConflict] = useState<Conflict | null>(null);
@@ -110,7 +114,7 @@ function ProgramRow({ adapter, target, onState }: ProgramRowProps) {
     running.current = true;
     setRemoving(false);
     setConflict(null);
-    setProblem('');
+    setFailure(null);
     setJustDone(undefined);
     setWorking(action);
     onState(adapter, null);
@@ -118,8 +122,7 @@ function ProgramRow({ adapter, target, onState }: ProgramRowProps) {
       const after = await changeConnection(adapter, action, seen);
       if (action !== 'remove' && after.state === 'same') setJustDone(action);
     } catch (error) {
-      const { message } = error as Error;
-      setProblem(action === 'connect' ? `No se pudo conectar: ${message}` : message);
+      setFailure({ action, error });
     } finally {
       await refresh();
       running.current = false;

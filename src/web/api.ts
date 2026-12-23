@@ -1,15 +1,32 @@
 import type { ProgramConnection } from '../shared/connections.ts';
 import type { AdapterId } from '../shared/adapters.ts';
 import type { InvitationStatus, InvitationTicket } from '../shared/invitations.ts';
+import { texts, type Texts } from '../shared/texts/index.ts';
 import type { AdapterStatus, AlertLevel, Attachment, DocumentBackup, DocumentVersion, DocumentView, FirstRoom, MetasalaStatus, PendingChanges, Room, RoomEvent, RoomRules } from '../shared/types.ts';
+import { describeProblem, isProblem, type Received } from './problems.ts';
 
-export class Refusal extends Error {
-  status: number;
+export class Failure extends Error {
+  readonly status: number;
+  readonly problem: Received | null;
 
-  constructor(message: string, status: number) {
-    super(message);
+  constructor(status: number, problem: Received | null) {
+    super(problem?.message ?? texts().problems.status({ status }));
     this.status = status;
+    this.problem = problem;
   }
+}
+
+export class Refusal extends Failure {}
+
+// El estado decide solo: el cuerpo puede faltar, estar cortado o no ser de Salas.
+async function failed(response: Response): Promise<Failure> {
+  const body: unknown = await response.json().catch(() => null);
+  return new (response.status < 500 ? Refusal : Failure)(response.status, isProblem(body) ? body : null);
+}
+
+export function tell(t: Texts, error: unknown): string {
+  if (!(error instanceof Failure)) return error instanceof Error ? error.message : String(error);
+  return error.problem ? describeProblem(t.errors, error.problem) : t.problems.status({ status: error.status });
 }
 
 async function request<T>(url: string, body?: object, method = 'POST', signal?: AbortSignal): Promise<T> {
@@ -22,12 +39,8 @@ async function request<T>(url: string, body?: object, method = 'POST', signal?: 
       body: JSON.stringify(body),
     },
   );
-  if (!response.ok) {
-    const problem = await response.json().catch(() => null);
-    const message = problem?.message ?? `El servidor respondió ${response.status}.`;
-    throw response.status < 500 ? new Refusal(message, response.status) : new Error(message);
-  }
-  return response.json();
+  if (!response.ok) throw await failed(response);
+  return response.json() as Promise<T>;
 }
 
 const documentUrl = (roomId: string) => `/api/rooms/${roomId}/document`;
@@ -210,9 +223,6 @@ export async function uploadImage(roomId: string, file: Blob, signal: AbortSigna
     body: file,
     signal,
   });
-  if (!response.ok) {
-    const problem = await response.json().catch(() => null);
-    throw new Error(problem?.message ?? `El servidor respondió ${response.status}.`);
-  }
-  return response.json();
+  if (!response.ok) throw await failed(response);
+  return response.json() as Promise<Attachment>;
 }

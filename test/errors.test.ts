@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { refusal, refusals, RequestError } from '../src/server/errors.ts';
+import { formatsFor } from '../src/shared/formats.ts';
 import type { HoleKinds } from '../src/shared/texts/errors/kinds.ts';
-import { setLanguage } from '../src/shared/texts/index.ts';
+import { setLanguage, texts } from '../src/shared/texts/index.ts';
+import { written, type Shape } from '../src/shared/texts/write.ts';
+import { describeProblem, describer } from '../src/web/problems.ts';
 
 const phrases = {
   gone: 'No existe esa sala.',
@@ -15,6 +18,20 @@ const phrases = {
 } as const;
 const kinds = { in_file: { problem: 'problem' }, missing: { names: 'list' }, raised: { from: 'number', to: 'number' } } as const satisfies HoleKinds<typeof phrases>;
 const refuse = refusals<typeof phrases, typeof kinds>(phrases);
+
+const english: Shape<typeof phrases> = {
+  gone: 'That room does not exist.',
+  busy: 'A run is already in progress in the room {room}.',
+  in_file: '{path}: {problem}',
+  too_many: { one: 'Up to {count} image per message.', other: 'Up to {count} images per message.' },
+  missing: { one: 'The answer from {names} is missing.', other: 'The answers from {names} are missing.' },
+  raised: 'The cap went from {from} to {to}.',
+  odd_hole: 'Odd hole: {__proto__}.',
+};
+const inSpanish = written<typeof phrases>(phrases, formatsFor('es-AR'));
+const inEnglish = written<typeof phrases>(english, formatsFor('en'));
+const describe = describer(phrases, kinds);
+const sent = (problem: object) => JSON.parse(JSON.stringify(problem));
 
 test('el servidor escribe el error desde la frase original y guarda código y valores', () => {
   assert.deepEqual(refusal(409, 'client_id_reused').problem, { message: 'Ese client_id ya se usó con otro mensaje.', code: 'client_id_reused' });
@@ -64,6 +81,88 @@ test('el mensaje de un error sale en español aunque la pantalla esté en otro i
   setLanguage('en');
   assert.equal(refusal(500, 'internal').message, 'Error interno del servidor.');
   assert.equal(refuse(409, 'missing', { names: ['Ana', 'Beto'], count: 2 }).message, 'Faltan las respuestas de Ana y Beto.');
+});
+
+test('la pantalla escribe el error en su idioma con el código y los valores que llegaron', () => {
+  const inner = refuse(409, 'busy', { room: 'Plan {count}' });
+  for (const [refused, spanish, translated] of [
+    [refuse(404, 'gone'), 'No existe esa sala.', 'That room does not exist.'],
+    [inner, 'Ya hay una corrida en curso en la sala Plan {count}.', 'A run is already in progress in the room Plan {count}.'],
+    [refuse(400, 'too_many', { count: 1 }), 'Hasta 1 imagen por mensaje.', 'Up to 1 image per message.'],
+    [refuse(400, 'too_many', { count: 4 }), 'Hasta 4 imágenes por mensaje.', 'Up to 4 images per message.'],
+    [refuse(409, 'missing', { names: ['Ana'], count: 1 }), 'Falta la respuesta de Ana.', 'The answer from Ana is missing.'],
+    [refuse(409, 'missing', { names: ['Ana', 'Beto', 'Caro'], count: 3 }), 'Faltan las respuestas de Ana, Beto y Caro.', 'The answers from Ana, Beto, and Caro are missing.'],
+    [refuse(409, 'raised', { from: 6, to: 12 }), 'El tope pasó de 6 a 12.', 'The cap went from 6 to 12.'],
+    [refuse(409, 'odd_hole', { ['__proto__']: 'Plan' }), 'Hueco raro: Plan.', 'Odd hole: Plan.'],
+    [refuse(409, 'in_file', { path: 'src/a.ts', problem: inner }), 'src/a.ts: Ya hay una corrida en curso en la sala Plan {count}.', 'src/a.ts: A run is already in progress in the room Plan {count}.'],
+  ] as const) {
+    assert.equal(refused.message, spanish);
+    assert.equal(describe(inSpanish, sent(refused.problem)), spanish);
+    assert.equal(describe(inEnglish, sent(refused.problem)), translated);
+  }
+  const extra = { ...sent(inner.problem), values: { room: 'Plan', later: ['un hueco que esta versión no conoce'] } };
+  assert.equal(describe(inEnglish, extra), 'A run is already in progress in the room Plan.');
+});
+
+test('si algo de lo que llegó no encaja, a cualquier altura, la pantalla muestra el mensaje entero de afuera', () => {
+  const inFile = (problem: unknown) => ({ message: 'respaldo', code: 'in_file', values: { path: 'a', problem } });
+  const deep = (levels: number): object => (levels === 1 ? refuse(404, 'gone').problem : { message: 'respaldo', code: 'in_file', values: { path: String(levels), problem: deep(levels - 1) } });
+  assert.equal(describe(inEnglish, sent(deep(3))), '3: 2: That room does not exist.');
+  for (const broken of [
+    { message: 'respaldo' },
+    { message: 'respaldo', code: 'nope', values: {} },
+    { message: 'respaldo', code: 'constructor', values: {} },
+    { message: 'respaldo', code: 'toString', values: {} },
+    { message: 'respaldo', code: '__proto__', values: {} },
+    { message: 'respaldo', code: null },
+    { message: 'respaldo', code: 7, values: {} },
+    { message: 'respaldo', code: true },
+    { message: 'respaldo', code: ['gone'] },
+    { message: 'respaldo', code: { toString: null } },
+    { message: 'respaldo', code: { toString: () => 'gone' } },
+    { message: 'respaldo', code: 'busy' },
+    { message: 'respaldo', code: 'busy', values: null },
+    { message: 'respaldo', code: 'busy', values: 'Plan' },
+    { message: 'respaldo', code: 'busy', values: ['Plan'] },
+    { message: 'respaldo', code: 'busy', values: {} },
+    { message: 'respaldo', code: 'busy', values: { room: null } },
+    { message: 'respaldo', code: 'busy', values: { room: 7 } },
+    { message: 'respaldo', code: 'busy', values: { room: ['a', 'b'] } },
+    { message: 'respaldo', code: 'busy', values: { room: { message: 'adentro' } } },
+    { message: 'respaldo', code: 'too_many', values: {} },
+    { message: 'respaldo', code: 'too_many', values: { count: '4' } },
+    { message: 'respaldo', code: 'too_many', values: { count: Number.NaN } },
+    { message: 'respaldo', code: 'raised', values: { from: 6, to: Number.POSITIVE_INFINITY } },
+    { message: 'respaldo', code: 'raised', values: { from: '6', to: 12 } },
+    { message: 'respaldo', code: 'missing', values: { names: ['Ana'] } },
+    { message: 'respaldo', code: 'missing', values: { names: 'Ana', count: 1 } },
+    { message: 'respaldo', code: 'missing', values: { names: ['Ana', 3], count: 2 } },
+    { message: 'respaldo', code: 'missing', values: { names: [['Ana']], count: 1 } },
+    { message: 'respaldo', code: 'in_file', values: { path: 'a' } },
+    { message: 'respaldo', code: 'odd_hole', values: {} },
+    inFile('ya escrito'),
+    inFile({ message: 'adentro' }),
+    inFile({ message: 'adentro', code: 'nope' }),
+    inFile({ message: 'adentro', code: 'busy', values: { room: 7 } }),
+    inFile({ message: 7, code: 'gone' }),
+    inFile({ message: 'adentro', code: ['gone'] }),
+    inFile({ message: 'adentro', code: { toString: null } }),
+    deep(4),
+  ]) {
+    assert.equal(describe(inEnglish, broken as never), 'respaldo', JSON.stringify(broken));
+  }
+});
+
+test('cada error de Salas se escribe en el idioma de la pantalla, también en el de prueba', (t) => {
+  t.after(() => setLanguage('es'));
+  const internal = sent(refusal(500, 'internal').problem);
+  assert.equal(describeProblem(texts().errors, internal), 'Error interno del servidor.');
+  setLanguage('en');
+  assert.equal(describeProblem(texts().errors, internal), 'Internal server error.');
+  assert.equal(describeProblem(texts().errors, sent(refusal(409, 'client_id_reused').problem)), 'That client_id was already used with another message.');
+  assert.equal(describeProblem(texts().errors, { message: 'Sin código, queda como llegó.' }), 'Sin código, queda como llegó.');
+  setLanguage('prueba');
+  assert.match(describeProblem(texts().errors, internal), /^⟦E.*⟧$/);
 });
 
 export function wrongUses(): void {

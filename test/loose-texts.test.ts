@@ -62,7 +62,7 @@ test('el detector de texto suelto ve lo que lee la persona y deja pasar lo técn
 });
 
 // Los archivos que ya pasaron al catálogo. Cada zona suma los suyos.
-const MOVED = ['src/web/statusText.ts', 'src/web/StatusLine.tsx'];
+const MOVED = ['src/web/statusText.ts', 'src/web/StatusLine.tsx', 'src/web/api.ts', 'src/web/problems.ts', 'src/web/useAction.ts', 'src/web/useProblem.ts'];
 const read = (path: string) => readFileSync(join(import.meta.dirname, '..', path), 'utf8');
 
 test('en los archivos que ya pasaron al catálogo no queda texto suelto', () => {

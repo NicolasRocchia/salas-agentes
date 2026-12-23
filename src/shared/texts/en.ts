@@ -57,5 +57,9 @@ export const en: Shape<typeof es> = {
     repoCreate: 'created {target}',
     repoDelete: 'deleted {target}',
   },
+  problems: {
+    status: 'The server responded with {status}.',
+    textKept: '{problem} Your text is still here.',
+  },
   errors,
 };
