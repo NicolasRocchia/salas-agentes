@@ -589,6 +589,20 @@ Tres columnas: las salas, el chat y el panel de la sala, con lo que espera a la 
 - **Corrida en curso:** tiene su línea al final de la charla, con el comando, el tiempo que lleva y **Cortar**. No espera nada de la persona, así que no está en **Te toca**.
 - **Ventanas:** al cerrar una, el foco vuelve a donde estaba o, si eso ya no se ve, al campo de mensaje. Si el panel está encima de la charla, va a su pestaña. Si la app se achica y oculta el lateral desde el que se abrió, la ventana sigue a la vista: escondida, dejaría la página bloqueada.
 
+## Idiomas
+
+La app se escribe en español y se está preparando para mostrarse en otros idiomas. Esto vale para lo que la app le muestra a la persona. Lo que guarda en el registro y lo que les escribe a los agentes no sigue al idioma de la pantalla: hoy va en español, y si eso cambia está entre las decisiones abiertas. Lo que escriben las personas y los agentes queda como llegó.
+
+- **Catálogo:** los textos de la pantalla viven en `src/shared/texts`, un archivo por idioma. El español es el original: de él salen las frases y los huecos de cada una, y a otro idioma no le compila si le falta una frase. La lista de idiomas está en un solo lugar.
+- **Frases enteras:** una frase lleva huecos con nombre, como `Sigue {names}.`, y cada idioma ordena las palabras a su manera. Un hueco recibe un texto, un número o un elemento de la pantalla, como un botón o un reloj, que no se desmonta aunque otro idioma lo cambie de lugar. Lo que se inserta sale como llegó: no se vuelve a leer como plantilla.
+- **Plurales:** una frase que cambia con la cantidad tiene formas. `other` es obligatoria, `none` vale para el cero exacto en cualquier idioma y las demás son las categorías que distingue cada uno, como `one`, `few` o `many`. Quien la usa pasa siempre la cantidad, aunque la frase no la muestre. Una lista de nombres solo entra en una frase con formas, para que cada idioma pueda concordar; que la cantidad coincida con la lista es cosa de quien la usa.
+- **Idioma y región:** van separados. Lo que lleva palabras, como una lista o el nombre de un día, sale del idioma. Lo que es solo números, como una fecha corta o una hora, sale de la región, que por ahora es una sola. Todo se pide a `src/shared/formats.ts`. El motor de frases solo usa listas y plurales, que salen del idioma. Si un hueco llega a llevar un número o una fecha con formato, el motor tiene que recibir también la región y rearmar las frases cuando cambie.
+- **Registro y agentes:** el servidor no llega al catálogo ni a los formatos de la pantalla. Lo cuidan dos pruebas: una sigue lo que carga el servidor, y falla si encuentra una carga que no puede seguir, y otra compara el registro y lo que lee un agente con otro idioma en pantalla. El escritorio aloja al servidor y todavía no pide el catálogo: cuando lo pida, lo que le entregue va como código y valores, nunca como texto ya escrito.
+- **Lo que no se traduce:** un aviso guardado en el registro se sigue mostrando en el idioma en que se escribió. Con la pantalla en otro idioma tiene que llevar su `lang`, para que un lector de pantalla lo pronuncie bien. Entra con la zona de la charla.
+- **Idioma de prueba:** sale del español, marca cada texto con `⟦ ⟧` y lo alarga un 40 %. Sirve para ver en pantalla lo que no entra y lo que quedó fuera del catálogo.
+- **Por zonas:** los textos pasan al catálogo de a una zona de la pantalla, en español y en inglés a la vez. Los archivos que ya pasaron están en `test/loose-texts.test.ts`. Mientras tanto no hay dónde elegir el idioma: se prueba con `?idioma=` en la dirección o, con la pantalla abierta, con el evento `salas:idioma`, y las zonas que todavía no pasaron siguen en español. El inglés no se ofrece hasta que esté completo.
+- **Sumar un idioma:** alcanza con escribir su archivo y agregarlo a la lista si se escribe de izquierda a derecha, separa las frases con un espacio y no cambia las palabras según el género de quien se nombra. Lo demás pide trabajo aparte: la dirección de la pantalla para uno que va de derecha a izquierda, la escritura en el `lang` del documento para uno que tiene más de una, la unión entre frases para uno que no las separa con espacios y una forma nueva de elegir la frase para el género. Si un idioma necesita formas donde el español tiene una frase fija, primero se pasa el original a frase con formas.
+
 ## Avisos de Windows
 
 La app de escritorio avisa lo que pasa en las salas mientras su ventana no está al frente.
@@ -686,6 +700,9 @@ La [mesa](#mesa-en-prueba), en prueba, cubre una parte por otro camino: no entra
 - [ ] Comandos largos: cuando los agentes tengan consola, un comando en marcha no debería contar como inactividad.
 - [ ] Trabajos largos: si la sala espera a que el agente termine o si el trabajo sigue aparte.
 - [ ] Nombre definitivo del proyecto.
+- [ ] Idiomas: si lo que la app escribe por la persona, como el saludo a un agente, sigue el idioma de la pantalla.
+- [ ] Idiomas: si la invitación y las instrucciones que leen los agentes se ofrecen en otro idioma, y quién lo elige. Hoy van en español aunque la pantalla esté en otro.
+- [ ] Idiomas: si el instalador y el acceso directo se traducen.
 
 ## Fuentes
 
