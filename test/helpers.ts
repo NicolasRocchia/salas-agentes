@@ -67,11 +67,23 @@ export function openRooms(dir: string) {
 // Fuera del rango que reparte el sistema: ahí, otro test puede recibir el mismo puerto antes de que este lo abra.
 const PORTS = [20_000, 32_000] as const;
 const PORT_ATTEMPTS = 5;
+// freePort no reparte dos veces un puerto en el mismo proceso: fetch guarda abiertas las conexiones de cada dirección, y a un servidor nuevo en el puerto de uno recién cerrado le mandaría el pedido por una que ya no existe.
+const tried = new Set<number>();
+
+function untriedPort(): number {
+  if (tried.size === PORTS[1] - PORTS[0]) throw new Error(`Este proceso ya probó todos los puertos entre ${PORTS[0]} y ${PORTS[1]}.`);
+  for (;;) {
+    const port = randomInt(...PORTS);
+    if (tried.has(port)) continue;
+    tried.add(port);
+    return port;
+  }
+}
 
 export async function freePort(): Promise<number> {
   let cause: unknown;
   for (let attempt = 1; attempt <= PORT_ATTEMPTS; attempt++) {
-    const port = randomInt(...PORTS);
+    const port = untriedPort();
     const server = createServer().listen(port, '127.0.0.1');
     try {
       await once(server, 'listening');
