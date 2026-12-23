@@ -13,13 +13,19 @@ function build(locale: string) {
     const format = new Intl.DateTimeFormat(locale, options);
     return (moment: number | Date) => format.format(moment);
   };
+  const spanish = new Intl.Locale(locale).language === 'es';
+  // En español el día de la semana va sin coma: «lunes 21 de diciembre».
+  const namedDay = (options: Intl.DateTimeFormatOptions) => {
+    const format = date(options);
+    return spanish ? (moment: number | Date) => format(moment).replace(',', '') : format;
+  };
   return {
     list: (items: Iterable<string>) => list.format(items),
     number: number(),
     seconds: unit('second', 0),
     minutes: unit('minute', 1),
-    day: date({ weekday: 'long', day: 'numeric', month: 'long' }),
-    dayWithYear: date({ weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }),
+    day: namedDay({ weekday: 'long', day: 'numeric', month: 'long' }),
+    dayWithYear: namedDay({ weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }),
     shortDay: date({ day: 'numeric', month: 'numeric' }),
     shortDayWithYear: date({ day: 'numeric', month: 'numeric', year: 'numeric' }),
     time: date({ hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }),

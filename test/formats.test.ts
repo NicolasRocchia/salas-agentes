@@ -15,8 +15,8 @@ test('el registro arma listas, números, duraciones y fechas en español', () =>
   assert.equal(recordFormats.seconds(89.6), '90 segundos');
   assert.equal(recordFormats.minutes(1), '1 minuto');
   assert.equal(recordFormats.minutes(1.5), '1,5 minutos');
-  assert.equal(recordFormats.day(moment), 'lunes, 21 de diciembre');
-  assert.equal(recordFormats.dayWithYear(moment), 'lunes, 21 de diciembre de 2026');
+  assert.equal(recordFormats.day(moment), 'lunes 21 de diciembre');
+  assert.equal(recordFormats.dayWithYear(moment), 'lunes 21 de diciembre de 2026');
   assert.equal(recordFormats.shortDay(moment), '21/12');
   assert.equal(recordFormats.shortDayWithYear(moment), '21/12/2026');
   assert.equal(recordFormats.time(moment), '09:05');
@@ -29,6 +29,7 @@ test('otro idioma sale del mismo lugar, con los mismos pedidos', () => {
   assert.equal(english.number(100_000), '100,000');
   assert.equal(english.minutes(1.5), '1.5 minutes');
   assert.equal(english.day(moment), 'Monday, December 21');
+  assert.equal(english.dayWithYear(moment), 'Monday, December 21, 2026');
   assert.equal(formatsFor('en'), english);
 });
 

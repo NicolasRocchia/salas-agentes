@@ -15,7 +15,7 @@ export function describeDay(day: number, today: number): string {
   if (day === today) return 'Hoy';
   if (day === dayBefore(today, 1)) return 'Ayer';
   const formats = displayFormats();
-  const text = (sameYear(day, today) ? formats.day(day) : formats.dayWithYear(day)).replace(',', '');
+  const text = sameYear(day, today) ? formats.day(day) : formats.dayWithYear(day);
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
