@@ -67,16 +67,15 @@ export function Composer({ room, compact, prepared, onPreparedUsed, greeting, on
   const fileRef = useRef<HTMLInputElement>(null);
   const imagesRef = useRef(images);
   imagesRef.current = images;
-  const uploadsRef = useRef(new AbortController());
+  const uploadsRef = useRef(new Map<string, AbortController>());
   // Al cambiar de sala las imágenes del borrador se descartan. Lo que el servidor ya guardó se borra solo, por no enviarse.
-  useEffect(() => {
-    const uploads = new AbortController();
-    uploadsRef.current = uploads;
-    return () => {
-      uploads.abort();
+  useEffect(
+    () => () => {
+      for (const upload of uploadsRef.current.values()) upload.abort();
       for (const { preview } of imagesRef.current) URL.revokeObjectURL(preview);
-    };
-  }, []);
+    },
+    [],
+  );
   const uploading = images.some(({ id }) => id === null);
   const canSend = (draft.trim() !== '' || images.length > 0) && !uploading && !sending;
 
@@ -93,20 +92,24 @@ export function Composer({ room, compact, prepared, onPreparedUsed, greeting, on
       const key = crypto.randomUUID();
       const preview = URL.createObjectURL(file);
       setImages((current) => [...current, { key, preview, id: null }]);
-      const { signal } = uploadsRef.current;
-      uploadImage(roomId, file, signal)
+      const upload = new AbortController();
+      uploadsRef.current.set(key, upload);
+      uploadImage(roomId, file, upload.signal)
         .then(({ id }) => setImages((current) => current.map((image) => (image.key === key ? { ...image, id } : image))))
         .catch((error: unknown) => {
           URL.revokeObjectURL(preview);
-          if (signal.aborted) return;
+          if (upload.signal.aborted) return;
           setImages((current) => current.filter((image) => image.key !== key));
           setProblem(error instanceof TypeError ? { say: ({ composer }) => composer.uploadFailed } : { error });
-        });
+        })
+        .finally(() => uploadsRef.current.delete(key));
     }
     return true;
   };
 
   const removeImage = (key: string) => {
+    // Si todavía sube, se corta: su falla avisaría de una imagen que ya no está.
+    uploadsRef.current.get(key)?.abort();
     setImages((current) => {
       const removed = current.find((image) => image.key === key);
       if (removed) URL.revokeObjectURL(removed.preview);
