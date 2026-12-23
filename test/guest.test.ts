@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { watchRooms, type Announcement } from '../src/desktop/announcer.ts';
 import { createRemoteApp } from '../src/server/remote.ts';
+import { setLanguage } from '../src/shared/texts/index.ts';
 import { freePort, onEnd, tempDir, until } from './helpers.ts';
 import { setUp, type FakeTurn, type Json } from './moderator-setup.ts';
 
@@ -231,7 +232,9 @@ test('repetir un envío del invitado con el mismo client_id no lo duplica', asyn
   const [first, again] = [await ana('send', message), await ana('send', message)];
   assert.equal(first.seq, again.seq);
   assert.equal(rooms.eventsSince(room.id, 0).filter(({ author, type }) => author === guest.id && type === 'message').length, 1);
-  assert.match((await ana('send', { ...message, body: 'otro texto' })).error, /client_id ya se usó/);
+  t.after(() => setLanguage('es'));
+  setLanguage('en');
+  assert.equal((await ana('send', { ...message, body: 'otro texto' })).error, 'Ese client_id ya se usó con otro mensaje.');
 });
 
 test('el token de un invitado se renueva solo como remoto', async (t) => {

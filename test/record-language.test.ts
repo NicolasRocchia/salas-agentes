@@ -3,6 +3,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { parseSync } from 'vite';
+import type { RequestError } from '../src/server/errors.ts';
 import { setLanguage, type Language } from '../src/shared/texts/index.ts';
 import { setUp, type Json } from './moderator-setup.ts';
 
@@ -54,6 +55,8 @@ function reachedFrom(folder: string) {
 const BY_HAND = ['src/server/adapters/codex.ts'];
 const UNFOLLOWED = 'Una carga que la guardiana no puede seguir se revisa a mano y se anota en BY_HAND.';
 const fromCatalog = (files: string[]) => files.filter((file) => file.startsWith('src/shared/texts/'));
+// Las frases originales de los errores y el motor que las escribe: ninguno de los dos sabe qué idioma hay en pantalla.
+const ORIGINALS = ['src/shared/texts/errors/es.ts', 'src/shared/texts/write.ts'];
 
 test('la guardiana sigue lo que carga un módulo, deja pasar lo que es solo de tipos y avisa de lo que no puede seguir', () => {
   const at = join(ROOT, 'src/server/caso.ts');
@@ -80,10 +83,10 @@ test('la guardiana sigue lo que carga un módulo, deja pasar lo que es solo de t
   }
 });
 
-test('el servidor no llega al catálogo ni a los formatos de pantalla', () => {
+test('del catálogo, el servidor carga solo los errores originales y el motor, y no llega a los formatos de pantalla', () => {
   const { files, byHand } = reachedFrom('src/server');
   assert.ok(files.includes('src/shared/formats.ts'));
-  assert.deepEqual(fromCatalog(files), [], 'Lo que queda en el registro y lo que lee un agente no sale del catálogo de la pantalla.');
+  assert.deepEqual(fromCatalog(files), ORIGINALS, 'Lo que queda en el registro y lo que lee un agente no sale del idioma de la pantalla.');
   assert.deepEqual(
     files.filter((file) => file !== 'src/shared/formats.ts' && /\b(displayFormats|setDisplayLanguage)\b/.test(readFileSync(join(ROOT, file), 'utf8'))),
     [],
@@ -92,10 +95,10 @@ test('el servidor no llega al catálogo ni a los formatos de pantalla', () => {
   assert.deepEqual(byHand, BY_HAND, UNFOLLOWED);
 });
 
-test('el escritorio, que aloja al servidor, todavía no pide el catálogo', () => {
+test('el escritorio, que aloja al servidor, carga del catálogo lo mismo que él', () => {
   const { files, byHand } = reachedFrom('src/desktop');
   assert.ok(files.includes('src/server/rooms.ts'));
-  assert.deepEqual(fromCatalog(files), [], 'Cuando el escritorio pase al catálogo, lo que le entregue al servidor va como código y valores, nunca como texto ya escrito.');
+  assert.deepEqual(fromCatalog(files), ORIGINALS, 'Cuando el escritorio pase al catálogo, lo que le entregue al servidor va como código y valores, nunca como texto ya escrito.');
   assert.deepEqual(byHand, BY_HAND, UNFOLLOWED);
 });
 
@@ -110,8 +113,15 @@ async function played(t: TestContext, language: Language): Promise<Json> {
   adapter.scripts.push(async (turn) => void (await turn.call('pass', {})));
   say('@Ana y @Beto opinen');
   await ended(2);
-  rooms.postMessage({ roomId: room.id, author: 'human', body: '@Ana y @Beto opinen por separado', blind: true, clientId: crypto.randomUUID() });
+  const clientId = crypto.randomUUID();
+  rooms.postMessage({ roomId: room.id, author: 'human', body: '@Ana y @Beto opinen por separado', blind: true, clientId });
   await ended(4);
+  let reused: unknown;
+  try {
+    rooms.postMessage({ roomId: room.id, author: 'human', body: 'Otro texto con la misma clave', clientId });
+  } catch (error) {
+    reused = (error as RequestError).problem;
+  }
   const read: Json = {};
   adapter.scripts.push(async (turn) => {
     read.page = await turn.call('read', { since: 0 });
@@ -121,7 +131,7 @@ async function played(t: TestContext, language: Language): Promise<Json> {
   say('@Ana releé la sala');
   await ended(5);
   const told = adapter.turns.map(({ request }) => ({ system: request.system, prompt: request.prompt }));
-  return JSON.parse(JSON.stringify({ told, read, record: rooms.eventsSince(room.id, 0) }).replace(VARIABLE, '…'));
+  return JSON.parse(JSON.stringify({ told, read, reused, record: rooms.eventsSince(room.id, 0) }).replace(VARIABLE, '…'));
 }
 
 test('con otro idioma en pantalla, el registro y lo que lee un agente quedan igual', async (t) => {
@@ -134,4 +144,5 @@ test('con otro idioma en pantalla, el registro y lo que lee un agente quedan igu
   const notices = inSpanish.read.page.events.filter((event: Json) => event.type === 'notice').map((event: Json) => event.body);
   assert.deepEqual(notices, ['Fin de la ronda a ciegas. Respondieron Ana y Beto.']);
   assert.equal(inSpanish.read.refused.error, 'No existe esa sección. Hay: [].');
+  assert.deepEqual(inSpanish.reused, { message: 'Ese client_id ya se usó con otro mensaje.', code: 'client_id_reused' });
 });

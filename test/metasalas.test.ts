@@ -383,7 +383,7 @@ test('la mesa reconoce por el código lo que la sala rechaza, no por el texto de
     try {
       return post(...args);
     } catch (error) {
-      throw error instanceof RequestError ? new RequestError(error.statusCode, 'The same refusal, worded differently.', error.code) : error;
+      throw error instanceof RequestError ? Object.assign(error, { message: 'The same refusal, worded differently.' }) : error;
     }
   });
   const fromTheStart = async () => {

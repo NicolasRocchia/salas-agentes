@@ -1,4 +1,4 @@
-import { RequestError } from './errors.ts';
+import { refusal, RequestError } from './errors.ts';
 import { QuotaError } from './external-quotas.ts';
 
 export type ToolResult = {
@@ -11,7 +11,7 @@ export const success = (value: unknown): ToolResult => ({ content: [{ type: 'tex
 
 export function failure(error: unknown): ToolResult {
   if (!(error instanceof RequestError)) console.error(error);
-  const text = error instanceof RequestError ? error.message : 'Error interno del servidor.';
+  const text = error instanceof RequestError ? error.message : refusal(500, 'internal').message;
   return { content: [{ type: 'text', text }], isError: true, ...(error instanceof QuotaError && { structuredContent: error.details }) };
 }
 

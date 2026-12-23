@@ -24,7 +24,7 @@ import type { Changes } from './changes.ts';
 import type { Connections } from './connections.ts';
 import { HUMAN_ID } from './db.ts';
 import type { Documents } from './documents.ts';
-import { RequestError } from './errors.ts';
+import { refusal, RequestError } from './errors.ts';
 import { createFirstRoom } from './first-room.ts';
 import { Invitations } from './invitations.ts';
 import type { Metasalas } from './metasalas.ts';
@@ -117,11 +117,10 @@ export async function createApp(options: AppOptions): Promise<FastifyInstance> {
 
   app.setErrorHandler((error: Error & { statusCode?: number }, _request, reply) => {
     if (error.statusCode && error.statusCode < 500) {
-      const code = error instanceof RequestError ? error.code : undefined;
-      return reply.code(error.statusCode).send({ message: error.message, ...(code && { code }) });
+      return reply.code(error.statusCode).send(error instanceof RequestError ? error.problem : { message: error.message });
     }
     console.error(error);
-    return reply.code(500).send({ message: 'Error interno del servidor.' });
+    return reply.code(500).send(refusal(500, 'internal').problem);
   });
 
   app.get('/api/rooms', async () => rooms.list());

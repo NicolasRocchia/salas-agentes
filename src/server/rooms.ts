@@ -10,7 +10,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { recordFormats } from '../shared/formats.ts';
 import { MAX_MESSAGE_CHARS, type Ask, type BlindState, type EventType, type Participant, type Person, type RaiseRequest, type Room, type RoomEvent, type RoomRules, type RoomStatus, type Run, type TurnStep, type Via } from '../shared/types.ts';
 import { HUMAN_ID, SYSTEM_ID, transaction } from './db.ts';
-import { RequestError } from './errors.ts';
+import { refusal, RequestError } from './errors.ts';
 import { mentionedKeys, nameKey } from '../shared/names.ts';
 import { blindAgents, calledBy, roundIsFull } from '../shared/recipients.ts';
 import { asRecordNotice, type RecordNotice } from '../shared/recordNotice.ts';
@@ -110,7 +110,7 @@ interface NewMessage {
 const withAsk = <T extends { ask?: string }>(message: T): T =>
   message.ask === undefined ? message : { ...message, ask: normalizeAsk(message.ask) };
 
-const clientIdReused = () => new RequestError(409, 'Ese client_id ya se usó con otro mensaje.', 'client_id_reused');
+const clientIdReused = () => refusal(409, 'client_id_reused');
 const CUT_NOTE = '\n\n(La app cortó este mensaje: era más largo de lo que entra en uno.)';
 const CUT_MENTION = /@[\p{L}\p{N}_-]*$/u;
 export const withinLimit = (body: string) =>
@@ -169,7 +169,6 @@ export const METASALA_ENTRY = 'A una mesa se entra con una credencial de invitad
 const NO_METASALA = 'Esta sala no pertenece a una mesa.';
 const NO_OPEN_RAISE = 'Esa propuesta ya no está pendiente: se mandó o se descartó.';
 const NOT_SPOKESPERSON = 'No sos el vocero de esta sala: la persona no te eligió para proponer textos para la mesa. No se propuso.';
-const NOT_OWN = 'Eso no es algo que esta sala haya mandado a la mesa y esté esperando volver.';
 const RAISE_REQUESTS_PER_ROUND = 3;
 export const MAX_RAISE_CHARS = 20_000;
 const OUTSIDE_TEXT = 'Llegó un mensaje de otra sala después del último de la persona. Podés opinar; para modificar algo, esperá a que ella escriba';
@@ -537,7 +536,7 @@ export class Rooms {
       }
       // Que algo es el eco de lo propio no se le cree al que lo dice: tiene que ser, palabra por palabra, algo que esta sala mandó y todavía no volvió.
       const echoed = claimed?.own ? this.#pendingRaise(room, message.body) : undefined;
-      if (claimed?.own && !echoed) throw new RequestError(409, NOT_OWN, 'not_own');
+      if (claimed?.own && !echoed) throw refusal(409, 'not_own');
       const fromAbove = claimed?.voice !== undefined || echoed !== undefined;
       const outside = fromAbove ? { ...(claimed?.voice !== undefined && { voice: claimed.voice }), ...(echoed && { echoOf: echoed.seq }) } : undefined;
       const direct = echoed ? echoed.raise!.request === null : Boolean(claimed?.direct);

@@ -108,6 +108,19 @@ test('un error que el programa reconoce llega con su código, y los demás solo 
   assert.match(invalid.message, /clientId/);
 });
 
+test('un fallo del servidor llega con su código y sin el detalle', async (t) => {
+  const { app, rooms, host } = await startApp(t);
+  const url = `/api/rooms/${rooms.create('Pruebas').id}/messages`;
+  const logged = t.mock.method(console, 'error', () => {});
+  t.mock.method(rooms, 'postMessage', () => {
+    throw new Error('detalle interno');
+  });
+  const response = await app.inject({ method: 'POST', url, headers: { host, origin: `http://${host}` }, payload: { body: 'hola', clientId: 'a' } });
+  assert.equal(response.statusCode, 500);
+  assert.deepEqual(response.json(), { message: 'Error interno del servidor.', code: 'internal' });
+  assert.equal(logged.mock.callCount(), 1);
+});
+
 test('rechaza hosts y orígenes ajenos por HTTP', async (t) => {
   const { app, rooms, host, origin } = await startApp(t);
   const status = async (method: 'GET' | 'POST', headers: Record<string, string>) =>
