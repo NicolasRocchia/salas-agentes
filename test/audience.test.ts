@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { ExternalPresence, Participant } from '../src/shared/types.ts';
-import { describeChip, describeRecipients } from '../src/web/audience.ts';
-import { describePresence, describeQuiet } from '../src/web/presence.ts';
+import { describeChip, describeQuiet, describeRecipients } from '../src/web/audience.ts';
+import { describePresence } from '../src/web/presence.ts';
 
 const NOW = Date.parse('2026-12-19T12:00:00.000Z');
 const ago = (minutes: number) => new Date(NOW - minutes * 60_000).toISOString();

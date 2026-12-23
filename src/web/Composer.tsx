@@ -5,13 +5,12 @@ import { mentionedIds, newMentions, recipientsOf } from '../shared/recipients.ts
 import { MAX_MESSAGE_CHARS, type Participant, type Room } from '../shared/types.ts';
 import { chipOf } from './agentState.ts';
 import { postMessage, uploadImage } from './api.ts';
-import { describeChip, describeRecipients } from './audience.ts';
+import { describeChip, describeQuiet, describeRecipients } from './audience.ts';
 import { complete, completionAt } from './completion.ts';
 import { Completions } from './Completions.tsx';
 import { Dot } from './Glyph.tsx';
 import { messageKey } from './draft.ts';
 import { prepare, type Prepared } from './prepared.ts';
-import { describeQuiet } from './presence.ts';
 import { useNow } from './useNow.ts';
 import { useProblem } from './useProblem.ts';
 import { useTexts } from './useTexts.ts';
