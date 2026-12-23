@@ -1,5 +1,4 @@
 import { recordFormats } from '../shared/formats.ts';
-import { noReplyNote, passNote } from '../shared/passes.ts';
 import { roundIsFull } from '../shared/recipients.ts';
 import type { AdapterStatus, Participant, RoomEvent, RoomRules, Via } from '../shared/types.ts';
 import type { AgentAdapter, TurnRequest, TurnResult } from './adapters/adapter.ts';
@@ -375,7 +374,7 @@ export class Moderator {
     const name = turn.agentName;
     if (turn.answered || cut === 'stopped' || cut === 'removed') return end;
     if (turn.passed) {
-      return this.#rooms.wasMentioned(turn) ? { ...end, note: passNote(name) } : end;
+      return this.#rooms.wasMentioned(turn) ? { ...end, notice: { code: 'turn_passed', name } } : end;
     }
     const edited = turn.edits > 0 || turn.repoEdits > 0;
     const kept = edited ? ' Lo que ya había editado quedó guardado.' : '';
@@ -393,7 +392,7 @@ export class Moderator {
         error: `Corté el turno de ${name}: pasó ${limit} sin dar señales de vida. Si lo volvés a mencionar, retoma la charla.${kept}`,
       };
     }
-    if (ok) return edited ? end : { ...end, note: noReplyNote(name) };
+    if (ok) return edited ? end : { ...end, notice: { code: 'turn_unanswered', name } };
     return { ...end, error: `${name} no pudo responder. ${error}${kept}` };
   }
 }

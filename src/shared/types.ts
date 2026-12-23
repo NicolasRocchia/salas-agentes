@@ -1,3 +1,5 @@
+import type { RecordNotice } from './recordNotice.ts';
+
 export type RoomStatus = 'idle' | 'running' | 'limit' | 'stopped';
 
 export const MAX_MESSAGES_PER_ROUND = 30;
@@ -250,6 +252,8 @@ export interface RoomEvent {
   // Lo que esta sala manda a la mesa: request es la propuesta aprobada, o null si lo escribió la persona.
   // edited: la persona cambió el texto de la propuesta antes de mandarla.
   raise: { request: number | null; edited: boolean } | null;
+  // Lo que dice un aviso de la app, aparte de su texto. Falta en lo guardado antes de que existiera y en lo que esta versión no reconoce.
+  notice?: RecordNotice;
   createdAt: string;
 }
 

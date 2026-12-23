@@ -206,7 +206,7 @@ export class Changes {
       return {
         type: 'commit_request',
         author: turn.agentId,
-        body: `${turn.agentName} propuso commitear los cambios con este mensaje:\n\n${message}`,
+        notice: { code: 'commit_requested', name: turn.agentName, message },
         details: { turnId: turn.id },
       };
     });

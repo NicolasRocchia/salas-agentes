@@ -13,6 +13,8 @@ import { HUMAN_ID, SYSTEM_ID, transaction } from './db.ts';
 import { RequestError } from './errors.ts';
 import { mentionedKeys, nameKey } from '../shared/names.ts';
 import { blindAgents, calledBy, roundIsFull } from '../shared/recipients.ts';
+import { asRecordNotice, type RecordNotice } from '../shared/recordNotice.ts';
+import { recordText } from './recordText.ts';
 import { ENVELOPE_BYTES, MAX_RESPONSE_BYTES, sizeOf } from './response.ts';
 
 export type Notice = { type: 'room'; room: Room } | { type: 'event'; event: RoomEvent };
@@ -68,6 +70,7 @@ export interface Turn {
 
 export interface TurnEnd {
   note?: string;
+  notice?: RecordNotice;
   error?: string;
   markRead: boolean;
   details: Record<string, unknown>;
@@ -125,9 +128,10 @@ export interface NewEvent {
   type: EventType;
   author: string;
   body?: string;
+  notice?: RecordNotice;
   clientId?: string;
   mentions?: string[];
-  details?: Record<string, unknown>;
+  details?: Record<string, unknown> & { notice?: never };
 }
 
 const MAX_PROMPT_CHARS = 40_000;
@@ -174,11 +178,12 @@ const GUEST_CALLS_PER_ROUND = 3;
 // Una pausa o un cambio de regla no justifican que un agente externo gaste un turno en leerlos.
 const WAKES_AGENTS = `e.type IN ('message', 'join')`;
 
-type EventRow = Omit<RoomEvent, 'mentions' | 'attachments' | 'document' | 'turn' | 'blind' | 'unsent' | 'repoFiles' | 'repoChanged' | 'called' | 'ask' | 'via' | 'metasala' | 'direct' | 'raise'> & { meta: string | null };
+type EventRow = Omit<RoomEvent, 'mentions' | 'attachments' | 'document' | 'turn' | 'blind' | 'unsent' | 'repoFiles' | 'repoChanged' | 'called' | 'ask' | 'via' | 'metasala' | 'direct' | 'raise' | 'notice'> & { meta: string | null };
 
 function toEvent(row: unknown): RoomEvent {
   const { meta, ...event } = row as EventRow;
-  const { mentions = [], attachments = [], version, section, turnId, agent, blind, unsent, repoFiles = [], repoChanged = [], called = [], ask = null, via = null, readsRepo = false, outside, direct, request = null, edited } = JSON.parse(meta ?? '{}');
+  const { mentions = [], attachments = [], version, section, turnId, agent, blind, unsent, repoFiles = [], repoChanged = [], called = [], ask = null, via = null, readsRepo = false, outside, direct, request = null, edited, notice } = JSON.parse(meta ?? '{}');
+  const known = asRecordNotice(event.type, notice);
   return {
     ...event,
     mentions,
@@ -196,6 +201,7 @@ function toEvent(row: unknown): RoomEvent {
     metasala: outside ? { voice: outside.voice ?? event.authorName, own: outside.echoOf !== undefined, echoOf: outside.echoOf ?? null } : null,
     direct: Boolean(direct),
     raise: event.type === 'raise' ? { request, edited: Boolean(edited) } : null,
+    ...(known && { notice: known }),
   };
 }
 
@@ -227,7 +233,8 @@ function takePage(
   const events: RoomEvent[] = [];
   let size = 0;
   for (const row of rows) {
-    const event = toEvent(row);
+    // A los agentes no les llegan los datos del aviso, y tampoco tienen que ocupar lugar de su contexto.
+    const { notice, ...event } = toEvent(row);
     size += measure(event);
     // Un evento que solo no entra igual se entrega: si no, la lectura no avanzaría nunca.
     if (events.length > 0 && size > max) return { events, hasMore: true };
@@ -895,6 +902,7 @@ export class Rooms {
           ...system,
           type: 'turn_end',
           ...(end.note && { body: end.note }),
+          ...(end.notice && { notice: end.notice }),
           details: { ...reference, ...end.details },
         }),
       );
@@ -1924,7 +1932,13 @@ export class Rooms {
   }
 
   #insertEvent(event: NewEvent): RoomEvent {
-    const meta = { ...(event.mentions?.length && { mentions: event.mentions }), ...event.details };
+    // El registro no se corrige: lo que después no se podría leer no se guarda.
+    if (event.notice && !asRecordNotice(event.type, event.notice)) {
+      throw new Error(`El aviso ${event.notice.code} no va en un evento ${event.type}, o le falta un valor.`);
+    }
+    // El texto de un aviso con datos sale de ellos: así no pueden decir cosas distintas.
+    const body = event.notice ? recordText(event.notice) : event.body;
+    const meta = { ...(event.mentions?.length && { mentions: event.mentions }), ...event.details, ...(event.notice && { notice: event.notice }) };
     const { lastInsertRowid } = this.#db
       .prepare(
         `INSERT INTO events (room_id, type, author, body, meta, client_id, created_at)
@@ -1934,7 +1948,7 @@ export class Rooms {
         event.roomId,
         event.type,
         event.author,
-        event.body ?? null,
+        body ?? null,
         Object.keys(meta).length > 0 ? JSON.stringify(meta) : null,
         event.clientId ?? null,
         new Date().toISOString(),
