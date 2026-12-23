@@ -11,6 +11,7 @@ Qué cambió en cada versión de Salas, escrito para quien la usa. La más nueva
 
 ### Corregido
 
+- Si Salas no llega a contestar, los avisos que mostraban el error del navegador lo dicen ahora con palabras de Salas. Cuando lo que pediste era un cambio, te avisan que revises si se hizo antes de repetirlo.
 - **Responder** y **Ver**, en **Te toca**, te llevan a la pestaña **Sala**. Con **Mesa** abierta y la ventana angosta, lo que escribías después de **Responder** caía en el campo de la mesa, que leen las otras salas, y **Ver** no mostraba el mensaje.
 - Pedir un ajuste sobre un archivo desde la revisión también te lleva a **Sala**: con **Mesa** abierta, el pedido quedaba preparado en un campo que no se veía.
 - Después de usar **Responder**, ir a **Mesa** y volver a **Sala**, el campo volvía a traer la mención y le daba la palabra a ese agente sin que lo eligieras.
