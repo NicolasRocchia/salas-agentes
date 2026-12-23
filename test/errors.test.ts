@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { refusal, refusals, RequestError } from '../src/server/errors.ts';
 import { formatsFor } from '../src/shared/formats.ts';
@@ -167,6 +169,17 @@ test('cada error de Salas se escribe en el idioma de la pantalla, también en el
   setLanguage('prueba');
   assert.match(describeProblem(texts().errors, internal), /^⟦E.*⟧$/);
   assert.match(describeProblem(texts().errors, missing), /^⟦N[^]*\n- Plan \(un-id\)·*⟧$/);
+});
+
+// Los archivos del servidor que ya pasaron al catálogo. Cada zona suma los suyos.
+const CODED = ['src/server/app.ts', 'src/server/tool-result.ts'];
+const HAND_MADE = /new RequestError\(|\.send\(\{\s*message:\s*['"`]/;
+const source = (path: string) => readFileSync(join(import.meta.dirname, '..', path), 'utf8');
+
+test('en un archivo que ya pasó al catálogo no se arma un error a mano', () => {
+  for (const path of CODED) assert.doesNotMatch(source(path), HAND_MADE, path);
+  assert.match(source('src/server/rooms.ts'), HAND_MADE);
+  assert.match("reply.code(403).send({ message: 'Origen no permitido.' })", HAND_MADE);
 });
 
 export function wrongUses(): void {
