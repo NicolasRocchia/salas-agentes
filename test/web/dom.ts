@@ -3,6 +3,16 @@ import { Window } from 'happy-dom';
 
 // No registrar la biblioteca entera como global: cambia los relojes de Node, y Vite, que carga los componentes, deja de andar.
 const window = new Window({ url: 'http://127.0.0.1/' });
-const globals = { window, document: window.document, navigator: window.navigator, localStorage: window.localStorage, IS_REACT_ACT_ENVIRONMENT: true };
+const globals = {
+  window,
+  document: window.document,
+  navigator: window.navigator,
+  location: window.location,
+  localStorage: window.localStorage,
+  HTMLElement: window.HTMLElement,
+  IS_REACT_ACT_ENVIRONMENT: true,
+};
 for (const [name, value] of Object.entries(globals)) Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
+// happy-dom todavía no trae el popover, que la pantalla cierra al elegir una opción de un menú.
+if (!('hidePopover' in window.HTMLElement.prototype)) Object.assign(window.HTMLElement.prototype, { hidePopover() {} });
 after(() => window.happyDOM.close());
