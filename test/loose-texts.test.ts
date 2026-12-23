@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { parseSync } from 'vite';
 
-const TECHNICAL = /^(on[A-Z].*|className|key|type|role|id|htmlFor|name|href|src|rel|target|state|data-.*|aria-(hidden|live|haspopup|controls|describedby|labelledby|current|expanded|selected|pressed|checked|modal|autocomplete))$/;
+const TECHNICAL = /^(on[A-Z].*|className|key|type|role|id|titleId|htmlFor|name|kind|href|src|rel|target|state|popover|data-.*|aria-(hidden|live|haspopup|controls|describedby|labelledby|current|expanded|selected|pressed|checked|modal|autocomplete))$/;
 const LETTER = /\p{L}/u;
 
 function looksWritten(text: string): boolean {
@@ -67,6 +67,7 @@ test('el detector de texto suelto ve lo que lee la persona y deja pasar lo técn
   assert.deepEqual(seen(`message === 'No existe esa sala.' || message.includes('No existe')`), ['No existe esa sala.', 'No existe']);
   assert.deepEqual(seen(`<p>{types.includes('Files') ? 'Soltá' : 'Arrastrá'}</p>`), ['Soltá', 'Arrastrá']);
   assert.deepEqual(seen(`<textarea aria-autocomplete="list" />`), []);
+  assert.deepEqual(seen(`<Dialog titleId="go-to-room-title"><Glyph kind="turn" /><div popover="auto" /></Dialog>`), []);
   assert.deepEqual(seen(`<i style={{ ['--agent' as string]: color, ['--caption' as string]: '"Subiendo imagen"' }} />`), ['"Subiendo imagen"']);
 });
 
