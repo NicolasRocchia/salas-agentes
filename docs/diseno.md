@@ -40,7 +40,7 @@ flowchart LR
 
 El moderador lanza el CLI de un agente cuando le toca. El agente lee y escribe en la sala con las tools MCP y su proceso termina. La interfaz recibe cada evento por WebSocket.
 
-- **Stack:** Node 24 con TypeScript ejecutado directo, Fastify, `node:sqlite`, React y Vite. SDK oficial de MCP para el endpoint.
+- **Stack:** Node 24 con TypeScript ejecutado directo, Fastify, `node:sqlite`, React y Vite. SDK oficial de MCP para el endpoint. Las pruebas que montan componentes de la pantalla, en `test/web`, usan happy-dom, que es solo de desarrollo.
 - **Ventana:** Electron, que trae Node y corre el mismo servidor adentro, sin compilar el TypeScript. Se eligió en lugar de Tauri porque no exige Rust ni empaquetar el servidor aparte; el peso no importa en una sola PC. La ventana solo muestra la interfaz por `127.0.0.1`, sin acceso al sistema, y `npm start` la sigue sirviendo en el navegador.
 - **Licencias de terceros:** al compilar la interfaz, Vite deja en `dist/web/assets/licencias-de-terceros.md` el aviso de licencia de cada biblioteca que queda dentro del bundle, como React y react-markdown. Viaja en el instalador con el resto de `assets`.
 - **Red:** el servidor escucha solo en `127.0.0.1`.
