@@ -12,6 +12,7 @@ const globals = {
   HTMLElement: window.HTMLElement,
   HTMLTextAreaElement: window.HTMLTextAreaElement,
   MutationObserver: window.MutationObserver,
+  requestAnimationFrame: window.requestAnimationFrame.bind(window),
   IS_REACT_ACT_ENVIRONMENT: true,
 };
 for (const [name, value] of Object.entries(globals)) Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
