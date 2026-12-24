@@ -192,6 +192,30 @@ test('un externo se frena en pausa, en silencio y en el tope, y puede seguir ley
   post('cuarto');
 });
 
+test('cada motivo que frena a un externo llega con su código y con el texto de ese motivo', async (t) => {
+  const { rooms, room, external, post, say, act, setRule } = await setUp(t);
+  const refused = (code: string) => {
+    const reason = rooms.blockedReason(rooms.find(room.id), external);
+    assert.throws(() => post('no sale'), { statusCode: 409, code, message: `${reason}: no se publicó. Podés seguir leyendo.` });
+    return reason;
+  };
+
+  assert.equal(refused('post_not_called'), 'Nadie te convocó desde el último mensaje de la persona. Esperá a que te mencionen');
+  say('@Externo hola');
+  await act('POST', 'pause');
+  assert.equal(refused('post_paused'), 'La sala está en pausa');
+  await act('POST', 'resume');
+  await act('PATCH', `agents/${external}`, { muted: true });
+  assert.equal(refused('post_muted'), 'Estás en silencio en esta sala');
+  await act('PATCH', `agents/${external}`, { muted: false });
+  await act('POST', 'stop');
+  assert.equal(refused('post_stopped'), 'La sala está detenida hasta que escriba la persona');
+  say('@Externo seguí');
+  setRule('maxAgentMessagesPerRound', 1);
+  post('entra');
+  assert.equal(refused('post_limit'), 'Los agentes llegaron al tope de la ronda y la sala espera a la persona');
+});
+
 test('el agente que está pensando tiene reservado el último lugar de la ronda', async (t) => {
   const { adapter, addAgent, say, post, current, setRule, ended, replies } = await setUp(t);
   addAgent('Ana');
@@ -204,7 +228,7 @@ test('el agente que está pensando tiene reservado el último lugar de la ronda'
   say('@Ana y @Externo hola');
   await until(() => adapter.turns.length === 1);
   post('uno');
-  assert.throws(() => post('dos'), /último lugar/);
+  assert.throws(() => post('dos'), { statusCode: 409, code: undefined, message: 'El último lugar de la ronda es de Ana, que está pensando: no se publicó.' });
   assert.equal(current().status, 'running');
   finish();
   await ended(1);

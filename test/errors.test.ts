@@ -199,6 +199,18 @@ test('cada error de Salas se escribe en el idioma de la pantalla, también en el
     onScreen(refusal(409, 'room_externals_full', { count: 10 }).problem),
     'The room already has 10 agents connected on their own. The person can remove one.',
   );
+  assert.equal(onScreen(refusal(409, 'post_paused').problem), "The room is paused: the message wasn't posted. You can keep reading.");
+  assert.equal(onScreen(refusal(409, 'post_muted').problem), "You're muted in this room: the message wasn't posted. You can keep reading.");
+  assert.equal(onScreen(refusal(409, 'post_stopped').problem), "The room is stopped until the person writes: the message wasn't posted. You can keep reading.");
+  assert.equal(onScreen(refusal(409, 'post_blind').problem), "A blind round is in progress: the message wasn't posted. You can keep reading.");
+  assert.equal(
+    onScreen(refusal(409, 'post_not_called').problem),
+    "No one has given you the floor since the person last wrote. Wait until you're mentioned: the message wasn't posted. You can keep reading.",
+  );
+  assert.equal(
+    onScreen(refusal(409, 'post_limit').problem),
+    "The agents reached the round's cap and the room is waiting for the person: the message wasn't posted. You can keep reading.",
+  );
   assert.equal(onScreen(refusal(409, 'metasala_already').problem), 'This room is already joined to a table. To switch tables, leave the current one first.');
   assert.equal(
     onScreen(refusal(409, 'metasala_convener_present').problem),

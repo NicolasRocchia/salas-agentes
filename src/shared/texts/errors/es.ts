@@ -14,6 +14,13 @@ export const errors = {
   turn_not_retryable: 'Ese turno no se puede reintentar.',
   agent_muted: '{name} está en silencio.',
   room_stopped: 'La sala está frenada. Escribí algo para que sigan.',
+  // Lo que recibe un agente cuando la sala no le deja publicar. La pantalla lo muestra cuando eso frena lo que baja de una mesa.
+  post_paused: 'La sala está en pausa: no se publicó. Podés seguir leyendo.',
+  post_muted: 'Estás en silencio en esta sala: no se publicó. Podés seguir leyendo.',
+  post_stopped: 'La sala está detenida hasta que escriba la persona: no se publicó. Podés seguir leyendo.',
+  post_blind: 'Hay una ronda a ciegas en curso: no se publicó. Podés seguir leyendo.',
+  post_not_called: 'Nadie te convocó desde el último mensaje de la persona. Esperá a que te mencionen: no se publicó. Podés seguir leyendo.',
+  post_limit: 'Los agentes llegaron al tope de la ronda y la sala espera a la persona: no se publicó. Podés seguir leyendo.',
   room_at_limit: 'La sala llegó al tope. Escribí algo, o subí o quitá el tope en las reglas.',
   blind_round_over: 'La ronda a ciegas ya terminó. Mencioná a {name} para que responda viendo las demás respuestas.',
   empty_message: 'Escribí algo o adjuntá una imagen.',

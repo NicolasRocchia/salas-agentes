@@ -10,7 +10,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { recordFormats } from '../shared/formats.ts';
 import { MAX_MESSAGE_CHARS, type Ask, type BlindState, type EventType, type Participant, type Person, type RaiseRequest, type Room, type RoomEvent, type RoomRules, type RoomStatus, type Run, type TurnStep, type Via } from '../shared/types.ts';
 import { HUMAN_ID, SYSTEM_ID, transaction } from './db.ts';
-import { refusal, RequestError } from './errors.ts';
+import { refusal, RequestError, type ErrorCode } from './errors.ts';
 import { mentionedKeys, nameKey } from '../shared/names.ts';
 import { blindAgents, calledBy, roundIsFull } from '../shared/recipients.ts';
 import { asRecordNotice, type RecordNotice } from '../shared/recordNotice.ts';
@@ -119,7 +119,7 @@ export const withinLimit = (body: string) =>
     : body.slice(0, MAX_MESSAGE_CHARS - CUT_NOTE.length).replace(CUT_MENTION, '') + CUT_NOTE;
 
 type PostResult = { event: RoomEvent; created: boolean };
-type Rejection = { rejected: string; limitEvent: RoomEvent | null };
+type Rejection = { rejected: RequestError; limitEvent: RoomEvent | null };
 
 type TurnReply = Pick<NewMessage, 'body' | 'mentions' | 'ask'> & { images?: { repo: string; images: PreparedImage[] }; unsent?: boolean };
 
@@ -172,6 +172,14 @@ const BLOCKED = {
   limit: 'Los agentes llegaron al tope de la ronda y la sala espera a la persona',
 } as const;
 type Blocked = keyof typeof BLOCKED;
+const POST_BLOCKED = {
+  paused: 'post_paused',
+  muted: 'post_muted',
+  stopped: 'post_stopped',
+  blind: 'post_blind',
+  not_called: 'post_not_called',
+  limit: 'post_limit',
+} as const satisfies Record<Blocked, ErrorCode>;
 const NOT_SPOKESPERSON = 'No sos el vocero de esta sala: la persona no te eligió para proponer textos para la mesa. No se propuso.';
 const RAISE_REQUESTS_PER_ROUND = 3;
 export const MAX_RAISE_CHARS = 20_000;
@@ -591,7 +599,7 @@ export class Rooms {
     // El rechazo se lanza recién acá: dentro de la transacción desharía el paso a 'limit'.
     if ('rejected' in result) {
       if (result.limitEvent) this.#publishChange(result.limitEvent);
-      throw new RequestError(409, result.rejected);
+      throw result.rejected;
     }
     if (result.created) {
       if (message.author === HUMAN_ID) this.#quotas.reset(message.roomId);
@@ -672,12 +680,12 @@ export class Rooms {
   #rejectAgent(room: Room, agentId: string): Rejection | null {
     const free = room.rules.unlimited ? Infinity : room.rules.maxAgentMessagesPerRound - room.roundMessages;
     const blocked = this.#blocked(room, agentId);
-    if (blocked) return { rejected: `${BLOCKED[blocked]}: no se publicó. Podés seguir leyendo.`, limitEvent: this.#recordLimit(room, blocked) };
+    if (blocked) return { rejected: refusal(409, POST_BLOCKED[blocked]), limitEvent: this.#recordLimit(room, blocked) };
     if (room.participants.some(({ id, guest }) => id === agentId && guest)) return null;
     const turn = this.#turns.get(room.id);
     if (free === 1 && turn?.open && !turn.answered && !turn.passed) {
       return {
-        rejected: `El último lugar de la ronda es de ${turn.agentName}, que está pensando: no se publicó.`,
+        rejected: new RequestError(409, `El último lugar de la ronda es de ${turn.agentName}, que está pensando: no se publicó.`),
         limitEvent: null,
       };
     }

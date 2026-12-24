@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { onEnd, openRooms, tempDir, until } from './helpers.ts';
 import { setUp as setUpRoom, type FakeTurn, type Json } from './moderator-setup.ts';
+import type { RequestError } from '../src/server/errors.ts';
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 30));
 const fail = async () => ({ ok: false, error: 'sin conexión', exitCode: 1 });
@@ -143,6 +144,7 @@ test('durante la ronda nadie edita ni pide corridas, y no se cambia el repo', as
   const results: Json[] = [];
   let repoStatus = 0;
   let outside: unknown[] = [];
+  let refused: RequestError | undefined;
   adapter.scripts.push(async (turn: FakeTurn) => {
     const reason = 'prueba';
     const { revision } = await turn.call('repo_read', { path: 'a.txt' });
@@ -164,6 +166,7 @@ test('durante la ronda nadie edita ni pide corridas, y no se cambia el repo', as
         attempt();
         return 'permitido';
       } catch (error) {
+        refused ??= error as RequestError;
         return (error as Error).message;
       }
     });
@@ -174,7 +177,11 @@ test('durante la ronda nadie edita ni pide corridas, y no se cambia el repo', as
   assert.equal(results.length, 5);
   for (const { error } of results) assert.match(error, /En una ronda a ciegas no se edita/);
   assert.equal(repoStatus, 409);
-  for (const message of outside) assert.match(message as string, /Hay una ronda a ciegas en curso/);
+  assert.deepEqual(outside, [
+    'Hay una ronda a ciegas en curso: no se publicó. Podés seguir leyendo.',
+    'Hay una ronda a ciegas en curso: no se guardó. Podés seguir leyendo.',
+  ]);
+  assert.deepEqual([refused?.statusCode, refused?.code], [409, 'post_blind']);
   rooms.postMessage({ roomId: room.id, author: 'human', body: '@Externo ¿y vos?' });
   rooms.postMessage({ roomId: room.id, author: external, body: 'ahora sí' });
 });
