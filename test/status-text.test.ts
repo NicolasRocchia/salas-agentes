@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { setLanguage } from '../src/shared/texts/index.ts';
 import type { Participant, Room, RoomRules, Run, TurnStep } from '../src/shared/types.ts';
 import { chipOf, describeAgent, describeRemoval } from '../src/web/agentState.ts';
 import { describeActivity, describeStatus, describeStep, heldActions } from '../src/web/statusText.ts';
@@ -115,6 +116,7 @@ test('de cada agente de la app dice qué hace ahora', () => {
   assert.equal(said({ queue: ['Beto', 'Ana'] }), 'Codex. En cola');
   assert.equal(said({ run: run('pending'), editor: 'Ana' }), 'Codex. Edita el repo. Espera tu permiso');
   assert.equal(said({ run: run('running') }), 'Codex. Esperando mención');
+  assert.equal(describeAgent(room({ run: run('pending') }), agent('Beto'), NOW), 'Codex. Esperando mención');
   assert.equal(said({ queue: ['Ana'] }, { muted: true }), 'Codex. En silencio');
 });
 
@@ -123,6 +125,7 @@ test('en la cabecera cada agente lleva una sola palabra de estado', () => {
   assert.deepEqual(chip(), { tag: null, dot: 'on' });
   assert.deepEqual(chip({ editor: 'Ana' }), { tag: 'edita', dot: 'on' });
   assert.deepEqual(chip({ editor: 'Ana', run: run('pending') }), { tag: 'espera tu permiso', dot: 'on' });
+  assert.deepEqual(chipOf(room({ run: run('pending') }), agent('Beto')), { tag: null, dot: 'on' });
   assert.deepEqual(chip({ editor: 'Ana', queue: ['Ana', 'Beto'] }), { tag: 'sigue', dot: 'on' });
   assert.deepEqual(chip({ queue: ['Beto', 'Ana'] }), { tag: 'en cola', dot: 'on' });
   assert.deepEqual(chip({ queue: ['Ana'] }, { muted: true }), { tag: 'en silencio', dot: 'away' });
@@ -141,6 +144,7 @@ test('la mesa no figura como alguien que dejó de escuchar', () => {
   assert.equal(describeAgent(room(), mesa, NOW), 'Invitado de otra sala. Lee todo lo que se escribe acá y puede darles la palabra a tus agentes');
   const { convenes: _, ...guest } = mesa;
   assert.deepEqual(chipOf(room(), guest), { tag: 'sin escuchar', dot: 'away' });
+  assert.equal(describeAgent(room(), guest, NOW), 'Invitado de otra sala. Lee todo lo que se escribe acá. Sin escuchar, sin actividad registrada');
 });
 
 test('no repite el programa si ya está en el nombre', () => {
@@ -168,4 +172,56 @@ test('al quitar un agente dice qué se corta y qué pasa si vuelve', () => {
     said({ turn: { ...turn, agentId: 'Beto' }, editor: 'Beto', run: run('pending') }, 'external'),
     'Puede volver a entrar: lo que lo frena es silenciarlo.',
   );
+  assert.equal(describeRemoval(room(), agent('Ana', { adapter: 'external', guest: true })), 'No puede volver a entrar con la misma credencial.');
+});
+
+test('de cada agente dice lo mismo en inglés: en la lista, en la cabecera y al quitarlo', (t) => {
+  t.after(() => setLanguage('es'));
+  setLanguage('en');
+  const said = (over: Partial<Room> = {}, changes: Partial<Participant> = {}) => describeAgent(room(over), agent('Ana', changes), NOW);
+  const external = { adapter: 'external' };
+  const guest = { ...external, guest: true as const };
+  assert.deepEqual(
+    [
+      said(),
+      said({ rules: { ...rules, responders: 'all' } }),
+      said({ turn }),
+      said({ queue: ['Ana', 'Beto'] }),
+      said({ queue: ['Beto', 'Ana'] }),
+      said({ run: run('pending'), editor: 'Ana' }),
+      said({}, { muted: true }),
+      said({}, external),
+      said({}, { ...external, presence: { waiting: true, lastContactAt: null } }),
+      said({}, guest),
+      said({}, { ...guest, convenes: true }),
+    ],
+    [
+      'Codex. Waiting for a mention',
+      'Codex. Waiting',
+      'Codex. Thinking',
+      'Codex. First in the queue',
+      'Codex. In the queue',
+      'Codex. Edits the repo. Waiting for your permission',
+      'Codex. Muted',
+      'Connected on its own. Not listening',
+      'Connected on its own. Listening',
+      'Guest from another room. It reads everything written here. Not listening',
+      'Guest from another room. It reads everything written here and can give the floor to your agents',
+    ],
+  );
+
+  const tag = (over: Partial<Room> = {}, changes: Partial<Participant> = {}) => chipOf(room(over), agent('Ana', changes)).tag;
+  assert.deepEqual(
+    [tag({ turn }), tag({}, { muted: true }), tag({ queue: ['Ana'] }), tag({ queue: ['Beto', 'Ana'] }), tag({ run: run('pending') }), tag({ editor: 'Ana' }), tag({}, external), tag()],
+    ['thinking', 'muted', 'next', 'queued', 'needs your permission', 'editor', 'not listening', null],
+  );
+
+  const removal = (over: Partial<Room> = {}, changes: Partial<Participant> = {}) => describeRemoval(room(over), agent('Ana', changes));
+  assert.equal(removal(), 'If you add it again, it starts a new conversation.');
+  assert.equal(
+    removal({ turn, run: run('running'), editor: 'Ana' }),
+    'Its turn ends, the command it requested is stopped, and it stops editing the repo. If you add it again, it starts a new conversation.',
+  );
+  assert.equal(removal({ editor: 'Ana' }, external), 'It stops editing the repo. It can join again. To stop it from writing, mute it instead.');
+  assert.equal(removal({}, guest), "It can't join again with the same credential.");
 });

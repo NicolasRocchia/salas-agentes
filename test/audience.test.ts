@@ -18,11 +18,29 @@ test('la actividad se dice en la unidad que corresponde', () => {
   assert.equal(describePresence({ waiting: false, lastContactAt: null }, NOW), 'Sin escuchar, sin actividad registrada');
   assert.equal(said(0.5), 'Sin escuchar, última actividad hace menos de 1 min');
   assert.equal(said(-1), 'Sin escuchar, última actividad hace menos de 1 min');
+  assert.equal(said(1), 'Sin escuchar, última actividad hace 1 min');
   assert.equal(said(3), 'Sin escuchar, última actividad hace 3 min');
   assert.equal(said(59), 'Sin escuchar, última actividad hace 59 min');
+  assert.equal(said(60), 'Sin escuchar, última actividad hace 1 h');
   assert.equal(said(150), 'Sin escuchar, última actividad hace 2 h');
   assert.equal(said(24 * 60), 'Sin escuchar, última actividad hace 1 día');
   assert.equal(said(72 * 60), 'Sin escuchar, última actividad hace 3 días');
+});
+
+test('la actividad se dice en el idioma de la pantalla', (t) => {
+  t.after(() => setLanguage('es'));
+  setLanguage('en');
+  const said = (minutes: number) => describePresence({ waiting: false, lastContactAt: ago(minutes) }, NOW);
+  assert.equal(describePresence({ waiting: true, lastContactAt: ago(9) }, NOW), 'Listening');
+  assert.equal(describePresence({ waiting: false, lastContactAt: null }, NOW), 'Not listening, no recorded activity');
+  assert.deepEqual([0.5, 3, 59, 150, 24 * 60, 72 * 60].map(said), [
+    'Not listening, last active less than 1 min ago',
+    'Not listening, last active 3 min ago',
+    'Not listening, last active 59 min ago',
+    'Not listening, last active 2 h ago',
+    'Not listening, last active 1 day ago',
+    'Not listening, last active 3 days ago',
+  ]);
 });
 
 test('avisa si a quien le das la palabra no está escuchando', () => {

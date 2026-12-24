@@ -9,6 +9,7 @@ import { Dot } from './Glyph.tsx';
 import { useAction } from './useAction.ts';
 import { useNow } from './useNow.ts';
 import { useSettledClicks } from './useSettledClicks.ts';
+import { useTexts } from './useTexts.ts';
 
 const LIST_ID = 'room-agents';
 const MAX_UNCOUNTED = 3;
@@ -21,11 +22,12 @@ export function Agents({ room, agents }: { room: Room; agents: Participant[] }) 
   const listRef = useRef<HTMLUListElement>(null);
   const ignoreUnsettled = useSettledClicks(listRef);
   const now = useNow();
-  const names = displayFormats().list(agents.map(({ name }) => name));
-  const counted = agents.length > MAX_UNCOUNTED && `${agents.length} agentes: ${names}`;
+  const t = useTexts().agents;
+  const names = agents.map(({ name }) => name);
+  const counted = agents.length > MAX_UNCOUNTED && t.counted({ count: agents.length, names });
   // Con más de tres no entran: queda el texto, que dice cuántos son.
   const chips = counted ? [] : agents.map((agent) => ({ agent, ...chipOf(room, agent) }));
-  const states = displayFormats().list(chips.map(({ agent, tag }) => (tag ? `${agent.name} (${tag})` : agent.name)));
+  const states = chips.map(({ agent, tag }) => (tag ? t.withState({ name: agent.name, state: tag }) : agent.name));
   const editing = agents.find(({ id }) => id === editingId);
   if (editingId && !editing) setEditingId(null);
   if (removingId && !agents.some(({ id }) => id === removingId)) setRemovingId(null);
@@ -49,8 +51,8 @@ export function Agents({ room, agents }: { room: Room; agents: Participant[] }) 
         <div className="chat-agents">
           <button
             className={chips.length > 0 ? 'agents-button with-chips' : 'agents-button'}
-            aria-label={counted || `Agentes: ${states}`}
-            title="Ver cómo está cada agente, silenciarlo, cambiarle el rol o quitarlo"
+            aria-label={counted || t.label({ count: states.length, states })}
+            title={t.open}
             popoverTarget={LIST_ID}
           >
             {chips.length > 0 && (
@@ -64,12 +66,12 @@ export function Agents({ room, agents }: { room: Room; agents: Participant[] }) 
                 ))}
               </span>
             )}
-            <span className="agents-names">{counted || names}</span>
+            <span className="agents-names">{counted || displayFormats().list(names)}</span>
             <svg aria-hidden="true" width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" strokeWidth="1.4">
               <path d="M1.5 3.5 5 7l3.5-3.5" />
             </svg>
           </button>
-          <button className="agents-add" aria-haspopup="dialog" aria-label="Sumar agente" title="Sumar agente" onClick={() => setAddingFrom('header')}>
+          <button className="agents-add" aria-haspopup="dialog" aria-label={t.add} title={t.add} onClick={() => setAddingFrom('header')}>
             <svg aria-hidden="true" width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.4">
               <path d="M6 1.5v9M1.5 6h9" />
             </svg>
@@ -83,7 +85,7 @@ export function Agents({ room, agents }: { room: Room; agents: Participant[] }) 
         className="agents"
         popover="auto"
         role="group"
-        aria-label="Agentes de la sala"
+        aria-label={t.list}
         tabIndex={-1}
         onKeyDown={onKeyDown}
         onToggle={({ newState }) => newState === 'closed' && setRemovingId(null)}
@@ -103,7 +105,7 @@ export function Agents({ room, agents }: { room: Room; agents: Participant[] }) 
             />
           ))}
         </ul>
-        <button className="plain" onClick={() => setAddingFrom('list')}>Sumar agente</button>
+        <button className="plain" onClick={() => setAddingFrom('list')}>{t.add}</button>
         {editing && <AgentRole roomId={room.id} agent={editing} onClose={() => setEditingId(null)} />}
         {/* Un diálogo abierto desde afuera de la lista la cerraría, y al volver se perdería el lugar. */}
         {addingFrom === 'list' && addDialog}
@@ -126,12 +128,14 @@ interface AgentRowProps {
 function AgentRow({ room, agent, now, removing, onRemove, onKeep, onRole, onRemoved }: AgentRowProps) {
   const { busy, problem, run } = useAction();
   const questionId = useId();
+  const t = useTexts().agents;
+  const { name } = agent;
 
   return (
     <li>
-      <strong style={{ color: agent.color ?? undefined }}>{agent.name}</strong>
+      <strong style={{ color: agent.color ?? undefined }}>{name}</strong>
       {removing ? (
-        <span id={questionId} className="removing"><strong>¿Quitar a {agent.name}?</strong> {describeRemoval(room, agent)}</span>
+        <span id={questionId} className="removing"><strong>{t.removeQuestion({ name })}</strong> {describeRemoval(room, agent)}</span>
       ) : (
         <span>{describeAgent(room, agent, now)}</span>
       )}
@@ -141,7 +145,7 @@ function AgentRow({ room, agent, now, removing, onRemove, onKeep, onRole, onRemo
             <button
               className="plain danger"
               disabled={busy}
-              aria-label={`Sí, quitar a ${agent.name}`}
+              aria-label={t.confirmRemoveOf({ name })}
               aria-describedby={questionId}
               onClick={() =>
                 run(async () => {
@@ -150,9 +154,9 @@ function AgentRow({ room, agent, now, removing, onRemove, onKeep, onRole, onRemo
                 })
               }
             >
-              Sí, quitar
+              {t.confirmRemove}
             </button>
-            <button className="plain" autoFocus aria-describedby={questionId} onClick={onKeep}>Volver</button>
+            <button className="plain" autoFocus aria-describedby={questionId} onClick={onKeep}>{t.keep}</button>
           </>
         )}
         {!removing && (
@@ -160,14 +164,14 @@ function AgentRow({ room, agent, now, removing, onRemove, onKeep, onRole, onRemo
             <button
               className="plain"
               disabled={busy}
-              aria-label={`${agent.muted ? 'Dejar hablar a' : 'Silenciar a'} ${agent.name}`}
+              aria-label={agent.muted ? t.unmuteOf({ name }) : t.muteOf({ name })}
               onClick={() => run(() => setMuted(room.id, agent.id, !agent.muted))}
             >
-              {agent.muted ? 'Dejar hablar' : 'Silenciar'}
+              {agent.muted ? t.unmute : t.mute}
             </button>
-            <button className="plain" aria-label={`Rol de ${agent.name}`} onClick={onRole}>Rol</button>
-            <button className="plain danger calm" disabled={busy} aria-label={`Quitar a ${agent.name}`} onClick={onRemove}>
-              Quitar
+            <button className="plain" aria-label={t.roleOf({ name })} onClick={onRole}>{t.role}</button>
+            <button className="plain danger calm" disabled={busy} aria-label={t.removeOf({ name })} onClick={onRemove}>
+              {t.remove}
             </button>
           </>
         )}

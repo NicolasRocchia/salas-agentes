@@ -1,0 +1,179 @@
+import assert from 'node:assert/strict';
+import { test, type TestContext } from 'node:test';
+import { act, createElement } from 'react';
+import type { Participant, Room } from '../../src/shared/types.ts';
+import { following, mount, readable, settled, web } from './mount.ts';
+
+const { Agents } = await web<typeof import('../../src/web/Agents.tsx')>('Agents.tsx');
+
+const agent = (name: string, fields: Partial<Participant> = {}): Participant => ({
+  id: name.toLowerCase(), name, adapter: 'codex', model: null, color: null, muted: false, role: null, ...fields,
+});
+const three = () => [
+  agent('Ana'),
+  agent('Beto', { adapter: 'claude-code', muted: true }),
+  agent('Dora', { adapter: 'external', presence: { waiting: false, lastContactAt: new Date(Date.now() - 200_000).toISOString() } }),
+];
+const turn = { id: 't', agentId: 'ana', startedAt: '2026-12-19T12:00:00.000Z' };
+const room = (participants: Participant[], fields: object = {}) =>
+  ({ id: 'plan', status: 'idle', paused: false, turn: null, run: null, queue: [], editor: null, rules: { responders: 'mentioned' }, participants, ...fields }) as unknown as Room;
+const listOf = (shown: Room) => createElement(Agents, { room: shown, agents: shown.participants });
+
+function network(t: TestContext, answered: string[] = []) {
+  const calls: string[] = [];
+  t.mock.method(globalThis, 'fetch', async (url: string, { method = 'GET', body }: { method?: string; body?: string } = {}) => {
+    const call = `${method} ${url}`;
+    calls.push(body ? `${call} ${body}` : call);
+    return answered.includes(call) ? Response.json(room([])) : Response.json(null, { status: 404 });
+  });
+  return calls;
+}
+
+// La lista no atiende un clic hasta medio segundo después de su último cambio. La prueba adelanta el reloj en vez de esperar.
+function patient(t: TestContext) {
+  const real = performance.now.bind(performance);
+  let ahead = 0;
+  t.mock.method(performance, 'now', () => real() + ahead);
+  return async (button: Element) => {
+    await settled();
+    ahead += 600;
+    await act(async () => (button as HTMLElement).click());
+  };
+}
+
+const nextFrame = () => act(() => new Promise<void>((resolve) => void requestAnimationFrame(() => resolve())));
+const rowsOf = (container: Element) => [...container.querySelectorAll('#room-agents li')];
+const buttonsOf = (row: Element) => [...row.querySelectorAll('button')];
+
+const help = 'Ver cómo está cada agente, silenciarlo, cambiarle el rol o quitarlo';
+const actionsOf = (name: string, mute = 'Silenciar') => [`${mute} a ${name}`, mute, `Rol de ${name}`, 'Rol', `Quitar a ${name}`, 'Quitar'];
+const inSpanish = {
+  button: ['Agentes: Ana (pensando), Beto (en silencio) y Dora (edita)', help, 'Ana', 'pensando', 'Beto', 'en silencio', 'Dora', 'edita', 'Ana, Beto y Dora'],
+  add: ['Sumar agente', 'Sumar agente'],
+  list: 'Agentes de la sala',
+  rows: [
+    ['Ana', 'Codex. Pensando', ...actionsOf('Ana')],
+    ['Beto', 'Claude Code. En silencio', ...actionsOf('Beto', 'Dejar hablar')],
+    ['Dora', 'Conectado por su cuenta. Edita el repo. Sin escuchar, última actividad hace 3 min', ...actionsOf('Dora')],
+  ],
+  last: 'Sumar agente',
+};
+const helpInEnglish = 'See how each agent is doing, mute it, change its role or remove it';
+const actionsInEnglish = (name: string, mute = 'Mute') => [`${mute} ${name}`, mute, `${name}'s role`, 'Role', `Remove ${name}`, 'Remove'];
+const inEnglish = {
+  button: ['Agents: Ana (thinking), Beto (muted), and Dora (editor)', helpInEnglish, 'Ana', 'thinking', 'Beto', 'muted', 'Dora', 'editor', 'Ana, Beto, and Dora'],
+  add: ['Add agent', 'Add agent'],
+  list: "This room's agents",
+  rows: [
+    ['Ana', 'Codex. Thinking', ...actionsInEnglish('Ana')],
+    ['Beto', 'Claude Code. Muted', ...actionsInEnglish('Beto', 'Unmute')],
+    ['Dora', 'Connected on its own. Edits the repo. Not listening, last active 3 min ago', ...actionsInEnglish('Dora')],
+  ],
+  last: 'Add agent',
+};
+
+test('la lista de agentes de la cabecera cambia con el idioma: el botón, las marcas y cada fila', async (t) => {
+  const calls = network(t);
+  const speak = following(t);
+  const { container } = await mount(t, listOf(room(three(), { turn, editor: 'dora' })));
+  const button = container.querySelector('.agents-button')!;
+  const said = () => ({
+    button: readable(button),
+    add: readable(container.querySelector('.agents-add')!),
+    list: container.querySelector('#room-agents')!.getAttribute('aria-label'),
+    rows: rowsOf(container).map(readable),
+    last: container.querySelector('#room-agents > .plain')!.textContent,
+  });
+
+  assert.deepEqual(said(), inSpanish);
+  assert.deepEqual([button.className, button.getAttribute('popovertarget'), button.textContent], ['agents-button with-chips', 'room-agents', 'AnapensandoBetoen silencioDoraeditaAna, Beto y Dora']);
+  assert.deepEqual([...button.querySelectorAll('.dot')].map((dot) => dot.className), ['dot thinking', 'dot away', 'dot away']);
+  assert.equal(button.querySelector('.agent-chips')!.getAttribute('aria-hidden'), 'true');
+  await speak('en');
+  assert.deepEqual(said(), inEnglish);
+  await speak('es');
+  assert.deepEqual(said(), inSpanish);
+  assert.deepEqual(calls, []);
+});
+
+test('con más de tres agentes el botón dice cuántos son, sin marcas', async (t) => {
+  network(t);
+  const speak = following(t);
+  const { container } = await mount(t, listOf(room([...three(), agent('Eva')], { turn })));
+  const button = container.querySelector('.agents-button')!;
+  const said = () => [button.getAttribute('aria-label'), button.textContent];
+
+  assert.deepEqual(said(), ['4 agentes: Ana, Beto, Dora y Eva', '4 agentes: Ana, Beto, Dora y Eva']);
+  assert.deepEqual([button.className, button.querySelector('.agent-chips')], ['agents-button', null]);
+  await speak('en');
+  assert.deepEqual(said(), ['4 agents: Ana, Beto, Dora, and Eva', '4 agents: Ana, Beto, Dora, and Eva']);
+});
+
+test('con uno o dos agentes la etiqueta del botón nombra a cada uno con su estado', async (t) => {
+  network(t);
+  const speak = following(t);
+  const buttonOf = async (participants: Participant[]) => (await mount(t, listOf(room(participants, { turn })))).container.querySelector('.agents-button')!;
+  const buttons = [await buttonOf(three().slice(0, 1)), await buttonOf(three().slice(0, 2))];
+  const said = () => buttons.map((button) => [button.getAttribute('aria-label'), button.textContent]);
+
+  assert.deepEqual(said(), [
+    ['Agentes: Ana (pensando)', 'AnapensandoAna'],
+    ['Agentes: Ana (pensando) y Beto (en silencio)', 'AnapensandoBetoen silencioAna y Beto'],
+  ]);
+  await speak('en');
+  assert.deepEqual(said(), [
+    ['Agents: Ana (thinking)', 'AnathinkingAna'],
+    ['Agents: Ana (thinking) and Beto (muted)', 'AnathinkingBetomutedAna and Beto'],
+  ]);
+});
+
+test('quitar a un agente pregunta antes y dice qué se corta, en el idioma de la pantalla', async (t) => {
+  const calls = network(t, ['DELETE /api/rooms/plan/agents/ana']);
+  const speak = following(t);
+  const press = patient(t);
+  const { container } = await mount(t, listOf(room(three(), { turn, editor: 'ana' })));
+  const row = rowsOf(container)[0]!;
+  const offered = () => buttonsOf(row).map(readable);
+
+  await press(buttonsOf(row)[2]!);
+  const question = row.querySelector('.removing')!;
+  assert.equal(question.textContent, '¿Quitar a Ana? Se corta su turno y deja de editar el repo. Si lo volvés a sumar, empieza una conversación nueva.');
+  assert.deepEqual(offered(), [['Sí, quitar a Ana', 'Sí, quitar'], ['Volver']]);
+  assert.deepEqual(buttonsOf(row).map((button) => button.getAttribute('aria-describedby')), [question.id, question.id]);
+  assert.equal(document.activeElement, buttonsOf(row)[1]);
+  await speak('en');
+  assert.equal(question.textContent, 'Remove Ana? Its turn ends and it stops editing the repo. If you add it again, it starts a new conversation.');
+  assert.deepEqual(offered(), [['Yes, remove Ana', 'Yes, remove'], ['Go back']]);
+  assert.equal(document.activeElement, buttonsOf(row)[1]);
+  await speak('es');
+
+  await press(buttonsOf(row)[1]!);
+  await nextFrame();
+  assert.deepEqual(offered(), [actionsOf('Ana').slice(0, 2), actionsOf('Ana').slice(2, 4), actionsOf('Ana').slice(4)]);
+  assert.equal(document.activeElement, buttonsOf(row)[2]);
+
+  await press(buttonsOf(row)[2]!);
+  await act(async () => void document.activeElement!.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+  await nextFrame();
+  assert.equal(row.querySelector('.removing'), null);
+  assert.equal(document.activeElement, buttonsOf(row)[2]);
+  assert.deepEqual(calls, []);
+
+  await press(buttonsOf(row)[2]!);
+  await press(buttonsOf(row)[0]!);
+  await settled();
+  assert.deepEqual(calls, ['DELETE /api/rooms/plan/agents/ana {}']);
+  assert.equal(document.activeElement, container.querySelector('#room-agents'));
+});
+
+test('silenciar y dejar hablar piden lo suyo', async (t) => {
+  const calls = network(t, ['PATCH /api/rooms/plan/agents/ana', 'PATCH /api/rooms/plan/agents/beto']);
+  const press = patient(t);
+  const { container } = await mount(t, listOf(room(three())));
+  const [ana, beto] = rowsOf(container);
+
+  await press(buttonsOf(ana!)[0]!);
+  await press(buttonsOf(beto!)[0]!);
+  await settled();
+  assert.deepEqual(calls, ['PATCH /api/rooms/plan/agents/ana {"muted":true}', 'PATCH /api/rooms/plan/agents/beto {"muted":false}']);
+});

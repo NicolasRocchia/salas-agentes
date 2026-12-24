@@ -107,6 +107,9 @@ const MOVED = [
   'src/web/RoomHeader.tsx',
   'src/web/RoomPanel.tsx',
   'src/web/shortcuts.ts',
+  'src/web/Agents.tsx',
+  'src/web/agentState.ts',
+  'src/web/presence.ts',
 ];
 // Lo que la app escribe por la persona espera la decisión de si sigue al idioma de la pantalla: el nombre que se le propone a la primera sala y el saludo al primer agente.
 const WRITTEN_FOR_YOU = {

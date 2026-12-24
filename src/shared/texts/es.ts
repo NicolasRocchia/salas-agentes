@@ -296,5 +296,73 @@ export const es = {
     more: 'Más acciones',
     search: 'Buscar en la sala',
   },
+  agents: {
+    // En el botón de la cabecera, cuando son más de tres. {names} son sus nombres.
+    counted: { other: '{count} agentes: {names}' },
+    // Para quien usa lector de pantalla, cuando son hasta tres. De cada uno, {states} lleva el nombre o, si tiene estado, lo de withState.
+    label: { other: 'Agentes: {states}' },
+    // {state} es una de las frases de chip.
+    withState: '{name} ({state})',
+    open: 'Ver cómo está cada agente, silenciarlo, cambiarle el rol o quitarlo',
+    add: 'Sumar agente',
+    list: 'Agentes de la sala',
+    // Al lado del nombre, en la cabecera: lo más corto que se pueda.
+    chip: {
+      thinking: 'pensando',
+      muted: 'en silencio',
+      next: 'sigue',
+      queued: 'en cola',
+      permit: 'espera tu permiso',
+      edits: 'edita',
+      away: 'sin escuchar',
+    },
+    // De cada agente, en la lista: de dónde viene, si edita el repo y cómo está. Se juntan con «. », por eso van sin punto final.
+    guest: 'Invitado de otra sala. Lee todo lo que se escribe acá',
+    guestConvenes: 'Invitado de otra sala. Lee todo lo que se escribe acá y puede darles la palabra a tus agentes',
+    external: 'Conectado por su cuenta',
+    editsRepo: 'Edita el repo',
+    state: {
+      thinking: 'Pensando',
+      muted: 'En silencio',
+      first: 'Primero en la cola',
+      queued: 'En cola',
+      permit: 'Espera tu permiso',
+      waiting: 'En espera',
+      waitingMention: 'Esperando mención',
+      away: 'Sin escuchar',
+      listening: 'Escuchando',
+      awayNoActivity: 'Sin escuchar, sin actividad registrada',
+      // {ago} es una de las frases de ago.
+      awaySince: 'Sin escuchar, última actividad {ago}',
+    },
+    ago: {
+      underMinute: 'hace menos de 1 min',
+      minutes: { other: 'hace {count} min' },
+      hours: { other: 'hace {count} h' },
+      days: { one: 'hace {count} día', other: 'hace {count} días' },
+    },
+    mute: 'Silenciar',
+    muteOf: 'Silenciar a {name}',
+    unmute: 'Dejar hablar',
+    unmuteOf: 'Dejar hablar a {name}',
+    role: 'Rol',
+    roleOf: 'Rol de {name}',
+    remove: 'Quitar',
+    removeOf: 'Quitar a {name}',
+    removeQuestion: '¿Quitar a {name}?',
+    confirmRemove: 'Sí, quitar',
+    confirmRemoveOf: 'Sí, quitar a {name}',
+    keep: 'Volver',
+    // Lo que pasa al quitar a un agente. turn, run y editor van en minúscula: se juntan en una lista, que es {effects}, y la app le pone mayúscula a la primera letra.
+    removal: {
+      turn: 'se corta su turno',
+      run: 'se corta el comando que pidió',
+      editor: 'deja de editar el repo',
+      effects: { other: '{effects}.' },
+      guest: 'No puede volver a entrar con la misma credencial.',
+      external: 'Puede volver a entrar: lo que lo frena es silenciarlo.',
+      app: 'Si lo volvés a sumar, empieza una conversación nueva.',
+    },
+  },
   errors,
 } as const;
