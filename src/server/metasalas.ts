@@ -1,5 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite';
-import { MESA_PROTOCOL } from '../shared/network.ts';
+import { MESA_CODE_PREFIX, MESA_PROTOCOL } from '../shared/network.ts';
 import type { MetasalaStatus } from '../shared/types.ts';
 import { MAX_NAME_CHARS, type Agents } from './agents.ts';
 import { Bridge, LocalUp, RemoteUp, UNREACHABLE } from './bridge.ts';
@@ -34,7 +34,6 @@ interface MetasalasOptions {
 
 export type Invited = { name: string } | { voiceId: string };
 
-const CODE_PREFIX = 'mesa-';
 const LINK_NAME = 'Mesa';
 const LOOPBACK = new Set(['127.0.0.1', 'localhost']);
 const JOIN_TIMEOUT_MS = 20_000;
@@ -50,8 +49,8 @@ function readCode(code: string): { url: string; room: string; token: string; voi
   let read: { v?: unknown; a?: unknown; url: string; room: string; token: string };
   try {
     const packed = code.trim();
-    if (!packed.startsWith(CODE_PREFIX)) throw new Error();
-    const { v, u, r, t, a } = JSON.parse(Buffer.from(packed.slice(CODE_PREFIX.length), 'base64url').toString('utf8'));
+    if (!packed.startsWith(MESA_CODE_PREFIX)) throw new Error();
+    const { v, u, r, t, a } = JSON.parse(Buffer.from(packed.slice(MESA_CODE_PREFIX.length), 'base64url').toString('utf8'));
     const origin = new URL(u);
     const allowed = origin.protocol === 'https:' || (origin.protocol === 'http:' && LOOPBACK.has(origin.hostname));
     if (!allowed || typeof r !== 'string' || typeof t !== 'string' || !r || !t) throw new Error();
@@ -150,7 +149,7 @@ export class Metasalas {
     const known = 'name' in invited ? (named(cleanName(invited.name)) ?? named(wanted!)) : guests.find(({ id }) => id === invited.voiceId);
     if (wanted === null && !known) throw refusal(404, 'metasala_voice_missing');
     const { id, name, token } = known ? { id: known.id, ...this.#agents.renewGuest(known.id) } : this.#agents.createGuest(this.#agents.freeName(wanted!), link.metaRoom);
-    const code = CODE_PREFIX + Buffer.from(JSON.stringify({ v: MESA_PROTOCOL, u: url, r: link.metaRoom, t: token, a: id })).toString('base64url');
+    const code = MESA_CODE_PREFIX + Buffer.from(JSON.stringify({ v: MESA_PROTOCOL, u: url, r: link.metaRoom, t: token, a: id })).toString('base64url');
     return { code, name };
   }
 
