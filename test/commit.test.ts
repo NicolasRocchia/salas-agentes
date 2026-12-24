@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import type { PendingChanges } from '../src/shared/types.ts';
@@ -17,6 +17,8 @@ async function setUp(t: TestContext, files: Record<string, string>) {
   const write = (path: string, content: string) => {
     mkdirSync(dirname(join(root, path)), { recursive: true });
     writeFileSync(join(root, path), content);
+    // Fuera de Windows, Git ignora los hooks que no se pueden ejecutar.
+    if (path.includes('hooks/')) chmodSync(join(root, path), 0o755);
   };
   const git = (...args: string[]) => execFileSync('git', [...CONFIG, '-C', root, ...args], { encoding: 'utf8' }).trim();
   mkdirSync(root);
@@ -155,6 +157,7 @@ test('los hooks usan sus propios comandos de Git sin que la app les cambie los p
   writeFileSync(
     join(root, '.git', 'hooks', 'pre-commit'),
     '#!/bin/sh\ngit diff --cached --name-only -- "*.ts" > "$(git rev-parse --absolute-git-dir)/visto.txt"\n',
+    { mode: 0o755 },
   );
   await inTurn((turn) => edit(turn, 'a.ts', 'a', 'A'));
   assert.equal((await commit('fix: a')).status, 200);
@@ -212,6 +215,7 @@ test('si un hook rechaza el commit, los cambios quedan aplicados y el motivo va 
   writeFileSync(
     join(root, '.git', 'hooks', 'pre-commit'),
     '#!/bin/sh\necho "clave=[$SALAS_CLAVE_DE_PRUEBA]" > "$(git rev-parse --absolute-git-dir)/visto.txt"\necho "el lint no pasa"\nexit 1\n',
+    { mode: 0o755 },
   );
   const before = git('rev-parse', 'HEAD');
   await inTurn(async (turn) => {

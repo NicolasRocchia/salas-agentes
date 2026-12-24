@@ -429,10 +429,11 @@ test('un nombre con caracteres invisibles no se puede crear', async (t) => {
   });
 });
 
-test('la salida conserva los acentos de los programas de Windows y el código del último comando', async (t) => {
+test('la salida conserva los acentos y el código del último comando', async (t) => {
   const dir = tempDir(t);
   const options = { cwd: dir, tempDir: dir, signal: new AbortController().signal };
-  const result = await runCommand(`powershell -NoProfile -Command "'acción ñandú'" && exit 7`, options);
+  const print = process.platform === 'win32' ? `powershell -NoProfile -Command "'acción ñandú'"` : `echo 'acción ñandú'`;
+  const result = await runCommand(`${print} && exit 7`, options);
   assert.deepEqual(result, { exitCode: 7, output: 'acción ñandú' });
   assert.equal((await runCommand('exit 1 || echo no', options)).exitCode, 1);
 });
@@ -446,7 +447,7 @@ test('con el puerto ocupado no se toca la base', async (t) => {
 
 test('el proceso recibe solo las variables necesarias', () => {
   const names = Object.keys(buildEnv('C:\\t'));
-  assert.ok(names.includes('SystemRoot'));
+  assert.ok(names.includes(process.platform === 'win32' ? 'SystemRoot' : 'HOME'));
   assert.deepEqual(names.filter((name) => /token|password|secret|anthropic|openai|salas|key/i.test(name)), []);
 });
 

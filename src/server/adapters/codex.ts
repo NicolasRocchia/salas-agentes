@@ -61,9 +61,11 @@ function findNativeCodex(script: string): string | null {
 }
 
 export function findCodex(dirs: Iterable<string> = programDirs()): Program | null {
+  const file = process.platform === 'win32' ? 'codex.exe' : 'codex';
   for (const dir of dirs) {
-    const executable = join(dir, 'codex.exe');
+    const executable = join(dir, file);
     if (existsSync(executable)) return { command: executable, prefix: [] };
+    if (process.platform !== 'win32') continue;
     const script = join(dir, 'node_modules', '@openai', 'codex', 'bin', 'codex.js');
     const native = existsSync(script) ? findNativeCodex(script) : null;
     if (native) return { command: native, prefix: [] };

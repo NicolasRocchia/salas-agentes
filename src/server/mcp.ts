@@ -4,6 +4,7 @@ import { createMcpHandler, McpServer } from '@modelcontextprotocol/server';
 import * as z from 'zod/v4';
 import manifest from '../../package.json' with { type: 'json' };
 import { MAX_COMMAND_CHARS, MAX_COMMIT_CHARS, MAX_MESSAGE_CHARS, type StepTool } from '../shared/types.ts';
+import { SHELL_NAME } from './command.ts';
 import { MAX_ASK_CHARS } from './asks.ts';
 import { MAX_ATTACHMENTS } from './attachments.ts';
 import { describeAsk, describeEvents, describeRun, kindOf } from './describe.ts';
@@ -425,7 +426,7 @@ export function createMcpEndpoint({ agents, rooms, documents, repos, editor, run
           'Le pide a la persona permiso para correr un comando sobre la copia del repo, con tus cambios. No espera el resultado: te enterás cuando esté.',
         inputSchema: z.object({
           ...who,
-          command: z.string().max(MAX_COMMAND_CHARS).describe('Una sola línea para cmd.exe, desde la raíz del repo. Por ejemplo: npm test'),
+          command: z.string().max(MAX_COMMAND_CHARS).describe(`Una sola línea para ${SHELL_NAME}, desde la raíz del repo. Por ejemplo: npm test`),
           reason: z.string().max(300).regex(/\S/, 'Falta el motivo.').describe('Qué querés comprobar, en una frase'),
         }),
       },
