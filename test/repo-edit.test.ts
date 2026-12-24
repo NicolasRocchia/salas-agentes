@@ -213,7 +213,7 @@ test('no se puede crear nada afuera, excluido, ignorado ni con nombres que Windo
   await inTurn(async (turn) => {
     for (const [path, code] of refused) assert.equal((await create(turn, path)).error, texts().errors[code], path);
     // Qué lo frena depende de que el disco tenga nombres cortos.
-    assert.ok((await create(turn, 'GIT~1/hooks/pre-commit')).error);
+    if (process.platform === 'win32') assert.ok((await create(turn, 'GIT~1/hooks/pre-commit')).error);
     for (const path of ['--all', '[ab].ts', 'ñandú.ts', '.env.example']) {
       assert.equal((await create(turn, path)).path, path);
     }
@@ -273,7 +273,7 @@ test('no aplica a través de una carpeta reemplazada por un enlace ni sobre un e
   assert.equal(readFileSync(join(outside, 'a.ts'), 'utf8'), 'a\n');
 });
 
-test('con un archivo abierto por otro programa deshace todo y se puede reintentar', async (t) => {
+test('con un archivo abierto por otro programa deshace todo y se puede reintentar', { skip: process.platform !== 'win32' }, async (t) => {
   const { inTurn, edit, create, remove, apply, onDisk, root, leftovers, pending, db } = await setUp(t, {
     'a.ts': 'a\n',
     'b.ts': 'b\n',

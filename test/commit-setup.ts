@@ -1,5 +1,5 @@
 import childProcess, { execFileSync, type SpawnSyncOptions } from 'node:child_process';
-import { mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
 import { dirname, join } from 'node:path';
 import type { TestContext } from 'node:test';
@@ -39,6 +39,8 @@ export async function setUp(t: TestContext, files: Record<string, string>) {
   const write = (path: string, content: string) => {
     mkdirSync(dirname(join(root, path)), { recursive: true });
     writeFileSync(join(root, path), content);
+    // Fuera de Windows, Git ignora los hooks que no se pueden ejecutar.
+    if (path.includes('hooks/')) chmodSync(join(root, path), 0o755);
   };
   const git = (...args: string[]) => execFileSync('git', [...CONFIG, '-C', root, ...args], { encoding: 'utf8' }).trim();
   mkdirSync(root);

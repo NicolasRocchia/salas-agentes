@@ -5,6 +5,7 @@ import * as z from 'zod/v4';
 import manifest from '../../package.json' with { type: 'json' };
 import { MAX_COMMAND_CHARS, MAX_COMMIT_CHARS, MAX_MESSAGE_CHARS, type StepTool } from '../shared/types.ts';
 import { forAgents } from './agentText.ts';
+import { SHELL_NAME } from './command.ts';
 import { MAX_ASK_CHARS } from './asks.ts';
 import { MAX_ATTACHMENTS } from './attachments.ts';
 import { describeAsk, describeEvents, describeRun, kindOf } from './describe.ts';
@@ -370,7 +371,7 @@ export function createMcpEndpoint({ agents, rooms, documents, repos, editor, run
         description: say.tools.repoRun,
         inputSchema: z.object({
           ...who,
-          command: z.string().max(MAX_COMMAND_CHARS).describe(say.fields.command),
+          command: z.string().max(MAX_COMMAND_CHARS).describe(say.fields.command({ shell: SHELL_NAME })),
           reason: z.string().max(300).regex(/\S/, say.missing.reason).describe(say.fields.runReason),
         }),
       },

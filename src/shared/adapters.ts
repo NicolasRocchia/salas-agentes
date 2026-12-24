@@ -12,6 +12,7 @@ export interface AdapterInfo {
   notes: Record<string, ModelNote>;
   initialModel: string | null;
   install: string;
+  installMac: string;
   npmInstall?: string;
   guide: string;
 }
@@ -26,6 +27,7 @@ export const ADAPTERS = {
     // El predeterminado de Claude Code puede ser el modelo que más uso gasta.
     initialModel: 'sonnet',
     install: 'irm https://claude.ai/install.ps1 | iex',
+    installMac: 'curl -fsSL https://claude.ai/install.sh | bash',
     guide: 'https://code.claude.com/docs/en/setup',
   },
   codex: {
@@ -35,6 +37,7 @@ export const ADAPTERS = {
     notes: { 'gpt-5.6-luna': 'faster' },
     initialModel: null,
     install: 'powershell -ExecutionPolicy ByPass -c "irm https://chatgpt.com/codex/install.ps1 | iex"',
+    installMac: 'curl -fsSL https://chatgpt.com/codex/install.sh | sh',
     npmInstall: 'npm install -g @openai/codex',
     guide: 'https://developers.openai.com/codex/cli',
   },
