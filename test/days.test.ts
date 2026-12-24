@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { setLanguage } from '../src/shared/texts/index.ts';
 import type { EventType, RoomEvent } from '../src/shared/types.ts';
 import { dayOf, daysOf, describeDay, describeMoment } from '../src/web/days.ts';
 import { groupPasses } from '../src/web/notices.ts';
@@ -28,6 +29,18 @@ test('un pedido de otro día dice cuál', () => {
   assert.match(describeMoment(at(2026, 12, 18, 23, 5), today), /^ayer, 23:05$/);
   assert.match(describeMoment(at(2026, 12, 15, 9, 5), today), /^15\/12, 09:05$/);
   assert.match(describeMoment(at(2025, 12, 15, 9, 5), today), /^15\/12\/2025, 09:05$/);
+});
+
+test('el día y el momento de un pedido se dicen también en inglés', (t) => {
+  t.after(() => setLanguage('es'));
+  setLanguage('en');
+  assert.equal(describeDay(dayOf(at(2026, 12, 19, 0)), today), 'Today');
+  assert.equal(describeDay(dayOf(at(2026, 12, 18, 23, 59)), today), 'Yesterday');
+  assert.equal(describeDay(dayOf(at(2026, 12, 15)), today), 'Tuesday, December 15');
+  assert.equal(describeDay(dayOf(at(2025, 12, 31)), today), 'Wednesday, December 31, 2025');
+  assert.equal(describeMoment(at(2026, 12, 19, 9, 5), today), '09:05');
+  assert.equal(describeMoment(at(2026, 12, 18, 23, 5), today), 'yesterday, 23:05');
+  assert.equal(describeMoment(at(2026, 12, 15, 9, 5), today), '15/12, 09:05');
 });
 
 test('cada día empieza en lo primero que se ve, sin contar lo que el chat no muestra', () => {

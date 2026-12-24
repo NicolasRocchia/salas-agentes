@@ -373,5 +373,11 @@ export const es = {
       reviews: 'Revisa',
     },
   },
+  days: {
+    today: 'Hoy',
+    yesterday: 'Ayer',
+    // {time} es la hora, como 14:30.
+    yesterdayAt: 'ayer, {time}',
+  },
   errors,
 } as const;

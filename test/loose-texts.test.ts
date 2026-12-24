@@ -111,6 +111,7 @@ const MOVED = [
   'src/web/Agents.tsx',
   'src/web/agentState.ts',
   'src/web/presence.ts',
+  'src/web/days.ts',
 ];
 // Lo que la app escribe por la persona espera la decisión de si sigue al idioma de la pantalla: el nombre que se le propone a la primera sala, el saludo al primer agente y los roles de ejemplo.
 const WRITTEN_FOR_YOU = {

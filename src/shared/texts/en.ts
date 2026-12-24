@@ -342,5 +342,10 @@ export const en: Shape<typeof es> = {
       reviews: 'Reviews',
     },
   },
+  days: {
+    today: 'Today',
+    yesterday: 'Yesterday',
+    yesterdayAt: 'yesterday, {time}',
+  },
   errors,
 };
