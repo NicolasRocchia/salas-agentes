@@ -318,8 +318,14 @@ Cada CLI se integra con un adaptador que cumple una sola interfaz. El moderador 
 interface AgentAdapter {
   id: string;                                   // 'claude-code' | 'codex' | ...
   inactivityTimeoutMs: number;                  // cuánto silencio es normal depende del CLI
-  detect(): Promise<{ ok: true; version: string } | { ok: false; problem: string }>;
+  detect(): Promise<{ ok: true; version: string } | Unusable>;
   run(request: TurnRequest, signal: AbortSignal): AsyncIterable<AdapterEvent>;
+}
+
+interface Unusable {
+  ok: false;
+  reason: 'missing' | 'outdated' | 'broken';
+  problem: RequestError;                        // un error con código, del catálogo
 }
 
 interface TurnRequest {
@@ -343,6 +349,7 @@ type AdapterEvent =
 - **Sesión:** el adaptador devuelve el id de sesión en el primer turno y lo recibe en los siguientes, así el agente conserva su contexto entre turnos.
 - **Interrupción:** el moderador aborta `signal` y el adaptador corta el proceso. En Windows no hay señal de interrupción, y con agentes que solo conversan no queda nada a medio escribir. La sesión se puede retomar.
 - **Agentes sin adaptador:** una sesión interactiva o un agente externo usa `adapter = 'external'`. El moderador no lo lanza ni le da turnos: participa con `wait` y `send`.
+- **Programa que no sirve:** `detect()` dice si falta, si es viejo o si no funciona, y lo explica con un error del catálogo. A la pantalla le llega como cualquier otro error con código y lo muestra en su idioma. Sumar un agente de ese programa se rechaza con el mismo error.
 
 ## Notas por CLI
 
