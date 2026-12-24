@@ -3,6 +3,14 @@ import { Window } from 'happy-dom';
 
 // No registrar la biblioteca entera como global: cambia los relojes de Node, y Vite, que carga los componentes, deja de andar.
 const window = new Window({ url: 'http://127.0.0.1/' });
+
+// happy-dom todavía no trae StaticRange, con el que la búsqueda anota dónde está cada resultado.
+class StaticRange {
+  constructor(ends: object) {
+    Object.assign(this, ends);
+  }
+}
+
 const globals = {
   window,
   document: window.document,
@@ -13,6 +21,9 @@ const globals = {
   HTMLTextAreaElement: window.HTMLTextAreaElement,
   MutationObserver: window.MutationObserver,
   ResizeObserver: window.ResizeObserver,
+  NodeFilter: window.NodeFilter,
+  CSS: window.CSS,
+  StaticRange,
   requestAnimationFrame: window.requestAnimationFrame.bind(window),
   cancelAnimationFrame: window.cancelAnimationFrame.bind(window),
   IS_REACT_ACT_ENVIRONMENT: true,
