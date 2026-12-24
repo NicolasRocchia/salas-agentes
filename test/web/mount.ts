@@ -45,7 +45,10 @@ export async function mount(t: TestContext, node: ReactNode) {
   return { container, unmount };
 }
 
-export const settled = () => act(() => new Promise<void>((resolve) => setTimeout(resolve)));
+// Con el reloj de verdad aunque la prueba simule setTimeout: si no, esta espera no terminaría nunca.
+const realTimeout = setTimeout;
+
+export const settled = () => act(() => new Promise<void>((resolve) => realTimeout(resolve)));
 
 // Con el setter original y no con field.value: React anota lo que se pone por ahí y no vería el cambio.
 export const typeInto = (field: HTMLInputElement | HTMLTextAreaElement, text: string) =>
