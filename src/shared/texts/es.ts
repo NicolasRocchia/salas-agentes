@@ -373,6 +373,66 @@ export const es = {
       reviews: 'Revisa',
     },
   },
+  // El diálogo «Sumar un agente». {program} es el nombre del programa, como Claude Code; {name}, el nombre con que el agente queda en la sala.
+  addAgent: {
+    title: 'Sumar un agente',
+    intro: 'Sumá una IA para conversar y trabajar en esta sala.',
+    newTitle: 'Agregar un agente nuevo',
+    newHelp: 'Responde desde Salas cuando le toca. No necesitás mantener otro chat abierto.',
+    // A estas dos les sigue el botón de retry.
+    programsUnchecked: 'No pude revisar tus programas.',
+    optionsUnchecked: 'No pude consultar cómo conectar un chat.',
+    retry: 'Volver a intentar',
+    asking: 'Consultando…',
+    ownWindow: 'Abrir en una ventana aparte',
+    existingTitle: '¿Ya tenés un chat abierto que querés traer?',
+    // Cómo está cada programa, al lado de su nombre.
+    state: {
+      checking: 'Comprobando…',
+      unchecked: 'Sin comprobar',
+      missing: 'Falta instalar',
+      broken: 'No funciona',
+      loggedOut: 'Falta iniciar sesión',
+      ready: '✓ Listo',
+      unsure: 'Sesión sin confirmar',
+    },
+    // {agent} es cómo se llama el agente de ese programa, como Claude; {model}, el modelo elegido.
+    willUse: 'Usará {agent} {model}. Se va a llamar {name}.',
+    willUseDefault: 'Usará el modelo predeterminado de {program}. Se va a llamar {name}.',
+    reused: 'Ya usás a {name} en otra sala. Es el mismo agente: el modelo que elijas acá vale también ahí.',
+    unsure: 'No pude confirmar que tengas la sesión iniciada. Podés sumarlo igual; si falla, te aviso qué hacer.',
+    add: 'Sumar',
+    addAnyway: 'Sumar igual',
+    adding: 'Sumando…',
+    // Lo que el botón le dice a quien usa un lector de pantalla.
+    addProgram: 'Sumar {program}',
+    addProgramAnyway: 'Sumar igual {program}',
+    change: 'Cambiar nombre o modelo',
+    name: 'Nombre',
+    // {name} es el botón con el nombre que se propone.
+    nameTaken: 'Ese nombre ya está usado. Te propongo {name}',
+    model: 'Modelo',
+    defaultModel: 'Predeterminado de {program}',
+    otherModel: 'Otro…',
+    defaultHelp: 'El que {program} elige solo, sin tu configuración personal. Puede ser el que más uso gasta.',
+    otherLabel: 'Nombre del modelo, como lo escribís en {program}',
+    // Lo que distingue a un modelo de la lista. Va después de su nombre, como dice notedModel: «Haiku, más liviano».
+    modelNote: {
+      lighter: 'más liviano',
+      faster: 'más rápido',
+    },
+    notedModel: '{model}, {note}',
+    missing: 'Falta instalar {program} en esta PC.',
+    loggedOut: 'Falta iniciar sesión en {program}.',
+    howToInstall: 'Ver cómo instalarlo',
+    howToLogIn: 'Ver cómo hacerlo',
+    recheck: 'Ya lo hice, comprobar',
+    // Por qué no se sumó. {reason} es la explicación que dio Salas, entera.
+    nameInUse: '"{name}" ya lo usa otro participante de Salas. Sumalo con el nombre nuevo que te propongo, o elegí otro.',
+    refused: 'No se pudo sumar. {reason}',
+    offline: 'No se pudo sumar: no hay conexión con Salas. Probá de nuevo.',
+    failed: 'No se pudo sumar. {reason} Probá de nuevo.',
+  },
   chat: {
     // En el botón que baja al final de la charla. Si además pasa algo, le sigue lo de status que lo cuenta, después de un punto.
     newMessages: 'Mensajes nuevos',

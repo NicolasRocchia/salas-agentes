@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ADAPTER_IDS, ADAPTERS, MAX_MODEL_CHARS, modelsOf, type AdapterId } from '../shared/adapters.ts';
+import { ADAPTER_IDS, ADAPTERS, MAX_MODEL_CHARS, modelNotesOf, modelsOf, type AdapterId } from '../shared/adapters.ts';
 import type { Texts } from '../shared/texts/index.ts';
 import type { AdapterStatus, Participant, Room } from '../shared/types.ts';
 import { freeName, isTaken, sameName, type Names } from './agentNames.ts';
@@ -8,6 +8,7 @@ import { AdapterHelp, stateClass } from './AgentSetup.tsx';
 import { ExistingChat, NewChat } from './ConnectChat.tsx';
 import { Dialog } from './Dialog.tsx';
 import { describeProblem } from './problems.ts';
+import { Rich } from './Rich.tsx';
 import { useTexts } from './useTexts.ts';
 
 type Adapters = Record<AdapterId, AdapterStatus>;
@@ -24,13 +25,22 @@ const canAdd = (status: AdapterStatus | undefined) => status?.ok === true && sta
 const firstReady = (adapters: Adapters | null): AdapterId =>
   ADAPTER_IDS.find((id) => canAdd(adapters?.[id])) ?? 'claude-code';
 const NAME_CONFLICT = 409;
-function whyNotAdded(t: Texts, error: unknown, name: string): string {
-  if (error instanceof Refusal && error.status === NAME_CONFLICT) {
-    return `"${name}" ya lo usa otro participante de Salas. Sumalo con el nombre nuevo que te propongo, o elegí otro.`;
-  }
-  if (error instanceof Refusal) return `No se pudo sumar. ${tell(t, error)}`;
-  if (error instanceof TypeError) return 'No se pudo sumar: no hay conexión con Salas. Probá de nuevo.';
-  return `No se pudo sumar. ${tell(t, error)} Probá de nuevo.`;
+function whyNotAdded(texts: Texts, error: unknown, name: string): string {
+  const t = texts.addAgent;
+  if (error instanceof Refusal && error.status === NAME_CONFLICT) return t.nameInUse({ name });
+  if (error instanceof Refusal) return t.refused({ reason: tell(texts, error) });
+  if (error instanceof TypeError) return t.offline;
+  return t.failed({ reason: tell(texts, error) });
+}
+
+function fixedModels(id: AdapterId, t: Texts['addAgent']): Record<string, string> {
+  const notes = modelNotesOf(id);
+  return Object.fromEntries(
+    Object.entries(modelsOf(id)).map(([value, model]) => {
+      const note = notes[value];
+      return [value, note ? t.notedModel({ model, note: t.modelNote[note] }) : model];
+    }),
+  );
 }
 
 export function AddAgentDialog({ room, onClose }: { room: Room; onClose: () => void }) {
@@ -43,7 +53,8 @@ export function AddAgentDialog({ room, onClose }: { room: Room; onClose: () => v
   const [rejected, setRejected] = useState<string[]>([]);
   const [adding, setAdding] = useState<AdapterId | null>(null);
   const [opening, setOpening] = useState(false);
-  const t = useTexts();
+  const texts = useTexts();
+  const { addAgent: t, actions } = texts;
   const [problem, setProblem] = useState<{ adapter: AdapterId; error: unknown; name: string } | null>(null);
   const mountedRef = useRef(false);
   const busy = adding !== null || opening;
@@ -101,29 +112,29 @@ export function AddAgentDialog({ room, onClose }: { room: Room; onClose: () => v
   const names = { room, elsewhere, rejected };
   const waitingOptions = optionsFailed ? (
     <p className="error" role="alert">
-      No pude consultar cómo conectar un chat.{' '}
-      <button className="small" onClick={loadOptions}>Volver a intentar</button>
+      {t.optionsUnchecked}{' '}
+      <button className="small" onClick={loadOptions}>{t.retry}</button>
     </p>
   ) : (
-    <p className="muted" role="status">Consultando…</p>
+    <p className="muted" role="status">{t.asking}</p>
   );
 
   return (
     <Dialog titleId="add-agent-title" medium onClose={onClose}>
       <div className="dialog-form add-agent">
         <div className="dialog-head">
-          <h2 id="add-agent-title">Sumar un agente</h2>
-          <button className="small" disabled={busy} onClick={onClose}>Cerrar</button>
+          <h2 id="add-agent-title">{t.title}</h2>
+          <button className="small" disabled={busy} onClick={onClose}>{actions.close}</button>
         </div>
-        <p className="muted">Sumá una IA para conversar y trabajar en esta sala.</p>
+        <p className="muted">{t.intro}</p>
 
         <section className="dialog-block" aria-labelledby="add-new-title">
-          <h3 id="add-new-title">Agregar un agente nuevo</h3>
-          <p className="muted">Responde desde Salas cuando le toca. No necesitás mantener otro chat abierto.</p>
+          <h3 id="add-new-title">{t.newTitle}</h3>
+          <p className="muted">{t.newHelp}</p>
           {failed && (
             <p className="error" role="alert">
-              No pude revisar tus programas.{' '}
-              <button className="small" onClick={() => void check()}>Volver a intentar</button>
+              {t.programsUnchecked}{' '}
+              <button className="small" onClick={() => void check()}>{t.retry}</button>
             </p>
           )}
           <ul className="agent-cards">
@@ -136,14 +147,14 @@ export function AddAgentDialog({ room, onClose }: { room: Room; onClose: () => v
                 adding={adding === id}
                 busy={busy}
                 checking={checking}
-                problem={problem?.adapter === id ? whyNotAdded(t, problem.error, problem.name) : ''}
+                problem={problem?.adapter === id ? whyNotAdded(texts, problem.error, problem.name) : ''}
                 onAdd={add}
                 onCheck={() => void check()}
               />
             ))}
           </ul>
           <details>
-            <summary>Abrir en una ventana aparte</summary>
+            <summary>{t.ownWindow}</summary>
             {options ? (
               <NewChat room={room} options={options} adapters={adapters} initial={firstReady(adapters)} busy={busy} setBusy={setOpening} />
             ) : (
@@ -153,7 +164,7 @@ export function AddAgentDialog({ room, onClose }: { room: Room; onClose: () => v
         </section>
 
         <section className="dialog-block" aria-labelledby="add-existing-title">
-          <h3 id="add-existing-title">¿Ya tenés un chat abierto que querés traer?</h3>
+          <h3 id="add-existing-title">{t.existingTitle}</h3>
           {options ? <ExistingChat room={room} options={options} /> : waitingOptions}
         </section>
       </div>
@@ -161,11 +172,11 @@ export function AddAgentDialog({ room, onClose }: { room: Room; onClose: () => v
   );
 }
 
-function cardState(status: AdapterStatus | null, checking: boolean): string {
-  if (!status) return checking ? 'Comprobando…' : 'Sin comprobar';
-  if (!status.ok) return status.reason === 'missing' ? 'Falta instalar' : 'No funciona';
-  if (status.loggedIn === false) return 'Falta iniciar sesión';
-  return status.loggedIn ? '✓ Listo' : 'Sesión sin confirmar';
+function cardState(t: Texts['addAgent']['state'], status: AdapterStatus | null, checking: boolean): string {
+  if (!status) return checking ? t.checking : t.unchecked;
+  if (!status.ok) return status.reason === 'missing' ? t.missing : t.broken;
+  if (status.loggedIn === false) return t.loggedOut;
+  return status.loggedIn ? t.ready : t.unsure;
 }
 
 interface ProgramCardProps {
@@ -182,7 +193,7 @@ interface ProgramCardProps {
 
 function ProgramCard({ id, names, status, adding, busy, checking, problem, onAdd, onCheck }: ProgramCardProps) {
   const { label, agentName } = ADAPTERS[id];
-  const { errors } = useTexts();
+  const { addAgent: t, agentSetup, errors } = useTexts();
   const [typedName, setTypedName] = useState<string | null>(null);
   const [model, setModel] = useState(ADAPTERS[id].initialModel ?? DEFAULT_MODEL);
   const [otherModel, setOtherModel] = useState('');
@@ -195,44 +206,41 @@ function ProgramCard({ id, names, status, adding, busy, checking, problem, onAdd
   const name = typedName ?? suggested;
   const taken = name.trim() !== '' && isTaken(names, id, name);
   const reused = names.elsewhere.some((participant) => sameName(participant.name, name) && participant.adapter === id);
-  const listed = (status?.ok && status.models) || modelsOf(id);
+  const listed = (status?.ok && status.models) || fixedModels(id, t);
   const known = model === DEFAULT_MODEL || model === OTHER_MODEL || Object.hasOwn(listed, model);
   const selected = known ? model : DEFAULT_MODEL;
   const chosen = selected === OTHER_MODEL ? otherModel.trim() : selected;
   const complete = name.trim() !== '' && !taken && (selected !== OTHER_MODEL || chosen !== '');
-  const modelText = chosen === '' ? `el modelo predeterminado de ${label}` : `${agentName} ${listed[chosen] ?? chosen}`;
-  const action = unsure ? 'Sumar igual' : 'Sumar';
+  const shownName = name.trim() || '…';
 
   return (
     <li className="setup-card">
       <div className="setup-head">
         <strong>{label}</strong>
-        <span className={status ? stateClass(status) : 'setup-state'} role="status">{cardState(status, checking)}</span>
+        <span className={status ? stateClass(status) : 'setup-state'} role="status">{cardState(t.state, status, checking)}</span>
       </div>
       {(ready || !status) && (
         <>
-          <p className="muted">Usará {modelText}. Se va a llamar {name.trim() || '…'}.</p>
-          {reused && (
-            <p className="muted">Ya usás a {name.trim()} en otra sala. Es el mismo agente: el modelo que elijas acá vale también ahí.</p>
-          )}
-          {unsure && (
-            <p className="muted">
-              No pude confirmar que tengas la sesión iniciada. Podés sumarlo igual; si falla, te aviso qué hacer.
-            </p>
-          )}
+          <p className="muted">
+            {chosen === ''
+              ? t.willUseDefault({ program: label, name: shownName })
+              : t.willUse({ agent: agentName, model: listed[chosen] ?? chosen, name: shownName })}
+          </p>
+          {reused && <p className="muted">{t.reused({ name: name.trim() })}</p>}
+          {unsure && <p className="muted">{t.unsure}</p>}
           <button
             className="primary"
             disabled={!ready || busy || !complete}
-            aria-label={`${action} ${label}`}
+            aria-label={(unsure ? t.addProgramAnyway : t.addProgram)({ program: label })}
             onClick={() => void onAdd({ name, adapter: id, model: chosen || null })}
           >
-            {adding ? 'Sumando…' : action}
+            {adding ? t.adding : unsure ? t.addAnyway : t.add}
           </button>
           {problem && <p className="error" role="alert">{problem}</p>}
           <details>
-            <summary>Cambiar nombre o modelo</summary>
+            <summary>{t.change}</summary>
             <div className="dialog-form">
-              <label htmlFor={`agent-name-${id}`}>Nombre</label>
+              <label htmlFor={`agent-name-${id}`}>{t.name}</label>
               <input
                 id={`agent-name-${id}`}
                 maxLength={32}
@@ -241,22 +249,19 @@ function ProgramCard({ id, names, status, adding, busy, checking, problem, onAdd
               />
               {taken && (
                 <p className="error" role="alert">
-                  Ese nombre ya está usado. Te propongo{' '}
-                  <button className="small" onClick={() => setTypedName(null)}>{suggested}</button>
+                  <Rich parts={t.nameTaken.parts({ name: <button className="small" onClick={() => setTypedName(null)}>{suggested}</button> })} />
                 </p>
               )}
-              <label htmlFor={`agent-model-${id}`}>Modelo</label>
+              <label htmlFor={`agent-model-${id}`}>{t.model}</label>
               <select id={`agent-model-${id}`} value={selected} onChange={(event) => setModel(event.target.value)}>
-                <option value={DEFAULT_MODEL}>Predeterminado de {label}</option>
+                <option value={DEFAULT_MODEL}>{t.defaultModel({ program: label })}</option>
                 {Object.entries(listed).map(([value, text]) => <option key={value} value={value}>{text}</option>)}
-                <option value={OTHER_MODEL}>Otro…</option>
+                <option value={OTHER_MODEL}>{t.otherModel}</option>
               </select>
-              {selected === DEFAULT_MODEL && (
-                <p className="muted">El que {label} elige solo, sin tu configuración personal. Puede ser el que más uso gasta.</p>
-              )}
+              {selected === DEFAULT_MODEL && <p className="muted">{t.defaultHelp({ program: label })}</p>}
               {selected === OTHER_MODEL && (
                 <>
-                  <label htmlFor={`agent-other-model-${id}`}>Nombre del modelo, como lo escribís en {label}</label>
+                  <label htmlFor={`agent-other-model-${id}`}>{t.otherLabel({ program: label })}</label>
                   <input
                     id={`agent-other-model-${id}`}
                     maxLength={MAX_MODEL_CHARS}
@@ -272,18 +277,18 @@ function ProgramCard({ id, names, status, adding, busy, checking, problem, onAdd
       {status && !ready && (
         <>
           <p>
-            {missing && `Falta instalar ${label} en esta PC.`}
-            {noSession && `Falta iniciar sesión en ${label}.`}
+            {missing && t.missing({ program: label })}
+            {noSession && t.loggedOut({ program: label })}
             {!status.ok && !missing && describeProblem(errors, status.problem)}
           </p>
           {(missing || noSession) && (
             <details>
-              <summary>{missing ? 'Ver cómo instalarlo' : 'Ver cómo hacerlo'}</summary>
+              <summary>{missing ? t.howToInstall : t.howToLogIn}</summary>
               <AdapterHelp id={id} status={status} />
             </details>
           )}
           <button className="small" disabled={checking} onClick={onCheck}>
-            {checking ? 'Comprobando…' : 'Ya lo hice, comprobar'}
+            {checking ? agentSetup.checking : t.recheck}
           </button>
         </>
       )}
