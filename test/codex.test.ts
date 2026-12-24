@@ -44,9 +44,15 @@ test('mantiene el aislamiento también al retomar una sesión', async () => {
     ]) {
       assert.ok(command.includes(part), part);
     }
-    assert.doesNotMatch(command, /bypass/);
+    assert.doesNotMatch(command, /bypass| -m /);
     assert.equal(/ resume .* abc -$/s.test(command), sessionId !== null);
   }
+});
+
+test('el modelo elegido llega al comando, también al retomar una sesión', async () => {
+  const command = async (sessionId: string | null) => commandOf((await runAdapter(fake, { model: 'gpt-6-astra', sessionId })).events);
+  assert.match(await command(null), / -m gpt-6-astra -$/);
+  assert.match(await command('abc'), / resume .* -m gpt-6-astra abc -$/s);
 });
 
 test('informa los fallos sin el token y reconoce la sesión perdida', async () => {
