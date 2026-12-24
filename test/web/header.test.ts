@@ -61,7 +61,7 @@ const settingsHelpInEnglish = "This room's repo, rules and notifications";
 const inEnglish = [
   [mesaHelpInEnglish, 'Connect with other rooms'],
   [settingsHelpInEnglish, 'Settings'],
-  ['Lets the turn finish and holds back what comes next', 'Pause'],
+  ["Lets the current turn finish and doesn't start another", 'Pause'],
   ['Ends the turn now, discards the ones that were waiting and stops the room until you write', 'Stop'],
   ['More actions', 'More actions', '⋯'],
   [mesaHelpInEnglish, 'Connect with other rooms'],

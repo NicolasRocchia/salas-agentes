@@ -267,7 +267,7 @@ export const en: Shape<typeof es> = {
     settings: 'Settings',
     settingsHelp: "This room's repo, rules and notifications",
     pause: 'Pause',
-    pauseHelp: 'Lets the turn finish and holds back what comes next',
+    pauseHelp: "Lets the current turn finish and doesn't start another",
     stop: 'Stop',
     stopHelp: 'Ends the turn now, discards the ones that were waiting and stops the room until you write',
     more: 'More actions',
