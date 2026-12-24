@@ -4,7 +4,8 @@ import { copyFileSync, linkSync, mkdirSync, realpathSync, rmSync, symlinkSync, w
 import { dirname, join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { listFiles } from '../src/server/git.ts';
-import { isExcluded, openHooks, Repos } from '../src/server/repo.ts';
+import { hash, inspect } from '../src/server/publish.ts';
+import { isExcluded, openHooks, openListed, Repos } from '../src/server/repo.ts';
 import type { Turn } from '../src/server/rooms.ts';
 import { MAX_RESPONSE_BYTES, sizeOf } from '../src/server/response.ts';
 import { texts } from '../src/shared/texts/index.ts';
@@ -128,7 +129,17 @@ test('las exclusiones miran cada parte de la ruta, sin distinguir mayúsculas', 
   }
 });
 
-test('no ejecuta un git.exe que traiga el repo', async (t) => {
+test('en Mac lee los archivos con acentos descompuestos', { skip: process.platform !== 'darwin' }, async (t) => {
+  const { root } = makeRepo(t, { ['reposición/ñandú.txt'.normalize('NFD')]: 'x' });
+  const [path] = await listFiles(root);
+  const opened = await openListed(root, path!);
+  assert.ok(opened);
+  await opened.file.close();
+  const steps = [{ path: path!, before: hash('x'), after: null }];
+  assert.equal(inspect(root, steps[0]!), null);
+});
+
+test('no ejecuta un git.exe que traiga el repo', { skip: process.platform !== 'win32' }, async (t) => {
   const { root } = makeRepo(t, { 'a.ts': 'x' });
   copyFileSync(join(process.env.SystemRoot!, 'System32', 'hostname.exe'), join(root, 'git.exe'));
   const name = Object.keys(process.env).find((key) => key.toLowerCase() === 'nodefaultcurrentdirectoryinexepath');
