@@ -114,6 +114,17 @@ export const errors = {
   chat_windows_only: 'Esta apertura está disponible en Windows.',
   chat_program_missing: 'No encontré el programa. Instalalo y volvé a intentar.',
   chat_unconfirmed: 'No pude confirmar que se abrió. Fijate si ya está la terminal. Si no, cerrá esta ventana y volvé a intentar.',
+  // Con la invitación que le sirve a un chat para entrar a una sala.
+  invitation_other_room: 'Ese intento corresponde a otra sala.',
+  invitations_full: 'Hay demasiadas invitaciones recientes. Esperá un momento.',
+  invitation_unavailable: 'La invitación ya no está disponible. Creá otra.',
+  invitation_needs_code: 'Este intento tiene una invitación. Incluí su código al abrir la ventana.',
+  invitation_other_attempt: 'La invitación corresponde a otro intento.',
+  invitation_used_opening: 'La invitación ya se usó. Consultá el estado antes de abrir otra ventana.',
+  // Estas tres las lee el agente que quiso entrar. La key es la credencial que recibió quien entró primero.
+  invitation_used: 'La invitación ya se usó. No se recupera la key: quitá al agente sin conexión e invitá de nuevo.',
+  invitation_missing: 'La invitación no existe para esta sala o ya no está disponible. Pedí otra.',
+  invitation_expired: 'La invitación venció. Creá otra con un intento nuevo.',
 } as const;
 
 // Un hueco que no figura acá recibe un texto.

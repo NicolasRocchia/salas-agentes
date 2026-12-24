@@ -104,4 +104,13 @@ export const errors: Shape<typeof original> = {
   chat_windows_only: 'Opening a chat this way is only available on Windows.',
   chat_program_missing: 'The program was not found. Install it and try again.',
   chat_unconfirmed: "Salas couldn't confirm that it opened. Check whether the terminal is already there. If not, close this window and try again.",
+  invitation_other_room: 'That attempt belongs to another room.',
+  invitations_full: 'There are too many recent invitations. Wait a moment.',
+  invitation_unavailable: 'The invitation is no longer available. Create another.',
+  invitation_needs_code: 'This attempt has an invitation. Include its code when opening the window.',
+  invitation_other_attempt: 'The invitation belongs to another attempt.',
+  invitation_used_opening: 'The invitation has already been used. Check its status before opening another window.',
+  invitation_used: "The invitation has already been used. The key can't be recovered: remove the disconnected agent and invite again.",
+  invitation_missing: "The invitation doesn't exist for this room or is no longer available. Ask for another.",
+  invitation_expired: 'The invitation expired. Create another with a new attempt.',
 };

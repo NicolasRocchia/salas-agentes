@@ -3,14 +3,25 @@ import { randomUUID } from 'node:crypto';
 import { test, type TestContext } from 'node:test';
 import type { InvitationTicket } from '../src/shared/invitations.ts';
 import { createApp } from '../src/server/app.ts';
-import { RequestError } from '../src/server/errors.ts';
+import { refusal, RequestError } from '../src/server/errors.ts';
 import { Invitations } from '../src/server/invitations.ts';
 import { Moderator } from '../src/server/moderator.ts';
 import type { OpenChat } from '../src/server/open-chat.ts';
 import { createRemoteApp } from '../src/server/remote.ts';
+import { failure } from '../src/server/tool-result.ts';
 import { freePort, onEnd, openRooms, tempDir, until } from './helpers.ts';
 
 type Json = Record<string, any>;
+
+function refused(work: () => unknown) {
+  try {
+    work();
+  } catch (error) {
+    assert.ok(error instanceof RequestError);
+    return [error.statusCode, error.code, error.message];
+  }
+  throw new Error('No rechazó.');
+}
 
 async function setUp(t: TestContext) {
   let now = Date.now();
@@ -196,6 +207,93 @@ test('capacidad acotada sin desalojar intentos vigentes ni renovar su vida al co
   assert.throws(() => new Invitations().status('sala', 'nuevo'), /no está disponible/);
 });
 
+test('cada rechazo de una invitación lleva su estado, su código y su frase en español, y los chequeos van en orden', () => {
+  let now = 1000;
+  const invitations = new Invitations(() => now);
+  const ticket = invitations.create('sala', 'intento');
+  const other = invitations.create('sala', 'otro');
+  const stay = () => { throw new Error('No debe entrar'); };
+  const otherRoom = [409, 'invitation_other_room', 'Ese intento corresponde a otra sala.'];
+  const unavailable = [404, 'invitation_unavailable', 'La invitación ya no está disponible. Creá otra.'];
+  const needsCode = [409, 'invitation_needs_code', 'Este intento tiene una invitación. Incluí su código al abrir la ventana.'];
+  const otherAttempt = [409, 'invitation_other_attempt', 'La invitación corresponde a otro intento.'];
+  const missing = [404, 'invitation_missing', 'La invitación no existe para esta sala o ya no está disponible. Pedí otra.'];
+  const used = [409, 'invitation_used', 'La invitación ya se usó. No se recupera la key: quitá al agente sin conexión e invitá de nuevo.'];
+  const expired = [410, 'invitation_expired', 'La invitación venció. Creá otra con un intento nuevo.'];
+
+  assert.deepEqual(refused(() => invitations.create('otra', 'intento')), otherRoom);
+  assert.deepEqual(refused(() => invitations.status('otra', 'intento')), unavailable);
+  assert.deepEqual(refused(() => invitations.status('sala', 'nadie')), unavailable);
+  assert.deepEqual(refused(() => invitations.requireOpening('sala', 'intento')), needsCode);
+  assert.equal(invitations.requireOpening('sala', 'nadie'), undefined);
+  assert.deepEqual(refused(() => invitations.requireOpening('sala', 'intento', other.code)), otherAttempt);
+  assert.deepEqual(refused(() => invitations.requireOpening('sala', 'intento', 'no-existe')), missing);
+  assert.deepEqual(refused(() => invitations.requireOpening('otra', 'intento', ticket.code)), missing);
+  assert.deepEqual(refused(() => invitations.join('otra', ticket.code, null, stay)), missing);
+  assert.equal(invitations.requireOpening('sala', 'intento', ticket.code), undefined);
+
+  invitations.join('sala', ticket.code, null, () => ({ agentId: 'ana' }));
+  assert.deepEqual(refused(() => invitations.requireOpening('sala', 'intento', ticket.code)), [409, 'invitation_used_opening', 'La invitación ya se usó. Consultá el estado antes de abrir otra ventana.']);
+  assert.deepEqual(refused(() => invitations.requireOpening('sala', 'otro', ticket.code)), otherAttempt);
+  assert.deepEqual(refused(() => invitations.join('sala', ticket.code, null, stay)), used);
+  assert.deepEqual(refused(() => invitations.join('sala', ticket.code, 'beto', stay)), used);
+  assert.deepEqual(invitations.join('sala', ticket.code, 'ana', stay), { agentId: 'ana', result: null });
+
+  now += 10 * 60_000;
+  assert.deepEqual(refused(() => invitations.requireOpening('sala', 'intento', ticket.code)), expired);
+  assert.deepEqual(refused(() => invitations.requireOpening('sala', 'intento', other.code)), expired);
+  assert.deepEqual(refused(() => invitations.join('sala', ticket.code, 'beto', stay)), expired);
+  assert.deepEqual(refused(() => invitations.join('sala', other.code, null, stay)), expired);
+  assert.deepEqual(refused(() => invitations.join('otra', other.code, null, stay)), missing);
+  assert.deepEqual(refused(() => invitations.create('otra', 'intento')), otherRoom);
+  assert.deepEqual(refused(() => invitations.create('sala', 'intento')), expired);
+  assert.deepEqual(refused(() => invitations.requireOpening('sala', 'intento')), needsCode);
+
+  const full = new Invitations(() => now);
+  const first = full.create('sala', '0');
+  for (let made = 1; made < 256; made++) full.create('sala', String(made));
+  assert.deepEqual(refused(() => full.create('sala', 'uno-más')), [429, 'invitations_full', 'Hay demasiadas invitaciones recientes. Esperá un momento.']);
+  assert.deepEqual(refused(() => full.create('otra', '0')), otherRoom);
+  assert.deepEqual(full.create('sala', '0'), first);
+});
+
+test('por HTTP un rechazo llega con su código; por MCP, solo con su frase', async (t) => {
+  const { app, api, invite, call, rooms, room, invitations, advance, host, origin } = await setUp(t);
+  const answered = async (response: ReturnType<typeof api>) => {
+    const { statusCode, body } = await response;
+    return [statusCode, JSON.parse(body)];
+  };
+  const other = rooms.create('Otra');
+  const elsewhere = (method: 'GET' | 'POST', path: string, payload?: object) =>
+    app.inject({ method, url: `/api/rooms/${other.id}/${path}`, headers: { host, origin }, ...(payload && { payload }) });
+  const open = (payload: object) => answered(api('POST', 'chats', { adapter: 'codex', launchId: randomUUID(), ...payload }));
+  const a = await invite();
+  const b = await invite();
+  const missing = 'La invitación no existe para esta sala o ya no está disponible. Pedí otra.';
+  const used = 'La invitación ya se usó. No se recupera la key: quitá al agente sin conexión e invitá de nuevo.';
+  const expired = 'La invitación venció. Creá otra con un intento nuevo.';
+
+  assert.deepEqual(await answered(elsewhere('POST', 'invitations', { clientId: a.clientId })), [409, { message: 'Ese intento corresponde a otra sala.', code: 'invitation_other_room' }]);
+  assert.deepEqual(await answered(elsewhere('GET', `invitations/${a.clientId}`)), [404, { message: 'La invitación ya no está disponible. Creá otra.', code: 'invitation_unavailable' }]);
+  assert.deepEqual(await open({ clientId: a.clientId }), [409, { message: 'Este intento tiene una invitación. Incluí su código al abrir la ventana.', code: 'invitation_needs_code' }]);
+  assert.deepEqual(await open({ clientId: a.clientId, invitation: b.code }), [409, { message: 'La invitación corresponde a otro intento.', code: 'invitation_other_attempt' }]);
+  assert.deepEqual(await open({ clientId: a.clientId, invitation: randomUUID() }), [404, { message: missing, code: 'invitation_missing' }]);
+
+  assert.deepEqual(await call({ name: 'Nadie', invitation: randomUUID() }), { error: missing });
+  assert.ok((await call({ name: 'Ana', invitation: a.code })).key);
+  assert.deepEqual(await call({ name: 'Beto', invitation: a.code }), { error: used });
+  assert.deepEqual(failure(refusal(409, 'invitation_used')), { content: [{ type: 'text', text: used }], isError: true });
+  assert.deepEqual(await open({ clientId: a.clientId, invitation: a.code }), [409, { message: 'La invitación ya se usó. Consultá el estado antes de abrir otra ventana.', code: 'invitation_used_opening' }]);
+
+  advance(10 * 60_000);
+  assert.deepEqual(await call({ name: 'Beto', invitation: b.code }), { error: expired });
+  assert.deepEqual(await open({ clientId: b.clientId, invitation: b.code }), [410, { message: expired, code: 'invitation_expired' }]);
+  assert.deepEqual(await answered(api('POST', 'invitations', { clientId: b.clientId })), [410, { message: expired, code: 'invitation_expired' }]);
+
+  for (let made = 0; made < 256; made++) invitations.create(room.id, String(made));
+  assert.deepEqual(await answered(api('POST', 'invitations', { clientId: randomUUID() })), [429, { message: 'Hay demasiadas invitaciones recientes. Esperá un momento.', code: 'invitations_full' }]);
+});
+
 test('vencer el código no convierte un ingreso confirmado en una invitación sin usar', () => {
   let now = 1000;
   const invitations = new Invitations(() => now);
@@ -260,8 +358,10 @@ test('cada apertura explícita usa su launchId y conserva el mismo código tras 
   const second = randomUUID();
   const payload = { adapter: 'codex', clientId: invitation.clientId, invitation: invitation.code };
   assert.equal((await api('POST', 'chats', { ...payload, launchId: 'malo' })).statusCode, 400);
-  prepareOpening(async () => { throw new RequestError(409, 'No pude confirmar que se abrió.'); });
-  assert.equal((await api('POST', 'chats', { ...payload, launchId: first })).statusCode, 409);
+  prepareOpening(async () => { throw refusal(409, 'chat_unconfirmed'); });
+  const failed = await api('POST', 'chats', { ...payload, launchId: first });
+  const message = 'No pude confirmar que se abrió. Fijate si ya está la terminal. Si no, cerrá esta ventana y volvé a intentar.';
+  assert.deepEqual([failed.statusCode, failed.json()], [409, { message, code: 'chat_unconfirmed' }]);
   assert.equal((await status(invitation.clientId)).state, 'pending');
   prepareOpening(null);
   assert.equal((await api('POST', 'chats', { ...payload, launchId: second })).statusCode, 202);

@@ -370,6 +370,18 @@ test('cada error de Salas se escribe en el idioma de la pantalla, también en el
     onScreen(refusal(409, 'chat_unconfirmed').problem),
     "Salas couldn't confirm that it opened. Check whether the terminal is already there. If not, close this window and try again.",
   );
+  assert.equal(onScreen(refusal(409, 'invitation_other_room').problem), 'That attempt belongs to another room.');
+  assert.equal(onScreen(refusal(429, 'invitations_full').problem), 'There are too many recent invitations. Wait a moment.');
+  assert.equal(onScreen(refusal(404, 'invitation_unavailable').problem), 'The invitation is no longer available. Create another.');
+  assert.equal(onScreen(refusal(409, 'invitation_needs_code').problem), 'This attempt has an invitation. Include its code when opening the window.');
+  assert.equal(onScreen(refusal(409, 'invitation_other_attempt').problem), 'The invitation belongs to another attempt.');
+  assert.equal(onScreen(refusal(409, 'invitation_used_opening').problem), 'The invitation has already been used. Check its status before opening another window.');
+  assert.equal(
+    onScreen(refusal(409, 'invitation_used').problem),
+    "The invitation has already been used. The key can't be recovered: remove the disconnected agent and invite again.",
+  );
+  assert.equal(onScreen(refusal(404, 'invitation_missing').problem), "The invitation doesn't exist for this room or is no longer available. Ask for another.");
+  assert.equal(onScreen(refusal(410, 'invitation_expired').problem), 'The invitation expired. Create another with a new attempt.');
   assert.equal(
     onScreen({ ...refusal(409, 'claude_code_outdated', { minimum: '2.1.259', version: '2.0.14', path }).problem, values: { minimum: '2.1.259', version: 2, path } }),
     `Hace falta Claude Code 2.1.259 o posterior y encontré la 2.0.14 en ${path}. Corré "claude update" o, si lo instalaste con WinGet, "winget upgrade Anthropic.ClaudeCode".`,
@@ -398,6 +410,7 @@ const CODED = [
   'src/server/app.ts',
   'src/server/attachments.ts',
   'src/server/door.ts',
+  'src/server/invitations.ts',
   'src/server/open-chat.ts',
   'src/server/tool-result.ts',
   'src/server/tunnel.ts',
