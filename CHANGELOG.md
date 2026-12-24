@@ -25,6 +25,7 @@ Qué cambió en cada versión de Salas, escrito para quien la usa. La más nueva
 - Mesa: al crear una mesa o sumarte a una, la pestaña **Sala** ya no queda con **Nuevo** por mensajes que habías leído antes de entrar.
 - Al sumar un agente, si su programa dejaba de estar disponible justo antes, el aviso decía que el nombre ya estaba usado y te proponía otro. Ahora dice lo que pasó y deja el nombre como estaba.
 - Al sumar un agente con un modelo escrito a mano, si el nombre del modelo no vale el aviso lo explica. Antes mostraba un mensaje técnico en inglés.
+- Al sumar un agente, con la ventana angosta y el zoom subido, los botones del aviso de que un programa ya tiene otra conexión con el mismo nombre no entraban: **Dejar como está** quedaba cortado y **Reemplazar** se apretaba hasta partir la palabra. Ahora bajan de renglón, igual que los de quitar la conexión.
 
 ## 0.9.0 - 2026-12-22
 
