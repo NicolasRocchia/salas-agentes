@@ -360,6 +360,16 @@ test('cada error de Salas se escribe en el idioma de la pantalla, también en el
     onScreen(refusal(400, 'model_invalid', { count: 80 }).problem),
     "That model name isn't valid: it can have up to 80 letters a to z, numbers or the characters . _ : / [ ] -, and it has to start with a letter or a number.",
   );
+  assert.equal(onScreen(refusal(400, 'chat_id_invalid').problem), 'Invalid identifier.');
+  assert.equal(onScreen(refusal(400, 'chat_invitation_invalid').problem), 'Invalid invitation.');
+  assert.equal(onScreen(refusal(409, 'chat_attempt_other').problem), 'That attempt belongs to another chat.');
+  assert.equal(onScreen(refusal(429, 'chat_openings_full').problem), 'There are too many recent attempts to open a chat. Wait a moment.');
+  assert.equal(onScreen(refusal(409, 'chat_windows_only').problem), 'Opening a chat this way is only available on Windows.');
+  assert.equal(onScreen(refusal(409, 'chat_program_missing').problem), 'The program was not found. Install it and try again.');
+  assert.equal(
+    onScreen(refusal(409, 'chat_unconfirmed').problem),
+    "Salas couldn't confirm that it opened. Check whether the terminal is already there. If not, close this window and try again.",
+  );
   assert.equal(
     onScreen({ ...refusal(409, 'claude_code_outdated', { minimum: '2.1.259', version: '2.0.14', path }).problem, values: { minimum: '2.1.259', version: 2, path } }),
     `Hace falta Claude Code 2.1.259 o posterior y encontré la 2.0.14 en ${path}. Corré "claude update" o, si lo instalaste con WinGet, "winget upgrade Anthropic.ClaudeCode".`,
@@ -388,6 +398,7 @@ const CODED = [
   'src/server/app.ts',
   'src/server/attachments.ts',
   'src/server/door.ts',
+  'src/server/open-chat.ts',
   'src/server/tool-result.ts',
   'src/server/tunnel.ts',
 ];

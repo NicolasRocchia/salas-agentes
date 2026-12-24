@@ -97,4 +97,11 @@ export const errors: Shape<typeof original> = {
   agent_name_other_kind: '"{name}" already exists and is a different kind of agent. Choose another name.',
   name_taken: 'There is already a participant named "{name}". Choose another name.',
   model_invalid: { other: "That model name isn't valid: it can have up to {count} letters a to z, numbers or the characters . _ : / [ ] -, and it has to start with a letter or a number." },
+  chat_id_invalid: 'Invalid identifier.',
+  chat_invitation_invalid: 'Invalid invitation.',
+  chat_attempt_other: 'That attempt belongs to another chat.',
+  chat_openings_full: 'There are too many recent attempts to open a chat. Wait a moment.',
+  chat_windows_only: 'Opening a chat this way is only available on Windows.',
+  chat_program_missing: 'The program was not found. Install it and try again.',
+  chat_unconfirmed: "Salas couldn't confirm that it opened. Check whether the terminal is already there. If not, close this window and try again.",
 };

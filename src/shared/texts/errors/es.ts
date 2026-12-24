@@ -106,6 +106,14 @@ export const errors = {
   agent_name_other_kind: '"{name}" ya existe y es de otro tipo. Elegí otro nombre.',
   name_taken: 'Ya hay un participante llamado "{name}". Elegí otro nombre.',
   model_invalid: { other: 'Ese nombre de modelo no vale: lleva hasta {count} letras de la a a la z, números o los signos . _ : / [ ] -, y empieza con una letra o un número.' },
+  // Al abrir un chat nuevo en otra ventana. Un intento es cada vez que la persona lo pide.
+  chat_id_invalid: 'Identificador inválido.',
+  chat_invitation_invalid: 'Invitación inválida.',
+  chat_attempt_other: 'Ese intento corresponde a otro chat.',
+  chat_openings_full: 'Hay demasiadas aperturas recientes. Esperá un momento.',
+  chat_windows_only: 'Esta apertura está disponible en Windows.',
+  chat_program_missing: 'No encontré el programa. Instalalo y volvé a intentar.',
+  chat_unconfirmed: 'No pude confirmar que se abrió. Fijate si ya está la terminal. Si no, cerrá esta ventana y volvé a intentar.',
 } as const;
 
 // Un hueco que no figura acá recibe un texto.

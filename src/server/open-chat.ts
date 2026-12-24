@@ -7,7 +7,7 @@ import { CALL_LIMIT_SECONDS, LONG_WAIT } from '../shared/listening.ts';
 import { findClaude } from './adapters/claude-code.ts';
 import { findCodex } from './adapters/codex.ts';
 import { allProgramDirs, locate } from './adapters/find-program.ts';
-import { RequestError } from './errors.ts';
+import { refusal } from './errors.ts';
 
 const UUID = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i;
 const MAX_AGE = 10 * 60_000;
@@ -36,8 +36,8 @@ try {
 `;
 
 export function chatArguments(adapter: AdapterId, roomId: string, requestId: string, url: string, invitation?: string): string[] {
-  if (!UUID.test(roomId) || !UUID.test(requestId)) throw new RequestError(400, 'Identificador inválido.');
-  if (invitation !== undefined && !UUID.test(invitation)) throw new RequestError(400, 'Invitación inválida.');
+  if (!UUID.test(roomId) || !UUID.test(requestId)) throw refusal(400, 'chat_id_invalid');
+  if (invitation !== undefined && !UUID.test(invitation)) throw refusal(400, 'chat_invitation_invalid');
   // Un nombre nuevo evita heredar headers o tokens de otro servidor configurado como salas.
   const server = 'salas_chat_' + requestId.replaceAll('-', '');
   const prompt = 'Entrá a la sala ' + roomId + ' mediante room_join del servidor ' + server +
@@ -80,15 +80,15 @@ export function createChatLauncher(directory: string, mcpUrl: string, io: ChatLa
     const signature = JSON.stringify([adapter, roomId, invitation ?? null]);
     const old = attempts.get(requestId);
     if (old) {
-      if (old.signature !== signature) throw new RequestError(409, 'Ese intento corresponde a otro chat.');
+      if (old.signature !== signature) throw refusal(409, 'chat_attempt_other');
       return old.result;
     }
-    if (attempts.size >= 256) throw new RequestError(429, 'Hay demasiadas aperturas recientes. Esperá un momento.');
+    if (attempts.size >= 256) throw refusal(429, 'chat_openings_full');
     let launching = false;
     const result = (async (): Promise<{ requested: true }> => {
-      if (process.platform !== 'win32') throw new RequestError(409, 'Esta apertura está disponible en Windows.');
+      if (process.platform !== 'win32') throw refusal(409, 'chat_windows_only');
       const program = await io.findProgram(adapter);
-      if (!program) throw new RequestError(409, 'No encontré el programa. Instalalo y volvé a intentar.');
+      if (!program) throw refusal(409, 'chat_program_missing');
       const args = chatArguments(adapter, roomId, requestId, mcpUrl, invitation);
       mkdirSync(directory, { recursive: true });
       const env = { ...process.env };
@@ -108,7 +108,7 @@ export function createChatLauncher(directory: string, mcpUrl: string, io: ChatLa
         await io.execute(powershell, ['-NoProfile', '-NonInteractive', '-Command', OPEN],
           { env, windowsHide: true, timeout: 15_000, maxBuffer: 32_768 });
       } catch {
-        throw new RequestError(409, 'No pude confirmar que se abrió. Fijate si ya está la terminal. Si no, cerrá esta ventana y volvé a intentar.');
+        throw refusal(409, 'chat_unconfirmed');
       }
       return { requested: true };
     })();

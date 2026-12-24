@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
+import { RequestError } from '../src/server/errors.ts';
 import { chatArguments, createChatLauncher, quoteWindowsArg, type ChatLauncherIO } from '../src/server/open-chat.ts';
 import { tempDir, until } from './helpers.ts';
 
@@ -18,6 +19,23 @@ function launcher(t: TestContext, overrides: Partial<ChatLauncherIO> = {}) {
   };
   return { open: createChatLauncher(tempDir(t), 'http://127.0.0.1:4310/mcp', io), prompts };
 }
+
+function told(error: unknown) {
+  assert.ok(error instanceof RequestError);
+  return [error.statusCode, error.code, error.message];
+}
+
+function refused(work: () => unknown) {
+  try {
+    work();
+  } catch (error) {
+    return told(error);
+  }
+  throw new Error('No rechazó.');
+}
+
+const rejected = (work: Promise<unknown>) => work.then(() => assert.fail('No rechazó.'), told);
+
 test('configuración por sesión y ningún bypass global de permisos', () => {
   for (const adapter of ['claude-code', 'codex'] as const) {
     const args = chatArguments(adapter, room, request, 'http://127.0.0.1:4310/mcp');
@@ -107,4 +125,49 @@ test('el lanzador real revalida después de resolver el PATH y antes de ejecutar
   release(['C:\\prueba']);
   await assert.rejects(pending, /Invitación consumida/);
   assert.equal(prompts.length, 0);
+});
+
+test('cada rechazo al abrir un chat lleva su estado, su código y su frase en español, y los chequeos van en orden', { skip: process.platform !== 'win32' }, async (t) => {
+  const url = 'http://127.0.0.1:4310/mcp';
+  const badId = [400, 'chat_id_invalid', 'Identificador inválido.'];
+  const otherChat = [409, 'chat_attempt_other', 'Ese intento corresponde a otro chat.'];
+  const missing = [409, 'chat_program_missing', 'No encontré el programa. Instalalo y volvé a intentar.'];
+  const numbered = (index: number) => `${String(index).padStart(8, '0')}-2222-4222-8222-222222222222`;
+
+  assert.deepEqual(refused(() => chatArguments('codex', ';exit', request, url)), badId);
+  assert.deepEqual(refused(() => chatArguments('codex', room, 'otro', url)), badId);
+  assert.deepEqual(refused(() => chatArguments('codex', ';exit', request, url, 'otra instrucción')), badId);
+  assert.deepEqual(refused(() => chatArguments('codex', room, request, url, 'otra instrucción')), [400, 'chat_invitation_invalid', 'Invitación inválida.']);
+
+  const { open, prompts } = launcher(t);
+  const first = open('codex', room, request, invitation);
+  await first;
+  assert.deepEqual(refused(() => open('claude-code', room, request, invitation)), otherChat);
+  assert.deepEqual(refused(() => open('codex', another, request, invitation)), otherChat);
+  assert.deepEqual(refused(() => open('codex', room, request)), otherChat);
+  for (let made = 1; made < 256; made++) await open('codex', room, numbered(made));
+  assert.deepEqual(refused(() => open('codex', room, another)), [429, 'chat_openings_full', 'Hay demasiadas aperturas recientes. Esperá un momento.']);
+  assert.deepEqual(refused(() => open('claude-code', room, request, invitation)), otherChat);
+  assert.equal(open('codex', room, request, invitation), first);
+  assert.equal(prompts.length, 256);
+
+  const without = launcher(t, { findProgram: async () => null });
+  assert.deepEqual(await rejected(without.open('codex', room, request)), missing);
+  assert.deepEqual(await rejected(without.open('codex', ';exit', another)), missing);
+  assert.deepEqual(await rejected(launcher(t).open('codex', ';exit', request)), badId);
+  const failing = launcher(t, { execute: async () => { throw new Error('Resultado desconocido'); } });
+  assert.deepEqual(
+    await rejected(failing.open('codex', room, request)),
+    [409, 'chat_unconfirmed', 'No pude confirmar que se abrió. Fijate si ya está la terminal. Si no, cerrá esta ventana y volvé a intentar.'],
+  );
+});
+
+test('fuera de Windows no se abre un chat, ni se busca el programa', async (t) => {
+  let searched = false;
+  const { open, prompts } = launcher(t, { findProgram: async () => { searched = true; return null; } });
+  const real = Object.getOwnPropertyDescriptor(process, 'platform')!;
+  t.after(() => Object.defineProperty(process, 'platform', real));
+  Object.defineProperty(process, 'platform', { ...real, value: 'linux' });
+  assert.deepEqual(await rejected(open('codex', room, request)), [409, 'chat_windows_only', 'Esta apertura está disponible en Windows.']);
+  assert.deepEqual([searched, prompts.length], [false, 0]);
 });
