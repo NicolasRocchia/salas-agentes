@@ -367,6 +367,18 @@ test('cada forma de no poder sumar se explica en el idioma de la pantalla, y el 
   assert.equal(summary('claude-code'), 'Usará Claude Sonnet. Se va a llamar Claude-3.');
   assert.equal(alert('codex'), null);
 
+  const gone = refusal(409, 'program_not_found', { program: 'Codex CLI', command: 'codex' }).problem;
+  assert.deepEqual(await failing(refused(409, gone)), [
+    'No se pudo sumar. No encontré Codex CLI. Instalalo y comprobá que "codex" funcione en una terminal.',
+    'Couldn\'t add it. Codex CLI was not found. Install it and check that "codex" works in a terminal.',
+  ]);
+  assert.deepEqual(await failing(refused(409, { message: 'No está.' })), ['No se pudo sumar. No está.', "Couldn't add it. No está."]);
+  assert.deepEqual(await failing(refused(409, refusal(409, 'metasala_entry').problem)), [
+    'No se pudo sumar. A una mesa se entra con una credencial de invitado.',
+    "Couldn't add it. You need a guest credential to join a table.",
+  ]);
+  assert.equal(summary('codex'), 'Usará el modelo predeterminado de Codex. Se va a llamar Codex.', 'el nombre no se da por usado si el rechazo fue por otra cosa');
+
   await name('codex', 'con espacio');
   assert.deepEqual(await failing(refused(400, refusal(400, 'name_invalid', { count: 32 }).problem)), [
     'No se pudo sumar. El nombre lleva hasta 32 letras, números o guiones, sin espacios.',

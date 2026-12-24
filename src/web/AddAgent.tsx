@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { ADAPTER_IDS, ADAPTERS, MAX_MODEL_CHARS, modelNotesOf, modelsOf, type AdapterId } from '../shared/adapters.ts';
+import type { errors as refusals } from '../shared/texts/errors/es.ts';
 import type { Texts } from '../shared/texts/index.ts';
 import type { AdapterStatus, Participant, Room } from '../shared/types.ts';
 import { freeName, isTaken, sameName, type Names } from './agentNames.ts';
@@ -24,10 +25,12 @@ const OTHER_MODEL = '*';
 const canAdd = (status: AdapterStatus | undefined) => status?.ok === true && status.loggedIn !== false;
 const firstReady = (adapters: Adapters | null): AdapterId =>
   ADAPTER_IDS.find((id) => canAdd(adapters?.[id])) ?? 'claude-code';
-const NAME_CONFLICT = 409;
+const NAME_IN_USE = 'agent_name_other_kind' satisfies keyof typeof refusals;
+const nameInUse = (error: unknown) => error instanceof Refusal && error.problem?.code === NAME_IN_USE;
+
 function whyNotAdded(texts: Texts, error: unknown, name: string): string {
   const t = texts.addAgent;
-  if (error instanceof Refusal && error.status === NAME_CONFLICT) return t.nameInUse({ name });
+  if (nameInUse(error)) return t.nameInUse({ name });
   if (error instanceof Refusal) return t.refused({ reason: tell(texts, error) });
   if (error instanceof TypeError) return t.offline;
   return t.failed({ reason: tell(texts, error) });
@@ -102,7 +105,7 @@ export function AddAgentDialog({ room, onClose }: { room: Room; onClose: () => v
       if (mountedRef.current) onClose();
     } catch (error) {
       if (!mountedRef.current) return;
-      if (error instanceof Refusal && error.status === NAME_CONFLICT) setRejected((before) => [...before, agent.name]);
+      if (nameInUse(error)) setRejected((before) => [...before, agent.name]);
       setProblem({ adapter: agent.adapter, error, name: agent.name });
     } finally {
       if (mountedRef.current) setAdding(null);
