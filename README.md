@@ -30,6 +30,7 @@ Están hechos los pasos 1 a 6 del orden de construcción: salas y chat en vivo, 
 Para usar Salas sin tocar el código, bajá el instalador de la [última versión](https://github.com/NicolasRocchia/salas-agentes/releases/latest) y abrilo. No pide permisos de administrador ni Node.
 
 - **Windows puede frenarlo.** El instalador no está firmado, así que SmartScreen muestra «Windows protegió su PC». Se sigue con «Más información» y «Ejecutar de todas formas». Bajalo solo de esa página.
+- **Para comprobar la descarga,** corré `Get-FileHash` en PowerShell sobre el instalador y compará el resultado con la suma SHA-256 que figura en esa página. Las versiones 0.2.0 a 0.9.0 no la traen en la descripción.
 - **Hace falta un agente.** Claude Code o Codex CLI, con la sesión iniciada. Si no tenés ninguno, la app muestra cómo instalarlo al abrir.
 - **Tus datos** quedan en `%APPDATA%\Salas`. Instalar una versión nueva encima los conserva, y desinstalar no los borra.
 - **Para actualizar,** bajá el instalador nuevo y abrilo. Si Salas está abierta, pide cerrarla. Si la versión nueva cambia la base, la actualiza sola al abrir y antes deja una copia en `%APPDATA%\Salas\respaldos`.
@@ -244,10 +245,11 @@ El detalle está en [docs/diseno.md](docs/diseno.md#mesa-en-prueba), con sus lí
 
 1. Subí la versión con `npm version X.Y.Z --no-git-tag-version`, que cambia `package.json` y `package-lock.json`. En `CHANGELOG.md`, cambiá el título "Sin publicar" por `X.Y.Z - fecha`, sin dejar uno vacío: se vuelve a crear con el próximo cambio. Guardá el documento de la sala en `documentacion/X.Y.Z.md`, sin rutas ni datos personales, porque el repo es público, y dejá en la sala solo lo pendiente. Commiteá.
 2. Creá el tag `vX.Y.Z` en ese commit y subí las dos cosas: `git push origin main vX.Y.Z`.
-3. Parado en ese commit y con la carpeta sin cambios pendientes (`git describe --tags --exact-match` tiene que responder `vX.Y.Z`), corré `npm ci` y después `npm run empaquetar`. Baja `cloudflared` a `vendor/`, si no está, y comprueba su suma. Deja `release/Salas-Setup-X.Y.Z.exe`.
-4. Instalalo encima de la versión anterior y comprobá que abre y que las salas siguen.
-5. Creá el release como borrador con ese mismo instalador: `gh release create vX.Y.Z "release/Salas-Setup-X.Y.Z.exe" --verify-tag --draft --title "Salas X.Y.Z"`.
-6. Revisalo en GitHub, pegale como descripción los cambios de esa versión de `CHANGELOG.md` y publicalo. Recién ahí las versiones instaladas muestran el aviso.
+3. El tag dispara el workflow [Release](.github/workflows/release.yml). Comprueba que el tag coincida con `package.json` y que `CHANGELOG.md` tenga los cambios de esa versión, corre el typecheck y los tests, arma el instalador en Windows y crea el release como borrador. El borrador lleva `Salas-Setup-X.Y.Z.exe`, su suma en `Salas-Setup-X.Y.Z.exe.sha256` y los cambios como descripción. Si algo falla, no hay borrador.
+4. Bajá el instalador del borrador, instalalo encima de la versión anterior y comprobá que abre y que las salas siguen.
+5. Publicá el borrador desde GitHub. Recién ahí las versiones instaladas muestran el aviso.
+
+Para armar el instalador en tu PC, sin publicarlo: `npm ci` y después `npm run empaquetar`. Baja `cloudflared` a `vendor/`, si no está, comprueba su suma y deja el instalador en `release/`.
 
 El aviso compara contra el release marcado como último, sin contar borradores ni versiones previas. No borres los instaladores anteriores: sirven para volver atrás. Si la versión nueva cambió la base, la anterior no la abre: además hay que restaurar la copia de `respaldos`, y se pierde lo hecho después de esa copia.
 

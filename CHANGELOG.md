@@ -4,6 +4,10 @@ Qué cambió en cada versión de Salas, escrito para quien la usa. La más nueva
 
 ## Sin publicar
 
+### Agregado
+
+- Cada versión publicada trae la suma SHA-256 del instalador, para comprobar que la descarga es la original.
+
 ### Cambiado
 
 - Mesa: lo que estás escribiendo para la mesa se guarda, igual que el mensaje de la sala. Sigue ahí si cambiás de pestaña, de sala o cerrás la app.
