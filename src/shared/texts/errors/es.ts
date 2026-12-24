@@ -8,6 +8,7 @@ export const errors = {
   // Cada sala llega en su renglón, con el salto de línea adelante: sin salas, el título queda solo.
   room_not_found: 'No existe esa sala.\nSalas disponibles:{rooms}',
   room_name_shared: 'Hay varias salas con ese nombre: usá el id.\nSalas disponibles:{rooms}',
+  agent_not_in_room: 'Ese agente no está en la sala.',
   empty_message: 'Escribí algo o adjuntá una imagen.',
   window_only: 'Eso se hace desde la ventana de Salas.',
   image_too_large: 'La imagen pasa de 5 MB.',

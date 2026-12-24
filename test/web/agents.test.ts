@@ -19,12 +19,12 @@ const room = (participants: Participant[], fields: object = {}) =>
   ({ id: 'plan', status: 'idle', paused: false, turn: null, run: null, queue: [], editor: null, rules: { responders: 'mentioned' }, participants, ...fields }) as unknown as Room;
 const listOf = (shown: Room) => createElement(Agents, { room: shown, agents: shown.participants });
 
-function network(t: TestContext, answered: string[] = []) {
+function network(t: TestContext, answered: string[] = [], refused: object | null = null) {
   const calls: string[] = [];
   t.mock.method(globalThis, 'fetch', async (url: string, { method = 'GET', body }: { method?: string; body?: string } = {}) => {
     const call = `${method} ${url}`;
     calls.push(body ? `${call} ${body}` : call);
-    return answered.includes(call) ? Response.json(room([])) : Response.json(null, { status: 404 });
+    return answered.includes(call) ? Response.json(room([])) : Response.json(refused, { status: 404 });
   });
   return calls;
 }
@@ -214,4 +214,24 @@ test('el diálogo de rol cambia con el idioma sin perder lo escrito, y el rol de
   await settled();
   assert.deepEqual(calls, [`PATCH /api/rooms/plan/agents/ana ${JSON.stringify({ role: proposes })}`]);
   assert.equal(container.querySelector('dialog'), null);
+});
+
+test('si el agente ya no está en la sala, el rechazo se lee en el idioma de la pantalla', async (t) => {
+  network(t, [], { message: 'Ese agente no está en la sala.', code: 'agent_not_in_room' });
+  const speak = following(t);
+  const press = patient(t);
+  const { container } = await mount(t, listOf(room(three())));
+  const row = rowsOf(container)[0]!;
+  const alerts = () => [...container.querySelectorAll('[role="alert"]')].map((alert) => alert.textContent);
+
+  await press(buttonsOf(row)[0]!);
+  await settled();
+  await press(buttonsOf(row)[1]!);
+  await act(async () => container.querySelector<HTMLButtonElement>('dialog .primary')!.click());
+  await settled();
+  assert.deepEqual(alerts(), ['Ese agente no está en la sala.', 'Ese agente no está en la sala.']);
+  await speak('en');
+  assert.deepEqual(alerts(), ["That agent isn't in this room.", "That agent isn't in this room."]);
+  await speak('es');
+  assert.deepEqual(alerts(), ['Ese agente no está en la sala.', 'Ese agente no está en la sala.']);
 });

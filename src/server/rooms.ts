@@ -408,7 +408,7 @@ export class Rooms {
   leave(roomId: string, agentId: string, by: string): void {
     const save = ({ participants }: Room): Omit<NewEvent, 'roomId'> => {
       const agent = participants.find(({ id }) => id === agentId);
-      if (!agent) throw new RequestError(404, 'Ese agente no está en la sala.');
+      if (!agent) throw refusal(404, 'agent_not_in_room');
       if (agent.adapter === 'human') throw new RequestError(409, 'No podés quitarte de la sala.');
       this.#db
         .prepare('UPDATE room_agents SET present = 0, session_id = NULL WHERE room_id = ? AND agent_id = ?')
@@ -1040,7 +1040,7 @@ export class Rooms {
   setMuted(roomId: string, agentId: string, muted: boolean): void {
     const save = ({ participants }: Room): Omit<NewEvent, 'roomId'> | null => {
       const agent = participants.find(({ id, adapter }) => id === agentId && adapter !== 'human');
-      if (!agent) throw new RequestError(404, 'Ese agente no está en la sala.');
+      if (!agent) throw refusal(404, 'agent_not_in_room');
       if (agent.muted === muted) return null;
       this.#db
         .prepare('UPDATE room_agents SET muted = ? WHERE room_id = ? AND agent_id = ?')
@@ -1060,7 +1060,7 @@ export class Rooms {
   setRole(roomId: string, agentId: string, role: string | null): void {
     this.change(roomId, ({ participants }) => {
       const agent = participants.find(({ id, adapter }) => id === agentId && adapter !== 'human');
-      if (!agent) throw new RequestError(404, 'Ese agente no está en la sala.');
+      if (!agent) throw refusal(404, 'agent_not_in_room');
       if (agent.role === role) return null;
       this.#db.prepare('UPDATE room_agents SET role = ? WHERE room_id = ? AND agent_id = ?').run(role, roomId, agentId);
       return {
@@ -1141,7 +1141,7 @@ export class Rooms {
   setReadsRepo(roomId: string, agentId: string, allowed: boolean): void {
     this.change(roomId, (room) => {
       const agent = room.participants.find(({ id }) => id === agentId);
-      if (!agent) throw new RequestError(404, 'Ese agente no está en la sala.');
+      if (!agent) throw refusal(404, 'agent_not_in_room');
       if (agent.guest) throw new RequestError(400, 'Un invitado de otra sala no lee el repo.');
       if (agent.adapter !== 'external') throw new RequestError(400, 'Los agentes que lanza la app ya pueden leer el repo.');
       if (!room.repo) throw new RequestError(409, 'Primero asociá un repo.');

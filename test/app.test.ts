@@ -129,13 +129,14 @@ test('una sala que no está se rechaza con su código y con las que hay', async 
 test('cada rechazo de la API llega con su código', async (t) => {
   const { app, rooms, host } = await startApp(t);
   const origin = `http://${host}`;
-  const call = async (method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, payload?: object, headers: Record<string, string> = { origin }) => {
+  const call = async (method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: string, payload?: object, headers: Record<string, string> = { origin }) => {
     const response = await app.inject({ method, url: `/api/${path}`, headers: { host, ...headers }, ...(payload && { payload }) });
     return [response.statusCode, response.json()];
   };
   const room = rooms.create('Pruebas');
   const mesa = rooms.create('Mesa', undefined, true);
   const clientId = '11111111-1111-4111-8111-111111111111';
+  const gone = [404, { message: 'Ese agente no está en la sala.', code: 'agent_not_in_room' }];
   for (const [answer, expected] of [
     [await call('POST', 'rooms', { name: 'x' }, {}), [403, { message: 'Origen no permitido.', code: 'origin_not_allowed' }]],
     [await call('POST', `rooms/${room.id}/attachments`, { no: 'es un archivo' }), [415, { message: 'Mandá la imagen como archivo.', code: 'image_not_file' }]],
@@ -146,6 +147,10 @@ test('cada rechazo de la API llega con su código', async (t) => {
     [await call('POST', `rooms/${mesa.id}/agents`, { name: 'Claude', adapter: 'claude-code', model: null }), [409, { message: 'A una mesa se entra con una credencial de invitado.', code: 'metasala_entry' }]],
     [await call('POST', `rooms/${mesa.id}/stop`), [409, { message: 'Una mesa no se detiene, porque solo la persona podría reanudarla y ahí no escribe. Pausala.', code: 'metasala_no_stop' }]],
     [await call('DELETE', `rooms/${mesa.id}/agents/nadie`), [409, { message: 'Las salas de una mesa se quitan desde «Mesa».', code: 'metasala_rooms_removal' }]],
+    [await call('PATCH', `rooms/${room.id}/agents/nadie`, { muted: true }), gone],
+    [await call('PATCH', `rooms/${room.id}/agents/nadie`, { role: 'Revisa' }), gone],
+    [await call('PATCH', `rooms/${room.id}/agents/nadie`, { readsRepo: true }), gone],
+    [await call('DELETE', `rooms/${room.id}/agents/nadie`), gone],
     [
       await call('POST', `rooms/${mesa.id}/messages`, { body: 'hola', clientId }),
       [409, { message: 'En una mesa no se escribe: se le habla desde la sala que pertenece a ella.', code: 'metasala_no_writing' }],
