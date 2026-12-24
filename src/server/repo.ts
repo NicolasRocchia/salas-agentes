@@ -4,7 +4,7 @@ import { MAX_IMAGE_BYTES, prepareImage, type PreparedImage } from './attachments
 import { keyOf, revisionOf, type Changes, type Entry } from './changes.ts';
 import { RequestError } from './errors.ts';
 import { listFiles } from './git.ts';
-import { LEFTOVER } from './publish.ts';
+import { isSamePath, LEFTOVER } from './publish.ts';
 import { ENVELOPE_BYTES, fitText, MAX_RESPONSE_BYTES, sizeOf } from './response.ts';
 import { requireNotBlind, requireOpen, type Rooms, type RepoAccess } from './rooms.ts';
 
@@ -60,7 +60,7 @@ export function isExcluded(path: string): boolean {
 async function resolvesTo(root: string, path: string): Promise<string | null> {
   const real = await realpath(join(root, path));
   const actual = relative(root, real).replaceAll(sep, '/');
-  return actual.toLowerCase() === path.toLowerCase() ? real : null;
+  return isSamePath(actual, path) ? real : null;
 }
 
 export const openHooks = { afterOpen: (): Promise<void> | void => {} };
