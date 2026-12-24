@@ -37,3 +37,7 @@ jobs:
       - name: Build
         if: ${{ !cancelled() && steps.dependencias.outcome == 'success' }}
         run: npm run build
+
+      - name: Tests de interfaz
+        if: ${{ !cancelled() && steps.dependencias.outcome == 'success' }}
+        run: npm run test:interfaz
