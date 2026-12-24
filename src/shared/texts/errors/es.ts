@@ -65,6 +65,27 @@ export const errors = {
   metasala_code_invalid: 'Ese código de invitación no es válido. Copialo entero, como te lo pasaron.',
   metasala_code_version: 'Ese código lo generó otra versión de Salas. Las dos PCs tienen que tener la misma: actualizalas y pedí un código nuevo.',
   metasala_code_other_voice: 'Ese código es de otra sala de la mesa. Si a esta la quitaron y la volvieron a invitar, salí de la mesa y entrá de nuevo con ese código.',
+  // {reason} es otra frase de este catálogo, entera: por qué no se pudo.
+  metasala_join_failed: 'No se pudo entrar a la mesa. {reason}',
+  metasala_join_unreachable: 'No se pudo entrar a la mesa. {reason} Si el código es de recién, probá de nuevo en un minuto.',
+  metasala_connecting: 'Conectando…',
+  metasala_unreachable: 'No se pudo llegar a la PC que guarda la mesa. Puede estar apagada o haber cambiado de dirección.',
+  metasala_invitation_expired: 'La invitación ya no vale. Pedile una nueva a quien creó la mesa.',
+  metasala_busy: 'La mesa está recibiendo demasiados pedidos. Reintentando.',
+  // {status} es el número con que respondió la otra PC, como 500.
+  metasala_answered_status: 'La mesa respondió {status}.',
+  metasala_too_much_data: 'La mesa respondió con más datos de los que se aceptan.',
+  metasala_unreadable: 'La mesa respondió algo que esta versión de Salas no entiende.',
+  metasala_refused: 'La mesa rechazó el pedido.',
+  metasala_other_version: 'La PC que guarda la mesa tiene otra versión de Salas. Las dos tienen que tener la misma.',
+  metasala_other_identity: 'La mesa respondió como otra sala. Pedile un código nuevo a quien la creó.',
+  // {reason} es otra frase de este catálogo, entera: por qué la sala no recibe lo que le llega de la mesa.
+  metasala_lower_waiting: 'Lo que baja está esperando: {reason}',
+  metasala_outlet_missing: 'No encontré cloudflared, el programa que abre la salida a internet. Si instalaste Salas, volvé a instalarla. Si la corrés desde el código, instalá cloudflared.',
+  // {detail} es lo que informó el sistema, sin traducir.
+  metasala_outlet_failed: 'No se pudo abrir la salida a internet: {detail}',
+  metasala_outlet_cut: 'Se cortó la salida a internet. Reintentando.',
+  metasala_door_failed: 'No se pudo abrir la entrada para otras salas: {detail}',
   raise_not_open: 'Esa propuesta ya no está pendiente: se mandó o se descartó.',
   raise_empty: 'Escribí algo para mandar a la mesa.',
   raise_too_long: { other: 'A la mesa van hasta {count} caracteres por mensaje.' },
@@ -76,4 +97,8 @@ export const errors = {
 // Un hueco que no figura acá recibe un texto.
 export const holes = {
   image_side_too_long: { width: 'number', height: 'number' },
+  metasala_join_failed: { reason: 'problem' },
+  metasala_join_unreachable: { reason: 'problem' },
+  metasala_answered_status: { status: 'number' },
+  metasala_lower_waiting: { reason: 'problem' },
 } as const satisfies HoleKinds<typeof errors>;

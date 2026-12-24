@@ -2,9 +2,9 @@ import type { DatabaseSync } from 'node:sqlite';
 import { MESA_CODE_PREFIX, MESA_PROTOCOL } from '../shared/network.ts';
 import type { MetasalaStatus } from '../shared/types.ts';
 import { MAX_NAME_CHARS, type Agents } from './agents.ts';
-import { Bridge, LocalUp, RemoteUp, UNREACHABLE } from './bridge.ts';
+import { Bridge, LocalUp, RemoteUp } from './bridge.ts';
 import { HUMAN_ID } from './db.ts';
-import { refusal, RequestError } from './errors.ts';
+import { refusal, RequestError, type ErrorCode } from './errors.ts';
 import { MCP_PATH } from './mcp-route.ts';
 import type { Rooms } from './rooms.ts';
 import type { Outlet } from './tunnel.ts';
@@ -110,7 +110,7 @@ export class Metasalas {
       role: link.role,
       connected: problem === null,
       problem,
-      outlet: link.role === 'host' ? { ready: url !== null, problem: outletProblem } : null,
+      outlet: link.role === 'host' ? { ready: url !== null, problem: outletProblem?.problem ?? null } : null,
       voices: link.role === 'host' ? this.#voices(link) : [],
     };
   }
@@ -141,7 +141,7 @@ export class Metasalas {
     const link = this.#requireHost(roomId);
     this.#syncOutlet();
     const { url, problem } = this.#outlet.state;
-    if (!url) throw problem !== null ? new RequestError(409, problem) : refusal(409, 'metasala_outlet_opening');
+    if (!url) throw problem ?? refusal(409, 'metasala_outlet_opening');
     const guests = this.#agents.guestsOf(link.metaRoom).filter(({ id, active }) => active && id !== link.voiceId);
     const wanted = 'name' in invited ? voiceName(invited.name) : null;
     const named = (name: string) => guests.find((guest) => guest.name.toLowerCase() === name.toLowerCase());
@@ -174,10 +174,10 @@ export class Metasalas {
     try {
       await new RemoteUp(url, room, token, voice).join(AbortSignal.timeout(JOIN_TIMEOUT_MS));
     } catch (error) {
-      const reason = (error as Error).message;
+      const reason = error instanceof RequestError ? error : new RequestError(502, (error as Error).message);
       // Una dirección recién creada tarda en aparecer en algunos DNS: en la prueba con túnel real fue cerca de un minuto.
-      const fresh = reason === UNREACHABLE ? ' Si el código es de recién, probá de nuevo en un minuto.' : '';
-      throw new RequestError(409, `No se pudo entrar a la mesa. ${reason}${fresh}`);
+      const unreachable = reason.code === ('metasala_unreachable' satisfies ErrorCode);
+      throw refusal(409, unreachable ? 'metasala_join_unreachable' : 'metasala_join_failed', { reason });
     } finally {
       this.#joining.delete(roomId);
     }

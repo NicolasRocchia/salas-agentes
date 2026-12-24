@@ -7,12 +7,13 @@ import type { MetasalaStatus, Room, RoomEvent } from '../src/shared/types.ts';
 import { startServer } from '../src/server/server.ts';
 import { stopLeftovers, Tunnel, type Outlet } from '../src/server/tunnel.ts';
 import { createRemoteApp } from '../src/server/remote.ts';
-import { WINDOW_HEADER } from '../src/shared/network.ts';
+import { MESA_PROTOCOL, WINDOW_HEADER } from '../src/shared/network.ts';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { createServer, type RequestListener } from 'node:http';
 import { once } from 'node:events';
+import { isDeepStrictEqual } from 'node:util';
 import { Bridge, RemoteUp, type Up, type UpMessage } from '../src/server/bridge.ts';
-import { RequestError } from '../src/server/errors.ts';
+import { refusal, RequestError } from '../src/server/errors.ts';
 import { Door } from '../src/server/door.ts';
 import { Metasalas } from '../src/server/metasalas.ts';
 import { MAX_MESSAGE_CHARS } from '../src/shared/types.ts';
@@ -23,9 +24,9 @@ type Json = Record<string, any>;
 
 const sameMachine = (publicPort: number): Outlet => ({ state: { url: `http://127.0.0.1:${publicPort}`, problem: null }, start() {}, stop() {} });
 
-async function pc(t: TestContext, dataDir = tempDir(t), ports?: { port: number; remotePort: number }) {
+async function pc(t: TestContext, dataDir = tempDir(t), ports?: { port: number; remotePort: number }, tunnel = sameMachine) {
   const { port, remotePort } = ports ?? { port: await freePort(), remotePort: await freePort() };
-  const server = await startServer({ dataDir, port, remotePort, tunnel: sameMachine });
+  const server = await startServer({ dataDir, port, remotePort, tunnel });
   let open = true;
   const close = async () => {
     if (open) await server.close();
@@ -68,6 +69,11 @@ const CODE_OTHER_VOICE = [
   'metasala_code_other_voice',
   'Ese código es de otra sala de la mesa. Si a esta la quitaron y la volvieron a invitar, salí de la mesa y entrá de nuevo con ese código.',
 ];
+const EXPIRED = { message: 'La invitación ya no vale. Pedile una nueva a quien creó la mesa.', code: 'metasala_invitation_expired' };
+const UNREACHABLE = { message: 'No se pudo llegar a la PC que guarda la mesa. Puede estar apagada o haber cambiado de dirección.', code: 'metasala_unreachable' };
+const OTHER_IDENTITY = { message: 'La mesa respondió como otra sala. Pedile un código nuevo a quien la creó.', code: 'metasala_other_identity' };
+const refusedJoin = ({ http, code, message, values }: Json) => [http, code, message, values];
+const joinFailed = (reason: Json) => [409, 'metasala_join_failed', `No se pudo entrar a la mesa. ${reason.message}`, { reason }];
 
 async function eventually(condition: () => Promise<boolean>): Promise<void> {
   const deadline = Date.now() + 10_000;
@@ -76,6 +82,9 @@ async function eventually(condition: () => Promise<boolean>): Promise<void> {
     await new Promise((resolve) => setTimeout(resolve, 20));
   }
 }
+
+const expired = (person: Awaited<ReturnType<typeof pc>>['person'], roomId: string) =>
+  eventually(async () => isDeepStrictEqual((await statusOf(person, roomId))?.problem, EXPIRED));
 
 async function twoRooms(t: TestContext) {
   const nico = await pc(t);
@@ -210,7 +219,8 @@ test('con un código nuevo la sala se reconecta sin repetir la conversación, y 
 
   const renewed = await nico.person('POST', `rooms/${ofNico.id}/metasala/invitations`, { name: 'Sala de Ana' });
   await raise(nico.person, ofNico.id, 'Dos, con el código vencido');
-  await eventually(async () => /ya no vale/.test((await statusOf(ana.person, ofAna.id))?.problem ?? ''));
+  await expired(ana.person, ofAna.id);
+  assert.deepEqual(await statusOf(ana.person, ofAna.id), { role: 'member', connected: false, problem: EXPIRED, outlet: null, voices: [] });
   assert.equal(ana.lowered(ofAna.id).length, 1);
 
   assert.equal((await join(renewed.code)).http, 200);
@@ -220,7 +230,7 @@ test('con un código nuevo la sala se reconecta sin repetir la conversación, y 
   assert.equal(ana.rooms.find(ofAna.id).participants.filter(({ convenes }) => convenes).length, 1);
 });
 
-test('el túnel toma la dirección de lo que imprime el programa y avisa si el programa no está', async (t) => {
+test('el túnel toma la dirección de lo que imprime el programa y avisa si el programa no está o se corta', async (t) => {
   const script = join(tempDir(t), 'falso.mjs');
   writeFileSync(script, `console.error('INF |  https://uno-dos-tres.trycloudflare.com  |'); setInterval(() => {}, 1000);`);
   let asked = '';
@@ -240,11 +250,28 @@ test('el túnel toma la dirección de lo que imprime el programa y avisa si el p
   await tunnel.stop();
   assert.deepEqual(tunnel.state, { url: null, problem: null });
 
-  const missing = new Tunnel({ port: 4311, command: 'un-programa-que-no-existe', retryMs: 60_000 });
-  onEnd(t, () => missing.stop());
-  missing.start();
-  await until(() => missing.state.problem !== null);
-  assert.match(missing.state.problem!, /No encontré cloudflared/);
+  const told = async (broken: Tunnel) => {
+    onEnd(t, () => broken.stop());
+    broken.start();
+    await until(() => broken.state.problem !== null);
+    const { url, problem } = broken.state;
+    return [url, problem!.statusCode, problem!.problem];
+  };
+  assert.deepEqual(await told(new Tunnel({ port: 4311, command: 'un-programa-que-no-existe', retryMs: 60_000 })), [
+    null,
+    409,
+    {
+      message: 'No encontré cloudflared, el programa que abre la salida a internet. Si instalaste Salas, volvé a instalarla. Si la corrés desde el código, instalá cloudflared.',
+      code: 'metasala_outlet_missing',
+    },
+  ]);
+  const quits = join(tempDir(t), 'termina.mjs');
+  writeFileSync(quits, '');
+  assert.deepEqual(await told(new Tunnel({ port: 4311, command: process.execPath, args: () => [quits], retryMs: 60_000 })), [
+    null,
+    409,
+    { message: 'Se cortó la salida a internet. Reintentando.', code: 'metasala_outlet_cut' },
+  ]);
 });
 
 const tokenOf = (code: string): string => JSON.parse(Buffer.from(code.slice('mesa-'.length), 'base64url').toString('utf8')).t;
@@ -335,8 +362,10 @@ test('sin salida a internet no se invita, y un vínculo de una versión anterior
   const invite = () => metasalas.invite(ofNico.id, { name: 'Sala de Ana' });
 
   assert.deepEqual(await refusedBy(invite), [409, 'metasala_outlet_opening', 'La salida a internet todavía se está abriendo. Probá de nuevo en unos segundos.']);
-  outlet.state = { url: null, problem: 'Se cortó la salida a internet. Reintentando.' };
-  assert.deepEqual(await refusedBy(invite), [409, undefined, 'Se cortó la salida a internet. Reintentando.']);
+  assert.deepEqual(metasalas.status(ofNico.id)!.outlet, { ready: false, problem: null });
+  outlet.state = { url: null, problem: refusal(409, 'metasala_outlet_cut') };
+  assert.deepEqual(await refusedBy(invite), [409, 'metasala_outlet_cut', 'Se cortó la salida a internet. Reintentando.']);
+  assert.deepEqual(metasalas.status(ofNico.id)!.outlet, { ready: false, problem: { message: 'Se cortó la salida a internet. Reintentando.', code: 'metasala_outlet_cut' } });
   outlet.state = { url: 'http://127.0.0.1:1', problem: null };
   assert.equal(invite().name, 'Sala-de-Ana');
 
@@ -438,7 +467,7 @@ function setUpLowering(t: TestContext, above: UpMessage[]) {
   const bridge = () =>
     new Bridge({ rooms, roomId: room.id, linkId: link.id, up, cursors: { lowered: 0, raised: 0 }, caughtUp: true, save: ({ lowered }) => saved.push(lowered), onGone: () => {}, retryMs: 10 });
   const lowered = () => rooms.eventsSince(room.id, 0).filter(({ metasala }) => metasala).map(({ body, metasala }) => [body, metasala!.own]);
-  return { rooms, bridge, lowered, saved };
+  return { rooms, room, link, bridge, lowered, saved };
 }
 
 test('la mesa reconoce por el código lo que la sala rechaza, no por el texto del error', async (t) => {
@@ -471,15 +500,44 @@ test('la mesa reconoce por el código lo que la sala rechaza, no por el texto de
 
 test('un rechazo sin código no pasa por una entrega repetida, aunque traiga las mismas frases', async (t) => {
   const { rooms, bridge, lowered, saved } = setUpLowering(t, [{ seq: 5, voice: 'Otra-sala', own: true, body: 'Algo', direct: true }]);
+  const refused = 'Ese client_id ya se usó con otro mensaje. Eso no es algo que esta sala haya mandado a la mesa y esté esperando volver.';
   t.mock.method(rooms, 'postMessage', () => {
-    throw new RequestError(409, 'Ese client_id ya se usó con otro mensaje. Eso no es algo que esta sala haya mandado a la mesa y esté esperando volver.');
+    throw new RequestError(409, refused);
   });
 
   const running = bridge();
   running.start();
-  await until(() => running.problem?.startsWith('Lo que baja está esperando') === true);
+  await until(() => running.problem?.code === 'metasala_lower_waiting');
   running.stop();
+  assert.deepEqual(running.problem, { message: `Lo que baja está esperando: ${refused}`, code: 'metasala_lower_waiting', values: { reason: { message: refused } } });
   assert.deepEqual([lowered(), saved.filter((cursor) => cursor >= 5)], [[], []]);
+});
+
+test('lo que frena a lo que baja se informa con el código de la sala, y al destrabarse baja', async (t) => {
+  const { rooms, room, link, bridge, lowered } = setUpLowering(t, [{ seq: 5, voice: 'Otra-sala', own: false, body: 'Hola', direct: true }]);
+  const running = bridge();
+  onEnd(t, () => running.stop());
+  assert.deepEqual(running.problem, { message: 'Conectando…', code: 'metasala_connecting' });
+  const waiting = async (code: string, message: string) => {
+    const full = `Lo que baja está esperando: ${message}`;
+    await until(() => running.problem?.message === full);
+    assert.deepEqual(running.problem, { message: full, code: 'metasala_lower_waiting', values: { reason: { message, code } } });
+  };
+
+  rooms.setPaused(room.id, true);
+  running.start();
+  await waiting('post_paused', 'La sala está en pausa: no se publicó. Podés seguir leyendo.');
+  rooms.setMuted(room.id, link.id, true);
+  rooms.setPaused(room.id, false);
+  await waiting('post_muted', 'Estás en silencio en esta sala: no se publicó. Podés seguir leyendo.');
+  rooms.stop(room.id);
+  rooms.setMuted(room.id, link.id, false);
+  await waiting('post_stopped', 'La sala está detenida hasta que escriba la persona: no se publicó. Podés seguir leyendo.');
+  assert.deepEqual(lowered(), []);
+
+  rooms.postMessage({ roomId: room.id, author: 'human', body: 'Sigan' });
+  await until(() => running.problem === null);
+  assert.deepEqual(lowered(), [['Hola', false]]);
 });
 
 test('lo que responde la PC de la mesa se mide antes de usarlo', async (t) => {
@@ -500,6 +558,7 @@ test('lo que responde la PC de la mesa se mide antes de usarlo', async (t) => {
     response.setHeader('Content-Type', 'application/json').end(JSON.stringify({ jsonrpc: '2.0', id: 1, result: { content: [{ type: 'text', text: JSON.stringify(value) }] } }));
   const up = new RemoteUp(url, 'sala', 'salas_remoto_x');
   const read = (since = 0) => up.read(since, new AbortController().signal);
+  const unreadable = { statusCode: 502, code: 'metasala_unreadable', message: 'La mesa respondió algo que esta versión de Salas no entiende.' };
 
   handler = tool({ events: [{ seq: 3, type: 'join', from: { name: 'Ana' } }, { seq: 4, type: 'message', from: { name: '<b>Sala</b> de Ana' }, body: 'x'.repeat(MAX_MESSAGE_CHARS + 500) }], next_cursor: 4 });
   const page = await read();
@@ -508,19 +567,60 @@ test('lo que responde la PC de la mesa se mide antes de usarlo', async (t) => {
 
   for (const broken of [{ events: 'muchos' }, { events: [{ seq: 'uno', type: 'message' }] }, { events: [{ seq: 2, type: 'message' }, { seq: 2, type: 'message' }] }, { events: [{ seq: 9, type: 'message', body: 7 }] }, null]) {
     handler = tool(broken);
-    await assert.rejects(read(), /no entiende/, JSON.stringify(broken));
+    await assert.rejects(read(), unreadable, JSON.stringify(broken));
   }
   handler = tool({ events: [{ seq: 1, type: 'message' }] });
-  await assert.rejects(read(5), /no entiende/);
+  await assert.rejects(read(5), unreadable);
   handler = (_request, response) => response.end('esto no es JSON');
-  await assert.rejects(read(), /no entiende/);
+  await assert.rejects(read(), unreadable);
+  handler = (_request, response) => response.end(JSON.stringify({ jsonrpc: '2.0', id: 1, result: { content: [{ type: 'text', text: 'ni esto' }] } }));
+  await assert.rejects(read(), unreadable);
   handler = (_request, response) => response.end('x'.repeat(3_000_000));
-  await assert.rejects(read(), /más datos/);
+  await assert.rejects(read(), { statusCode: 502, code: 'metasala_too_much_data', message: 'La mesa respondió con más datos de los que se aceptan.' });
 
   hits.length = 0;
   handler = (_request, response) => response.writeHead(307, { Location: inside }).end();
-  await assert.rejects(read(), /No se pudo llegar/);
+  await assert.rejects(read(), { statusCode: 502, ...UNREACHABLE });
   assert.deepEqual(hits, ['afuera']);
+});
+
+test('cada respuesta fallida de la PC de la mesa llega con su código, y lo que ella explica, como vino', async (t) => {
+  let handler: RequestListener = (_request, response) => response.end();
+  const server = createServer((request, response) => handler(request, response)).listen(0, '127.0.0.1');
+  onEnd(t, () => server.close());
+  await once(server, 'listening');
+  const url = `http://127.0.0.1:${(server.address() as { port: number }).port}/mcp`;
+  const answer = (result: object): RequestListener => (_request, response) =>
+    response.setHeader('Content-Type', 'application/json').end(JSON.stringify({ jsonrpc: '2.0', id: 1, result }));
+  const tool = (value: unknown) => answer({ content: [{ type: 'text', text: JSON.stringify(value) }] });
+  const refusing = (text: string) => answer({ content: [{ type: 'text', text }], isError: true });
+  const status = (code: number): RequestListener => (_request, response) => response.writeHead(code).end();
+  const signal = () => new AbortController().signal;
+  const up = new RemoteUp(url, 'sala', 'salas_remoto_x');
+  const read = () => up.read(0, signal());
+
+  handler = status(401);
+  await assert.rejects(read(), { statusCode: 502, ...EXPIRED });
+  handler = status(429);
+  await assert.rejects(read(), { statusCode: 502, code: 'metasala_busy', message: 'La mesa está recibiendo demasiados pedidos. Reintentando.' });
+  handler = status(500);
+  await assert.rejects(read(), { statusCode: 502, code: 'metasala_answered_status', message: 'La mesa respondió 500.', values: { status: 500 } });
+  handler = refusing('x'.repeat(400));
+  await assert.rejects(read(), { statusCode: 502, code: undefined, values: undefined, message: 'x'.repeat(300) });
+  handler = refusing('');
+  await assert.rejects(read(), { statusCode: 502, code: 'metasala_refused', message: 'La mesa rechazó el pedido.' });
+
+  const otherVersion = { statusCode: 502, code: 'metasala_other_version', message: 'La PC que guarda la mesa tiene otra versión de Salas. Las dos tienen que tener la misma.' };
+  handler = tool({ cursor: 3, protocol: MESA_PROTOCOL + 1, voice: { id: 'una-voz' } });
+  await assert.rejects(up.join(signal()), otherVersion);
+  handler = tool({ cursor: 3, voice: { id: 'una-voz' } });
+  await assert.rejects(up.join(signal()), otherVersion);
+  handler = tool({ cursor: 3, protocol: MESA_PROTOCOL });
+  await assert.rejects(up.join(signal()), { statusCode: 502, ...OTHER_IDENTITY });
+  handler = tool({ cursor: 3, protocol: MESA_PROTOCOL, voice: { id: 'una-voz' } });
+  assert.equal(await up.join(signal()), 3);
+  await assert.rejects(new RemoteUp(url, 'sala', 'salas_remoto_x', 'otra-voz').join(signal()), { statusCode: 502, ...OTHER_IDENTITY });
+  assert.equal(await new RemoteUp(url, 'sala', 'salas_remoto_x', 'una-voz').join(signal()), 3);
 });
 
 const unpack = (code: string): Json => JSON.parse(Buffer.from(code.slice('mesa-'.length), 'base64url').toString('utf8'));
@@ -536,11 +636,11 @@ test('quien creó la mesa quita a una sala, y volver a invitarla la sienta de nu
 
   const removed = await nico.person('DELETE', `rooms/${ofNico.id}/metasala/voices/${voice!.id}`);
   assert.deepEqual([removed.http, removed.status.voices], [200, []]);
-  await eventually(async () => /ya no vale/.test((await statusOf(ana.person, ofAna.id))?.problem ?? ''));
+  await expired(ana.person, ofAna.id);
   await raise(nico.person, ofNico.id, 'Dos, sin Ana');
   await until(() => nico.lowered(ofNico.id).length === 2);
   assert.equal(ana.lowered(ofAna.id).length, 1);
-  assert.match((await join(code)).message, /ya no vale/);
+  assert.deepEqual(refusedJoin(await join(code)), joinFailed(EXPIRED));
   assert.deepEqual(rejection(await ana.person('DELETE', `rooms/${ofAna.id}/metasala/voices/${voice!.id}`)), HOST_ONLY);
   assert.deepEqual(rejection(await nico.person('DELETE', `rooms/${ofNico.id}/metasala/voices/no-existe`)), VOICE_MISSING);
 
@@ -565,7 +665,7 @@ test('si quien creó la mesa sale, sus códigos dejan de valer aunque la PC siga
   assert.equal((await nico.person('DELETE', `rooms/${ofNico.id}/metasala`)).http, 200);
   assert.equal((await statusOf(nico.person, other.id))!.outlet!.ready, true);
   assert.equal(await asAgent(u, token, 'room_join', { room: r }), 401);
-  await eventually(async () => /ya no vale/.test((await statusOf(ana.person, ofAna.id))?.problem ?? ''));
+  await expired(ana.person, ofAna.id);
   assert.equal(nico.rooms.find(ofNico.id).participants.some(({ convenes }) => convenes), false);
 });
 
@@ -577,8 +677,62 @@ test('al salir, la sala le avisa a la mesa y su código deja de servir', async (
 
   assert.equal((await ana.person('DELETE', `rooms/${ofAna.id}/metasala`)).http, 200);
   await eventually(async () => (await statusOf(nico.person, ofNico.id))!.voices.length === 0);
-  assert.match((await join()).message, /ya no vale/);
+  assert.deepEqual(refusedJoin(await join()), joinFailed(EXPIRED));
   assert.equal(await statusOf(ana.person, ofAna.id), null);
+});
+
+test('si no se puede entrar a la mesa, el rechazo dice por qué, con código salvo lo que explica la otra PC o un corte a mitad de la respuesta', async (t) => {
+  const ana = await pc(t);
+  const ofAna = await newRoom(ana.person, 'Sala de Ana');
+  let answer: RequestListener = (request) => void request.socket.destroy();
+  const server = createServer((request, response) => answer(request, response)).listen(0, '127.0.0.1');
+  onEnd(t, () => server.close());
+  await once(server, 'listening');
+  const code = pack({ v: MESA_PROTOCOL, u: `http://127.0.0.1:${(server.address() as { port: number }).port}`, r: 'la-mesa', t: 'x', a: 'una-voz' });
+  const join = () => ana.person('POST', `rooms/${ofAna.id}/metasala/join`, { code });
+
+  assert.deepEqual(refusedJoin(await join()), [
+    409,
+    'metasala_join_unreachable',
+    `No se pudo entrar a la mesa. ${UNREACHABLE.message} Si el código es de recién, probá de nuevo en un minuto.`,
+    { reason: UNREACHABLE },
+  ]);
+  const refusing = (text: string): RequestListener => (_request, response) =>
+    response.end(JSON.stringify({ jsonrpc: '2.0', id: 1, result: { content: [{ type: 'text', text }], isError: true } }));
+  const said = 'Esa sala no recibe a nadie más.';
+  answer = refusing(said);
+  assert.deepEqual(refusedJoin(await join()), joinFailed({ message: said }));
+  // La pista va por el código: las mismas palabras, dichas por la otra PC, no la llevan.
+  answer = refusing(UNREACHABLE.message);
+  assert.deepEqual(refusedJoin(await join()), joinFailed({ message: UNREACHABLE.message }));
+
+  // El cierre ordenado, con el pedido ya leído, asegura que llegue el comienzo de la respuesta antes que el corte.
+  answer = (request, response) => void request.resume().once('end', () => response.write('{"jsonrpc"', () => response.socket!.end()));
+  const cut = await join();
+  const { message: technical } = (cut.values as { reason: { message: string } }).reason;
+  assert.ok(technical.length > 0);
+  assert.deepEqual(refusedJoin(cut), joinFailed({ message: technical }));
+  assert.equal(await statusOf(ana.person, ofAna.id), null);
+});
+
+test('el problema de la salida a internet llega con su código al estado de la mesa y a quien quiere invitar', async (t) => {
+  const failed = { message: 'No se pudo abrir la salida a internet: spawn EACCES', code: 'metasala_outlet_failed', values: { detail: 'spawn EACCES' } };
+  const closed = (): Outlet => ({ state: { url: null, problem: refusal(409, 'metasala_outlet_failed', { detail: 'spawn EACCES' }) }, start() {}, stop() {} });
+  const nico = await pc(t, undefined, undefined, closed);
+  const ofNico = await newRoom(nico.person, 'Sala de Nico');
+  assert.equal((await nico.person('POST', `rooms/${ofNico.id}/metasala`)).http, 200);
+  await eventually(async () => (await statusOf(nico.person, ofNico.id))?.outlet?.problem !== null);
+  assert.deepEqual((await statusOf(nico.person, ofNico.id))!.outlet, { ready: false, problem: failed });
+  assert.deepEqual(await nico.person('POST', `rooms/${ofNico.id}/metasala/invitations`, { name: 'Sala de Ana' }), { http: 409, ...failed });
+
+  const noDoor = { message: 'No se pudo abrir la entrada para otras salas: sin túnel', code: 'metasala_door_failed', values: { detail: 'sin túnel' } };
+  const beto = await pc(t, undefined, undefined, () => {
+    throw new Error('sin túnel');
+  });
+  const ofBeto = await newRoom(beto.person, 'Sala de Beto');
+  assert.equal((await beto.person('POST', `rooms/${ofBeto.id}/metasala`)).http, 200);
+  await eventually(async () => (await statusOf(beto.person, ofBeto.id))?.outlet?.problem !== null);
+  assert.deepEqual((await statusOf(beto.person, ofBeto.id))!.outlet, { ready: false, problem: noDoor });
 });
 
 test('un código de otra versión, de otra sala de la mesa o con otra identidad no se acepta', async (t) => {
@@ -590,7 +744,7 @@ test('un código de otra versión, de otra sala de la mesa o con otra identidad 
   assert.deepEqual(rejection(await join(pack(old))), CODE_VERSION);
   assert.deepEqual(rejection(await join(pack({ ...old, a, v: 2 }))), CODE_VERSION);
   const loose = await newRoom(ana.person, 'Suelta');
-  assert.match((await join(pack({ ...old, v, a: 'otra-voz' }), loose.id)).message, /respondió como otra sala/);
+  assert.deepEqual(refusedJoin(await join(pack({ ...old, v, a: 'otra-voz' }), loose.id)), joinFailed(OTHER_IDENTITY));
   assert.equal(await statusOf(ana.person, loose.id), null);
 
   assert.equal((await join(code)).http, 200);
@@ -878,10 +1032,11 @@ test('sin un saludo aceptado, lo que la sala mandó a subir no sale', async (t) 
   local.rooms.join(room.id, link.id);
   local.rooms.raise(room.id, { body: 'Esto espera al saludo', clientId: 'uno' });
   let accepted = false;
+  const refused = 'La PC que guarda la mesa tiene otra versión de Salas.';
   const sent: string[] = [];
   const up: Up = {
     join: async () => {
-      if (!accepted) throw new Error('La PC que guarda la mesa tiene otra versión de Salas.');
+      if (!accepted) throw new Error(refused);
       return 0;
     },
     read: async () => ({ messages: [], next: 0, more: false }),
@@ -892,7 +1047,8 @@ test('sin un saludo aceptado, lo que la sala mandó a subir no sale', async (t) 
   const bridge = new Bridge({ rooms: local.rooms, roomId: room.id, linkId: link.id, up, cursors: { lowered: 0, raised: 0 }, caughtUp: true, save: () => {}, onGone: () => {}, retryMs: 10 });
   onEnd(t, () => bridge.stop());
   bridge.start();
-  await until(() => /otra versión/.test(bridge.problem ?? ''));
+  await until(() => bridge.problem?.message === refused);
+  assert.deepEqual(bridge.problem, { message: refused });
   await sleep(100);
   assert.deepEqual(sent, []);
 
@@ -916,7 +1072,7 @@ test('quitar al participante «Mesa» de la sala cierra la mesa igual que salir'
   assert.equal(await statusOf(nico.person, ofNico.id), null);
   assert.equal(await asAgent(u, token, 'room_join', { room: r }), 401);
   assert.equal(await asAgent(nico.origin, token, 'room_join', { room: r }), 401);
-  await eventually(async () => /ya no vale/.test((await statusOf(ana.person, ofAna.id))?.problem ?? ''));
+  await expired(ana.person, ofAna.id);
 
   const again = await nico.person('POST', `rooms/${other.id}/metasala/invitations`, { name: 'Sala de Ana' });
   await ana.person('DELETE', `rooms/${ofAna.id}/metasala`);
@@ -947,7 +1103,10 @@ test('si abrir o cerrar la entrada falla, el pedido siguiente funciona igual', a
   t.mock.method(console, 'error', () => {});
   door.start();
   await until(() => door.state.problem !== null);
-  assert.match(door.state.problem!, /No se pudo abrir la entrada para otras salas: sin túnel/);
+  assert.deepEqual([door.state.problem!.statusCode, door.state.problem!.problem], [
+    409,
+    { message: 'No se pudo abrir la entrada para otras salas: sin túnel', code: 'metasala_door_failed', values: { detail: 'sin túnel' } },
+  ]);
 
   door.start();
   await until(() => door.state.url !== null);

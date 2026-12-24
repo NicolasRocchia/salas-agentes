@@ -306,7 +306,7 @@ export function Chat({ ref, room, events: allEvents, reviewing, pendingShown, si
           )}
         </div>
       )}
-      {inMetasala && link?.problem && <div className="offline" role="status">{t.mesaOffline} {link.problem}</div>}
+      {inMetasala && link?.problem?.message && <div className="offline" role="status">{t.mesaOffline} {link.problem.message}</div>}
       {room.participants.every(({ adapter }) => adapter === 'human') && (
         <section className="no-agents" aria-labelledby="no-agents-title">
           <h2 id="no-agents-title">{t.noAgents}</h2>

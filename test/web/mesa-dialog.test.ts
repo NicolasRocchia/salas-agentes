@@ -23,7 +23,7 @@ const host: MetasalaStatus = {
     { id: 'voz-beto', name: 'Sala-de-Beto', joined: false },
   ],
 };
-const member: MetasalaStatus = { role: 'member', connected: false, problem: 'La invitación ya no vale. Pedile una nueva a quien creó la mesa.', outlet: null, voices: [] };
+const member: MetasalaStatus = { role: 'member', connected: false, problem: { message: 'La invitación ya no vale. Pedile una nueva a quien creó la mesa.' }, outlet: null, voices: [] };
 
 function network(t: TestContext) {
   const sent: { call: string; body: object }[] = [];
@@ -243,7 +243,7 @@ test('quien creó la mesa invita, renueva un código, quita una sala y sale, en 
   assert.deepEqual([button('Create invitation').disabled, labelled('Create a new code for Sala-de-Ana').disabled], [true, true]);
   await speak('es');
   assert.equal(waiting.textContent, 'Abriendo la salida a internet…');
-  await show({ room: linked, status: { ...host, outlet: { ready: false, problem: 'Se cortó la salida a internet. Reintentando.' } } });
+  await show({ room: linked, status: { ...host, outlet: { ready: false, problem: { message: 'Se cortó la salida a internet. Reintentando.' } } } });
   assert.equal(waiting.textContent, 'Se cortó la salida a internet. Reintentando.');
 
   answer({ status: null });

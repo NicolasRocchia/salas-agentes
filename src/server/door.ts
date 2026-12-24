@@ -1,6 +1,7 @@
 import { once } from 'node:events';
 import { createServer } from 'node:net';
 import type { FastifyInstance } from 'fastify';
+import { refusal, type RequestError } from './errors.ts';
 import { createRemoteApp, type RemoteOptions } from './remote.ts';
 import type { Outlet, TunnelState } from './tunnel.ts';
 
@@ -34,7 +35,7 @@ export class Door implements Outlet {
   #settling: Promise<void> = Promise.resolve();
   #app: FastifyInstance | null = null;
   #tunnel: Outlet | null = null;
-  #problem: string | null = null;
+  #problem: RequestError | null = null;
 
   constructor(options: DoorOptions) {
     this.#options = options;
@@ -78,7 +79,7 @@ export class Door implements Outlet {
       this.#tunnel = tunnel;
     } catch (error) {
       await app?.close().catch(() => {});
-      this.#problem = `No se pudo abrir la entrada para otras salas: ${(error as Error).message}`;
+      this.#problem = refusal(409, 'metasala_door_failed', { detail: (error as Error).message });
     }
   }
 

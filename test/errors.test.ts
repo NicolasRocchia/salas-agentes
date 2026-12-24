@@ -237,13 +237,52 @@ test('cada error de Salas se escribe en el idioma de la pantalla, también en el
     onScreen(refusal(409, 'metasala_code_other_voice').problem),
     'That code belongs to another room at the table. If this room was removed and invited again, leave the table and join again with that code.',
   );
+  const unreachable = refusal(502, 'metasala_unreachable');
+  const expired = refusal(502, 'metasala_invitation_expired');
+  const said = new RequestError(502, 'Esa sala no recibe a nadie más.');
+  assert.equal(onScreen(unreachable.problem), "Couldn't reach the PC that hosts the table. It may be turned off, or its address may have changed.");
+  assert.equal(onScreen(expired.problem), 'The invitation is no longer valid. Ask whoever created the table for a new one.');
+  assert.equal(
+    onScreen(refusal(409, 'metasala_join_unreachable', { reason: unreachable }).problem),
+    "Couldn't join the table. Couldn't reach the PC that hosts the table. It may be turned off, or its address may have changed. If the code was just created, try again in a minute.",
+  );
+  assert.equal(
+    onScreen(refusal(409, 'metasala_join_failed', { reason: expired }).problem),
+    "Couldn't join the table. The invitation is no longer valid. Ask whoever created the table for a new one.",
+  );
+  assert.equal(onScreen(refusal(409, 'metasala_join_failed', { reason: said }).problem), 'No se pudo entrar a la mesa. Esa sala no recibe a nadie más.');
+  assert.equal(
+    onScreen(refusal(409, 'metasala_join_unreachable', { reason: said }).problem),
+    'No se pudo entrar a la mesa. Esa sala no recibe a nadie más. Si el código es de recién, probá de nuevo en un minuto.',
+  );
+  assert.equal(onScreen(refusal(503, 'metasala_connecting').problem), 'Connecting…');
+  assert.equal(onScreen(refusal(502, 'metasala_busy').problem), 'The table is getting too many requests. Retrying.');
+  assert.equal(onScreen(refusal(502, 'metasala_answered_status', { status: 500 }).problem), 'The table responded with 500.');
+  assert.equal(onScreen({ ...refusal(502, 'metasala_answered_status', { status: 500 }).problem, values: { status: '500' } }), 'La mesa respondió 500.');
+  assert.equal(onScreen(refusal(502, 'metasala_too_much_data').problem), 'The table responded with more data than is allowed.');
+  assert.equal(onScreen(refusal(502, 'metasala_unreadable').problem), "The table responded with something this version of Salas doesn't understand.");
+  assert.equal(onScreen(refusal(502, 'metasala_refused').problem), 'The table refused the request.');
+  assert.equal(onScreen(refusal(502, 'metasala_other_version').problem), 'The PC that hosts the table has another version of Salas. Both need to have the same one.');
+  assert.equal(onScreen(refusal(502, 'metasala_other_identity').problem), 'The table responded as another room. Ask whoever created it for a new code.');
+  assert.equal(
+    onScreen(refusal(409, 'metasala_lower_waiting', { reason: refusal(409, 'post_stopped') }).problem),
+    "What comes down from the table is waiting. The room is stopped until the person writes: the message wasn't posted. You can keep reading.",
+  );
+  assert.equal(onScreen(refusal(409, 'metasala_lower_waiting', { reason: said }).problem), 'Lo que baja está esperando: Esa sala no recibe a nadie más.');
+  assert.equal(
+    onScreen(refusal(409, 'metasala_outlet_missing').problem),
+    "Couldn't find cloudflared, the program that makes the table reachable from the internet. If you installed Salas, install it again. If you run it from the source code, install cloudflared.",
+  );
+  assert.equal(onScreen(refusal(409, 'metasala_outlet_failed', { detail: 'spawn EACCES' }).problem), "Couldn't make the table reachable from the internet: spawn EACCES");
+  assert.equal(onScreen(refusal(409, 'metasala_outlet_cut').problem), 'The table stopped being reachable from the internet. Retrying.');
+  assert.equal(onScreen(refusal(409, 'metasala_door_failed', { detail: 'sin túnel' }).problem), "Couldn't open the entrance for other rooms: sin túnel");
   setLanguage('prueba');
   assert.match(describeProblem(texts().errors, internal), /^⟦E.*⟧$/);
   assert.match(describeProblem(texts().errors, missing), /^⟦N[^]*\n- Plan \(un-id\)·*⟧$/);
 });
 
 // Los archivos del servidor que ya pasaron al catálogo. Cada zona suma los suyos.
-const CODED = ['src/server/app.ts', 'src/server/attachments.ts', 'src/server/tool-result.ts'];
+const CODED = ['src/server/app.ts', 'src/server/attachments.ts', 'src/server/door.ts', 'src/server/tool-result.ts', 'src/server/tunnel.ts'];
 const HAND_MADE = /new RequestError\(|\.send\(\{\s*message:\s*['"`]/;
 const source = (path: string) => readFileSync(join(import.meta.dirname, '..', path), 'utf8');
 

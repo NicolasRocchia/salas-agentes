@@ -3,10 +3,12 @@ import { once } from 'node:events';
 import { Resolver } from 'node:dns/promises';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { HOST } from '../shared/network.ts';
+import { refusal, type RequestError } from './errors.ts';
 
 export interface TunnelState {
   url: string | null;
-  problem: string | null;
+  // Es también el rechazo que recibe quien quiere invitar mientras dure.
+  problem: RequestError | null;
 }
 
 export interface Outlet {
@@ -60,8 +62,6 @@ export function stopLeftovers(command: string): Promise<void> {
     );
   });
 }
-
-const MISSING = 'No encontré cloudflared, el programa que abre la salida a internet. Si instalaste Salas, volvé a instalarla. Si la corrés desde el código, instalá cloudflared.';
 
 export class Tunnel implements Outlet {
   #options: Required<TunnelOptions>;
@@ -134,14 +134,16 @@ export class Tunnel implements Outlet {
     };
     child.stdout!.on('data', read);
     child.stderr!.on('data', read);
-    const closed = (problem: string) => {
+    const closed = (problem: RequestError) => {
       gone.abort();
       if (this.#child !== child) return;
       this.#child = null;
       this.#state = { url: null, problem };
       if (this.#wanted) this.#retry = setTimeout(() => this.#open(), retryMs);
     };
-    child.once('error', (error: NodeJS.ErrnoException) => closed(error.code === 'ENOENT' ? MISSING : `No se pudo abrir la salida a internet: ${error.message}`));
-    child.once('exit', () => closed('Se cortó la salida a internet. Reintentando.'));
+    child.once('error', (error: NodeJS.ErrnoException) =>
+      closed(error.code === 'ENOENT' ? refusal(409, 'metasala_outlet_missing') : refusal(409, 'metasala_outlet_failed', { detail: error.message })),
+    );
+    child.once('exit', () => closed(refusal(409, 'metasala_outlet_cut')));
   }
 }

@@ -294,7 +294,7 @@ const atMesa = (container: Element) => ({ tabs: tabs(container), offline: textsO
 
 test('con una mesa, las pestañas y lo que se ve en ella cambian con el idioma', async (t) => {
   stopClock(t);
-  network(t, mesa({ problem: 'No responde.' }));
+  network(t, mesa({ problem: { message: 'No responde.' } }));
   const speak = following(t);
   const { events, add } = log();
   add('message', 'Nico', 'hola');

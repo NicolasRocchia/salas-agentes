@@ -1,4 +1,5 @@
 import type { RecordNotice } from './recordNotice.ts';
+import type { Problem } from './texts/errors/kinds.ts';
 
 export type RoomStatus = 'idle' | 'running' | 'limit' | 'stopped';
 
@@ -30,9 +31,9 @@ export interface RoomRules {
 export interface MetasalaStatus {
   role: 'host' | 'member';
   connected: boolean;
-  problem: string | null;
+  problem: Problem | null;
   // Solo para quien la creó: si las otras salas ya pueden llegar.
-  outlet: { ready: boolean; problem: string | null } | null;
+  outlet: { ready: boolean; problem: Problem | null } | null;
   // Solo para quien la creó: las salas que invitó y siguen pudiendo entrar.
   voices: { id: string; name: string; joined: boolean }[];
 }

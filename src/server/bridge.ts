@@ -1,7 +1,8 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 import { MESA_PROTOCOL } from '../shared/network.ts';
+import type { Problem } from '../shared/texts/errors/kinds.ts';
 import { MAX_NAME_CHARS } from './agents.ts';
-import { RequestError, type ErrorCode } from './errors.ts';
+import { refusal, RequestError, type ErrorCode } from './errors.ts';
 import { withinLimit, type Rooms } from './rooms.ts';
 
 export interface UpMessage {
@@ -104,11 +105,7 @@ const WAIT_SECONDS = 50;
 const CALL_TIMEOUT_MS = 30_000;
 const MAX_ANSWER_BYTES = 2_000_000;
 const MAX_PAGE_EVENTS = 1000;
-export const UNREACHABLE = 'No se pudo llegar a la PC que guarda la mesa. Puede estar apagada o haber cambiado de dirección.';
-const UNREADABLE = 'La mesa respondió algo que esta versión de Salas no entiende.';
-const OTHER_VERSION = 'La PC que guarda la mesa tiene otra versión de Salas. Las dos tienen que tener la misma.';
-const OTHER_IDENTITY = 'La mesa respondió como otra sala. Pedile un código nuevo a quien la creó.';
-const BUSY = 'La mesa está recibiendo demasiados pedidos. Reintentando.';
+const unreadable = () => refusal(502, 'metasala_unreadable');
 
 // Del otro lado hay una PC ajena: nada de lo que manda se usa sin medirlo.
 async function cappedText(response: Response): Promise<string> {
@@ -116,7 +113,7 @@ async function cappedText(response: Response): Promise<string> {
   let total = 0;
   for await (const chunk of response.body ?? []) {
     total += chunk.byteLength;
-    if (total > MAX_ANSWER_BYTES) throw new Error('La mesa respondió con más datos de los que se aceptan.');
+    if (total > MAX_ANSWER_BYTES) throw refusal(502, 'metasala_too_much_data');
     chunks.push(Buffer.from(chunk));
   }
   return Buffer.concat(chunks).toString('utf8');
@@ -127,14 +124,14 @@ const cleanVoice = (raw: unknown): string =>
 
 function readPage(page: unknown, since: number): UpPage {
   const { events, next_cursor: cursor, has_more: more } = (page ?? {}) as { events?: unknown; next_cursor?: unknown; has_more?: unknown };
-  if (!Array.isArray(events) || events.length > MAX_PAGE_EVENTS) throw new Error(UNREADABLE);
+  if (!Array.isArray(events) || events.length > MAX_PAGE_EVENTS) throw unreadable();
   let last = since;
   const messages: UpMessage[] = [];
   for (const event of events as Partial<GuestEvent>[]) {
-    if (!Number.isSafeInteger(event?.seq) || event.seq! <= last) throw new Error(UNREADABLE);
+    if (!Number.isSafeInteger(event?.seq) || event.seq! <= last) throw unreadable();
     last = event.seq!;
     if (event.type !== 'message') continue;
-    if (event.body !== undefined && typeof event.body !== 'string') throw new Error(UNREADABLE);
+    if (event.body !== undefined && typeof event.body !== 'string') throw unreadable();
     messages.push({ seq: last, voice: cleanVoice(event.from?.name), own: event.from?.you === true, body: withinLimit(event.body ?? ''), direct: event.direct === true });
   }
   const next = Number.isSafeInteger(cursor) ? Math.max(last, cursor as number) : last;
@@ -179,11 +176,11 @@ export class RemoteUp implements Up {
         body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: tool, arguments: { room: this.#room, ...args } } }),
       });
     } catch {
-      throw new Error(UNREACHABLE);
+      throw refusal(502, 'metasala_unreachable');
     }
-    if (response.status === 401) throw new Error('La invitación ya no vale. Pedile una nueva a quien creó la mesa.');
-    if (response.status === 429) throw new Error(BUSY);
-    if (!response.ok) throw new Error(`La mesa respondió ${response.status}.`);
+    if (response.status === 401) throw refusal(502, 'metasala_invitation_expired');
+    if (response.status === 429) throw refusal(502, 'metasala_busy');
+    if (!response.ok) throw refusal(502, 'metasala_answered_status', { status: response.status });
     const text = await cappedText(response);
     let out: string;
     let failed: boolean;
@@ -192,21 +189,22 @@ export class RemoteUp implements Up {
       out = parsed.result.content.map((part: { text?: unknown }) => (typeof part.text === 'string' ? part.text : '')).join('\n');
       failed = parsed.result.isError === true;
     } catch {
-      throw new Error(UNREADABLE);
+      throw unreadable();
     }
-    if (failed) throw new Error(out.slice(0, 300) || 'La mesa rechazó el pedido.');
+    // Lo que explica la otra PC llega escrito y sin código: se muestra como vino.
+    if (failed) throw out ? new RequestError(502, out.slice(0, 300)) : refusal(502, 'metasala_refused');
     try {
       return JSON.parse(out) as T;
     } catch {
-      throw new Error(UNREADABLE);
+      throw unreadable();
     }
   }
 
   // El saludo dice con qué versión habla la otra PC y como quién la conoce: sin las dos cosas no se manda ni se baja nada.
   async join(signal: AbortSignal): Promise<number> {
     const { cursor, protocol, voice } = (await this.#call<{ cursor?: unknown; protocol?: unknown; voice?: { id?: unknown } }>('room_join', {}, signal)) ?? {};
-    if (protocol !== MESA_PROTOCOL) throw new Error(OTHER_VERSION);
-    if (typeof voice?.id !== 'string' || (this.#voice !== null && voice.id !== this.#voice)) throw new Error(OTHER_IDENTITY);
+    if (protocol !== MESA_PROTOCOL) throw refusal(502, 'metasala_other_version');
+    if (typeof voice?.id !== 'string' || (this.#voice !== null && voice.id !== this.#voice)) throw refusal(502, 'metasala_other_identity');
     return Number.isSafeInteger(cursor) ? (cursor as number) : 0;
   }
 
@@ -262,7 +260,7 @@ export class Bridge {
   #greeted = false;
   #greeting = new Pulse();
   #lowers: number[] = [];
-  #problems: { down: string | null; up: string | null } = { down: 'Conectando…', up: null };
+  #problems: { down: Problem | null; up: Problem | null } = { down: refusal(503, 'metasala_connecting').problem, up: null };
   #unsubscribe: () => void;
 
   constructor(options: BridgeOptions) {
@@ -277,7 +275,7 @@ export class Bridge {
     });
   }
 
-  get problem(): string | null {
+  get problem(): Problem | null {
     return this.#problems.down ?? this.#problems.up;
   }
 
@@ -300,7 +298,7 @@ export class Bridge {
       } catch (error) {
         if (signal.aborted) return;
         if (error instanceof Gone) return this.#options.onGone();
-        this.#problems[side] = (error as Error).message;
+        this.#problems[side] = error instanceof RequestError ? error.problem : { message: (error as Error).message };
         await sleep(this.#options.retryMs ?? 1500, undefined, { signal }).catch(() => {});
       }
     }
@@ -374,7 +372,7 @@ export class Bridge {
         return this.#lower(message);
       } catch (error) {
         if (!(error instanceof RequestError)) throw error;
-        this.#problems.down = `Lo que baja está esperando: ${error.message}`;
+        this.#problems.down = refusal(error.statusCode, 'metasala_lower_waiting', { reason: error }).problem;
         await sleep(this.#options.retryMs ?? 1500, undefined, { signal });
       }
     }
