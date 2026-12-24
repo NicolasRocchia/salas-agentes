@@ -120,6 +120,7 @@ const MOVED = [
   'src/web/search.ts',
   'src/web/MetasalaBox.tsx',
   'src/web/RaiseActions.tsx',
+  'src/web/MetasalaDialog.tsx',
 ];
 // Lo que la app escribe por la persona espera la decisión de si sigue al idioma de la pantalla: el nombre que se le propone a la primera sala, el saludo al primer agente, los roles de ejemplo y lo que se le pide a quien recién entró.
 const WRITTEN_FOR_YOU = {

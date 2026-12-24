@@ -516,5 +516,46 @@ export const es = {
     discard: 'Descartar',
     discardLabel: 'Descartar la propuesta de {name}',
   },
+  // El diálogo «Mesa». Una mesa une esta sala con las de otras personas: una sala la crea e invita a las demás con un código.
+  metasalaDialog: {
+    title: 'Mesa',
+    connectTitle: 'Conectar con otras salas',
+    // Título de la sección y texto de su botón.
+    create: 'Crear una mesa',
+    createHelp: 'Una mesa une esta sala con las de otras personas. Cada sala participa con una sola voz, y a la mesa sube solo lo que vos escribís o mandás.',
+    createWarning:
+      'Es una función en prueba: mientras la mesa exista, esta PC queda accesible desde internet para las salas que invites, y la dirección cambia cada vez que abrís Salas.',
+    host: 'Esta sala creó la mesa.',
+    member: 'Esta sala está sentada a la mesa de otra.',
+    join: 'Sumarte a una mesa',
+    code: 'Pegá el código que te pasaron',
+    joinAction: 'Unirse',
+    // Título de la sección y texto de su botón, cuando la sala ya está en la mesa.
+    reconnect: 'Reconectar',
+    freshCode: 'Si te pasaron un código nuevo, pegalo acá: la conversación sigue donde estaba',
+    invite: 'Invitar a otra sala',
+    outletReady: 'Las otras salas ya pueden conectarse.',
+    outletOpening: 'Abriendo la salida a internet…',
+    guest: 'Nombre de la sala que invitás',
+    guestExample: 'Sala de Ana',
+    createInvitation: 'Crear invitación',
+    invitationHelp:
+      'Pasale este código a {name} por un canal privado: quien lo tenga se sienta a la mesa con ese nombre. Si cerrás y volvés a abrir Salas, la dirección cambia y hay que crear la invitación de nuevo.',
+    invitationCode: 'Código de invitación',
+    copyCode: 'Copiar código',
+    voices: 'Salas invitadas',
+    // {name} es una sala invitada.
+    joined: '{name} está en la mesa',
+    notJoined: '{name} todavía no entró',
+    newCode: 'Código nuevo',
+    newCodeLabel: 'Crear un código nuevo para {name}',
+    remove: 'Quitar',
+    removeLabel: 'Quitar a {name} de la mesa',
+    voicesHelp: 'Un código nuevo anula el anterior de esa sala. Quitarla le cierra la entrada: para volver hay que invitarla de nuevo, y entra como una sala nueva.',
+    leave: 'Salir',
+    leaveHost: 'La mesa se cierra para todas las salas: sus códigos dejan de valer y no se puede volver a abrir.',
+    leaveMember: 'La sala deja de recibir lo que se diga en la mesa. Para volver hace falta una invitación nueva.',
+    leaveAction: 'Salir de la mesa',
+  },
   errors,
 } as const;
