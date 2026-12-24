@@ -104,6 +104,7 @@ export const es = {
     afterInstall: 'Cuando termine, {login}. Después volvé a comprobar. {guide}',
     guide: 'Guía oficial de instalación',
     install: 'Para instalarlo, abrí PowerShell desde el menú Inicio, pegá esto y apretá Enter:',
+    installMac: 'Para instalarlo, abrí la app Terminal, pegá esto y apretá Enter:',
     copyCommand: 'Copiar comando',
     withNode: 'Si ya tenés Node: {command}',
     // De cada programa. login completa una frase: va en minúscula y sin punto.

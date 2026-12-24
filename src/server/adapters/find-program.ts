@@ -1,4 +1,5 @@
 import { execFile } from 'node:child_process';
+import { globSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { delimiter, isAbsolute, join } from 'node:path';
 import { promisify } from 'node:util';
@@ -42,10 +43,20 @@ function refreshUserPath(): Promise<void> {
   return reading;
 }
 
+// Las apps de escritorio traen su propio CLI y no lo suman al PATH. La de Claude guarda uno por versión: primero el más nuevo.
+export function macAppDirs(home = homedir()): string[] {
+  const versions = join(home, 'Library', 'Application Support', 'Claude', 'claude-code');
+  const claude = globSync('*/*/claude.app/Contents/MacOS', { cwd: versions })
+    .sort((a, b) => b.localeCompare(a, 'en', { numeric: true }))
+    .map((dir) => join(versions, dir));
+  return ['/opt/homebrew/bin', '/usr/local/bin', ...claude, '/Applications/ChatGPT.app/Contents/Resources/codex-cli/bin'];
+}
+
 export function* programDirs(): Generator<string> {
   yield* splitPath(process.env.PATH);
   yield join(homedir(), '.local', 'bin');
   if (process.env.APPDATA) yield join(process.env.APPDATA, 'npm');
+  if (process.platform === 'darwin') yield* macAppDirs();
 }
 
 export async function allProgramDirs(): Promise<string[]> {

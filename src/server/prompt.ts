@@ -1,5 +1,6 @@
 import type { Ask, Room, Run } from '../shared/types.ts';
 import { forAgents } from './agentText.ts';
+import { SHELL_NAME } from './command.ts';
 import type { Changes } from './changes.ts';
 import { describeAsk, describeEvents, describeRun, kindOf } from './describe.ts';
 import { sentences } from './recordText.ts';
@@ -25,7 +26,7 @@ type ChangesSummary = ReturnType<Changes['summary']>;
 
 function describeEditing({ editor, participants }: Room, agentId: string): string {
   const { someoneEdits, nobodyEdits, youEdit } = told().editing;
-  if (editor === agentId) return youEdit;
+  if (editor === agentId) return youEdit({ shell: SHELL_NAME });
   const name = participants.find(({ id }) => id === editor)?.name;
   return name ? someoneEdits({ name }) : nobodyEdits;
 }

@@ -18,6 +18,7 @@ const FOR_COMMIT = [
   'HOME',
   'TEMP',
   'TMP',
+  'TMPDIR',
   'GNUPGHOME',
   'SSH_AUTH_SOCK',
   'XDG_CONFIG_HOME',
@@ -40,6 +41,7 @@ const UNFINISHED = {
 } as const;
 
 const run = promisify(execFile);
+const GIT_PROGRAM = process.platform === 'win32' ? 'git.exe' : 'git';
 let gitPath: string | undefined;
 
 // Windows busca "git" primero en la carpeta de trabajo: un repo podría traer su propio git.exe.
@@ -47,7 +49,7 @@ function findGit(): string {
   gitPath ??= (process.env.PATH ?? '')
     .split(delimiter)
     .filter(isAbsolute)
-    .map((dir) => join(dir, 'git.exe'))
+    .map((dir) => join(dir, GIT_PROGRAM))
     .find((path) => existsSync(path));
   if (!gitPath) throw refusal(409, 'git_missing');
   return gitPath;

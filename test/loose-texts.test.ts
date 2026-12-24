@@ -226,7 +226,13 @@ const PROGRAM_NAMES = {
 // Lo que se escribe en una terminal va igual en cualquier idioma.
 const SERVER_COMMANDS = {
   'src/server/agente.ts': ['  claude mcp remove salas', '  claude mcp add --transport http salas http://', '/mcp --header "Authorization: Bearer '],
-  'src/shared/adapters.ts': ['irm https://claude.ai/install.ps1 | iex', 'powershell -ExecutionPolicy ByPass -c "irm https://chatgpt.com/codex/install.ps1 | iex"', 'npm install -g @openai/codex'],
+  'src/shared/adapters.ts': [
+    'irm https://claude.ai/install.ps1 | iex',
+    'curl -fsSL https://claude.ai/install.sh | bash',
+    'powershell -ExecutionPolicy ByPass -c "irm https://chatgpt.com/codex/install.ps1 | iex"',
+    'curl -fsSL https://chatgpt.com/codex/install.sh | sh',
+    'npm install -g @openai/codex',
+  ],
 };
 // Patrones, direcciones, encabezados, etiquetas de idioma y marcas de un formato de archivo: no son frases.
 const NOT_PHRASES = {

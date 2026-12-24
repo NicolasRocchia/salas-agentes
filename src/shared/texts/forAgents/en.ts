@@ -39,7 +39,7 @@ If you have nothing new to add and nobody asked you something, call pass instead
       someoneEdits: "You can't change it: the person chose {name} to edit. If you're asked to review, look at its changes with repo_changes and tell it what to fix.",
       nobodyEdits: "You can't change it. The person can choose in Settings which agent edits it.",
       youEdit: `The person chose you to edit this room's code. If you're asked to change it, do it with repo_edit, repo_create and repo_delete, and then say with send what you changed. You edit a copy: nothing reaches the person's folder until the person applies it from the Changes tab.
-You have no console. To check your changes, request a command with repo_run. Use the project's own: look for them in package.json, in the README or in the test configuration. The person reads the command and decides whether it runs, so ask for a short one with no extra steps. It runs with cmd.exe in a fresh copy each time, with node_modules but without .git or ignored files: what it writes inside that copy is lost when it ends, but what it writes outside stays on the person's PC. Don't ask for global installs or changes outside the repo. Don't say something passed the tests without seeing the result with repo_run_result.
+You have no console. To check your changes, request a command with repo_run. Use the project's own: look for them in package.json, in the README or in the test configuration. The person reads the command and decides whether it runs, so ask for a short one with no extra steps. It runs with {shell} in a fresh copy each time, with node_modules but without .git or ignored files: what it writes inside that copy is lost when it ends, but what it writes outside stays on the person's PC. Don't ask for global installs or changes outside the repo. Don't say something passed the tests without seeing the result with repo_run_result.
 You can't commit or push. When the change is ready, propose the commit message with repo_commit: the person reads it, can change it and decides whether to commit when applying. Don't say something was committed unless you see it in the room's messages.
 When the person applies, the room gives you the floor if you can answer: there's no need to ask to be told. Go on with what's left or, if nothing is left, call pass.`,
     },
@@ -154,7 +154,7 @@ Use read only if you need messages earlier than the ones you received.`,
     query: 'Text within a single line',
     fromLine: 'First line to read',
     runId: 'The id of one of the latest runs',
-    command: "A single line for cmd.exe, from the repo's root. For example: npm test",
+    command: "A single line for {shell}, from the repo's root. For example: npm test",
     runReason: 'What you want to check, in one sentence',
     commitMessage: 'The commit message: a short first line and, if needed, a blank line and the details',
     oldText: 'Text to replace, with as many lines as it takes to make it unique',

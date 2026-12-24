@@ -84,8 +84,10 @@ function AdapterCard({ id, status }: { id: AdapterId; status: AdapterStatus }) {
 
 export function AdapterHelp({ id, status }: { id: AdapterId; status: AdapterStatus }) {
   const { agentSetup: t, errors } = useTexts();
-  const { install, npmInstall, guide }: AdapterInfo = ADAPTERS[id];
+  const { install, installMac, npmInstall, guide }: AdapterInfo = ADAPTERS[id];
   const { account, login } = t.programs[id];
+  const isMac = /mac/i.test(navigator.platform);
+  const command = isMac ? installMac : install;
   const missing = !status.ok && status.reason === 'missing';
 
   return (
@@ -96,10 +98,10 @@ export function AdapterHelp({ id, status }: { id: AdapterId; status: AdapterStat
       {missing && (
         <>
           <p className="muted">{account}</p>
-          <p>{t.install}</p>
+          <p>{isMac ? t.installMac : t.install}</p>
           <div className="install-command">
-            <code>{install}</code>
-            <CopyButton small text={install} label={t.copyCommand} />
+            <code>{command}</code>
+            <CopyButton small text={command} label={t.copyCommand} />
           </div>
           {npmInstall && <p className="muted">{t.withNode({ command: npmInstall })}</p>}
           <p>

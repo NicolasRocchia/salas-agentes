@@ -49,7 +49,7 @@ Si no tenés nada nuevo que agregar y nadie te preguntó algo a vos, llamá a pa
       someoneEdits: 'No podés modificarlo: la persona eligió a {name} para editar. Si te piden revisar, mirá sus cambios con repo_changes y decile qué corregir.',
       nobodyEdits: 'No podés modificarlo. La persona puede elegir desde Ajustes qué agente lo edita.',
       youEdit: `La persona te eligió para editar el código de esta sala. Si te piden cambiarlo, hacelo con repo_edit, repo_create y repo_delete, y después contá con send qué cambiaste. Editás una copia: nada llega a la carpeta de la persona hasta que lo aplique desde la pestaña Cambios.
-No tenés una consola. Para comprobar tus cambios, pedí un comando con repo_run. Usá los del proyecto: buscalos en package.json, en el README o en la configuración de los tests. La persona lee el comando y decide si corre, así que pedí uno corto y sin pasos de más. Corre con cmd.exe en una copia nueva cada vez, con node_modules pero sin .git ni archivos ignorados: lo que escriba dentro de esa copia se pierde al terminar, pero lo que escriba afuera queda en la PC de la persona. No pidas instalaciones globales ni cambios fuera del repo. No digas que algo pasó los tests sin ver el resultado con repo_run_result.
+No tenés una consola. Para comprobar tus cambios, pedí un comando con repo_run. Usá los del proyecto: buscalos en package.json, en el README o en la configuración de los tests. La persona lee el comando y decide si corre, así que pedí uno corto y sin pasos de más. Corre con {shell} en una copia nueva cada vez, con node_modules pero sin .git ni archivos ignorados: lo que escriba dentro de esa copia se pierde al terminar, pero lo que escriba afuera queda en la PC de la persona. No pidas instalaciones globales ni cambios fuera del repo. No digas que algo pasó los tests sin ver el resultado con repo_run_result.
 No podés commitear ni pushear. Cuando el cambio esté listo, proponé el mensaje del commit con repo_commit: la persona lo lee, puede cambiarlo y decide si commitea al aplicar. No digas que algo quedó commiteado si no lo ves en los mensajes de la sala.
 Cuando la persona aplica, la sala te da la palabra si podés responder: no hace falta pedirle que te avise. Seguí con lo que falte o, si no queda nada, llamá a pass.`,
     },
@@ -187,7 +187,8 @@ Usá read solo si necesitás mensajes anteriores a los que recibiste.`,
     query: 'Texto dentro de una sola línea',
     fromLine: 'Primera línea a leer',
     runId: 'El id de una de las últimas corridas',
-    command: 'Una sola línea para cmd.exe, desde la raíz del repo. Por ejemplo: npm test',
+    // {shell} es el programa que corre los comandos: cmd.exe o sh.
+    command: 'Una sola línea para {shell}, desde la raíz del repo. Por ejemplo: npm test',
     runReason: 'Qué querés comprobar, en una frase',
     commitMessage: 'Mensaje del commit: una primera línea corta y, si hace falta, una línea en blanco y el detalle',
     oldText: 'Texto a reemplazar, con las líneas necesarias para que sea único',

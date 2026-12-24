@@ -255,6 +255,7 @@ test('los hooks usan sus propios comandos de Git sin que la app les cambie los p
   writeFileSync(
     join(root, '.git', 'hooks', 'pre-commit'),
     '#!/bin/sh\ngit diff --cached --name-only -- "*.ts" > "$(git rev-parse --absolute-git-dir)/visto.txt"\n',
+    { mode: 0o755 },
   );
   await inTurn((turn) => edit(turn, 'a.ts', 'a', 'A'));
   assert.equal((await commit('fix: a')).status, 200);
@@ -312,6 +313,7 @@ test('si un hook rechaza el commit, los cambios quedan aplicados y el motivo va 
   writeFileSync(
     join(root, '.git', 'hooks', 'pre-commit'),
     '#!/bin/sh\necho "clave=[$SALAS_CLAVE_DE_PRUEBA]" > "$(git rev-parse --absolute-git-dir)/visto.txt"\necho "el lint no pasa"\nexit 1\n',
+    { mode: 0o755 },
   );
   const before = git('rev-parse', 'HEAD');
   await inTurn(async (turn) => {
