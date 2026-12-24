@@ -280,7 +280,11 @@ test('si la sala no deja entrar al vínculo, crear la mesa falla sin dejar nada 
   const externals = Array.from({ length: 10 }, (_, index) => local.agents.create(`Externo-${index}`).id);
   for (const id of externals) local.rooms.join(room.id, id);
 
-  assert.throws(() => metasalas.create(room.id), /agentes conectados por su cuenta/);
+  assert.throws(() => metasalas.create(room.id), {
+    statusCode: 409,
+    code: 'room_externals_full',
+    message: 'La sala ya tiene 10 agentes conectados por su cuenta. La persona puede quitar alguno.',
+  });
   assert.equal(metasalas.status(room.id), null);
   assert.equal(local.rooms.list().length, 1);
   local.rooms.leave(room.id, externals[0]!, 'human');

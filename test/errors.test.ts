@@ -194,6 +194,11 @@ test('cada error de Salas se escribe en el idioma de la pantalla, también en el
     'A message to the table can be up to 20000 characters.',
   );
   assert.equal(describeProblem(texts().errors, sent(refusal(404, 'room_missing').problem)), "That room doesn't exist.");
+  const onScreen = (problem: object) => describeProblem(texts().errors, sent(problem));
+  assert.equal(
+    onScreen(refusal(409, 'room_externals_full', { count: 10 }).problem),
+    'The room already has 10 agents connected on their own. The person can remove one.',
+  );
   setLanguage('prueba');
   assert.match(describeProblem(texts().errors, internal), /^⟦E.*⟧$/);
   assert.match(describeProblem(texts().errors, missing), /^⟦N[^]*\n- Plan \(un-id\)·*⟧$/);

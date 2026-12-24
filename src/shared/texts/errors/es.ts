@@ -10,6 +10,7 @@ export const errors = {
   room_name_shared: 'Hay varias salas con ese nombre: usá el id.\nSalas disponibles:{rooms}',
   room_missing: 'La sala no existe.',
   agent_not_in_room: 'Ese agente no está en la sala.',
+  room_externals_full: { other: 'La sala ya tiene {count} agentes conectados por su cuenta. La persona puede quitar alguno.' },
   turn_not_retryable: 'Ese turno no se puede reintentar.',
   agent_muted: '{name} está en silencio.',
   room_stopped: 'La sala está frenada. Escribí algo para que sigan.',

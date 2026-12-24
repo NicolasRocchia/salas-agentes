@@ -1870,7 +1870,7 @@ export class Rooms {
     }
     const externals = participants.filter(({ adapter }) => adapter === 'external').length;
     if (agent?.adapter === 'external' && externals >= MAX_EXTERNALS) {
-      throw new RequestError(409, `La sala ya tiene ${MAX_EXTERNALS} agentes conectados por su cuenta. La persona puede quitar alguno.`);
+      throw refusal(409, 'room_externals_full', { count: MAX_EXTERNALS });
     }
   }
 

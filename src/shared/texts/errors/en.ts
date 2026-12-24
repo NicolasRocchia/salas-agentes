@@ -10,6 +10,7 @@ export const errors: Shape<typeof original> = {
   room_name_shared: 'Several rooms have that name: use the ID.\nAvailable rooms:{rooms}',
   room_missing: "That room doesn't exist.",
   agent_not_in_room: "That agent isn't in this room.",
+  room_externals_full: { other: 'The room already has {count} agents connected on their own. The person can remove one.' },
   turn_not_retryable: "That turn can't be retried.",
   agent_muted: '{name} is muted.',
   room_stopped: 'The room is stopped. Write a message so the agents continue.',
