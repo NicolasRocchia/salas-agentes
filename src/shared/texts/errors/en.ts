@@ -43,6 +43,10 @@ export const errors: Shape<typeof original> = {
   metasala_no_stop: "A table can't be stopped, because only the person could resume it and they don't write there. Pause it instead.",
   metasala_rooms_removal: 'To remove a room from a table, use “Table”.',
   metasala_no_writing: "You can't write directly in a table. Talk to it from a room that's joined to it.",
+  not_in_metasala: "This room isn't joined to a table.",
+  raise_not_open: 'That proposal is no longer pending: it was sent or discarded.',
+  raise_empty: 'Write something to send to the table.',
+  raise_too_long: { other: 'A message to the table can be up to {count} characters.' },
   claude_code_logged_out: 'You need to sign in to Claude Code: open a terminal, run "claude" and use /login.',
   codex_logged_out: 'You need to sign in to Codex: open a terminal and run "codex login".',
 };

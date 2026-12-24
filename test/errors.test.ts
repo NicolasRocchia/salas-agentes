@@ -183,6 +183,16 @@ test('cada error de Salas se escribe en el idioma de la pantalla, también en el
     describeProblem(texts().errors, sent(refusal(409, 'blind_round_over', { name: 'Ana' }).problem)),
     'The blind round is over. Mention Ana so it answers seeing the other replies.',
   );
+  assert.equal(describeProblem(texts().errors, sent(refusal(409, 'not_in_metasala').problem)), "This room isn't joined to a table.");
+  assert.equal(
+    describeProblem(texts().errors, sent(refusal(409, 'raise_not_open').problem)),
+    'That proposal is no longer pending: it was sent or discarded.',
+  );
+  assert.equal(describeProblem(texts().errors, sent(refusal(400, 'raise_empty').problem)), 'Write something to send to the table.');
+  assert.equal(
+    describeProblem(texts().errors, sent(refusal(400, 'raise_too_long', { count: 20_000 }).problem)),
+    'A message to the table can be up to 20000 characters.',
+  );
   setLanguage('prueba');
   assert.match(describeProblem(texts().errors, internal), /^⟦E.*⟧$/);
   assert.match(describeProblem(texts().errors, missing), /^⟦N[^]*\n- Plan \(un-id\)·*⟧$/);

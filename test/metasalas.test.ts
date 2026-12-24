@@ -136,7 +136,10 @@ test('un código roto, uno vencido o una sala que ya pertenece a otra se rechaza
 
   assert.match((await ana.person('POST', `rooms/${ofAna.id}/metasala`)).message, /ya pertenece a una mesa/);
   assert.match((await ana.person('POST', `rooms/${ofAna.id}/metasala/invitations`, { name: 'Otra' })).message, /lo hace la sala que creó la mesa/);
-  assert.match((await raise(ana.person, (await newRoom(ana.person, 'Suelta')).id, 'nada')).message, /no pertenece a una mesa/);
+  const loose = (await newRoom(ana.person, 'Suelta')).id;
+  const [unsent, unleft] = [await raise(ana.person, loose, 'nada'), await ana.person('DELETE', `rooms/${loose}/metasala`)];
+  assert.deepEqual([unsent.http, unsent.code, unsent.message], [409, 'not_in_metasala', 'Esta sala no pertenece a una mesa.']);
+  assert.deepEqual([unleft.http, unleft.code, unleft.message], [404, 'not_in_metasala', 'Esta sala no pertenece a una mesa.']);
 });
 
 test('salir de la mesa corta el puente y deja la sala libre para otra', async (t) => {

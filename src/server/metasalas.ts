@@ -4,7 +4,7 @@ import type { MetasalaStatus } from '../shared/types.ts';
 import { MAX_NAME_CHARS, type Agents } from './agents.ts';
 import { Bridge, LocalUp, RemoteUp, UNREACHABLE } from './bridge.ts';
 import { HUMAN_ID } from './db.ts';
-import { RequestError } from './errors.ts';
+import { refusal, RequestError } from './errors.ts';
 import { MCP_PATH } from './mcp-route.ts';
 import type { Rooms } from './rooms.ts';
 import type { Outlet } from './tunnel.ts';
@@ -212,7 +212,7 @@ export class Metasalas {
 
   leave(roomId: string): void {
     const link = this.#link(roomId);
-    if (!link) throw new RequestError(404, 'Esta sala no pertenece a una mesa.');
+    if (!link) throw refusal(404, 'not_in_metasala');
     this.#drop(link);
     this.#undoEnter(roomId, link.linkId);
   }

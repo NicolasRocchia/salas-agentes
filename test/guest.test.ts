@@ -698,7 +698,10 @@ test('solo el vocero propone qué subir, y sube tal cual recién cuando la perso
   assert.equal((await local('read', { room: room.id, key, since: approved.seq - 1 })).events[0].edited, undefined);
   const back = await bridge('send', { room: room.id, body: 'SQLite: ya lo usamos.', voice: 'Equipo-Nico', own: true, direct: true, client_id: 'eco' });
   assert.equal(rooms.eventsSince(room.id, back.seq - 1)[0]!.direct, false);
-  assert.deepEqual([(await raise({ request: proposal.seq })).status, (await raise({ request: 9999 })).status], [409, 404]);
+  const [sentAlready, unknown] = [await raise({ request: proposal.seq }), await raise({ request: 9999 })];
+  assert.deepEqual([sentAlready.status, unknown.status], [409, 404]);
+  assert.deepEqual([sentAlready.code, unknown.code], ['raise_not_open', 'raise_not_open']);
+  assert.equal(sentAlready.message, 'Esa propuesta ya no está pendiente: se mandó o se descartó.');
   assert.deepEqual(rooms.find(room.id).raises, []);
 
   rooms.setSpokesperson(room.id, idOf('Externo'));
@@ -707,7 +710,14 @@ test('solo el vocero propone qué subir, y sube tal cual recién cuando la perso
   assert.equal(await person('DELETE', `raises/${declined!.seq}`), 200);
   assert.deepEqual(rooms.find(room.id).raises, []);
   assert.match(rooms.eventsSince(room.id, 0).at(-1)!.body!, /Descartaste la propuesta de Externo/);
-  assert.deepEqual([(await raise({ request: declined!.seq })).status, await person('DELETE', `raises/${declined!.seq}`)], [409, 404]);
+  assert.equal((await raise({ request: declined!.seq })).status, 409);
+  const gone = await fetch(`${origin}/api/rooms/${room.id}/raises/${declined!.seq}`, {
+    method: 'DELETE',
+    headers: { Origin: origin, 'Content-Type': 'application/json' },
+    body: '{}',
+  });
+  const { code: goneCode, message: goneMessage } = (await gone.json()) as Json;
+  assert.deepEqual([gone.status, goneCode, goneMessage], [404, 'raise_not_open', 'Esa propuesta ya no está pendiente: se mandó o se descartó.']);
   rooms.setMuted(room.id, agents.idByToken(key)!, true);
   assert.match((await local('mesa_propose', { room: room.id, key, text: 'y otra' })).error, /Estás en silencio en esta sala: no se propuso/);
   rooms.setMuted(room.id, agents.idByToken(key)!, false);
@@ -720,10 +730,12 @@ test('solo el vocero propone qué subir, y sube tal cual recién cuando la perso
 
   // La persona ajusta la propuesta antes de mandarla: sube su texto, cierra la propuesta y sigue sin contar como escrita por ella.
   const [toEdit] = rooms.find(room.id).raises;
-  assert.deepEqual(
-    [(await raise({ request: toEdit!.seq, body: '   ' })).status, (await raise({ request: toEdit!.seq, body: 'x'.repeat(20_001) })).status],
-    [400, 400],
-  );
+  const blank = await raise({ request: toEdit!.seq, body: '   ' });
+  assert.deepEqual([blank.status, blank.code, blank.message], [400, 'raise_empty', 'Escribí algo para mandar a la mesa.']);
+  assert.equal((await raise({ request: toEdit!.seq, body: 'x'.repeat(20_001) })).status, 400);
+  // El esquema de la ruta cuenta caracteres y el tope, unidades UTF-16: un texto de emojis pasa el primero y no el segundo.
+  const long = await raise({ request: toEdit!.seq, body: '😀'.repeat(10_001) });
+  assert.deepEqual([long.status, long.code, long.message], [400, 'raise_too_long', 'A la mesa van hasta 20000 caracteres por mensaje.']);
   assert.equal(rooms.find(room.id).raises.length, 2);
   await bridge('read', { room: room.id });
   const edited = await raise({ request: toEdit!.seq, body: '  Dos, con un ajuste.  ', clientId: 'editada' });

@@ -165,8 +165,6 @@ const SELECT_EVENT = `
 const FOR_AGENTS = `e.type NOT IN ('turn_start', 'turn_end', 'error', 'repo_edit', 'run_start')`;
 const NOT_CALLED = 'Nadie te convocó desde el último mensaje de la persona. Esperá a que te mencionen';
 const LIMIT_REACHED = 'Los agentes llegaron al tope de la ronda y la sala espera a la persona';
-const NO_METASALA = 'Esta sala no pertenece a una mesa.';
-const NO_OPEN_RAISE = 'Esa propuesta ya no está pendiente: se mandó o se descartó.';
 const NOT_SPOKESPERSON = 'No sos el vocero de esta sala: la persona no te eligió para proponer textos para la mesa. No se propuso.';
 const RAISE_REQUESTS_PER_ROUND = 3;
 export const MAX_RAISE_CHARS = 20_000;
@@ -1222,7 +1220,7 @@ export class Rooms {
 
   #requireLink({ participants, metasala }: Room): Participant {
     const link = participants.find(({ convenes }) => convenes);
-    if (!link || metasala) throw new RequestError(409, NO_METASALA);
+    if (!link || metasala) throw refusal(409, 'not_in_metasala');
     return link;
   }
 
@@ -1285,7 +1283,7 @@ export class Rooms {
   declineRaise(roomId: string, request: number): void {
     this.change(roomId, (room) => {
       const proposal = room.raises.find(({ seq }) => seq === request);
-      if (!proposal) throw new RequestError(404, NO_OPEN_RAISE);
+      if (!proposal) throw refusal(404, 'raise_not_open');
       const name = room.participants.find(({ id }) => id === proposal.agentId)?.name ?? 'un agente';
       return { type: 'raise_decline', author: HUMAN_ID, body: `Descartaste la propuesta de ${name} para la mesa.`, details: { request } };
     });
@@ -1327,12 +1325,12 @@ export class Rooms {
         const proposal = this.#db
           .prepare(`SELECT body FROM events WHERE room_id = ? AND seq = ? AND type = 'raise_request'`)
           .get(room.id, sent.request);
-        if (!proposal || !room.raises.some(({ seq }) => seq === sent.request)) throw new RequestError(proposal ? 409 : 404, NO_OPEN_RAISE);
+        if (!proposal || !room.raises.some(({ seq }) => seq === sent.request)) throw refusal(proposal ? 409 : 404, 'raise_not_open');
         edited = sent.body !== undefined && body !== proposal.body;
         if (sent.body === undefined) body = proposal.body as string;
       }
-      if (!/\S/.test(body)) throw new RequestError(400, 'Escribí algo para mandar a la mesa.');
-      if (body.length > MAX_RAISE_CHARS) throw new RequestError(400, `A la mesa van hasta ${MAX_RAISE_CHARS} caracteres por mensaje.`);
+      if (!/\S/.test(body)) throw refusal(400, 'raise_empty');
+      if (body.length > MAX_RAISE_CHARS) throw refusal(400, 'raise_too_long', { count: MAX_RAISE_CHARS });
       const event = this.#insertEvent({
         roomId: room.id,
         type: 'raise',
