@@ -117,7 +117,9 @@ test('detecta la versión instalada, una vieja y la falta del programa', async (
 
 test('toma los modelos visibles del catálogo y descarta lo que no entiende', () => {
   const entry = (slug: string, visibility = 'list') => ({ slug, display_name: slug.toUpperCase(), visibility });
-  const models = [entry('gpt-a'), entry('interno', 'hide'), entry('--config')];
-  assert.deepEqual(parseModels(JSON.stringify({ models })), { 'gpt-a': 'GPT-A' });
+  const models = [entry('gpt-a'), entry('interno', 'hide'), entry('--config'), entry('x'.repeat(80)), entry('y'.repeat(81))];
+  assert.deepEqual(parseModels(JSON.stringify({ models })), { 'gpt-a': 'GPT-A', ['x'.repeat(80)]: 'X'.repeat(80) });
+  const useless = [entry('interno', 'hide'), entry('--config'), entry('y'.repeat(81))];
+  assert.equal(parseModels(JSON.stringify({ models: useless })), null, 'un catálogo del que nada vale no reemplaza la lista fija');
   for (const output of ['', 'texto', '{}', '[]', 'null', '{"models":{}}']) assert.equal(parseModels(output), null, output);
 });

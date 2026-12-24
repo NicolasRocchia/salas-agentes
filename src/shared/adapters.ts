@@ -1,7 +1,6 @@
 export const MAX_MODEL_CHARS = 80;
 // Empieza con letra o número para que no se pueda leer como una opción del comando.
-export const MODEL_PATTERN = '^[A-Za-z0-9][A-Za-z0-9._:/\\[\\]-]*$';
-const MODEL_NAME = new RegExp(MODEL_PATTERN);
+const MODEL_NAME = /^[A-Za-z0-9][A-Za-z0-9._:\/\[\]-]*$/;
 export const isModelName = (model: string): boolean => model.length <= MAX_MODEL_CHARS && MODEL_NAME.test(model);
 
 export type ModelNote = 'lighter' | 'faster';

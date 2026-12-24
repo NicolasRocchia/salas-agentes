@@ -3,7 +3,7 @@ import { existsSync, globSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { promisify } from 'node:util';
-import { MODEL_PATTERN } from '../../shared/adapters.ts';
+import { isModelName } from '../../shared/adapters.ts';
 import { refusal } from '../errors.ts';
 import type { AdapterEvent, AgentAdapter, Detection, TurnRequest, TurnResult } from './adapter.ts';
 import {
@@ -75,7 +75,6 @@ export function findCodex(dirs: Iterable<string> = programDirs()): Program | nul
 
 const MODELS_TIMEOUT_MS = 10_000;
 const MAX_CATALOG_BYTES = 10_000_000;
-const VALID_MODEL = new RegExp(MODEL_PATTERN);
 
 // El comando es de depuración y puede cambiar: ante cualquier duda se usa la lista fija.
 export function parseModels(output: string): Record<string, string> | null {
@@ -84,7 +83,7 @@ export function parseModels(output: string): Record<string, string> | null {
     const entries: unknown = Array.isArray(catalog) ? catalog : catalog?.models;
     if (!Array.isArray(entries)) return null;
     const visible = entries.filter(
-      (entry) => entry?.visibility === 'list' && typeof entry.slug === 'string' && VALID_MODEL.test(entry.slug),
+      (entry) => entry?.visibility === 'list' && typeof entry.slug === 'string' && isModelName(entry.slug),
     );
     const models = visible.map(({ slug, display_name: label }) => [slug, typeof label === 'string' && label ? label : slug]);
     return models.length > 0 ? Object.fromEntries(models) : null;
