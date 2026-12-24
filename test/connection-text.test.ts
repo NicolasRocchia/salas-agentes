@@ -1,53 +1,159 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import type { AdapterId } from '../src/shared/adapters.ts';
+import type { ProgramConnection } from '../src/shared/connections.ts';
+import { setLanguage, texts, type Language } from '../src/shared/texts/index.ts';
 import { canShorten, canWaitLonger, commandFor, describeConnection, describeDifference } from '../src/web/connectionText.ts';
 import { invitationText } from '../src/web/invitationText.ts';
 
 const target = { name: 'salas', url: 'http://127.0.0.1:4310/mcp' };
 const conflict = { state: 'different', unknownFields: 0, seen: 'x'.repeat(64) } as const;
+const LOCAL = 'http://127.0.0.1:4310';
 
-test('cada estado de la conexión tiene su texto, y configurado nunca se confunde con que entró', () => {
-  assert.equal(describeConnection('codex', null, target), 'Comprobando…');
-  assert.equal(describeConnection('codex', { state: 'missing-program' }, target), 'Falta instalar Codex en esta PC.');
-  assert.match(describeConnection('claude-code', { state: 'absent' }, target), /Falta conectar Claude Code a Salas/);
-  assert.equal(describeConnection('claude-code', { state: 'same' }, target), '✓ Claude Code está configurado para usar Salas.');
-  assert.match(describeConnection('claude-code', { state: 'same' }, target, 'connect'), /^✓ Claude Code quedó conectado\. Pegá la invitación/);
-  assert.match(describeConnection('claude-code', { state: 'same' }, target, 'update'), /^✓ Claude Code quedó actualizado\. Elegilo en «¿Dónde la vas a pegar\?» y pegá la invitación en un chat nuevo\.$/);
-  assert.equal(describeConnection('claude-code', { state: 'outdated' }, target), describeConnection('claude-code', { state: 'same' }, target));
-  assert.match(describeConnection('codex', { ...conflict, difference: 'server', address: 'https://x.com', fields: [] }, target), /llamada "salas", pero es distinta/);
-  assert.equal(describeConnection('codex', { state: 'unreadable' }, target), 'No pude revisar la configuración de Codex.');
-  for (const state of ['absent', 'same', 'unreadable', 'missing-program'] as const) {
-    assert.doesNotMatch(describeConnection('codex', { state }, target), /Entró/);
+type Said = Record<Exclude<Language, 'prueba'>, string>;
+type Done = 'connect' | 'update' | undefined;
+
+const CONNECTED: Said = {
+  es: '✓ Claude Code quedó conectado. Pegá la invitación en tu chat. Si todavía no ve a Salas, abrí uno nuevo y pegala ahí.',
+  en: "✓ Claude Code is now connected. Paste the invitation into your chat. If it still can't see Salas, open a new one and paste it there.",
+};
+const UPDATED: Said = {
+  es: '✓ Claude Code quedó actualizado. Elegilo en «¿Dónde la vas a pegar?» y pegá la invitación en un chat nuevo.',
+  en: "✓ Claude Code's connection is now updated. Choose it under “Where will you paste it?” and paste the invitation into a new chat.",
+};
+const CONFIGURED: Said = { es: '✓ Claude Code está configurado para usar Salas.', en: '✓ Claude Code is set up to use Salas.' };
+const ABSENT: Said = { es: 'Falta conectar Codex a Salas. Se hace una sola vez.', en: 'Codex still needs to be connected to Salas. You only need to do it once.' };
+
+const STATES: [AdapterId, ProgramConnection | null, Done, Said][] = [
+  ['codex', null, undefined, { es: 'Comprobando…', en: 'Checking…' }],
+  ['codex', null, 'connect', { es: 'Comprobando…', en: 'Checking…' }],
+  ['codex', { state: 'missing-program' }, undefined, { es: 'Falta instalar Codex en esta PC.', en: "Codex isn't installed on this PC." }],
+  ['claude-code', { state: 'missing-program' }, 'update', { es: 'Falta instalar Claude Code en esta PC.', en: "Claude Code isn't installed on this PC." }],
+  ['codex', { state: 'absent' }, undefined, ABSENT],
+  ['codex', { state: 'absent' }, 'connect', ABSENT],
+  ['claude-code', { state: 'same' }, undefined, CONFIGURED],
+  ['claude-code', { state: 'outdated' }, undefined, CONFIGURED],
+  ['claude-code', { state: 'same' }, 'connect', CONNECTED],
+  ['claude-code', { state: 'outdated' }, 'connect', CONNECTED],
+  ['claude-code', { state: 'same' }, 'update', UPDATED],
+  ['claude-code', { state: 'outdated' }, 'update', UPDATED],
+  ['codex', { state: 'same' }, 'connect', { es: CONNECTED.es.replace('Claude Code', 'Codex'), en: CONNECTED.en.replace('Claude Code', 'Codex') }],
+  [
+    'codex',
+    { ...conflict, difference: 'server', address: 'https://x.com', fields: [] },
+    'connect',
+    { es: 'Codex ya tiene una conexión llamada "salas", pero es distinta.', en: 'Codex already has a connection named "salas", but it is a different one.' },
+  ],
+  ['codex', { state: 'unreadable' }, 'update', { es: 'No pude revisar la configuración de Codex.', en: "Salas couldn't check Codex's configuration." }],
+];
+
+test('cada estado de la conexión tiene su texto en el idioma de la pantalla, y configurado nunca se confunde con que entró', (t) => {
+  t.after(() => setLanguage('es'));
+  for (const language of ['es', 'en', 'es'] as const) {
+    setLanguage(language);
+    for (const [adapter, connection, done, said] of STATES) {
+      const told = describeConnection(texts(), adapter, connection, target, done);
+      assert.equal(told, said[language], `${language} ${adapter} ${connection?.state} ${done}`);
+      assert.doesNotMatch(told, /Entró|joined/);
+    }
+    const where = texts().connectChat.where;
+    assert.ok(UPDATED[language].includes(language === 'es' ? `«${where}»` : `“${where}”`));
+    assert.equal(describeConnection(texts(), 'codex', { state: 'same' }, { name: 'otra', url: target.url }), CONFIGURED[language].replace('Claude Code', 'Codex'));
   }
 });
 
-test('la diferencia se explica sin valores', () => {
-  assert.deepEqual(describeDifference({ ...conflict, difference: 'server', address: 'https://x.com', fields: [] }), ['Servidor: https://x.com']);
-  assert.deepEqual(describeDifference({ ...conflict, difference: 'address', address: 'http://127.0.0.1:4310', fields: [] }), [
-    'Servidor: http://127.0.0.1:4310',
-    'Apunta al mismo servidor, pero la dirección completa es distinta.',
-  ]);
-  assert.deepEqual(describeDifference({ ...conflict, difference: 'fields', address: 'http://127.0.0.1:4310', fields: ['headers', 'env'] }), [
-    'Servidor: http://127.0.0.1:4310',
-    'La dirección es la misma, pero tiene otros datos.',
-    'También tiene: headers y env.',
-  ]);
-  assert.deepEqual(describeDifference({ ...conflict, difference: 'no_address', address: null, fields: ['type', 'command'] }), [
-    'No usa una dirección: abre un programa.',
-    'También tiene: type y command.',
-  ]);
-  assert.deepEqual(describeDifference({ ...conflict, difference: 'unknown', address: null, fields: [] }), ['No pude reconocer a dónde apunta.']);
-  assert.equal(describeDifference({ ...conflict, difference: 'fields', address: null, fields: ['env'], unknownFields: 2 }).at(-1), 'También tiene: env y 2 campos que Salas no conoce.');
-  assert.equal(describeDifference({ ...conflict, difference: 'fields', address: null, fields: [], unknownFields: 1 }).at(-1), 'Tiene 1 campo que Salas no conoce.');
+type Difference = Parameters<typeof describeDifference>[1];
+
+const DIFFERENCES: [Difference, string[], string[]][] = [
+  [{ ...conflict, difference: 'server', address: 'https://x.com', fields: [] }, ['Servidor: https://x.com'], ['Server: https://x.com']],
+  [
+    { ...conflict, difference: 'address', address: LOCAL, fields: [] },
+    [`Servidor: ${LOCAL}`, 'Apunta al mismo servidor, pero la dirección completa es distinta.'],
+    [`Server: ${LOCAL}`, 'It points to the same server, but the full address is different.'],
+  ],
+  [
+    { ...conflict, difference: 'fields', address: LOCAL, fields: ['headers', 'env'] },
+    [`Servidor: ${LOCAL}`, 'La dirección es la misma, pero tiene otros datos.', 'También tiene: headers y env.'],
+    [`Server: ${LOCAL}`, 'The address is the same, but it has other settings.', 'It also has: headers and env.'],
+  ],
+  [
+    { ...conflict, difference: 'no_address', address: null, fields: ['type', 'command'] },
+    ['No usa una dirección: abre un programa.', 'También tiene: type y command.'],
+    ["It doesn't use an address: it runs a program.", 'It also has: type and command.'],
+  ],
+  [{ ...conflict, difference: 'unknown', address: null, fields: [] }, ['No pude reconocer a dónde apunta.'], ["Salas couldn't tell where it points."]],
+  [
+    { ...conflict, difference: 'server', address: 'https://x.com', fields: ['env'] },
+    ['Servidor: https://x.com', 'También tiene: env.'],
+    ['Server: https://x.com', 'It also has: env.'],
+  ],
+  [
+    { ...conflict, difference: 'fields', address: LOCAL, fields: ['env'], unknownFields: 2 },
+    [`Servidor: ${LOCAL}`, 'La dirección es la misma, pero tiene otros datos.', 'También tiene: env y 2 campos que Salas no conoce.'],
+    [`Server: ${LOCAL}`, 'The address is the same, but it has other settings.', "It also has: env and 2 fields that Salas doesn't recognize."],
+  ],
+  [
+    { ...conflict, difference: 'address', address: LOCAL, fields: ['headers', 'env'], unknownFields: 1 },
+    [`Servidor: ${LOCAL}`, 'Apunta al mismo servidor, pero la dirección completa es distinta.', 'También tiene: headers, env y 1 campo que Salas no conoce.'],
+    [`Server: ${LOCAL}`, 'It points to the same server, but the full address is different.', "It also has: headers, env, and 1 field that Salas doesn't recognize."],
+  ],
+  [
+    { ...conflict, difference: 'fields', address: LOCAL, fields: ['headers', 'env', 'timeout'] },
+    [`Servidor: ${LOCAL}`, 'La dirección es la misma, pero tiene otros datos.', 'También tiene: headers, env y timeout.'],
+    [`Server: ${LOCAL}`, 'The address is the same, but it has other settings.', 'It also has: headers, env, and timeout.'],
+  ],
+  [
+    { ...conflict, difference: 'no_address', address: null, fields: ['type', 'command', 'args', 'env'] },
+    ['No usa una dirección: abre un programa.', 'También tiene: type, command, args y env.'],
+    ["It doesn't use an address: it runs a program.", 'It also has: type, command, args, and env.'],
+  ],
+  [
+    { ...conflict, difference: 'fields', address: LOCAL, fields: ['headers', 'env', 'timeout'], unknownFields: 1 },
+    [`Servidor: ${LOCAL}`, 'La dirección es la misma, pero tiene otros datos.', 'También tiene: headers, env, timeout y 1 campo que Salas no conoce.'],
+    [`Server: ${LOCAL}`, 'The address is the same, but it has other settings.', "It also has: headers, env, timeout, and 1 field that Salas doesn't recognize."],
+  ],
+  [
+    { ...conflict, difference: 'no_address', address: null, fields: ['type', 'command', 'args', 'env'], unknownFields: 2 },
+    ['No usa una dirección: abre un programa.', 'También tiene: type, command, args, env y 2 campos que Salas no conoce.'],
+    ["It doesn't use an address: it runs a program.", "It also has: type, command, args, env, and 2 fields that Salas doesn't recognize."],
+  ],
+  [
+    { ...conflict, difference: 'unknown', address: null, fields: [], unknownFields: 1 },
+    ['No pude reconocer a dónde apunta.', 'Tiene 1 campo que Salas no conoce.'],
+    ["Salas couldn't tell where it points.", "It has 1 field that Salas doesn't recognize."],
+  ],
+  [
+    { ...conflict, difference: 'no_address', address: null, fields: [], unknownFields: 3 },
+    ['No usa una dirección: abre un programa.', 'Tiene 3 campos que Salas no conoce.'],
+    ["It doesn't use an address: it runs a program.", "It has 3 fields that Salas doesn't recognize."],
+  ],
+];
+
+test('la diferencia se explica sin valores, en el idioma de la pantalla', (t) => {
+  t.after(() => setLanguage('es'));
+  for (const language of ['es', 'en', 'es'] as const) {
+    setLanguage(language);
+    for (const [difference, spanish, english] of DIFFERENCES) {
+      assert.deepEqual(describeDifference(texts().programConnections.difference, difference), language === 'es' ? spanish : english);
+    }
+  }
+  const said = texts().programConnections.difference;
+  assert.equal(describeDifference(said, { ...conflict, difference: 'fields', address: null, fields: ['env'], unknownFields: 2 }).at(-1), 'También tiene: env y 2 campos que Salas no conoce.');
+  assert.equal(describeDifference(said, { ...conflict, difference: 'fields', address: null, fields: [], unknownFields: 1 }).at(-1), 'Tiene 1 campo que Salas no conoce.');
 });
 
-test('los comandos usan el nombre y la dirección de esta instalación', () => {
+test('los comandos usan el nombre y la dirección de esta instalación, y no cambian con el idioma', (t) => {
+  t.after(() => setLanguage('es'));
   const other = { name: 'salas_prueba', url: 'http://127.0.0.1:4320/mcp' };
-  assert.equal(commandFor('claude-code', 'add', other), 'claude mcp add --scope user --transport http salas_prueba http://127.0.0.1:4320/mcp');
-  assert.equal(commandFor('claude-code', 'remove', other), 'claude mcp remove --scope user salas_prueba');
-  assert.equal(commandFor('codex', 'add', other), 'codex mcp add salas_prueba --url http://127.0.0.1:4320/mcp');
-  assert.equal(commandFor('codex', 'remove', other), 'codex mcp remove salas_prueba');
-  assert.equal(commandFor('codex', 'get', other), 'codex mcp get salas_prueba');
+  for (const language of ['es', 'en'] as const) {
+    setLanguage(language);
+    assert.equal(commandFor('claude-code', 'add', other), 'claude mcp add --scope user --transport http salas_prueba http://127.0.0.1:4320/mcp');
+    assert.equal(commandFor('claude-code', 'remove', other), 'claude mcp remove --scope user salas_prueba');
+    assert.equal(commandFor('claude-code', 'get', other), 'claude mcp get salas_prueba');
+    assert.equal(commandFor('codex', 'add', other), 'codex mcp add salas_prueba --url http://127.0.0.1:4320/mcp');
+    assert.equal(commandFor('codex', 'remove', other), 'codex mcp remove salas_prueba');
+    assert.equal(commandFor('codex', 'get', other), 'codex mcp get salas_prueba');
+  }
 });
 
 test('la invitación corta solo vale con la conexión comprobada', () => {

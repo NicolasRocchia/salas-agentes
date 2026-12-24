@@ -488,6 +488,96 @@ export const es = {
       remove: 'Si nada de eso alcanza, quitalo de la sala y creá otra invitación.',
     },
   },
+  // La tarjeta de cada programa: dice si está conectado a Salas y deja conectarlo. {program} es su nombre, como Claude Code.
+  programConnections: {
+    // El nombre de la tarjeta para un lector de pantalla.
+    card: 'Conexión de {program}',
+    working: {
+      connect: 'Conectando…',
+      update: 'Actualizando la conexión…',
+      remove: 'Quitando la conexión…',
+    },
+    checking: 'Comprobando…',
+    queryFailed: 'No pude consultar la conexión de {program}.',
+    state: {
+      missingProgram: 'Falta instalar {program} en esta PC.',
+      absent: 'Falta conectar {program} a Salas. Se hace una sola vez.',
+      connected: '✓ {program} quedó conectado. Pegá la invitación en tu chat. Si todavía no ve a Salas, abrí uno nuevo y pegala ahí.',
+      // {where} es lo de connectChat.where, el rótulo de la lista donde se elige el programa. Va entero, con sus signos: las comillas las pone esta frase.
+      updated: '✓ {program} quedó actualizado. Elegilo en «{where}» y pegá la invitación en un chat nuevo.',
+      configured: '✓ {program} está configurado para usar Salas.',
+      // {name} es el nombre de la conexión en la configuración del programa. No se traduce.
+      different: '{program} ya tiene una conexión llamada "{name}", pero es distinta.',
+      unreadable: 'No pude revisar la configuración de {program}.',
+    },
+    // Lo que se cierra y se vuelve a abrir es Salas.
+    slow: 'Está tardando más de lo normal. Puede que {program} no responda. Podés seguir usando Salas; si no termina en unos minutos, cerrala y volvé a abrirla.',
+    // {reason} es una frase entera, con su punto.
+    connectFailed: 'No se pudo conectar: {reason}',
+    retry: 'Volver a intentar',
+    recheck: 'Ya lo hice, comprobar',
+    connect: 'Conectar {program}',
+    connectHelp: 'Agrega a Salas en la configuración de {program} de tu usuario. Vale para todos tus proyectos.',
+    details: 'Ver detalles',
+    // {address} es la dirección de Salas en esta PC.
+    address: 'Dirección: {address}',
+    // El rótulo de cada comando que se muestra para copiar.
+    commands: {
+      manual: 'Para conectarlo a mano, con la espera corta',
+      same: 'Hace lo mismo que este comando',
+      undo: 'Para deshacerlo',
+      get: 'Ver la conexión',
+      add: 'Agregar la conexión',
+      // Estos dos se corren en ese orden.
+      removePrevious: '1. Quitar la anterior',
+      addOurs: '2. Agregar la de Salas',
+      copy: 'Copiar',
+      // Lo que dice ese botón al pasarle el puntero. {label} es el rótulo de su comando.
+      copyTitle: 'Copiar: {label}',
+    },
+    claudeBackup: 'Claude Code guarda una copia de su configuración cada vez que se cambia.',
+    otherConfig: 'Si tu chat no ve a Salas, puede que ese proyecto use otra configuración.',
+    updateHelp:
+      'Si tu chat gasta uso mientras escucha, como en las versiones viejas de Claude Code, actualizá la conexión: va a esperar de a 4 minutos, en lugar de 50 segundos. Vale para los chats que abras después.',
+    update: 'Actualizar conexión',
+    remove: 'Quitar la conexión',
+    seeDifference: 'Ver diferencia',
+    byHand: 'Cómo revisarla a mano',
+    byHandFirst: 'Abrí PowerShell y mirá primero si ya hay una conexión con ese nombre:',
+    addIfMissing: 'Si no existe, este comando la agrega.',
+    // Con Codex, cuyo comando pisa la conexión que ya esté.
+    addOrReplace: 'Si no existe, este comando la agrega. Si existe, la reemplaza sin avisar y la anterior se pierde.',
+    // Fuera de la app no hay botones: solo los comandos.
+    commandsOnly: 'Para conectar con un botón, usá la app de Salas. Desde acá podés copiar el comando.',
+    codexReplaces: 'Si Codex ya tiene una conexión llamada "{name}", este comando la reemplaza sin avisar.',
+    removeDialog: {
+      title: '¿Quitar la conexión de {program}?',
+      text: 'Los chats nuevos de {program} no van a ver a Salas. Los que ya entraron a una sala no salen de ella. Los agentes que maneja Salas siguen funcionando.',
+    },
+    // Cuando el programa ya tiene una conexión con el nombre que usa Salas, pero a otro lado o con otros datos.
+    conflict: {
+      title: 'Ya hay otra conexión llamada "{name}"',
+      yours: 'La que tenés',
+      ours: 'La de Salas',
+      lostIfReplaced: 'Si la reemplazás, la conexión anterior se borra y Salas no guarda una copia.',
+      lostIfRemoved: 'Si la quitás, la conexión anterior se borra y Salas no guarda una copia.',
+      replace: 'Reemplazar',
+      keep: 'Dejar como está',
+      byHand: 'Salas no la reemplaza. Para hacerlo a mano, corré estos dos comandos en PowerShell, en este orden:',
+    },
+    // En qué se diferencia la conexión que ya tiene. Cada frase va en su renglón. De esa conexión solo se muestran el servidor y los nombres de algunos datos, nunca sus valores.
+    difference: {
+      server: 'Servidor: {address}',
+      address: 'Apunta al mismo servidor, pero la dirección completa es distinta.',
+      fields: 'La dirección es la misma, pero tiene otros datos.',
+      noAddress: 'No usa una dirección: abre un programa.',
+      unknown: 'No pude reconocer a dónde apunta.',
+      // {fields} son los nombres de esos datos, como figuran en la configuración. Al final de la lista puede ir lo de unknownFields.
+      alsoHas: { other: 'También tiene: {fields}.' },
+      unknownFields: { one: '{count} campo que Salas no conoce', other: '{count} campos que Salas no conoce' },
+      onlyUnknown: { one: 'Tiene {count} campo que Salas no conoce.', other: 'Tiene {count} campos que Salas no conoce.' },
+    },
+  },
   chat: {
     // En el botón que baja al final de la charla. Si además pasa algo, le sigue lo de status que lo cuenta, después de un punto.
     newMessages: 'Mensajes nuevos',

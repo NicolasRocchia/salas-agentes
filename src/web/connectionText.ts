@@ -1,6 +1,6 @@
 import { ADAPTERS, type AdapterId } from '../shared/adapters.ts';
 import type { Connection, ProgramConnection } from '../shared/connections.ts';
-import { displayFormats } from '../shared/formats.ts';
+import type { Texts } from '../shared/texts/index.ts';
 
 export interface Target {
   name: string;
@@ -22,39 +22,41 @@ const COMMANDS: Record<AdapterId, { add: (target: Target) => string; remove: (ta
 
 export const commandFor = (adapter: AdapterId, action: 'add' | 'remove' | 'get', target: Target) => COMMANDS[adapter][action](target);
 
-export function describeConnection(adapter: AdapterId, connection: ProgramConnection | null, { name }: Target, justDone?: 'connect' | 'update'): string {
-  const { label } = ADAPTERS[adapter];
+export function describeConnection(t: Texts, adapter: AdapterId, connection: ProgramConnection | null, { name }: Target, justDone?: 'connect' | 'update'): string {
+  const { checking, state } = t.programConnections;
+  const program = ADAPTERS[adapter].label;
   switch (connection?.state) {
     case undefined:
-      return 'Comprobando…';
+      return checking;
     case 'missing-program':
-      return `Falta instalar ${label} en esta PC.`;
+      return state.missingProgram({ program });
     case 'absent':
-      return `Falta conectar ${label} a Salas. Se hace una sola vez.`;
+      return state.absent({ program });
     case 'same':
     case 'outdated':
-      if (justDone === 'connect') return `✓ ${label} quedó conectado. Pegá la invitación en tu chat. Si todavía no ve a Salas, abrí uno nuevo y pegala ahí.`;
-      if (justDone === 'update') return `✓ ${label} quedó actualizado. Elegilo en «¿Dónde la vas a pegar?» y pegá la invitación en un chat nuevo.`;
-      return `✓ ${label} está configurado para usar Salas.`;
+      if (justDone === 'connect') return state.connected({ program });
+      if (justDone === 'update') return state.updated({ program, where: t.connectChat.where });
+      return state.configured({ program });
     case 'different':
-      return `${label} ya tiene una conexión llamada "${name}", pero es distinta.`;
+      return state.different({ program, name });
     case 'unreadable':
-      return `No pude revisar la configuración de ${label}.`;
+      return state.unreadable({ program });
   }
 }
 
 type Conflict = Extract<Connection, { state: 'different' }>;
 
-export function describeDifference({ difference, address, fields, unknownFields }: Conflict): string[] {
+export function describeDifference(t: Texts['programConnections']['difference'], { difference, address, fields, unknownFields }: Conflict): string[] {
   const lines: string[] = [];
-  if (difference === 'server') lines.push(`Servidor: ${address}`);
-  if (difference === 'address') lines.push(`Servidor: ${address}`, 'Apunta al mismo servidor, pero la dirección completa es distinta.');
-  if (difference === 'fields') lines.push(`Servidor: ${address}`, 'La dirección es la misma, pero tiene otros datos.');
-  if (difference === 'no_address') lines.push('No usa una dirección: abre un programa.');
-  if (difference === 'unknown') lines.push('No pude reconocer a dónde apunta.');
-  const others = `${unknownFields} ${unknownFields === 1 ? 'campo' : 'campos'} que Salas no conoce`;
-  if (fields.length > 0) lines.push(`También tiene: ${displayFormats().list(unknownFields > 0 ? [...fields, others] : fields)}.`);
-  else if (unknownFields > 0) lines.push(`Tiene ${others}.`);
+  const server = t.server({ address: String(address) });
+  if (difference === 'server') lines.push(server);
+  if (difference === 'address') lines.push(server, t.address);
+  if (difference === 'fields') lines.push(server, t.fields);
+  if (difference === 'no_address') lines.push(t.noAddress);
+  if (difference === 'unknown') lines.push(t.unknown);
+  const listed = unknownFields > 0 ? [...fields, t.unknownFields({ count: unknownFields })] : fields;
+  if (fields.length > 0) lines.push(t.alsoHas({ count: listed.length, fields: listed }));
+  else if (unknownFields > 0) lines.push(t.onlyUnknown({ count: unknownFields }));
   return lines;
 }
 

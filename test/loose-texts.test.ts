@@ -125,6 +125,7 @@ const MOVED = [
   'src/web/ConnectChat.tsx',
   'src/web/InvitationState.tsx',
   'src/web/invitation.ts',
+  'src/web/ProgramConnections.tsx',
 ];
 // Lo que la app escribe por la persona espera la decisión de si sigue al idioma de la pantalla: el nombre que se le propone a la primera sala, el saludo al primer agente, los roles de ejemplo y lo que se le pide a quien recién entró.
 const WRITTEN_FOR_YOU = {
@@ -136,9 +137,21 @@ const WRITTEN_FOR_YOU = {
     'Revisá lo que proponen los demás: buscá errores, supuestos falsos y casos que falten. Si algo está bien, decilo sin inventar objeciones.',
   ],
 };
+// Lo que se escribe en una terminal va igual en cualquier idioma.
+const COMMANDS = {
+  'src/web/connectionText.ts': [
+    'claude mcp add --scope user --transport http ',
+    'claude mcp remove --scope user ',
+    'claude mcp get ',
+    'codex mcp add ',
+    ' --url ',
+    'codex mcp remove ',
+    'codex mcp get ',
+  ],
+};
 const read = (path: string) => readFileSync(join(import.meta.dirname, '..', path), 'utf8');
 
 test('en los archivos que ya pasaron al catálogo no queda texto suelto', () => {
   assert.deepEqual(Object.fromEntries(MOVED.map((path) => [path, looseTexts(path, read(path))])), Object.fromEntries(MOVED.map((path) => [path, []])));
-  for (const [path, texts] of Object.entries(WRITTEN_FOR_YOU)) assert.deepEqual(looseTexts(path, read(path)), texts, path);
+  for (const [path, texts] of Object.entries({ ...WRITTEN_FOR_YOU, ...COMMANDS })) assert.deepEqual(looseTexts(path, read(path)), texts, path);
 });
