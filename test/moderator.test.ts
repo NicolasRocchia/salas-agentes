@@ -699,17 +699,22 @@ test('reintentar repite solo el turno fallido, una vez, con lo que había quedad
 });
 
 test('no se reintenta con la sala detenida ni a un agente en silencio, y en pausa espera', async (t) => {
-  const { rooms, room, moderator, adapter, addAgent, say, events, ended } = await setUp(t);
+  const { app, host, origin, rooms, room, moderator, adapter, addAgent, say, events, ended } = await setUp(t);
   const ana = addAgent('Ana');
+  const refused = async (turnId: string) => {
+    const response = await app.inject({ method: 'POST', url: `/api/rooms/${room.id}/turns/${turnId}/retry`, headers: { host, origin }, payload: {} });
+    return [response.statusCode, response.json()];
+  };
   adapter.scripts.push(async () => ({ ok: false, error: 'sin conexión', exitCode: 1 }));
   say('@Ana hola');
   await ended(1);
   const { id } = events('error')[0]!.turn!;
+  assert.deepEqual(await refused('otro'), [404, { message: 'Ese turno no se puede reintentar.', code: 'turn_not_retryable' }]);
   moderator.stop(room.id);
-  assert.throws(() => rooms.retryTurn(room.id, id), /frenada/);
+  assert.deepEqual(await refused(id), [409, { message: 'La sala está frenada. Escribí algo para que sigan.', code: 'room_stopped' }]);
   say('sigan');
   moderator.setMuted(room.id, ana, true);
-  assert.throws(() => rooms.retryTurn(room.id, id), /en silencio/);
+  assert.deepEqual(await refused(id), [409, { message: 'Ana está en silencio.', code: 'agent_muted', values: { name: 'Ana' } }]);
   moderator.setMuted(room.id, ana, false);
   rooms.setPaused(room.id, true);
   rooms.retryTurn(room.id, id);
@@ -718,6 +723,24 @@ test('no se reintenta con la sala detenida ni a un agente en silencio, y en paus
   assert.deepEqual(rooms.find(room.id).queue, [ana]);
   moderator.resume(room.id);
   await ended(2);
+});
+
+test('con la sala en el tope, un turno fallido no se reintenta', async (t) => {
+  const { app, host, origin, room, adapter, addAgent, say, events, ended, status, setRule } = await setUp(t);
+  for (const name of ['Ana', 'Beto', 'Carla']) addAgent(name);
+  setRule('maxAgentMessagesPerRound', 1);
+  adapter.scripts.push(async () => ({ ok: false, error: 'sin conexión', exitCode: 1 }));
+  say('@Ana hola');
+  await ended(1);
+  say('@Beto y @Carla opinen');
+  await until(() => status() === 'limit');
+  const url = `/api/rooms/${room.id}/turns/${events('error')[0]!.turn!.id}/retry`;
+  const response = await app.inject({ method: 'POST', url, headers: { host, origin }, payload: {} });
+  assert.deepEqual(
+    [response.statusCode, response.json()],
+    [409, { message: 'La sala llegó al tope. Escribí algo, o subí o quitá el tope en las reglas.', code: 'room_at_limit' }],
+  );
+  assert.equal(events('retry').length, 0);
 });
 
 test('la comprobación de un agente no pregunta de más', async (t) => {

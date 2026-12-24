@@ -997,18 +997,14 @@ export class Rooms {
         )
         .get(roomId, turnId) as { seq: number; agentId: string; blind: number | null } | undefined;
       const agent = room.participants.find(({ id }) => id === failed?.agentId);
-      if (!failed || !agent) throw new RequestError(404, 'Ese turno no se puede reintentar.');
+      if (!failed || !agent) throw refusal(404, 'turn_not_retryable');
       if (room.queue.includes(agent.id) || this.#startedAfter(roomId, agent.id, failed.seq)) return null;
-      if (agent.muted) throw new RequestError(409, `${agent.name} está en silencio.`);
-      if (room.status === 'stopped') throw new RequestError(409, 'La sala está frenada. Escribí algo para que sigan.');
-      if (room.status === 'limit') {
-        throw new RequestError(409, 'La sala llegó al tope. Escribí algo, o subí o quitá el tope en las reglas.');
-      }
+      if (agent.muted) throw refusal(409, 'agent_muted', { name: agent.name });
+      if (room.status === 'stopped') throw refusal(409, 'room_stopped');
+      if (room.status === 'limit') throw refusal(409, 'room_at_limit');
       if (failed.blind) {
         const round = this.#blindRounds.get(roomId);
-        if (round?.agents.get(agent.id) !== 'failed') {
-          throw new RequestError(409, `La ronda a ciegas ya terminó. Mencioná a ${agent.name} para que responda viendo las demás respuestas.`);
-        }
+        if (round?.agents.get(agent.id) !== 'failed') throw refusal(409, 'blind_round_over', { name: agent.name });
         convene = () => void round.agents.set(agent.id, 'pending');
       }
       return {

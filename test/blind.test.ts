@@ -246,7 +246,11 @@ test('escribir cierra una ronda incompleta, y el que falló ya no se reintenta',
   assert.ok(events('notice')[0]!.seq < events('message').at(-1)!.seq);
   const { status, body } = await act('POST', `turns/${events('error')[0]!.turn!.id}/retry`);
   assert.equal(status, 409);
-  assert.match(body.message, /ya terminó/);
+  assert.deepEqual(body, {
+    message: 'La ronda a ciegas ya terminó. Mencioná a Ana para que responda viendo las demás respuestas.',
+    code: 'blind_round_over',
+    values: { name: 'Ana' },
+  });
   await settle();
   assert.equal(adapter.turns.length, 2);
 });
