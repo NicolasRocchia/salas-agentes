@@ -88,15 +88,15 @@ test('la lista de salas cambia de idioma con sus estados, lo que te espera, la v
   assert.deepEqual(readable(container), [
     ...['Rooms', '127.0.0.1', 'Rooms', 'New room', 'New'],
     ...['Opens the next room waiting for you. Ctrl+J', 'Your turn in 1 room', 'Ctrl', 'J'],
-    ...row('Plan', ['In progress.', 'Ana and you'], 'Options for Plan', 'Options', 'Rename'),
+    ...row('Plan', ['Working.', 'Ana and you'], 'Options for Plan', 'Options', 'Rename'),
     ...row('Diseño', ['Paused.', 'Ana, Beto, and you', 'Message for you'], 'Options for Diseño', 'Options', 'Rename'),
     ...row('Notas', ['At the cap.', 'Only you', 'New'], 'Options for Notas', 'Options', 'Rename'),
     ...row('Archivo', ['Stopped.', 'Ana and you'], 'Options for Archivo', 'Options', 'Rename'),
-    ...row('Pedidos', ['Ana and you', 'Your turn: 1\u00a0permission · 2\u00a0requests · 3\u00a0files'], 'Options for Pedidos', 'Options', 'Rename'),
-    ...["There's a new version:", '9.9.9', '.', 'Download', "It opens in your browser. To install it, you'll have to close Salas. Your rooms are kept."],
+    ...row('Pedidos', ['Ana and you', 'Your turn: 1\u00a0approval · 2\u00a0requests · 3\u00a0files'], 'Options for Pedidos', 'Options', 'Rename'),
+    ...["There's a new version:", '9.9.9', '.', 'Download', "It opens in your browser. To install it, you'll have to close Salas. Your rooms will be kept."],
     ...['Change your name', 'Your name:', 'Ada', 'Powered by', 'Pelatech'],
   ]);
-  assert.deepEqual(lines(), ['In progress. Ana and you', "There's a new version: 9.9.9. Download", 'Your name: Ada', 'Powered by Pelatech']);
+  assert.deepEqual(lines(), ['Working. Ana and you', "There's a new version: 9.9.9. Download", 'Your name: Ada', 'Powered by Pelatech']);
 
   await speak('es');
   assert.deepEqual(readable(container), inSpanish);
@@ -162,7 +162,7 @@ test('«Ir a una sala» cambia de idioma con la búsqueda escrita', async (t) =>
   await speak('en');
   assert.deepEqual(readable(container), [
     ...['Go to a room', 'Close', 'Room name', 'Search by name', 'Rooms'],
-    ...['Pedidos', 'Your turn: 1\u00a0permission · 2\u00a0requests · 3\u00a0files'],
+    ...['Pedidos', 'Your turn: 1\u00a0approval · 2\u00a0requests · 3\u00a0files'],
     ...['Diseño', 'Message for you', 'Notas', 'New', 'Archivo', 'Plan', '(this room)'],
     '5 rooms',
   ]);

@@ -332,7 +332,7 @@ test('en inglés, lo que espera a la persona se dice con las palabras del glosar
   const asking = { ...room, pendingChanges: 9, asks: [ask(1, 'ana', 'Pick A or B')], run: { id: 'corrida', state: 'pending', requesterName: 'Beto' } as never };
   assert.equal(summarize(yourTurnOf(asking)), 'Beto asks for permission to run a command · Ana asks you: Pick A or B · 9 files to apply');
   assert.equal(announce(yourTurnOf(asking)), 'Your turn: Beto asks for permission to run a command. Ana asks you: Pick A or B. There are files to apply');
-  assert.equal(rowSummary(asking), '1\u00a0permission · 1\u00a0request · 9\u00a0files');
+  assert.equal(rowSummary(asking), '1\u00a0approval · 1\u00a0request · 9\u00a0files');
   const several = { ...room, pendingChanges: 1, asks: [ask(1, 'ana', 'x'), ask(2, 'beto', 'y'), ask(3, 'caro', 'z')], raises: [ask(4, 'ana', 'w')] };
   assert.equal(summarize(yourTurnOf(several)), '3 requests: Ana, Beto, and Caro · Ana proposes sending a message to the table · 1 file to apply');
   assert.equal(rowSummary(several), '3\u00a0requests · 1\u00a0proposal · 1\u00a0file');

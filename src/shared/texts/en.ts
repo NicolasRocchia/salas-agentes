@@ -74,7 +74,7 @@ export const en: Shape<typeof es> = {
     tryNow: 'Try it now',
     tryNowWith: 'Try it now with {agent}',
     createEmpty: 'Create an empty room',
-    tryNowHelp: "“{tryNow}” creates the room with {agent} in it and leaves the first message written for you, unsent. Every reply uses up some of your account's usage.",
+    tryNowHelp: "“{tryNow}” creates the room with {agent} in it and leaves the first message written for you, unsent. Every reply counts toward your account's usage.",
     noAgentHelp: "Once an agent is ready, you'll be able to try it with one click. In the meantime, you can create an empty room and add the agent later.",
   },
   agentSetup: {
@@ -84,7 +84,7 @@ export const en: Shape<typeof es> = {
     checkAgain: 'Check again',
     state: {
       missing: 'Not found',
-      outdated: 'Old version',
+      outdated: 'Outdated',
       broken: 'Not responding',
       loggedOut: 'Not signed in',
       ready: 'Ready · version {version}',
@@ -188,7 +188,7 @@ export const en: Shape<typeof es> = {
     renameYou: 'Change your name',
     poweredBy: 'Powered by {company}',
     state: {
-      running: 'In progress.',
+      running: 'Working.',
       paused: 'Paused.',
       limit: 'At the cap.',
       stopped: 'Stopped.',
@@ -210,14 +210,14 @@ export const en: Shape<typeof es> = {
   update: {
     available: "There's a new version: {version}. {download}",
     download: 'Download',
-    help: "It opens in your browser. To install it, you'll have to close Salas. Your rooms are kept.",
+    help: "It opens in your browser. To install it, you'll have to close Salas. Your rooms will be kept.",
   },
   yourTurn: {
     title: 'Your turn',
     open: 'View',
     someAgent: 'An agent',
     counts: {
-      permits: { one: '{count}\u00a0permission', other: '{count}\u00a0permissions' },
+      permits: { one: '{count}\u00a0approval', other: '{count}\u00a0approvals' },
       asks: { one: '{count}\u00a0request', other: '{count}\u00a0requests' },
       raises: { one: '{count}\u00a0proposal', other: '{count}\u00a0proposals' },
       files: { one: '{count}\u00a0file', other: '{count}\u00a0files' },

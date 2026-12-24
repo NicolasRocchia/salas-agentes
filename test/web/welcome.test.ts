@@ -41,7 +41,7 @@ const withAgent = {
   ],
   en: (agent: string) => [
     `Try it now with ${agent}`,
-    `“Try it now” creates the room with ${agent} in it and leaves the first message written for you, unsent. Every reply uses up some of your account's usage.`,
+    `“Try it now” creates the room with ${agent} in it and leaves the first message written for you, unsent. Every reply counts toward your account's usage.`,
   ],
 };
 const noAgent = {
@@ -161,7 +161,7 @@ const steps: { found: AdapterStates | null; tones: string[]; locked: boolean[]; 
     en: {
       cards: [
         ['Claude Code', 'Not signed in', 'To sign in, open a terminal, run "claude" and use /login. Then check again.'],
-        ['Codex', 'Old version', 'Hace falta la 0.130.0 o una posterior.'],
+        ['Codex', 'Outdated', 'Hace falta la 0.130.0 o una posterior.'],
       ],
       alert: null,
       again: 'Check again',
