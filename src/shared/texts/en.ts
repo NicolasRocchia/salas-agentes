@@ -437,5 +437,16 @@ export const en: Shape<typeof es> = {
     yesterday: 'Yesterday',
     yesterdayAt: 'yesterday, {time}',
   },
+  roomSearch: {
+    label: "Search this room's messages",
+    place: '{place} of {total}',
+    found: { none: 'No matches in this room.', one: '{count} message', other: '{count} messages' },
+    previous: 'Previous result',
+    previousTitle: 'Previous (Enter)',
+    next: 'Next result',
+    nextTitle: 'Next (Shift+Enter)',
+    close: 'Close search',
+    closeTitle: 'Close (Esc)',
+  },
   errors,
 };

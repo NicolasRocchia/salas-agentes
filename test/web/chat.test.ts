@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
 import { act, createElement } from 'react';
 import type { EventType, MetasalaStatus, Participant, Room, RoomEvent } from '../../src/shared/types.ts';
-import { following, mount, readable, settled, web } from './mount.ts';
+import { following, mount, readable, settled, typeInto, web } from './mount.ts';
 
 const { Chat } = await web<typeof import('../../src/web/Chat.tsx')>('Chat.tsx');
 
@@ -372,4 +372,29 @@ test('una sala sin agentes invita a sumar uno, en los dos idiomas', async (t) =>
   assert.deepEqual(invitation(), ['Esta sala todavía no tiene agentes', 'Sumá uno para que te responda. Lo despierta la app cuando le escribís.', 'Sumar agente']);
   await speak('en');
   assert.deepEqual(invitation(), ['This room has no agents yet', 'Add one so it can answer you. The app wakes it when you write to it.', 'Add agent']);
+});
+
+test('con el buscador abierto, cambiar el idioma vuelve a leer los mensajes', async (t) => {
+  stopClock(t);
+  network(t);
+  const speak = following(t);
+  const { events, shown, readUpTo } = conversation();
+  const { container } = await mount(t, chatOf(shown, events, readUpTo));
+  await act(() => void window.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'f', ctrlKey: true, cancelable: true }) as unknown as Event));
+  const field = container.querySelector<HTMLInputElement>('.room-search input')!;
+  const count = () => container.querySelector('.search-count')!.textContent;
+
+  await typeInto(field, 'te pide');
+  await settled();
+  assert.equal(count(), '2 de 2');
+  await speak('en');
+  assert.equal(count(), 'No matches in this room.');
+
+  await typeInto(field, 'asks you');
+  await settled();
+  assert.equal(count(), '2 of 2');
+  await speak('es');
+  assert.equal(count(), 'No aparece en esta sala.');
+  assert.equal(document.activeElement, field);
+  assert.equal(field.value, 'asks you');
 });

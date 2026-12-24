@@ -1,3 +1,5 @@
+import { texts } from '../shared/texts/index.ts';
+
 export interface Folded {
   text: string;
   // Dónde empieza cada carácter en el texto original; null cuando coinciden uno a uno.
@@ -61,8 +63,8 @@ export function step(results: number[], current: number | null, towards: 'older'
 }
 
 export function describeResults(results: number[], current: number | null): string {
-  if (results.length === 0) return 'No aparece en esta sala.';
+  const t = texts().roomSearch;
   const place = current === null ? -1 : results.indexOf(current);
-  if (place !== -1) return `${place + 1} de ${results.length}`;
-  return results.length === 1 ? '1 mensaje' : `${results.length} mensajes`;
+  if (place !== -1) return t.place({ place: place + 1, total: results.length });
+  return t.found({ count: results.length });
 }

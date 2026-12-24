@@ -3,6 +3,7 @@ import type { RoomEvent } from '../shared/types.ts';
 import type { Mentionable } from './mentions.ts';
 import { bySeq, closestFirst, describeResults, foldQuery, nearest, step } from './search.ts';
 import { rangesOf, readMessage, type MessageText } from './searchText.ts';
+import { useTexts } from './useTexts.ts';
 
 // Una letra suelta puede aparecer un millón de veces, y resaltarlas todas traba la ventana.
 const MAX_HIGHLIGHTS = 20_000;
@@ -38,6 +39,7 @@ function bringIntoView(scroller: Element, target: StaticRange): void {
 }
 
 export function RoomSearch({ scrollRef, inputRef, events, people, found, onFound, onClose }: RoomSearchProps) {
+  const t = useTexts().roomSearch;
   const [typed, setTyped] = useState('');
   const [results, setResults] = useState<number[]>([]);
   const query = foldQuery(typed);
@@ -48,10 +50,11 @@ export function RoomSearch({ scrollRef, inputRef, events, people, found, onFound
 
   useEffect(() => inputRef.current?.focus(), [inputRef]);
 
+  // También al cambiar el idioma: lo que se lee de un mensaje incluye el rótulo de su pedido, que escribe la app.
   useLayoutEffect(() => {
     const texts = textsRef.current;
     return () => texts.clear();
-  }, [people]);
+  }, [people, t]);
 
   useLayoutEffect(() => {
     const texts = textsRef.current;
@@ -74,7 +77,7 @@ export function RoomSearch({ scrollRef, inputRef, events, people, found, onFound
       const seq = nearest(next, current);
       onFound(seq === null ? null : { seq });
     } else if (current !== null && !next.includes(current)) onFound(null);
-  }, [events, people, query, scrollRef, onFound]);
+  }, [events, people, query, scrollRef, onFound, t]);
 
   useLayoutEffect(() => {
     if (!('highlights' in CSS)) return;
@@ -125,15 +128,15 @@ export function RoomSearch({ scrollRef, inputRef, events, people, found, onFound
     <form className="room-search" role="search" onKeyDown={onKeyDown} onSubmit={(event) => event.preventDefault()}>
       <input
         ref={inputRef}
-        aria-label="Buscar en los mensajes de esta sala"
-        placeholder="Buscar en los mensajes de esta sala"
+        aria-label={t.label}
+        placeholder={t.label}
         value={typed}
         onChange={(event) => setTyped(event.target.value)}
       />
       <span className="muted search-count" role="status">{query && events ? describeResults(results, found?.seq ?? null) : ''}</span>
-      <button type="button" className="small" aria-label="Resultado anterior" title="Anterior (Enter)" disabled={none} onClick={() => go('older')}>↑</button>
-      <button type="button" className="small" aria-label="Resultado siguiente" title="Siguiente (Mayús+Enter)" disabled={none} onClick={() => go('newer')}>↓</button>
-      <button type="button" className="small" aria-label="Cerrar la búsqueda" title="Cerrar (Esc)" onClick={onClose}>✕</button>
+      <button type="button" className="small" aria-label={t.previous} title={t.previousTitle} disabled={none} onClick={() => go('older')}>↑</button>
+      <button type="button" className="small" aria-label={t.next} title={t.nextTitle} disabled={none} onClick={() => go('newer')}>↓</button>
+      <button type="button" className="small" aria-label={t.close} title={t.closeTitle} onClick={onClose}>✕</button>
     </form>
   );
 }

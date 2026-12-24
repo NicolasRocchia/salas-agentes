@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { setLanguage } from '../src/shared/texts/index.ts';
 import { append, bySeq, closestFirst, describeResults, fold, foldQuery, matchesIn, nearest, step } from '../src/web/search.ts';
 
 const found = (text: string, query: string) => matchesIn(fold(text).text, foldQuery(query)).length;
@@ -91,4 +92,14 @@ test('un mensaje nuevo que coincide cambia el total y no el resultado que se est
   assert.equal(describeResults([3, 8, 12, 20], 8), '2 de 4');
   assert.equal(describeResults([], null), 'No aparece en esta sala.');
   assert.equal(describeResults([3, 8], null), '2 mensajes');
+  assert.equal(describeResults([3], null), '1 mensaje');
+});
+
+test('el buscador cuenta los resultados en el idioma de la pantalla', (t) => {
+  t.after(() => setLanguage('es'));
+  setLanguage('en');
+  assert.deepEqual(
+    [describeResults([3, 8, 12], 8), describeResults([], null), describeResults([3, 8], null), describeResults([3], 5)],
+    ['2 of 3', 'No matches in this room.', '2 messages', '1 message'],
+  );
 });

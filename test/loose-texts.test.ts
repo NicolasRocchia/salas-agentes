@@ -116,6 +116,8 @@ const MOVED = [
   'src/web/notices.ts',
   'src/web/folds.ts',
   'src/web/metasala.ts',
+  'src/web/RoomSearch.tsx',
+  'src/web/search.ts',
 ];
 // Lo que la app escribe por la persona espera la decisión de si sigue al idioma de la pantalla: el nombre que se le propone a la primera sala, el saludo al primer agente, los roles de ejemplo y lo que se le pide a quien recién entró.
 const WRITTEN_FOR_YOU = {

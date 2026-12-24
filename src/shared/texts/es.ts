@@ -485,5 +485,18 @@ export const es = {
     // {time} es la hora, como 14:30.
     yesterdayAt: 'ayer, {time}',
   },
+  roomSearch: {
+    label: 'Buscar en los mensajes de esta sala',
+    // Cuál de los resultados se está mirando, como «2 de 5».
+    place: '{place} de {total}',
+    found: { none: 'No aparece en esta sala.', one: '{count} mensaje', other: '{count} mensajes' },
+    previous: 'Resultado anterior',
+    // Entre paréntesis, las teclas que hacen lo mismo que el botón.
+    previousTitle: 'Anterior (Enter)',
+    next: 'Resultado siguiente',
+    nextTitle: 'Siguiente (Mayús+Enter)',
+    close: 'Cerrar la búsqueda',
+    closeTitle: 'Cerrar (Esc)',
+  },
   errors,
 } as const;
