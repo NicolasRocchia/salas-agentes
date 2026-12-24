@@ -17,7 +17,7 @@ import {
   type Wanted,
 } from './adapters/connection.ts';
 import { locate } from './adapters/find-program.ts';
-import { RequestError } from './errors.ts';
+import { refusal } from './errors.ts';
 import type { ProgramConnection } from '../shared/connections.ts';
 
 const READ_TIMEOUT_MS = 10_000;
@@ -104,11 +104,11 @@ export class Connections {
       const { label } = ADAPTERS[adapter];
       const before = await this.#read(adapter);
       if (before.state === 'same' || before.state === 'outdated') return before;
-      if (before.state === 'missing-program') throw new RequestError(409, `Falta instalar ${label} en esta PC.`);
-      if (before.state === 'unreadable') throw new RequestError(409, `No pude revisar la configuración de ${label}. No se cambió nada.`);
+      if (before.state === 'missing-program') throw refusal(409, 'connection_program_missing', { program: label });
+      if (before.state === 'unreadable') throw refusal(409, 'connection_unreadable', { program: label });
       if (before.state === 'different') {
-        if (adapter !== 'codex') throw new RequestError(409, `${label} ya tiene otra conexión con ese nombre. Salas no la reemplaza.`);
-        if (seen !== before.seen) throw new RequestError(409, 'La conexión cambió mientras mirabas esto. Revisala de nuevo.');
+        if (adapter !== 'codex') throw refusal(409, 'connection_other_same_name', { program: label });
+        if (seen !== before.seen) throw refusal(409, 'connection_changed');
       }
       return this.#write(adapter, (adapter === 'codex' ? CODEX_CONNECTION : CLAUDE_CONNECTION).add(this.#wanted), 'same');
     });
@@ -118,10 +118,10 @@ export class Connections {
     return this.#once(adapter, 'update', async () => {
       const { label } = ADAPTERS[adapter];
       const program = await this.#io.findProgram(adapter);
-      if (!program) throw new RequestError(409, `Falta instalar ${label} en esta PC.`);
+      if (!program) throw refusal(409, 'connection_program_missing', { program: label });
       const before = await this.#read(adapter);
       if (before.state === 'same') return before;
-      if (before.state !== 'outdated') throw new RequestError(409, `La conexión de ${label} cambió mientras mirabas esto. No se cambió nada.`);
+      if (before.state !== 'outdated') throw refusal(409, 'connection_changed_untouched', { program: label });
       return this.#track(() => this.#replacePrevious(adapter, program));
     });
   }
@@ -131,7 +131,7 @@ export class Connections {
       const { label } = ADAPTERS[adapter];
       const before = await this.#read(adapter);
       if (before.state === 'absent') return before;
-      if (before.state !== 'same' && before.state !== 'outdated') throw new RequestError(409, `La conexión de ${label} no es la que escribe Salas. No se quitó nada.`);
+      if (before.state !== 'same' && before.state !== 'outdated') throw refusal(409, 'connection_not_ours', { program: label });
       return this.#write(adapter, (adapter === 'codex' ? CODEX_CONNECTION : CLAUDE_CONNECTION).remove(this.#wanted), 'absent');
     });
   }
@@ -146,11 +146,12 @@ export class Connections {
 
   // El resultado sale de volver a leer, no de cómo terminó el programa.
   async #write(adapter: AdapterId, args: string[], expected: 'same' | 'absent'): Promise<ProgramConnection> {
+    const { label } = ADAPTERS[adapter];
     const program = await this.#io.findProgram(adapter);
-    if (!program) throw new RequestError(409, `Falta instalar ${ADAPTERS[adapter].label} en esta PC.`);
+    if (!program) throw refusal(409, 'connection_program_missing', { program: label });
     await this.#track(() => this.#run(adapter, program, args));
     const after = await this.#read(adapter);
-    if (after.state !== expected) throw new RequestError(409, `${ADAPTERS[adapter].label} no aplicó el cambio.`);
+    if (after.state !== expected) throw refusal(409, 'connection_not_applied', { program: label });
     return after;
   }
 
@@ -159,7 +160,7 @@ export class Connections {
   }
 
   async #track<T>(task: () => Promise<T>): Promise<T> {
-    if (this.#closing) throw new RequestError(409, 'Salas se está cerrando. No se cambió nada.');
+    if (this.#closing) throw refusal(409, 'connection_closing');
     const writing = task();
     this.#writing.add(writing);
     try {
@@ -180,10 +181,10 @@ export class Connections {
     }
     if (now.state === 'same') return now;
     const { label } = ADAPTERS[adapter];
-    if (now.state === 'outdated') throw new RequestError(409, `${label} no aplicó el cambio. La conexión quedó como estaba.`);
-    if (now.state === 'absent') throw new RequestError(409, `${label} quedó sin la conexión a Salas. Tocá Conectar para agregarla.`);
-    if (now.state === 'different') throw new RequestError(409, `La conexión de ${label} cambió en el medio. Salas no tocó la nueva: revisala.`);
-    throw new RequestError(409, `No pude volver a revisar la configuración de ${label}. Puede haber quedado sin la conexión a Salas.`);
+    if (now.state === 'outdated') throw refusal(409, 'connection_update_not_applied', { program: label });
+    if (now.state === 'absent') throw refusal(409, 'connection_lost', { program: label });
+    if (now.state === 'different') throw refusal(409, 'connection_changed_midway', { program: label });
+    throw refusal(409, 'connection_recheck_failed', { program: label });
   }
 
   async #read(adapter: AdapterId): Promise<ProgramConnection> {

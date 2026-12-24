@@ -125,6 +125,20 @@ export const errors = {
   invitation_used: 'La invitación ya se usó. No se recupera la key: quitá al agente sin conexión e invitá de nuevo.',
   invitation_missing: 'La invitación no existe para esta sala o ya no está disponible. Pedí otra.',
   invitation_expired: 'La invitación venció. Creá otra con un intento nuevo.',
+  // Al conectar un programa con Salas desde su tarjeta, o al actualizar o quitar esa conexión. {program} es su nombre, como Claude Code.
+  connection_program_missing: 'Falta instalar {program} en esta PC.',
+  connection_unreadable: 'No pude revisar la configuración de {program}. No se cambió nada.',
+  connection_other_same_name: '{program} ya tiene otra conexión con ese nombre. Salas no la reemplaza.',
+  connection_changed: 'La conexión cambió mientras mirabas esto. Revisala de nuevo.',
+  connection_changed_untouched: 'La conexión de {program} cambió mientras mirabas esto. No se cambió nada.',
+  connection_not_ours: 'La conexión de {program} no es la que escribe Salas. No se quitó nada.',
+  connection_not_applied: '{program} no aplicó el cambio.',
+  connection_closing: 'Salas se está cerrando. No se cambió nada.',
+  connection_update_not_applied: '{program} no aplicó el cambio. La conexión quedó como estaba.',
+  // Conectar es el botón de la tarjeta, que dice «Conectar» y el nombre del programa.
+  connection_lost: '{program} quedó sin la conexión a Salas. Tocá Conectar para agregarla.',
+  connection_changed_midway: 'La conexión de {program} cambió en el medio. Salas no tocó la nueva: revisala.',
+  connection_recheck_failed: 'No pude volver a revisar la configuración de {program}. Puede haber quedado sin la conexión a Salas.',
 } as const;
 
 // Un hueco que no figura acá recibe un texto.

@@ -382,6 +382,29 @@ test('cada error de Salas se escribe en el idioma de la pantalla, también en el
   );
   assert.equal(onScreen(refusal(404, 'invitation_missing').problem), "The invitation doesn't exist for this room or is no longer available. Ask for another.");
   assert.equal(onScreen(refusal(410, 'invitation_expired').problem), 'The invitation expired. Create another with a new attempt.');
+  const program = 'Claude Code';
+  assert.equal(onScreen(refusal(409, 'connection_program_missing', { program }).problem), "Claude Code isn't installed on this PC.");
+  assert.equal(onScreen(refusal(409, 'connection_unreadable', { program }).problem), "Salas couldn't check Claude Code's configuration. Nothing was changed.");
+  assert.equal(onScreen(refusal(409, 'connection_other_same_name', { program }).problem), "Claude Code already has another connection with that name. Salas doesn't replace it.");
+  assert.equal(onScreen(refusal(409, 'connection_changed').problem), 'The connection changed while you were looking at this. Check it again.');
+  assert.equal(
+    onScreen(refusal(409, 'connection_changed_untouched', { program }).problem),
+    "Claude Code's connection changed while you were looking at this. Nothing was changed.",
+  );
+  assert.equal(onScreen(refusal(409, 'connection_not_ours', { program }).problem), "Claude Code's connection isn't the one Salas writes. Nothing was removed.");
+  assert.equal(onScreen(refusal(409, 'connection_not_applied', { program: 'Codex' }).problem), "Codex didn't apply the change.");
+  assert.equal(onScreen(refusal(409, 'connection_closing').problem), 'Salas is closing. Nothing was changed.');
+  assert.equal(onScreen(refusal(409, 'connection_update_not_applied', { program }).problem), "Claude Code didn't apply the change. The connection is as it was.");
+  assert.equal(onScreen(refusal(409, 'connection_lost', { program }).problem), 'Claude Code was left without its connection to Salas. Click Connect to add it.');
+  assert.equal(
+    onScreen(refusal(409, 'connection_changed_midway', { program }).problem),
+    "Claude Code's connection changed in the middle of the update. Salas didn't touch the new one: check it.",
+  );
+  assert.equal(
+    onScreen(refusal(409, 'connection_recheck_failed', { program }).problem),
+    "Salas couldn't check Claude Code's configuration again. It may have been left without its connection to Salas.",
+  );
+  assert.equal(onScreen({ ...refusal(409, 'connection_lost', { program }).problem, values: { program: 7 } }), 'Claude Code quedó sin la conexión a Salas. Tocá Conectar para agregarla.');
   assert.equal(
     onScreen({ ...refusal(409, 'claude_code_outdated', { minimum: '2.1.259', version: '2.0.14', path }).problem, values: { minimum: '2.1.259', version: 2, path } }),
     `Hace falta Claude Code 2.1.259 o posterior y encontré la 2.0.14 en ${path}. Corré "claude update" o, si lo instalaste con WinGet, "winget upgrade Anthropic.ClaudeCode".`,
@@ -409,6 +432,7 @@ const CODED = [
   'src/server/adapters/codex.ts',
   'src/server/app.ts',
   'src/server/attachments.ts',
+  'src/server/connections.ts',
   'src/server/door.ts',
   'src/server/invitations.ts',
   'src/server/open-chat.ts',

@@ -74,12 +74,22 @@ test('desde la ventana se lee, se conecta y se quita', async (t) => {
   assert.equal(store.codex, null);
 
   const nothing = await call('/api/connections/codex', { body: { action: 'update' } });
-  assert.equal(nothing.status, 409);
+  assert.deepEqual(
+    [nothing.status, nothing.headers.get('cache-control'), await nothing.json()],
+    [409, null, { message: 'La conexión de Codex cambió mientras mirabas esto. No se cambió nada.', code: 'connection_changed_untouched', values: { program: 'Codex' } }],
+  );
   assert.equal(store.codex, null);
 
   const missing = await call('/api/connections/claude-code', { body: { action: 'connect' } });
-  assert.equal(missing.status, 409);
-  assert.match(((await missing.json()) as { message: string }).message, /Falta instalar Claude Code/);
+  assert.deepEqual(
+    [missing.status, await missing.json()],
+    [409, { message: 'Falta instalar Claude Code en esta PC.', code: 'connection_program_missing', values: { program: 'Claude Code' } }],
+  );
+  assert.deepEqual(await json('/api/connections/claude-code', { body: { action: 'remove' } }), {
+    message: 'La conexión de Claude Code no es la que escribe Salas. No se quitó nada.',
+    code: 'connection_not_ours',
+    values: { program: 'Claude Code' },
+  });
 });
 
 test('la dirección y el nombre no salen del pedido', async (t) => {
@@ -96,7 +106,8 @@ test('la dirección y el nombre no salen del pedido', async (t) => {
   store.codex = 'http://127.0.0.1:9/mcp';
   const codex = await json('/api/connections/codex');
   assert.equal(codex.state, 'different');
-  assert.equal((await call('/api/connections/codex', { body: { action: 'connect', seen: 'a'.repeat(64) } })).status, 409);
+  const changed = await call('/api/connections/codex', { body: { action: 'connect', seen: 'a'.repeat(64) } });
+  assert.deepEqual([changed.status, await changed.json()], [409, { message: 'La conexión cambió mientras mirabas esto. Revisala de nuevo.', code: 'connection_changed' }]);
   assert.equal(store.codex, 'http://127.0.0.1:9/mcp');
   assert.deepEqual(await json('/api/connections/codex', { body: { action: 'connect', seen: codex.seen } }), { state: 'same' });
   assert.equal(store.codex, wanted.url);

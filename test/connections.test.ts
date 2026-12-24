@@ -6,6 +6,7 @@ import { test } from 'node:test';
 import type { AdapterId } from '../src/shared/adapters.ts';
 import type { CliOutput } from '../src/server/adapters/connection.ts';
 import { Connections, nativeConnectionsIO, type ConnectionsIO } from '../src/server/connections.ts';
+import { RequestError } from '../src/server/errors.ts';
 import { tempDir, until } from './helpers.ts';
 
 const wanted = { name: 'salas', url: 'http://127.0.0.1:4310/mcp' };
@@ -67,6 +68,26 @@ function fake(): Fake {
 
 const writes = (state: Fake) => state.calls.filter((call) => !call.includes(' get '));
 
+const told = (error: unknown) => {
+  assert.ok(error instanceof RequestError);
+  return [error.statusCode, error.code, error.values, error.message];
+};
+
+async function refused(work: Promise<unknown>) {
+  try {
+    await work;
+  } catch (error) {
+    return told(error);
+  }
+  throw new Error('No rechazó.');
+}
+
+const no = (code: string, message: string, program?: string) => [409, code, program === undefined ? undefined : { program }, message];
+const CLOSING = no('connection_closing', 'Salas se está cerrando. No se cambió nada.');
+const notApplied = (program: string) => no('connection_not_applied', `${program} no aplicó el cambio.`, program);
+const notOurs = (program: string) => no('connection_not_ours', `La conexión de ${program} no es la que escribe Salas. No se quitó nada.`, program);
+const missing = (program: string) => no('connection_program_missing', `Falta instalar ${program} en esta PC.`, program);
+
 test('conectar agrega la conexión cuando no existe y no escribe si ya es la misma', async () => {
   for (const adapter of ['claude-code', 'codex'] as const) {
     const state = fake();
@@ -91,10 +112,10 @@ test('no escribe sin programa ni con una configuración que no pudo leer', async
   const connections = new Connections(wanted, state.io);
   state.claude = 'broken';
   state.codex = 'broken';
-  for (const adapter of ['claude-code', 'codex'] as const) {
+  for (const [adapter, program] of [['claude-code', 'Claude Code'], ['codex', 'Codex']] as const) {
     assert.deepEqual(await connections.read(adapter), { state: 'unreadable' });
-    await assert.rejects(connections.connect(adapter), /No pude revisar/);
-    await assert.rejects(connections.remove(adapter), /No se quitó nada/);
+    assert.deepEqual(await refused(connections.connect(adapter)), no('connection_unreadable', `No pude revisar la configuración de ${program}. No se cambió nada.`, program));
+    assert.deepEqual(await refused(connections.remove(adapter)), notOurs(program));
   }
   state.io.claudeConfig = async () => {
     throw new Error('EACCES');
@@ -103,7 +124,25 @@ test('no escribe sin programa ni con una configuración que no pudo leer', async
 
   state.installed.clear();
   assert.deepEqual(await connections.read('codex'), { state: 'missing-program' });
-  await assert.rejects(connections.connect('codex'), /Falta instalar Codex/);
+  assert.deepEqual(await refused(connections.connect('codex')), missing('Codex'));
+  assert.deepEqual(await refused(connections.update('claude-code')), missing('Claude Code'));
+  assert.deepEqual(await refused(connections.update('codex')), missing('Codex'));
+  assert.deepEqual(await refused(connections.remove('codex')), notOurs('Codex'));
+  assert.deepEqual(writes(state), []);
+});
+
+test('si el programa desaparece entre que se lee y se escribe, dice que falta y no escribe, aunque Salas se esté cerrando', async () => {
+  const state = fake();
+  const connections = new Connections(wanted, state.io);
+  const find = state.io.findProgram;
+  let asked = 0;
+  state.io.findProgram = async (adapter) => (++asked % 2 === 0 ? null : find(adapter));
+  assert.deepEqual(await refused(connections.connect('codex')), missing('Codex'));
+  state.claude = { ...OURS };
+  assert.deepEqual(await refused(connections.remove('claude-code')), missing('Claude Code'));
+  await connections.close();
+  assert.deepEqual(await refused(connections.connect('codex')), missing('Codex'));
+  assert.equal(asked, 6);
   assert.deepEqual(writes(state), []);
 });
 
@@ -113,15 +152,19 @@ test('una conexión distinta no se reemplaza en Claude Code, y en Codex solo con
   state.claude = { type: 'http', url: 'http://127.0.0.1:9/mcp' };
   const claude = await connections.read('claude-code');
   assert.equal(claude.state, 'different');
-  await assert.rejects(connections.connect('claude-code', claude.state === 'different' ? claude.seen : ''), /no la reemplaza/);
-  await assert.rejects(connections.remove('claude-code'), /No se quitó nada/);
+  assert.deepEqual(
+    await refused(connections.connect('claude-code', claude.state === 'different' ? claude.seen : '')),
+    no('connection_other_same_name', 'Claude Code ya tiene otra conexión con ese nombre. Salas no la reemplaza.', 'Claude Code'),
+  );
+  assert.deepEqual(await refused(connections.remove('claude-code')), notOurs('Claude Code'));
 
   state.codex = { url: 'http://127.0.0.1:9/mcp', extra: { http_headers: { Authorization: 'uno' } } };
   const seen = await connections.read('codex');
   assert.ok(seen.state === 'different');
-  await assert.rejects(connections.connect('codex'), /cambió mientras mirabas esto/);
+  const changed = no('connection_changed', 'La conexión cambió mientras mirabas esto. Revisala de nuevo.');
+  assert.deepEqual(await refused(connections.connect('codex')), changed);
   state.codex = { url: 'http://127.0.0.1:9/mcp', extra: { http_headers: { Authorization: 'dos' } } };
-  await assert.rejects(connections.connect('codex', seen.seen), /cambió mientras mirabas esto/);
+  assert.deepEqual(await refused(connections.connect('codex', seen.seen)), changed);
   assert.deepEqual(writes(state), []);
 
   const current = await connections.read('codex');
@@ -150,9 +193,16 @@ test('actualizar no toca una conexión ajena, ausente o ilegible', async () => {
   const connections = new Connections(wanted, state.io);
   for (const entry of [{ ...PREVIOUS, timeout: 600_000 }, { ...PREVIOUS, headers: { Authorization: 'x' } }, null, 'broken'] as const) {
     state.claude = entry;
-    await assert.rejects(connections.update('claude-code'), /No se cambió nada/);
+    assert.deepEqual(
+      await refused(connections.update('claude-code')),
+      no('connection_changed_untouched', 'La conexión de Claude Code cambió mientras mirabas esto. No se cambió nada.', 'Claude Code'),
+    );
     assert.equal(state.claude, entry);
   }
+  assert.deepEqual(
+    await refused(connections.update('codex')),
+    no('connection_changed_untouched', 'La conexión de Codex cambió mientras mirabas esto. No se cambió nada.', 'Codex'),
+  );
   state.codex = { url: wanted.url };
   assert.deepEqual(await connections.update('codex'), { state: 'same' });
   assert.deepEqual(writes(state), []);
@@ -164,20 +214,21 @@ test('si actualizar falla en el medio, repone la anterior solo si no quedó ning
     const state = fake();
     state.claude = { ...PREVIOUS };
     state.intercept = (call) => intercept(call, state);
-    const result = await new Connections(wanted, state.io).update('claude-code').catch((error: Error) => error.message);
+    const result = await new Connections(wanted, state.io).update('claude-code').catch(told);
     return { state, result };
   };
 
+  const asItWas = no('connection_update_not_applied', 'Claude Code no aplicó el cambio. La conexión quedó como estaba.', 'Claude Code');
   const notRemoved = await run((call) => (call === REMOVE ? failed : undefined));
-  assert.match(String(notRemoved.result), /quedó como estaba/);
+  assert.deepEqual(notRemoved.result, asItWas);
   assert.deepEqual(writes(notRemoved.state), [REMOVE]);
 
   const restored = await run((call) => (call === ADD ? failed : undefined));
-  assert.match(String(restored.result), /quedó como estaba/);
+  assert.deepEqual(restored.result, asItWas);
   assert.deepEqual(restored.state.claude, PREVIOUS);
 
   const lost = await run((call) => (call === REMOVE ? undefined : failed));
-  assert.match(String(lost.result), /quedó sin la conexión a Salas\. Tocá Conectar/);
+  assert.deepEqual(lost.result, no('connection_lost', 'Claude Code quedó sin la conexión a Salas. Tocá Conectar para agregarla.', 'Claude Code'));
   assert.deepEqual(writes(lost.state), [REMOVE, ADD, ADD_PREVIOUS]);
 
   for (const trigger of [REMOVE, ADD]) {
@@ -186,7 +237,10 @@ test('si actualizar falla en el medio, repone la anterior solo si no quedó ning
       state.claude = foreign;
       return failed;
     });
-    assert.match(String(replaced.result), /cambió en el medio/);
+    assert.deepEqual(
+      replaced.result,
+      no('connection_changed_midway', 'La conexión de Claude Code cambió en el medio. Salas no tocó la nueva: revisala.', 'Claude Code'),
+    );
     assert.deepEqual(replaced.state.claude, foreign);
     assert.equal(writes(replaced.state).at(-1), trigger);
 
@@ -195,7 +249,10 @@ test('si actualizar falla en el medio, repone la anterior solo si no quedó ning
       state.claude = 'broken';
       return failed;
     });
-    assert.match(String(unreadable.result), /Puede haber quedado sin la conexión/);
+    assert.deepEqual(
+      unreadable.result,
+      no('connection_recheck_failed', 'No pude volver a revisar la configuración de Claude Code. Puede haber quedado sin la conexión a Salas.', 'Claude Code'),
+    );
     assert.equal(writes(unreadable.state).at(-1), trigger);
   }
 
@@ -229,7 +286,7 @@ test('cerrar entre quitar y agregar deja terminar la actualización y no empieza
   assert.deepEqual(await updating, { state: 'same' });
   assert.deepEqual(writes(state), [REMOVE, ADD]);
   state.claude = { ...PREVIOUS };
-  await assert.rejects(connections.update('claude-code'), /se está cerrando/);
+  assert.deepEqual(await refused(connections.update('claude-code')), CLOSING);
   assert.equal(writes(state).length, 2);
 });
 
@@ -251,9 +308,13 @@ test('si el programa no aplica el cambio, lo dice sin repetir su salida', async 
   const state = fake();
   const connections = new Connections(wanted, state.io);
   state.failWrites = true;
-  await assert.rejects(connections.connect('codex'), (error: Error) => /no aplicó el cambio/.test(error.message) && !/secreta/.test(error.message));
+  assert.deepEqual(await refused(connections.connect('codex')), notApplied('Codex'));
+  assert.deepEqual(await refused(connections.connect('claude-code')), notApplied('Claude Code'));
   state.codex = { url: wanted.url };
-  await assert.rejects(connections.remove('codex'), /no aplicó el cambio/);
+  state.claude = { ...OURS };
+  assert.deepEqual(await refused(connections.remove('codex')), notApplied('Codex'));
+  assert.deepEqual(await refused(connections.remove('claude-code')), notApplied('Claude Code'));
+  assert.deepEqual(writes(state), ['codex mcp add salas --url http://127.0.0.1:4310/mcp', ADD, 'codex mcp remove salas', REMOVE]);
 });
 
 test('un pedido idéntico en curso se comparte y uno opuesto espera su turno', async () => {
@@ -305,7 +366,7 @@ test('un cambio repetido se comparte aunque haya una lectura en el medio', async
   assert.notEqual(connections.connect('codex'), first);
   open();
   state.gate = null;
-  await assert.rejects(first, /no aplicó el cambio/);
+  assert.deepEqual(await refused(first), notApplied('Codex'));
   assert.deepEqual(await read, { state: 'absent' });
   assert.deepEqual(await removal, { state: 'absent' });
 });
@@ -369,7 +430,12 @@ test('cerrar espera la escritura en curso y descarta la que no empezó', async (
   state.gate = null;
   await closing;
   assert.deepEqual(await writing, { state: 'same' });
-  await assert.rejects(waiting, /se está cerrando/);
+  assert.deepEqual(await refused(waiting), CLOSING);
+  assert.equal(writes(state).length, 1);
+  assert.deepEqual(await connections.connect('claude-code'), { state: 'same' });
+  assert.deepEqual(await connections.remove('codex'), { state: 'absent' });
+  assert.deepEqual(await refused(connections.remove('claude-code')), CLOSING);
+  assert.deepEqual(await refused(connections.connect('codex')), CLOSING);
   assert.equal(writes(state).length, 1);
 });
 
