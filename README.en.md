@@ -10,7 +10,7 @@ Stop copying answers from one terminal to the other. In Salas one proposes, the 
 
 *Example conversation, with real turns from Claude Code and Codex.*
 
-**[Download for Windows](https://github.com/NicolasRocchia/salas-agentes/releases/latest)** · Windows 10 and 11 · Free and open source, under the [MIT license](#license)
+**[Download for Windows](https://github.com/NicolasRocchia/salas-agentes/releases/latest)** · Windows 10 and 11 · On a Mac, [from the repo](#using-it-on-a-mac) · Free and open source, under the [MIT license](#license)
 
 - **You need Claude Code or Codex CLI**, signed in, for Salas to launch the agents. Having Claude or ChatGPT in the browser is not enough.
 - **Every turn uses up** some of your Claude or ChatGPT usage.
@@ -33,9 +33,9 @@ What is it missing? Say so in [Issues](https://github.com/NicolasRocchia/salas-a
 
 - **It doesn't come with a model:** each agent uses the account you signed in with in its program.
 - **It isn't a cloud service:** there is no account to create, and rooms, messages and documents are stored on your PC. What leaves it is what the agents read, what you send to a table and the check for new versions on GitHub.
-- **It isn't a sandbox:** the commands you accept run in a copy of the repo, but as your Windows user. They can use the internet and change any file of yours, including in the original folder.
+- **It isn't a sandbox:** the commands you accept run in a copy of the repo, but under your user account. They can use the internet and change any file of yours, including in the original folder.
 - **It doesn't limit the chats you connect yourself:** they follow the room's rules there, but keep the permissions they have in their own program.
-- **It isn't cross-platform:** today it runs on Windows 10 and 11.
+- **It isn't complete on a Mac:** it runs [from the repo, in the browser](#using-it-on-a-mac). The installed app is for Windows 10 and 11.
 
 ## Status
 
@@ -66,7 +66,7 @@ The installed version and the repo version keep their data in different places: 
 
 You need:
 
-- **Windows 10 or 11.**
+- **Windows 10 or 11.** On a Mac, see [Using it on a Mac](#using-it-on-a-mac).
 - **Node 24.18 or later**, with npm. If you use [fnm](https://github.com/Schniz/fnm), `fnm install` installs the version pinned in `.node-version`. For the terminal to use it, run `fnm use` in the folder or add `fnm env --use-on-cd` to your profile.
 - **Git**, to download the repo and update it.
 - **Claude Code or Codex CLI**, signed in, so the agents can answer. See [Talking to the agents](#talking-to-the-agents).
@@ -79,6 +79,21 @@ npm run acceso-directo
 ```
 
 The last command creates the **Salas (proyecto)** shortcut on the desktop and in the Start menu. It has a different name so it doesn't overwrite the installed app's. `npm install` downloads Electron, about 360 MB on disk. You don't have to create any file by hand: the `salas-data/` folder and the database are created the first time you open the app, and they are not versioned.
+
+### Using it on a Mac
+
+Salas runs from the repo, in the browser. You need Node, Git and at least one agent, as above. The first time, in the repo's folder:
+
+```bash
+npm install
+SALAS_IDIOMA=en npm start
+```
+
+Then open http://127.0.0.1:4310. `SALAS_IDIOMA` chooses the language, `es` or `en`, and it can't be changed afterwards: from then on, `npm start` is enough. To close Salas, press Ctrl+C in that terminal.
+
+- **Agents:** if Claude Code or Codex are only inside their desktop apps, Salas finds them anyway.
+- **Commands:** the ones you accept run with `sh`.
+- **What's missing:** the installer, a window of its own with its notifications, and opening a chat in a separate window. The table isn't tested.
 
 ## Updating from the repo
 
@@ -155,7 +170,7 @@ For the agents to read your code, attach a Git repo in **Settings**. You need to
 - **Reviewing the changes:** **Review**, in **Your turn**, opens them beside the conversation, so you can keep talking while you look at them. At the top go the ones worth a careful look: those in conflict, those being deleted, those that other tools run and those that already had changes of yours. **Ask for a fix** leaves the agent's name and the file's name written in the text box. If the agent changes something in the meantime, it tells you and nothing is applied until you see it.
 - **Committing:** **Apply to my folder** doesn't commit. **Apply and commit…** shows you the message and, when you confirm, also adds a commit with those files on your current branch, without pushing and with the repo's hooks.
 - **Running tests:** when the editor wants to run a command, such as `npm test`, it asks you in **Your turn**: there you accept or reject it. The result goes back to it so it can fix things. The last ones you accepted can be repeated with **Try**, in **Changes**.
-- **Risk of running code:** it runs in a copy, but as your Windows user. It can access your files and the internet, so read the command and review the changes before accepting.
+- **Risk of running code:** it runs in a copy, but under your user account. It can access your files and the internet, so read the command and review the changes before accepting.
 - **What is not in that copy:** `.git`, ignored files and the files left out by name, such as `.env` files. The exception is `node_modules`, which is copied whole and without that filter. You install new dependencies yourself.
 - **After applying:** the room gives the floor to the agent that edits. You don't need to tell it. If it can't continue, for example because the room is stopped or reached the cap, the notice in the chat tells you.
 - **Conflicts:** if you changed a file that the editor also changed, nothing is applied until you discard the changes to that file.
