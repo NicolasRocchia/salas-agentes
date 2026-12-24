@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { parseSync } from 'vite';
 
-const TECHNICAL = /^(on[A-Z].*|className|key|type|role|id|titleId|htmlFor|name|kind|href|src|rel|target|state|popover|selector|d|fill|stroke|data-.*|aria-(hidden|live|haspopup|controls|describedby|labelledby|current|expanded|selected|pressed|checked|modal|autocomplete))$/;
+const TECHNICAL = /^(on[A-Z].*|className|key|type|role|id|titleId|htmlFor|name|kind|href|src|rel|target|state|popover|selector|d|fill|stroke|loading|data-.*|aria-(hidden|live|haspopup|controls|describedby|labelledby|current|expanded|selected|pressed|checked|modal|autocomplete))$/;
 const LETTER = /\p{L}/u;
 // Lo que reciben es un selector o una consulta de CSS. Un método, solo si se lo llama por su nombre.
 const CSS_METHOD = /^(querySelector(All)?|closest|matches|matchMedia)$/;
@@ -78,6 +78,7 @@ test('el detector de texto suelto ve lo que lee la persona y deja pasar lo técn
   assert.deepEqual(seen(`<p>{matches('Faltan datos')}{rules[closest]('Otro texto')}</p>`), ['Faltan datos', 'Otro texto']);
   assert.deepEqual(seen(`<i style={{ ['--agent' as string]: color, ['--caption' as string]: '"Subiendo imagen"' }} />`), ['"Subiendo imagen"']);
   assert.deepEqual(seen(`<svg viewBox="0 0 10 10" fill="none" stroke="currentColor"><path d="M1.5 3.5 5 7l3.5-3.5" /><title>Abrir</title></svg>`), ['Abrir']);
+  assert.deepEqual(seen(`<img src={url} alt="Imagen adjunta" loading="lazy" />`), ['Imagen adjunta']);
 });
 
 // Los archivos que ya pasaron al catálogo. Cada zona suma los suyos.
