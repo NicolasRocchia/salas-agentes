@@ -43,7 +43,7 @@ The installed version and the repo version keep their data in different places: 
 
 You need:
 
-- **Windows 10 or 11.**
+- **Windows 10 or 11.** On a Mac, it runs from the repo in the browser: `npm install`, `npm start`, then open http://127.0.0.1:4310. The installer, the app window and opening a chat in a separate terminal are Windows only, and tables are untested on Mac.
 - **Node 24.18 or later**, with npm. If you use [fnm](https://github.com/Schniz/fnm), `fnm install` installs the version pinned in `.node-version`. For the terminal to use it, run `fnm use` in the folder or add `fnm env --use-on-cd` to your profile.
 - **Git**, to download the repo and update it.
 - **Claude Code or Codex CLI**, signed in, so the agents can answer. See [Talking to the agents](#talking-to-the-agents).

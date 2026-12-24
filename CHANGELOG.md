@@ -4,6 +4,10 @@ Qué cambió en cada versión de Salas, escrito para quien la usa. La más nueva
 
 ## Sin publicar
 
+### Agregado
+
+- Desde el repo, Salas también corre en Mac, en el navegador, con `npm start`. Encuentra Claude Code y Codex aunque solo estén dentro de sus apps de escritorio, y los agentes pueden leer el repo, editarlo y pedir comandos. La ventana propia y abrir un chat en una terminal siguen siendo solo para Windows, y la mesa no está probada en Mac.
+
 ### Cambiado
 
 - Mesa: lo que estás escribiendo para la mesa se guarda, igual que el mensaje de la sala. Sigue ahí si cambiás de pestaña, de sala o cerrás la app.
