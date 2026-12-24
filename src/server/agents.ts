@@ -30,7 +30,7 @@ interface AgentRow {
 function validName(rawName: string): string {
   const name = rawName.trim().normalize('NFC');
   if (!VALID_NAME.test(name)) {
-    throw new RequestError(400, `El nombre lleva hasta ${MAX_NAME_CHARS} letras, números o guiones, sin espacios.`);
+    throw refusal(400, 'name_invalid', { count: MAX_NAME_CHARS });
   }
   return name;
 }
@@ -129,7 +129,7 @@ export class Agents {
       const existing = this.#byName(name);
       if (!existing) return this.#insert({ name, adapter, tokenHash: null, model });
       if (existing.adapter !== adapter) {
-        throw new RequestError(409, `"${existing.name}" ya existe y es de otro tipo. Elegí otro nombre.`);
+        throw refusal(409, 'agent_name_other_kind', { name: existing.name });
       }
       this.#db.prepare('UPDATE agents SET model = ? WHERE id = ?').run(model, existing.id);
       return existing.id;
@@ -159,7 +159,7 @@ export class Agents {
       if (before === name) return null;
       const taken = this.#byName(name);
       if (taken && taken.id !== HUMAN_ID) {
-        throw new RequestError(409, `Ya hay un participante llamado "${taken.name}". Elegí otro nombre.`);
+        throw refusal(409, 'name_taken', { name: taken.name });
       }
       this.#db.prepare('UPDATE agents SET name = ? WHERE id = ?').run(name, HUMAN_ID);
       return { before, after: name };

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { Worker } from 'node:worker_threads';
+import { RequestError } from '../src/server/errors.ts';
 import { onEnd, openRooms, tempDir } from './helpers.ts';
 
 function setUp(t: TestContext) {
@@ -39,6 +40,38 @@ test('rechaza nombres no válidos, repetidos o que imitan a otros', (t) => {
   for (const name of ['jose', 'JOSÉ', 'José'.normalize('NFD'), 'nico', 'SISTEMA']) {
     assert.throws(() => agents.create(name), /Ya existe/);
   }
+});
+
+test('los rechazos de nombres llevan su código y nombran al participante como está guardado', (t) => {
+  const { agents } = setUp(t);
+  const refused = (act: () => unknown) => {
+    try {
+      act();
+    } catch (error) {
+      return error instanceof RequestError ? [error.statusCode, error.problem] : error;
+    }
+    return null;
+  };
+  agents.create('José');
+  const codex = agents.ensureManaged('Ñandú', 'codex', null);
+  const invalid = [400, { message: 'El nombre lleva hasta 32 letras, números o guiones, sin espacios.', code: 'name_invalid', values: { count: 32 } }];
+  assert.deepEqual(refused(() => agents.create('Ana María')), invalid);
+  assert.deepEqual(refused(() => agents.ensureManaged('con espacio', 'codex', null)), invalid);
+  assert.deepEqual(refused(() => agents.renameHuman('')), invalid);
+  assert.deepEqual(refused(() => agents.ensureManaged(' jose ', 'codex', null)), [
+    409,
+    { message: '"José" ya existe y es de otro tipo. Elegí otro nombre.', code: 'agent_name_other_kind', values: { name: 'José' } },
+  ]);
+  assert.deepEqual(refused(() => agents.ensureManaged('ÑANDU'.normalize('NFD'), 'claude-code', 'opus')), [
+    409,
+    { message: '"Ñandú" ya existe y es de otro tipo. Elegí otro nombre.', code: 'agent_name_other_kind', values: { name: 'Ñandú' } },
+  ]);
+  assert.equal(agents.ensureManaged('ñandu', 'codex', 'gpt-6-astra'), codex, 'con el mismo programa es el mismo agente');
+  assert.deepEqual(refused(() => agents.renameHuman('JOSE')), [
+    409,
+    { message: 'Ya hay un participante llamado "José". Elegí otro nombre.', code: 'name_taken', values: { name: 'José' } },
+  ]);
+  assert.deepEqual(refused(() => agents.create('ñandú')), [409, { message: 'Ya existe "Ñandú". Elegí otro nombre, por ejemplo "ñandú-2".' }]);
 });
 
 test('la persona elige su nombre, sin repetir el de un agente ni el del sistema', (t) => {

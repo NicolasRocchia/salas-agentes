@@ -331,6 +331,9 @@ test('cada error de Salas se escribe en el idioma de la pantalla, también en el
   assert.equal(onScreen(refusal(409, 'metasala_outlet_failed', { detail: 'spawn EACCES' }).problem), "Couldn't make the table reachable from the internet: spawn EACCES");
   assert.equal(onScreen(refusal(409, 'metasala_outlet_cut').problem), 'The table stopped being reachable from the internet. Retrying.');
   assert.equal(onScreen(refusal(409, 'metasala_door_failed', { detail: 'sin túnel' }).problem), "Couldn't open the entrance for other rooms: sin túnel");
+  assert.equal(onScreen(refusal(400, 'name_invalid', { count: 32 }).problem), 'A name can have up to 32 letters, numbers, hyphens or underscores, with no spaces.');
+  assert.equal(onScreen(refusal(409, 'agent_name_other_kind', { name: 'José' }).problem), '"José" already exists and is a different kind of agent. Choose another name.');
+  assert.equal(onScreen(refusal(409, 'name_taken', { name: 'José' }).problem), 'There is already a participant named "José". Choose another name.');
   setLanguage('prueba');
   assert.match(describeProblem(texts().errors, internal), /^⟦E.*⟧$/);
   assert.match(describeProblem(texts().errors, missing), /^⟦N[^]*\n- Plan \(un-id\)·*⟧$/);

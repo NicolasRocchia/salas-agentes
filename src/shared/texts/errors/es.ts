@@ -92,6 +92,9 @@ export const errors = {
   // Después de los dos puntos va lo de login de ese programa, de agentSetup.programs.
   claude_code_logged_out: 'Falta iniciar sesión en Claude Code: abrí una terminal, corré "claude" y usá /login.',
   codex_logged_out: 'Falta iniciar sesión en Codex: abrí una terminal y corré "codex login".',
+  name_invalid: { other: 'El nombre lleva hasta {count} letras, números o guiones, sin espacios.' },
+  agent_name_other_kind: '"{name}" ya existe y es de otro tipo. Elegí otro nombre.',
+  name_taken: 'Ya hay un participante llamado "{name}". Elegí otro nombre.',
 } as const;
 
 // Un hueco que no figura acá recibe un texto.

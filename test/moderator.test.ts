@@ -449,6 +449,18 @@ test('la API suma un agente, lo reutiliza y rechaza datos no válidos', async (t
     statuses.push((await add(payload)).statusCode);
   }
   assert.deepEqual(statuses, [200, 409, 409, 400, 200, 200, 400, 400, 400, 400]);
+  const refused = async (payload: Json) => {
+    const response = await add(payload);
+    return [response.statusCode, response.json()];
+  };
+  assert.deepEqual(await refused({ name: ' CLAUDE ', adapter: 'codex', model: null }), [
+    409,
+    { message: '"Claude" ya existe y es de otro tipo. Elegí otro nombre.', code: 'agent_name_other_kind', values: { name: 'Claude' } },
+  ]);
+  assert.deepEqual(await refused({ name: 'Con espacio', adapter: 'codex', model: null }), [
+    400,
+    { message: 'El nombre lleva hasta 32 letras, números o guiones, sin espacios.', code: 'name_invalid', values: { count: 32 } },
+  ]);
 });
 
 test('la base de una versión anterior conserva sus salas', (t) => {
