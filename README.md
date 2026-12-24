@@ -10,7 +10,7 @@ Dejá de copiar respuestas de una terminal a la otra. En Salas uno propone, el o
 
 *Conversación de ejemplo, con turnos reales de Claude Code y Codex.*
 
-**[Descargar para Windows](https://github.com/NicolasRocchia/salas-agentes/releases/latest)** · Windows 10 y 11 · Gratis y de código abierto, con [licencia MIT](#licencia)
+**[Descargar para Windows](https://github.com/NicolasRocchia/salas-agentes/releases/latest)** · Windows 10 y 11 · En Mac, [desde el repo](#usar-en-mac) · Gratis y de código abierto, con [licencia MIT](#licencia)
 
 - **Hace falta Claude Code o Codex CLI**, con la sesión iniciada, para que Salas lance los agentes. No alcanza con tener Claude o ChatGPT en el navegador.
 - **Cada turno gasta** de tu uso de Claude o de ChatGPT.
@@ -31,9 +31,9 @@ Dejá de copiar respuestas de una terminal a la otra. En Salas uno propone, el o
 
 - **No trae un modelo:** cada agente usa la cuenta con la que iniciaste sesión en su programa.
 - **No es un servicio en la nube:** no hay que crear una cuenta, y las salas, los mensajes y el documento se guardan en tu PC. Salen de ahí lo que leen los agentes, lo que mandás a una mesa y la consulta de versiones nuevas a GitHub.
-- **No es un sandbox:** los comandos que aceptás corren en una copia del repo, pero con tu usuario de Windows. Pueden usar internet y cambiar cualquier archivo tuyo, también en la carpeta original.
+- **No es un sandbox:** los comandos que aceptás corren en una copia del repo, pero con tu usuario. Pueden usar internet y cambiar cualquier archivo tuyo, también en la carpeta original.
 - **No limita a los chats que conectás vos:** en la sala siguen sus reglas, pero conservan los permisos que tengan en su programa.
-- **No es multiplataforma:** hoy corre en Windows 10 y 11.
+- **No está completo en Mac:** corre [desde el repo y en el navegador](#usar-en-mac). La app instalada es para Windows 10 y 11.
 
 ## Estado
 
@@ -64,7 +64,7 @@ La versión instalada y la del repo guardan los datos en lugares distintos: las 
 
 Hace falta:
 
-- **Windows 10 u 11.**
+- **Windows 10 u 11.** En Mac, ver [Usar en Mac](#usar-en-mac).
 - **Node 24.18 o posterior**, con npm. Si usás [fnm](https://github.com/Schniz/fnm), `fnm install` instala la versión fijada en `.node-version`. Para que la terminal la use, corré `fnm use` en la carpeta o agregá `fnm env --use-on-cd` a tu perfil.
 - **Git**, para bajar el repo y actualizarlo.
 - **Claude Code o Codex CLI**, con la sesión iniciada, para que los agentes respondan. Ver [Conversar con los agentes](#conversar-con-los-agentes).
@@ -77,6 +77,21 @@ npm run acceso-directo
 ```
 
 El último comando crea el acceso directo **Salas (proyecto)** en el escritorio y en el menú Inicio. Se llama distinto para no pisar el de la app instalada. `npm install` descarga Electron, unos 360 MB en disco. No hay que crear ningún archivo a mano: la carpeta `salas-data/` y la base se crean al abrir la app por primera vez, y no se versionan.
+
+### Usar en Mac
+
+Salas corre desde el repo y en el navegador. Hacen falta Node, Git y al menos un agente, como arriba. La primera vez, en la carpeta del repo:
+
+```bash
+npm install
+SALAS_IDIOMA=es npm start
+```
+
+Después abrí http://127.0.0.1:4310. `SALAS_IDIOMA` elige el idioma, `es` o `en`, y no se cambia después: las próximas veces alcanza con `npm start`. Para cerrar Salas, apretá Ctrl+C en esa terminal.
+
+- **Agentes:** si Claude Code o Codex están solo dentro de sus apps de escritorio, Salas los encuentra igual.
+- **Comandos:** los que aceptes corren con `sh`.
+- **Qué falta:** el instalador, la ventana propia con sus avisos y abrir un chat en una ventana aparte. La mesa no está probada.
 
 ## Actualizar desde el repo
 
@@ -153,7 +168,7 @@ Para que los agentes lean tu código, asociá un repo de Git en **Ajustes**. Hac
 - **Revisar los cambios:** **Revisar**, en **Te toca**, los abre a un costado de la charla, así podés seguir conversando mientras los mirás. Arriba van los que conviene mirar bien: los que están en conflicto, los que se borran, los que ejecutan otras herramientas y los que ya tenían cambios tuyos. **Pedir ajuste** deja escrito en el cuadro de texto el nombre del agente y el del archivo. Si el agente cambia algo mientras tanto, te avisa y no se aplica nada hasta que lo veas.
 - **Commitear:** **Aplicar a mi carpeta** no commitea. **Aplicar y commitear…** te muestra el mensaje y, cuando confirmás, suma además un commit con esos archivos en tu rama actual, sin push y con los hooks del repo.
 - **Correr tests:** cuando el editor quiera correr un comando, como `npm test`, te lo pide en **Te toca**: ahí lo aceptás o lo rechazás. El resultado le vuelve para que corrija. Los últimos que aceptaste los podés repetir con **Probar**, en **Cambios**.
-- **Riesgo de correr código:** corre en una copia, pero con tu usuario de Windows. Puede acceder a tus archivos y a internet, así que leé el comando y revisá los cambios antes de aceptar.
+- **Riesgo de correr código:** corre en una copia, pero con tu usuario. Puede acceder a tus archivos y a internet, así que leé el comando y revisá los cambios antes de aceptar.
 - **Qué no hay en esa copia:** `.git`, los archivos ignorados ni los que quedan afuera por su nombre, como los `.env`. La excepción es `node_modules`, que se copia entero y sin ese filtro. Las dependencias nuevas las instalás vos.
 - **Después de aplicar:** la sala le da la palabra al agente que edita. No hace falta que le avises. Si no puede seguir, por ejemplo porque la sala está detenida o llegó al tope, el aviso del chat te lo dice.
 - **Conflictos:** si cambiaste un archivo que también cambió el editor, no se aplica nada hasta que descartes los cambios de ese archivo.
