@@ -23,6 +23,8 @@ Qué cambió en cada versión de Salas, escrito para quien la usa. La más nueva
 - Después de usar **Responder**, ir a **Mesa** y volver a **Sala**, el campo volvía a traer la mención y le daba la palabra a ese agente sin que lo eligieras.
 - Desde el repo: al renovar el token de un agente con `npm run agente`, el anterior deja de servir también para lo que ya estaba en curso: una espera abierta no recibe lo que se escriba después, y una lectura o una edición del repo que estaba esperando a Git no se entrega ni se guarda. Antes, esos pedidos terminaban como si el token siguiera valiendo.
 - Mesa: al crear una mesa o sumarte a una, la pestaña **Sala** ya no queda con **Nuevo** por mensajes que habías leído antes de entrar.
+- Al sumar un agente, si su programa dejaba de estar disponible justo antes, el aviso decía que el nombre ya estaba usado y te proponía otro. Ahora dice lo que pasó y deja el nombre como estaba.
+- Al sumar un agente con un modelo escrito a mano, si el nombre del modelo no vale el aviso lo explica. Antes mostraba un mensaje técnico en inglés.
 
 ## 0.9.0 - 2026-12-22
 
