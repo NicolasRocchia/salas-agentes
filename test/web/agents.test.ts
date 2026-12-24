@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
 import { act, createElement } from 'react';
 import type { Participant, Room } from '../../src/shared/types.ts';
-import { following, mount, readable, settled, web } from './mount.ts';
+import { following, mount, readable, settled, typeInto, web } from './mount.ts';
 
 const { Agents } = await web<typeof import('../../src/web/Agents.tsx')>('Agents.tsx');
 
@@ -176,4 +176,42 @@ test('silenciar y dejar hablar piden lo suyo', async (t) => {
   await press(buttonsOf(beto!)[0]!);
   await settled();
   assert.deepEqual(calls, ['PATCH /api/rooms/plan/agents/ana {"muted":true}', 'PATCH /api/rooms/plan/agents/beto {"muted":false}']);
+});
+
+test('el diálogo de rol cambia con el idioma sin perder lo escrito, y el rol de ejemplo queda como está', async (t) => {
+  const proposes = 'Proponé soluciones concretas, con sus ventajas y riesgos. La decisión final es de la persona.';
+  const reviews = 'Revisá lo que proponen los demás: buscá errores, supuestos falsos y casos que falten. Si algo está bien, decilo sin inventar objeciones.';
+  const calls = network(t, ['PATCH /api/rooms/plan/agents/ana']);
+  const speak = following(t);
+  const press = patient(t);
+  const { container } = await mount(t, listOf(room(three())));
+
+  await press(buttonsOf(rowsOf(container)[0]!)[1]!);
+  const dialog = container.querySelector('dialog')!;
+  const field = dialog.querySelector('textarea')!;
+  await typeInto(field, 'Anotá lo que se decide.');
+  assert.equal(document.activeElement, field);
+  assert.deepEqual(readable(dialog), [
+    'Rol de Ana',
+    'Vale solo en esta sala, desde su próximo turno. No cambia quién responde ni en qué orden.',
+    ...['Propone', 'Revisa', 'Qué tiene que hacer. Vacío, queda sin rol.', 'Guardar', 'Cancelar'],
+  ]);
+  assert.deepEqual([dialog.getAttribute('aria-labelledby'), dialog.querySelector('h2')!.id, dialog.querySelector('label')!.htmlFor], ['role-title', 'role-title', 'role-text']);
+  await speak('en');
+  assert.deepEqual(readable(dialog), [
+    "Ana's role",
+    "It applies only in this room, starting with its next turn. It doesn't change who answers or in what order.",
+    ...['Proposes', 'Reviews', 'What it has to do. Leave it empty for no role.', 'Save', 'Cancel'],
+  ]);
+  assert.deepEqual([field.value, document.activeElement], ['Anotá lo que se decide.', field]);
+
+  const [first, second] = dialog.querySelectorAll<HTMLButtonElement>('.small');
+  await act(async () => second!.click());
+  assert.equal(field.value, reviews);
+  await act(async () => first!.click());
+  assert.equal(field.value, proposes);
+  await act(async () => dialog.querySelector<HTMLButtonElement>('.primary')!.click());
+  await settled();
+  assert.deepEqual(calls, [`PATCH /api/rooms/plan/agents/ana ${JSON.stringify({ role: proposes })}`]);
+  assert.equal(container.querySelector('dialog'), null);
 });

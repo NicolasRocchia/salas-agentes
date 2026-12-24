@@ -334,5 +334,13 @@ export const en: Shape<typeof es> = {
       app: 'If you add it again, it starts a new conversation.',
     },
   },
+  agentRole: {
+    help: "It applies only in this room, starting with its next turn. It doesn't change who answers or in what order.",
+    label: 'What it has to do. Leave it empty for no role.',
+    presets: {
+      proposes: 'Proposes',
+      reviews: 'Reviews',
+    },
+  },
   errors,
 };

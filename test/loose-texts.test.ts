@@ -111,10 +111,14 @@ const MOVED = [
   'src/web/agentState.ts',
   'src/web/presence.ts',
 ];
-// Lo que la app escribe por la persona espera la decisión de si sigue al idioma de la pantalla: el nombre que se le propone a la primera sala y el saludo al primer agente.
+// Lo que la app escribe por la persona espera la decisión de si sigue al idioma de la pantalla: el nombre que se le propone a la primera sala, el saludo al primer agente y los roles de ejemplo.
 const WRITTEN_FOR_YOU = {
   'src/web/Welcome.tsx': ['Primera sala'],
   'src/web/App.tsx': [' presentate y contame qué podés hacer en esta sala.'],
+  'src/web/AgentRole.tsx': [
+    'Proponé soluciones concretas, con sus ventajas y riesgos. La decisión final es de la persona.',
+    'Revisá lo que proponen los demás: buscá errores, supuestos falsos y casos que falten. Si algo está bien, decilo sin inventar objeciones.',
+  ],
 };
 const read = (path: string) => readFileSync(join(import.meta.dirname, '..', path), 'utf8');
 

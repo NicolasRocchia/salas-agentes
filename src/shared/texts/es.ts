@@ -364,5 +364,14 @@ export const es = {
       app: 'Si lo volvés a sumar, empieza una conversación nueva.',
     },
   },
+  agentRole: {
+    help: 'Vale solo en esta sala, desde su próximo turno. No cambia quién responde ni en qué orden.',
+    label: 'Qué tiene que hacer. Vacío, queda sin rol.',
+    // Los botones que dejan escrito un rol de ejemplo.
+    presets: {
+      proposes: 'Propone',
+      reviews: 'Revisa',
+    },
+  },
   errors,
 } as const;
