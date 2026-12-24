@@ -32,6 +32,7 @@ Steps 1 to 6 of the build order are done: rooms and live chat, the MCP endpoint,
 To use Salas without touching the code, download the installer of the [latest version](https://github.com/NicolasRocchia/salas-agentes/releases/latest) and open it. It doesn't ask for administrator permissions or for Node.
 
 - **Windows may stop it.** The installer is not signed, so SmartScreen shows "Windows protected your PC". Continue with "More info" and "Run anyway". Download it only from that page.
+- **To check the download,** run `Get-FileHash` on the installer in PowerShell and compare the result with the SHA-256 checksum shown on that page. Versions 0.2.0 to 0.9.0 don't carry it in their description.
 - **You need an agent.** Claude Code or Codex CLI, signed in. If you have neither, the app shows how to install one when it opens.
 - **Your data** stays in `%APPDATA%\Salas`. Installing a new version on top keeps it, and uninstalling doesn't delete it.
 - **To update,** download the new installer and open it. If Salas is open, it asks you to close it. If the new version changes the database, it updates it by itself on opening, and first leaves a copy in `%APPDATA%\Salas\respaldos`.
@@ -246,10 +247,11 @@ The details are in [docs/diseno.md](docs/diseno.md#mesa-en-prueba), with its kno
 
 1. Bump the version with `npm version X.Y.Z --no-git-tag-version`, which changes `package.json` and `package-lock.json`. In `CHANGELOG.md`, change the "Sin publicar" heading to `X.Y.Z - date`, without leaving an empty one: it is created again with the next change. Save the room's document in `documentacion/X.Y.Z.md`, without paths or personal data, because the repo is public, and leave only what is pending in the room. Commit.
 2. Create the `vX.Y.Z` tag on that commit and push both: `git push origin main vX.Y.Z`.
-3. With that commit checked out and no pending changes in the folder (`git describe --tags --exact-match` must answer `vX.Y.Z`), run `npm ci` and then `npm run empaquetar`. It downloads `cloudflared` to `vendor/`, if it isn't there, and verifies its checksum. It leaves `release/Salas-Setup-X.Y.Z.exe`.
-4. Install it on top of the previous version and check that it opens and that the rooms are still there.
-5. Create the release as a draft with that same installer: `gh release create vX.Y.Z "release/Salas-Setup-X.Y.Z.exe" --verify-tag --draft --title "Salas X.Y.Z"`.
-6. Review it on GitHub, paste that version's changes from `CHANGELOG.md` as its description and publish it. Only then do the installed versions show the notice.
+3. The tag triggers the [Release](.github/workflows/release.yml) workflow. It checks that the tag matches `package.json` and that `CHANGELOG.md` has that version's changes, runs the type check and the tests, builds the installer on Windows and creates the release as a draft. The draft carries `Salas-Setup-X.Y.Z.exe`, its checksum in `Salas-Setup-X.Y.Z.exe.sha256` and the changes as its description. If anything fails, there is no draft.
+4. Download the installer from the draft, install it on top of the previous version and check that it opens and that the rooms are still there.
+5. Publish the draft from GitHub. Only then do the installed versions show the notice.
+
+To build the installer on your PC without publishing it: `npm ci` and then `npm run empaquetar`. It downloads `cloudflared` to `vendor/`, if it isn't there, verifies its checksum and leaves the installer in `release/`.
 
 The notice compares against the release marked as latest, not counting drafts or pre-releases. Don't delete the previous installers: they let you go back. If the new version changed the database, the previous one doesn't open it: you also have to restore the copy in `respaldos`, and what was done after that copy is lost.
 
