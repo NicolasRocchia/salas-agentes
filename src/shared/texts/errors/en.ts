@@ -96,4 +96,5 @@ export const errors: Shape<typeof original> = {
   name_invalid: { other: 'A name can have up to {count} letters, numbers, hyphens or underscores, with no spaces.' },
   agent_name_other_kind: '"{name}" already exists and is a different kind of agent. Choose another name.',
   name_taken: 'There is already a participant named "{name}". Choose another name.',
+  model_invalid: { other: "That model name isn't valid: it can have up to {count} letters a to z, numbers or the characters . _ : / [ ] -, and it has to start with a letter or a number." },
 };

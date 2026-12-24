@@ -3,7 +3,10 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { refusal, refusals, RequestError } from '../src/server/errors.ts';
+import { isModelName } from '../src/shared/adapters.ts';
 import { formatsFor } from '../src/shared/formats.ts';
+import { errors as englishErrors } from '../src/shared/texts/errors/en.ts';
+import { errors as spanishErrors } from '../src/shared/texts/errors/es.ts';
 import type { HoleKinds } from '../src/shared/texts/errors/kinds.ts';
 import { setLanguage, texts } from '../src/shared/texts/index.ts';
 import { written, type Shape } from '../src/shared/texts/write.ts';
@@ -354,12 +357,28 @@ test('cada error de Salas se escribe en el idioma de la pantalla, también en el
   assert.equal(onScreen(refusal(409, 'agent_name_other_kind', { name: 'José' }).problem), '"José" already exists and is a different kind of agent. Choose another name.');
   assert.equal(onScreen(refusal(409, 'name_taken', { name: 'José' }).problem), 'There is already a participant named "José". Choose another name.');
   assert.equal(
+    onScreen(refusal(400, 'model_invalid', { count: 80 }).problem),
+    "That model name isn't valid: it can have up to 80 letters a to z, numbers or the characters . _ : / [ ] -, and it has to start with a letter or a number.",
+  );
+  assert.equal(
     onScreen({ ...refusal(409, 'claude_code_outdated', { minimum: '2.1.259', version: '2.0.14', path }).problem, values: { minimum: '2.1.259', version: 2, path } }),
     `Hace falta Claude Code 2.1.259 o posterior y encontré la 2.0.14 en ${path}. Corré "claude update" o, si lo instalaste con WinGet, "winget upgrade Anthropic.ClaudeCode".`,
   );
   setLanguage('prueba');
   assert.match(describeProblem(texts().errors, internal), /^⟦E.*⟧$/);
   assert.match(describeProblem(texts().errors, missing), /^⟦N[^]*\n- Plan \(un-id\)·*⟧$/);
+});
+
+test('un nombre de modelo lleva solo lo que dice su explicación, y hasta el largo que dice', () => {
+  const ascii = Array.from({ length: 0x80 }, (_, code) => String.fromCharCode(code));
+  const beyond = ['ñ', 'É', '\u00a0', '\u2028', 'Ａ', '９'];
+  const after = (sign: string) => isModelName(`a${sign}`);
+  const first = (sign: string) => isModelName(`${sign}a`);
+  assert.equal(ascii.filter(after).join(''), '-./0123456789:ABCDEFGHIJKLMNOPQRSTUVWXYZ[]_abcdefghijklmnopqrstuvwxyz');
+  assert.equal(ascii.filter(first).join(''), '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz');
+  assert.deepEqual([...beyond.filter(after), ...beyond.filter(first)], []);
+  for (const phrase of [spanishErrors.model_invalid.other, englishErrors.model_invalid.other]) assert.ok(phrase.includes(' . _ : / [ ] -,'), phrase);
+  assert.deepEqual([0, 1, 79, 80, 81].filter((length) => isModelName('x'.repeat(length))), [1, 79, 80]);
 });
 
 // Los archivos del servidor que ya pasaron al catálogo. Cada zona suma los suyos.

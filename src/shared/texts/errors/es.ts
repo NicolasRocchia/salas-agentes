@@ -105,6 +105,7 @@ export const errors = {
   name_invalid: { other: 'El nombre lleva hasta {count} letras, números o guiones, sin espacios.' },
   agent_name_other_kind: '"{name}" ya existe y es de otro tipo. Elegí otro nombre.',
   name_taken: 'Ya hay un participante llamado "{name}". Elegí otro nombre.',
+  model_invalid: { other: 'Ese nombre de modelo no vale: lleva hasta {count} letras de la a a la z, números o los signos . _ : / [ ] -, y empieza con una letra o un número.' },
 } as const;
 
 // Un hueco que no figura acá recibe un texto.

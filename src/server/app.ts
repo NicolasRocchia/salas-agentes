@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs';
 import fastifyStatic from '@fastify/static';
 import fastifyWebsocket from '@fastify/websocket';
 import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
-import { ADAPTER_IDS, MAX_MODEL_CHARS, MODEL_PATTERN, type AdapterId } from '../shared/adapters.ts';
+import { ADAPTER_IDS, isModelName, MAX_MODEL_CHARS, type AdapterId } from '../shared/adapters.ts';
 import { WINDOW_HEADER } from '../shared/network.ts';
 import {
   ALERT_LEVELS,
@@ -521,15 +521,16 @@ export async function createApp(options: AppOptions): Promise<FastifyInstance> {
           properties: {
             name: { type: 'string' },
             adapter: { enum: ADAPTER_IDS },
-            model: { type: ['string', 'null'], maxLength: MAX_MODEL_CHARS, pattern: MODEL_PATTERN },
+            model: { type: ['string', 'null'] },
           },
         },
       },
     },
     async (request) => {
+      const { name, adapter, model } = request.body;
+      if (model !== null && !isModelName(model)) throw refusal(400, 'model_invalid', { count: MAX_MODEL_CHARS });
       const { id, metasala } = rooms.find(request.params.id);
       if (metasala) throw refusal(409, 'metasala_entry');
-      const { name, adapter, model } = request.body;
       await moderator.requireAvailable(adapter);
       rooms.join(id, agents.ensureManaged(name, adapter, model));
       return rooms.find(id);

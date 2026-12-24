@@ -424,7 +424,7 @@ test('un turno que quedó abierto por una caída se cierra al arrancar', (t) => 
 });
 
 test('la API suma un agente, lo reutiliza y rechaza datos no válidos', async (t) => {
-  const { app, host, origin, room, agents } = await setUp(t);
+  const { app, host, origin, room, rooms, agents } = await setUp(t);
   agents.create('Externo');
   const add = (payload: Json) =>
     app.inject({ method: 'POST', url: `/api/rooms/${room.id}/agents`, headers: { host, origin }, payload });
@@ -462,6 +462,38 @@ test('la API suma un agente, lo reutiliza y rechaza datos no válidos', async (t
     400,
     { message: 'El nombre lleva hasta 32 letras, números o guiones, sin espacios.', code: 'name_invalid', values: { count: 32 } },
   ]);
+  const invalid = {
+    message: 'Ese nombre de modelo no vale: lleva hasta 80 letras de la a a la z, números o los signos . _ : / [ ] -, y empieza con una letra o un número.',
+    code: 'model_invalid',
+    values: { count: 80 },
+  };
+  for (const model of ['--resume', '-m', 'con espacio', '', ' opus', 'opus ', 'opus\n', 'opus\n--resume', 'a\tb', 'ópus', 'a;b', 'a"b', 'a$(b)', '.oculto', '[1m]', 'x'.repeat(81)]) {
+    assert.deepEqual(await refused({ name: 'Otro', adapter: 'codex', model }), [400, invalid], JSON.stringify(model));
+    assert.deepEqual(await refused({ name: 'Nuevo', adapter: 'codex', model }), [400, invalid], JSON.stringify(model));
+    assert.deepEqual(await refused({ name: 'Con espacio', adapter: 'codex', model }), [400, invalid], 'antes que el nombre, se mira el modelo');
+  }
+  assert.deepEqual(
+    rooms.find(room.id).participants.map(({ name, model }) => [name, model]),
+    [['Nico', null], ['Claude', 'opus'], ['GPT', 'gpt-6-astra'], ['Otro', 'gpt-7']],
+    'un rechazo no suma a nadie ni cambia el modelo guardado',
+  );
+  assert.equal(agents.idByName('Nuevo'), undefined);
+  assert.deepEqual(await app.inject({ method: 'POST', url: '/api/rooms/no-existe/agents', headers: { host, origin }, payload: { name: 'Otro', adapter: 'codex', model: '--x' } }).then((answer) => [answer.statusCode, answer.json()]), [
+    400,
+    invalid,
+  ]);
+  assert.equal((await refused({ name: 'Otro', adapter: 'external', model: '--x' }))[1].code, undefined, 'antes que el modelo, se mira el resto del pedido');
+  for (const model of ['a', '9', 'gpt-5.6-luna', 'us.anthropic.claude:0', 'opus[1m]', 'x'.repeat(80), 'a/b_c']) {
+    assert.equal((await add({ name: 'Otro', adapter: 'codex', model })).statusCode, 200, model);
+  }
+  assert.equal(rooms.find(room.id).participants.find(({ name }) => name === 'Otro')!.model, 'a/b_c');
+  assert.equal((await add({ name: 'Otro', adapter: 'codex', model: 7 })).statusCode, 200);
+  assert.equal(rooms.find(room.id).participants.find(({ name }) => name === 'Otro')!.model, '7', 'lo que llega como número se guarda como el texto que pasó el chequeo');
+  assert.deepEqual(await refused({ name: 'Otro', adapter: 'codex', model: -5 }), [400, invalid]);
+  for (const model of [['opus'], ['--resume'], { a: 1 }]) {
+    const [status, answer] = await refused({ name: 'Otro', adapter: 'codex', model });
+    assert.deepEqual([status, answer.code], [400, undefined], JSON.stringify(model));
+  }
 });
 
 test('la base de una versión anterior conserva sus salas', (t) => {
