@@ -8,6 +8,7 @@ export const errors: Shape<typeof original> = {
   not_own: "This room isn't waiting for that to come back from the table.",
   room_not_found: "That room doesn't exist.\nAvailable rooms:{rooms}",
   room_name_shared: 'Several rooms have that name: use the ID.\nAvailable rooms:{rooms}',
+  room_missing: "That room doesn't exist.",
   agent_not_in_room: "That agent isn't in this room.",
   turn_not_retryable: "That turn can't be retried.",
   agent_muted: '{name} is muted.',

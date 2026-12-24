@@ -1836,7 +1836,7 @@ export class Rooms {
 
   #requireRoom(id: string): Room {
     const row = this.#db.prepare(`${SELECT_ROOM} WHERE id = ?`).get(id);
-    if (!row) throw new RequestError(404, 'La sala no existe.');
+    if (!row) throw refusal(404, 'room_missing');
     return this.#toRoom(row);
   }
 

@@ -140,6 +140,8 @@ test('un código roto, uno vencido o una sala que ya pertenece a otra se rechaza
   const [unsent, unleft] = [await raise(ana.person, loose, 'nada'), await ana.person('DELETE', `rooms/${loose}/metasala`)];
   assert.deepEqual([unsent.http, unsent.code, unsent.message], [409, 'not_in_metasala', 'Esta sala no pertenece a una mesa.']);
   assert.deepEqual([unleft.http, unleft.code, unleft.message], [404, 'not_in_metasala', 'Esta sala no pertenece a una mesa.']);
+  const nowhere = await raise(ana.person, 'no-existe', 'nada');
+  assert.deepEqual([nowhere.http, nowhere.code, nowhere.message], [404, 'room_missing', 'La sala no existe.']);
 });
 
 test('salir de la mesa corta el puente y deja la sala libre para otra', async (t) => {

@@ -8,6 +8,7 @@ export const errors = {
   // Cada sala llega en su renglón, con el salto de línea adelante: sin salas, el título queda solo.
   room_not_found: 'No existe esa sala.\nSalas disponibles:{rooms}',
   room_name_shared: 'Hay varias salas con ese nombre: usá el id.\nSalas disponibles:{rooms}',
+  room_missing: 'La sala no existe.',
   agent_not_in_room: 'Ese agente no está en la sala.',
   turn_not_retryable: 'Ese turno no se puede reintentar.',
   agent_muted: '{name} está en silencio.',
