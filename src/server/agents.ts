@@ -2,7 +2,7 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import { COLORS } from './colors.ts';
 import { HUMAN_ID, transaction } from './db.ts';
-import { RequestError } from './errors.ts';
+import { refusal, RequestError } from './errors.ts';
 import { nameKey } from '../shared/names.ts';
 
 export const MAX_NAME_CHARS = 32;
@@ -72,7 +72,7 @@ export class Agents {
            AND NOT EXISTS (SELECT 1 FROM room_agents ra WHERE ra.room_id = a.guest_room AND ra.agent_id = a.id AND ra.present = 0)`,
         )
         .get(found[0]!.id);
-      if (convenes && linked) throw new RequestError(409, 'Esa sala ya pertenece a una mesa. Para cambiarla, quitá antes a su participante.');
+      if (convenes && linked) throw refusal(409, 'metasala_convener_present');
       const guest = this.insertExternal(rawName, true);
       this.#db.prepare('UPDATE agents SET guest_room = ?, guest_convenes = ? WHERE id = ?').run(found[0]!.id, Number(convenes), guest.id);
       return { ...guest, roomId: found[0]!.id };

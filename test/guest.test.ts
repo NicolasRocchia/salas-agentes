@@ -502,11 +502,12 @@ test('una mesa no figura para los agentes y solo entran invitados', async (t) =>
 test('una sala pertenece a una sola metasala', async (t) => {
   const { rooms, agents, room } = await setUpGuest(t);
   const first = agents.createGuest('Metasala', room.id, true);
-  assert.throws(() => agents.createGuest('Otra', room.id, true), /ya pertenece a una mesa/);
+  const taken = { statusCode: 409, code: 'metasala_convener_present', message: 'Esa sala ya pertenece a una mesa. Para cambiarla, quitá antes a su participante.' };
+  assert.throws(() => agents.createGuest('Otra', room.id, true), taken);
   assert.equal(agents.createGuest('Visita', room.id).roomId, room.id);
 
   rooms.join(room.id, first.id);
-  assert.throws(() => agents.createGuest('Otra', room.id, true), /ya pertenece a una mesa/);
+  assert.throws(() => agents.createGuest('Otra', room.id, true), taken);
   rooms.leave(room.id, first.id, 'human');
   assert.equal(agents.createGuest('Otra', room.id, true).roomId, room.id);
 });

@@ -52,6 +52,22 @@ const raise = (person: Awaited<ReturnType<typeof pc>>['person'], roomId: string,
   person('POST', `rooms/${roomId}/raises`, { body, clientId: crypto.randomUUID() });
 const statusOf = async (person: Awaited<ReturnType<typeof pc>>['person'], roomId: string) =>
   (await person('GET', `rooms/${roomId}/metasala`)).status as MetasalaStatus | null;
+const rejection = ({ http, code, message }: Json) => [http, code, message];
+const ALREADY = [409, 'metasala_already', 'Esta sala ya pertenece a una mesa. Para cambiarla, salí antes de esa.'];
+const HOST_ONLY = [409, 'metasala_host_only', 'Eso lo hace la sala que creó la mesa.'];
+const LEFT_MEANWHILE = [409, 'metasala_left_meanwhile', 'La sala salió de la mesa mientras se conectaba. No se volvió a unir.'];
+const VOICE_MISSING = [404, 'metasala_voice_missing', 'Esa sala no está en esta mesa.'];
+const CODE_INVALID = [400, 'metasala_code_invalid', 'Ese código de invitación no es válido. Copialo entero, como te lo pasaron.'];
+const CODE_VERSION = [
+  400,
+  'metasala_code_version',
+  'Ese código lo generó otra versión de Salas. Las dos PCs tienen que tener la misma: actualizalas y pedí un código nuevo.',
+];
+const CODE_OTHER_VOICE = [
+  409,
+  'metasala_code_other_voice',
+  'Ese código es de otra sala de la mesa. Si a esta la quitaron y la volvieron a invitar, salí de la mesa y entrá de nuevo con ese código.',
+];
 
 async function eventually(condition: () => Promise<boolean>): Promise<void> {
   const deadline = Date.now() + 10_000;
@@ -125,17 +141,19 @@ test('un código roto, uno vencido o una sala que ya pertenece a otra se rechaza
   const { nico, ana, ofNico, ofAna, code } = await twoRooms(t);
   const join = (sent: string, roomId = ofAna.id) => ana.person('POST', `rooms/${roomId}/metasala/join`, { code: sent });
 
-  assert.match((await join('cualquier cosa')).message, /no es válido/);
+  assert.deepEqual(rejection(await join('cualquier cosa')), CODE_INVALID);
   const outside = `mesa-${Buffer.from(JSON.stringify({ u: 'http://example.com', r: 'x', t: 'y' })).toString('base64url')}`;
-  assert.match((await join(outside)).message, /no es válido/);
+  assert.deepEqual(rejection(await join(outside)), CODE_INVALID);
 
   const renewed = await nico.person('POST', `rooms/${ofNico.id}/metasala/invitations`, { name: 'Sala de Ana' });
   assert.match((await join(code)).message, /La invitación ya no vale/);
   assert.equal(await statusOf(ana.person, ofAna.id), null);
   assert.equal((await join(renewed.code)).http, 200);
 
-  assert.match((await ana.person('POST', `rooms/${ofAna.id}/metasala`)).message, /ya pertenece a una mesa/);
-  assert.match((await ana.person('POST', `rooms/${ofAna.id}/metasala/invitations`, { name: 'Otra' })).message, /lo hace la sala que creó la mesa/);
+  assert.deepEqual(rejection(await ana.person('POST', `rooms/${ofAna.id}/metasala`)), ALREADY);
+  assert.deepEqual(rejection(await ana.person('POST', `rooms/${ofAna.id}/metasala/invitations`, { name: 'Otra' })), HOST_ONLY);
+  assert.deepEqual(rejection(await nico.person('POST', `rooms/${ofNico.id}/metasala/join`, { code: renewed.code })), ALREADY);
+  assert.deepEqual(rejection(await nico.person('POST', `rooms/${ofNico.id}/metasala/invitations`, { voiceId: 'no-existe' })), VOICE_MISSING);
   const loose = (await newRoom(ana.person, 'Suelta')).id;
   const [unsent, unleft] = [await raise(ana.person, loose, 'nada'), await ana.person('DELETE', `rooms/${loose}/metasala`)];
   assert.deepEqual([unsent.http, unsent.code, unsent.message], [409, 'not_in_metasala', 'Esta sala no pertenece a una mesa.']);
@@ -186,7 +204,7 @@ test('con un código nuevo la sala se reconecta sin repetir la conversación, y 
   const join = (sent: string) => ana.person('POST', `rooms/${ofAna.id}/metasala/join`, { code: sent });
   const both = await Promise.all([join(code), join(code)]);
   assert.deepEqual(both.map(({ http }) => http).sort(), [200, 409]);
-  assert.match(both.find(({ http }) => http === 409)!.message, /ya se está uniendo/);
+  assert.deepEqual(rejection(both.find(({ http }) => http === 409)!), [409, 'metasala_joining', 'Esta sala ya se está uniendo a una mesa. Esperá a que termine.']);
   await raise(nico.person, ofNico.id, 'Uno');
   await until(() => ana.lowered(ofAna.id).length === 1);
 
@@ -289,6 +307,48 @@ test('si la sala no deja entrar al vínculo, crear la mesa falla sin dejar nada 
   assert.equal(local.rooms.list().length, 1);
   local.rooms.leave(room.id, externals[0]!, 'human');
   assert.equal(metasalas.create(room.id).role, 'host');
+
+  const convened = local.rooms.create('Con un participante que la une a una mesa');
+  local.agents.createGuest('Convocante', convened.id, true);
+  assert.throws(() => metasalas.create(convened.id), {
+    statusCode: 409,
+    code: 'metasala_convener_present',
+    message: 'Esa sala ya pertenece a una mesa. Para cambiarla, quitá antes a su participante.',
+  });
+  assert.equal(metasalas.status(convened.id), null);
+});
+
+test('sin salida a internet no se invita, y un vínculo de una versión anterior no se reconecta', async (t) => {
+  const local = openRooms(tempDir(t));
+  const outlet = { state: { url: null, problem: null } as Outlet['state'], start() {}, stop() {} };
+  const metasalas = new Metasalas({ ...local, outlet });
+  onEnd(t, async () => {
+    await metasalas.close();
+    local.db.close();
+  });
+  const refusedBy = async (action: () => unknown) => {
+    const { statusCode, code, message } = await Promise.resolve().then(action).then(() => assert.fail('no se rechazó'), (error: RequestError) => error);
+    return [statusCode, code, message];
+  };
+  const ofNico = local.rooms.create('Sala de Nico');
+  metasalas.create(ofNico.id);
+  const invite = () => metasalas.invite(ofNico.id, { name: 'Sala de Ana' });
+
+  assert.deepEqual(await refusedBy(invite), [409, 'metasala_outlet_opening', 'La salida a internet todavía se está abriendo. Probá de nuevo en unos segundos.']);
+  outlet.state = { url: null, problem: 'Se cortó la salida a internet. Reintentando.' };
+  assert.deepEqual(await refusedBy(invite), [409, undefined, 'Se cortó la salida a internet. Reintentando.']);
+  outlet.state = { url: 'http://127.0.0.1:1', problem: null };
+  assert.equal(invite().name, 'Sala-de-Ana');
+
+  const old = local.rooms.create('Sala vieja');
+  const link = local.agents.create('Vinculo').id;
+  local.db.prepare(`INSERT INTO metasala_links (room_id, role, link_id, meta_room, url, token) VALUES (?, 'member', ?, 'la-mesa', 'http://127.0.0.1:1', 'x')`).run(old.id, link);
+  const code = pack({ v: 1, u: 'http://127.0.0.1:1', r: 'la-mesa', t: 'x', a: 'una-voz' });
+  assert.deepEqual(await refusedBy(() => metasalas.join(old.id, code)), [
+    409,
+    'metasala_old_link',
+    'Esta sala se unió a la mesa con una versión anterior de Salas. Salí de la mesa y entrá de nuevo con el código.',
+  ]);
 });
 
 test('volver a invitar a la misma sala deja sin efecto el código anterior, aunque su nombre haya quedado con número', async (t) => {
@@ -481,12 +541,12 @@ test('quien creó la mesa quita a una sala, y volver a invitarla la sienta de nu
   await until(() => nico.lowered(ofNico.id).length === 2);
   assert.equal(ana.lowered(ofAna.id).length, 1);
   assert.match((await join(code)).message, /ya no vale/);
-  assert.match((await ana.person('DELETE', `rooms/${ofAna.id}/metasala/voices/${voice!.id}`)).message, /lo hace la sala que creó la mesa/);
-  assert.match((await nico.person('DELETE', `rooms/${ofNico.id}/metasala/voices/no-existe`)).message, /no está en esta mesa/);
+  assert.deepEqual(rejection(await ana.person('DELETE', `rooms/${ofAna.id}/metasala/voices/${voice!.id}`)), HOST_ONLY);
+  assert.deepEqual(rejection(await nico.person('DELETE', `rooms/${ofNico.id}/metasala/voices/no-existe`)), VOICE_MISSING);
 
   const again = await nico.person('POST', `rooms/${ofNico.id}/metasala/invitations`, { name: 'Sala de Ana' });
   assert.deepEqual([again.message, again.name], [undefined, 'Sala-de-Ana-2']);
-  assert.match((await join(again.code)).message, /otra sala de la mesa/);
+  assert.deepEqual(rejection(await join(again.code)), CODE_OTHER_VOICE);
   await ana.person('DELETE', `rooms/${ofAna.id}/metasala`);
   assert.equal((await join(again.code)).http, 200);
   await until(() => ana.lowered(ofAna.id).length === 3);
@@ -527,16 +587,15 @@ test('un código de otra versión, de otra sala de la mesa o con otra identidad 
   const { v, a, ...old } = unpack(code);
   assert.deepEqual([v, typeof a], [1, 'string']);
 
-  assert.match((await join(pack(old))).message, /otra versión de Salas/);
-  assert.match((await join(pack({ ...old, a, v: 2 }))).message, /otra versión de Salas/);
+  assert.deepEqual(rejection(await join(pack(old))), CODE_VERSION);
+  assert.deepEqual(rejection(await join(pack({ ...old, a, v: 2 }))), CODE_VERSION);
   const loose = await newRoom(ana.person, 'Suelta');
   assert.match((await join(pack({ ...old, v, a: 'otra-voz' }), loose.id)).message, /respondió como otra sala/);
   assert.equal(await statusOf(ana.person, loose.id), null);
 
   assert.equal((await join(code)).http, 200);
   const beto = await nico.person('POST', `rooms/${ofNico.id}/metasala/invitations`, { name: 'Sala de Beto' });
-  const refused = await join(beto.code);
-  assert.deepEqual([refused.http, /otra sala de la mesa/.test(refused.message)], [409, true]);
+  assert.deepEqual(rejection(await join(beto.code)), CODE_OTHER_VOICE);
   await raise(ana.person, ofAna.id, 'Sigo siendo Ana');
   await until(() => nico.lowered(ofNico.id).length === 1);
   assert.deepEqual(nico.texts(nico.lowered(ofNico.id)), ['Sala-de-Ana: Sigo siendo Ana']);
@@ -596,13 +655,21 @@ test('crear una mesa y salir mientras la sala se está uniendo a otra no la deja
 
   const joining = ana.person('POST', `${mesa}/join`, { code: slow.code });
   await until(() => slow.asked() > 0);
+  assert.deepEqual(rejection(await ana.person('POST', `${mesa}/join`, { code })), [409, 'metasala_joining', 'Esta sala ya se está uniendo a una mesa. Esperá a que termine.']);
   assert.equal((await ana.person('POST', mesa)).http, 200);
   assert.equal((await ana.person('DELETE', mesa)).http, 200);
   slow.release();
-  const answer = await joining;
-  assert.deepEqual([answer.http, /salió de la mesa mientras se conectaba/.test(answer.message)], [409, true]);
+  assert.deepEqual(rejection(await joining), LEFT_MEANWHILE);
   assert.equal(await statusOf(ana.person, ofAna.id), null);
   assert.equal(ana.rooms.find(ofAna.id).participants.some(({ convenes }) => convenes), false);
+
+  const again = await slowHost(t, code);
+  const joiningAgain = ana.person('POST', `${mesa}/join`, { code: again.code });
+  await until(() => again.asked() > 0);
+  assert.equal((await ana.person('POST', mesa)).http, 200);
+  again.release();
+  assert.deepEqual(rejection(await joiningAgain), ALREADY);
+  assert.equal((await statusOf(ana.person, ofAna.id))!.role, 'host');
 });
 
 test('salir mientras una reconexión espera a la otra PC no vuelve a unir la sala', async (t) => {
@@ -615,8 +682,7 @@ test('salir mientras una reconexión espera a la otra PC no vuelve a unir la sal
   await until(() => slow.asked() > 0);
   assert.equal((await ana.person('DELETE', `rooms/${ofAna.id}/metasala`)).http, 200);
   slow.release();
-  const answer = await reconnecting;
-  assert.deepEqual([answer.http, /salió de la mesa mientras se conectaba/.test(answer.message)], [409, true]);
+  assert.deepEqual(rejection(await reconnecting), LEFT_MEANWHILE);
   assert.equal(await statusOf(ana.person, ofAna.id), null);
   assert.equal(ana.rooms.find(ofAna.id).participants.some(({ convenes }) => convenes), false);
 });

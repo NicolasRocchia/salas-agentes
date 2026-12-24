@@ -36,18 +36,9 @@ export type Invited = { name: string } | { voiceId: string };
 
 const CODE_PREFIX = 'mesa-';
 const LINK_NAME = 'Mesa';
-const ALREADY = 'Esta sala ya pertenece a una mesa. Para cambiarla, salí antes de esa.';
-const NOT_HOST = 'Eso lo hace la sala que creó la mesa.';
-const BAD_CODE = 'Ese código de invitación no es válido. Copialo entero, como te lo pasaron.';
-const OTHER_VERSION = 'Ese código lo generó otra versión de Salas. Las dos PCs tienen que tener la misma: actualizalas y pedí un código nuevo.';
-const OTHER_VOICE = 'Ese código es de otra sala de la mesa. Si a esta la quitaron y la volvieron a invitar, salí de la mesa y entrá de nuevo con ese código.';
-const LEFT_MEANWHILE = 'La sala salió de la mesa mientras se conectaba. No se volvió a unir.';
-const NO_VOICE = 'Esa sala no está en esta mesa.';
 const LOOPBACK = new Set(['127.0.0.1', 'localhost']);
 const JOIN_TIMEOUT_MS = 20_000;
 const LEAVE_TIMEOUT_MS = 10_000;
-const JOINING = 'Esta sala ya se está uniendo a una mesa. Esperá a que termine.';
-const OLD_LINK = 'Esta sala se unió a la mesa con una versión anterior de Salas. Salí de la mesa y entrá de nuevo con el código.';
 
 const SELECT = `SELECT room_id AS roomId, role, link_id AS linkId, meta_room AS metaRoom, voice_id AS voiceId, remote_voice AS remoteVoice, url, token,
   lowered, raised, caught_up AS caughtUp FROM metasala_links`;
@@ -66,10 +57,10 @@ function readCode(code: string): { url: string; room: string; token: string; voi
     if (!allowed || typeof r !== 'string' || typeof t !== 'string' || !r || !t) throw new Error();
     read = { v, a, url: `${origin.origin}${MCP_PATH}`, room: r, token: t };
   } catch {
-    throw new RequestError(400, BAD_CODE);
+    throw refusal(400, 'metasala_code_invalid');
   }
   const { v, a, ...rest } = read;
-  if (v !== MESA_PROTOCOL || typeof a !== 'string' || !a) throw new RequestError(400, OTHER_VERSION);
+  if (v !== MESA_PROTOCOL || typeof a !== 'string' || !a) throw refusal(400, 'metasala_code_version');
   return { ...rest, voice: a };
 }
 
@@ -127,7 +118,7 @@ export class Metasalas {
 
   create(roomId: string): MetasalaStatus {
     const room = this.#rooms.find(roomId);
-    if (room.metasala || this.#link(roomId)) throw new RequestError(409, ALREADY);
+    if (room.metasala || this.#link(roomId)) throw refusal(409, 'metasala_already');
     const link = this.#enter(roomId);
     try {
       const meta = this.#rooms.create(`Mesa de ${room.name}`.slice(0, 80), undefined, true);
@@ -151,13 +142,13 @@ export class Metasalas {
     const link = this.#requireHost(roomId);
     this.#syncOutlet();
     const { url, problem } = this.#outlet.state;
-    if (!url) throw new RequestError(409, problem ?? 'La salida a internet todavía se está abriendo. Probá de nuevo en unos segundos.');
+    if (!url) throw problem !== null ? new RequestError(409, problem) : refusal(409, 'metasala_outlet_opening');
     const guests = this.#agents.guestsOf(link.metaRoom).filter(({ id, active }) => active && id !== link.voiceId);
     const wanted = 'name' in invited ? voiceName(invited.name) : null;
     const named = (name: string) => guests.find((guest) => guest.name.toLowerCase() === name.toLowerCase());
     // Primero el nombre entero: recortado, el de una voz con sufijo coincide con el de otra.
     const known = 'name' in invited ? (named(cleanName(invited.name)) ?? named(wanted!)) : guests.find(({ id }) => id === invited.voiceId);
-    if (wanted === null && !known) throw new RequestError(404, NO_VOICE);
+    if (wanted === null && !known) throw refusal(404, 'metasala_voice_missing');
     const { id, name, token } = known ? { id: known.id, ...this.#agents.renewGuest(known.id) } : this.#agents.createGuest(this.#agents.freeName(wanted!), link.metaRoom);
     const code = CODE_PREFIX + Buffer.from(JSON.stringify({ v: MESA_PROTOCOL, u: url, r: link.metaRoom, t: token, a: id })).toString('base64url');
     return { code, name };
@@ -165,7 +156,7 @@ export class Metasalas {
 
   removeVoice(roomId: string, voiceId: string): MetasalaStatus {
     const link = this.#requireHost(roomId);
-    if (voiceId === link.voiceId || !this.#agents.guestsOf(link.metaRoom).some(({ id }) => id === voiceId)) throw new RequestError(404, NO_VOICE);
+    if (voiceId === link.voiceId || !this.#agents.guestsOf(link.metaRoom).some(({ id }) => id === voiceId)) throw refusal(404, 'metasala_voice_missing');
     this.#shutOut(link.metaRoom, voiceId);
     return this.status(roomId)!;
   }
@@ -174,11 +165,11 @@ export class Metasalas {
     const { url, room, token, voice } = readCode(code);
     const reconnects = (link: Link | undefined) => link?.role === 'member' && link.metaRoom === room;
     const before = this.#link(roomId);
-    if (this.#rooms.find(roomId).metasala || (before && !reconnects(before))) throw new RequestError(409, ALREADY);
+    if (this.#rooms.find(roomId).metasala || (before && !reconnects(before))) throw refusal(409, 'metasala_already');
     // Con el código de otra sala, lo que esta tiene pendiente saldría con el nombre de aquella.
-    if (before && !before.remoteVoice) throw new RequestError(409, OLD_LINK);
-    if (before && before.remoteVoice !== voice) throw new RequestError(409, OTHER_VOICE);
-    if (this.#joining.has(roomId)) throw new RequestError(409, JOINING);
+    if (before && !before.remoteVoice) throw refusal(409, 'metasala_old_link');
+    if (before && before.remoteVoice !== voice) throw refusal(409, 'metasala_code_other_voice');
+    if (this.#joining.has(roomId)) throw refusal(409, 'metasala_joining');
     const changes = this.#changes.get(roomId);
     this.#joining.add(roomId);
     try {
@@ -192,7 +183,7 @@ export class Metasalas {
       this.#joining.delete(roomId);
     }
     // Mientras esperaba a la otra PC, la sala pudo salir de la mesa o entrar a otra: lo que vale es lo último que decidió la persona.
-    if (this.#changes.get(roomId) !== changes) throw new RequestError(409, this.#link(roomId) ? ALREADY : LEFT_MEANWHILE);
+    if (this.#changes.get(roomId) !== changes) throw refusal(409, this.#link(roomId) ? 'metasala_already' : 'metasala_left_meanwhile');
     if (before) {
       this.#bridges.get(roomId)?.stop();
       this.#bridges.delete(roomId);
@@ -223,7 +214,7 @@ export class Metasalas {
 
   #requireHost(roomId: string): Link {
     const link = this.#link(roomId);
-    if (link?.role !== 'host') throw new RequestError(409, NOT_HOST);
+    if (link?.role !== 'host') throw refusal(409, 'metasala_host_only');
     return link;
   }
 
