@@ -14,7 +14,7 @@ export function MetasalaBox({ room, onSend }: { room: Room; onSend: () => void }
     setDraft(text);
     writeMesaDraft(room.id, since, text);
   };
-  const t = useTexts().problems;
+  const { metasalaBox: t, composer, problems } = useTexts();
   const { busy, problem, run } = useAction();
   const attemptRef = useRef<{ body: string; clientId: string } | null>(null);
   const body = draft.trim();
@@ -48,14 +48,14 @@ export function MetasalaBox({ room, onSend }: { room: Room; onSend: () => void }
           send();
         }}
       >
-        <label htmlFor="metasala-message" className="sr-only">Tu mensaje para la mesa</label>
+        <label htmlFor="metasala-message" className="sr-only">{t.label}</label>
         <div className="composer-field">
           <textarea
             id="metasala-message"
             autoFocus
             rows={1}
             maxLength={MAX_RAISE_CHARS}
-            placeholder="Escribí a la mesa…"
+            placeholder={t.placeholder}
             value={draft}
             readOnly={busy}
             onChange={(event) => changeDraft(event.target.value)}
@@ -63,14 +63,14 @@ export function MetasalaBox({ room, onSend }: { room: Room; onSend: () => void }
           />
         </div>
         <div className="composer-options">
-          <p className="muted">Lo leen las otras salas. Sale con el nombre de tu sala y no les da la palabra a tus agentes.</p>
+          <p className="muted">{t.help}</p>
           <div className="composer-actions">
-            <button type="submit" className="primary" disabled={!body || busy} title="Enter envía. Shift+Enter agrega una línea.">
-              Enviar a la mesa
+            <button type="submit" className="primary" disabled={!body || busy} title={composer.sendTitle}>
+              {t.send}
             </button>
           </div>
         </div>
-        {problem && <p className="error" role="alert">{t.textKept({ problem })}</p>}
+        {problem && <p className="error" role="alert">{problems.textKept({ problem })}</p>}
       </form>
     </>
   );

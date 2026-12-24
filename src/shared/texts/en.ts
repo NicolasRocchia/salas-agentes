@@ -448,5 +448,22 @@ export const en: Shape<typeof es> = {
     close: 'Close search',
     closeTitle: 'Close (Esc)',
   },
+  metasalaBox: {
+    label: 'Your message to the table',
+    placeholder: 'Write to the table…',
+    help: "The other rooms read it. It goes out under your room's name and doesn't give your agents the floor.",
+    send: 'Send to the table',
+  },
+  raiseActions: {
+    text: "Text of {name}'s proposal",
+    send: 'Send',
+    sendLabel: "Send {name}'s proposal to the table",
+    sendEditedLabel: "Send {name}'s proposal to the table, with your changes",
+    edit: 'Edit',
+    editLabel: "Edit {name}'s proposal before sending it",
+    cancelLabel: "Leave {name}'s proposal as it was",
+    discard: 'Discard',
+    discardLabel: "Discard {name}'s proposal",
+  },
   errors,
 };

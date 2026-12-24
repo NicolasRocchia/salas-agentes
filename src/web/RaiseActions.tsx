@@ -2,10 +2,12 @@ import { useRef } from 'react';
 import { declineRaise, raiseToMetasala } from './api.ts';
 import { useRaiseDraft, writeRaiseDraft } from './draft.ts';
 import { useAction } from './useAction.ts';
+import { useTexts } from './useTexts.ts';
 
 const MAX_RAISE_CHARS = 20_000;
 
 export function RaiseActions({ roomId, seq, name, text }: { roomId: string; seq: number; name: string; text: string }) {
+  const { raiseActions: t, actions } = useTexts();
   const { busy, problem, run } = useAction();
   // Uno por propuesta y no por botonera: la misma propuesta se ve en la charla y en Te toca, y Enviar manda lo editado desde cualquiera de las dos.
   const draft = useRaiseDraft(roomId, seq);
@@ -39,7 +41,7 @@ export function RaiseActions({ roomId, seq, name, text }: { roomId: string; seq:
         <textarea
           ref={focusIfStartedHere}
           className="raise-edit"
-          aria-label={`Texto de la propuesta de ${name}`}
+          aria-label={t.text({ name })}
           rows={4}
           maxLength={MAX_RAISE_CHARS}
           value={draft}
@@ -50,30 +52,30 @@ export function RaiseActions({ roomId, seq, name, text }: { roomId: string; seq:
       <div className="pending-actions">
         <button
           className="secondary"
-          aria-label={draft === null ? `Enviar a la mesa la propuesta de ${name}` : `Enviar a la mesa la propuesta de ${name}, con tus cambios`}
+          aria-label={draft === null ? t.sendLabel({ name }) : t.sendEditedLabel({ name })}
           aria-disabled={busy || body === ''}
           data-commits
           onClick={send}
         >
-          Enviar
+          {t.send}
         </button>
         {draft === null ? (
-          <button className="plain" aria-label={`Editar la propuesta de ${name} antes de enviarla`} aria-disabled={busy} onClick={edit}>
-            Editar
+          <button className="plain" aria-label={t.editLabel({ name })} aria-disabled={busy} onClick={edit}>
+            {t.edit}
           </button>
         ) : (
-          <button className="plain" aria-label={`Dejar la propuesta de ${name} como estaba`} aria-disabled={busy} onClick={() => !busy && setDraft(null)}>
-            Cancelar
+          <button className="plain" aria-label={t.cancelLabel({ name })} aria-disabled={busy} onClick={() => !busy && setDraft(null)}>
+            {actions.cancel}
           </button>
         )}
         <button
           className="plain"
-          aria-label={`Descartar la propuesta de ${name}`}
+          aria-label={t.discardLabel({ name })}
           aria-disabled={busy}
           data-commits
           onClick={() => !busy && run(() => declineRaise(roomId, seq))}
         >
-          Descartar
+          {t.discard}
         </button>
       </div>
       {problem && <p className="error" role="alert">{problem}</p>}

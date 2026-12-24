@@ -498,5 +498,23 @@ export const es = {
     close: 'Cerrar la búsqueda',
     closeTitle: 'Cerrar (Esc)',
   },
+  metasalaBox: {
+    label: 'Tu mensaje para la mesa',
+    placeholder: 'Escribí a la mesa…',
+    help: 'Lo leen las otras salas. Sale con el nombre de tu sala y no les da la palabra a tus agentes.',
+    send: 'Enviar a la mesa',
+  },
+  // Lo que un agente propone para la mesa: la persona lo manda, lo ajusta antes o lo descarta.
+  raiseActions: {
+    text: 'Texto de la propuesta de {name}',
+    send: 'Enviar',
+    sendLabel: 'Enviar a la mesa la propuesta de {name}',
+    sendEditedLabel: 'Enviar a la mesa la propuesta de {name}, con tus cambios',
+    edit: 'Editar',
+    editLabel: 'Editar la propuesta de {name} antes de enviarla',
+    cancelLabel: 'Dejar la propuesta de {name} como estaba',
+    discard: 'Descartar',
+    discardLabel: 'Descartar la propuesta de {name}',
+  },
   errors,
 } as const;
