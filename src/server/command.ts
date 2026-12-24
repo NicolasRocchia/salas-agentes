@@ -1,4 +1,4 @@
-import { execFile, spawn } from 'node:child_process';
+import { execFile, spawn, type ChildProcess } from 'node:child_process';
 import { delimiter, isAbsolute, join } from 'node:path';
 import { stripVTControlCharacters } from 'node:util';
 
@@ -6,8 +6,13 @@ const HEAD_CHARS = 10_000;
 const TAIL_CHARS = 90_000;
 const DRAIN_MS = 1_000;
 
+const IS_WINDOWS = process.platform === 'win32';
+
+export const SHELL_NAME = IS_WINDOWS ? 'cmd.exe' : 'sh';
+
 // Las claves que la persona tenga en sus variables no llegan al proceso.
-const INHERITED = [
+const INHERITED_UNIX = ['HOME', 'USER', 'LOGNAME', 'SHELL', 'LANG', 'LC_ALL', 'LC_CTYPE', 'FNM_DIR', 'NVM_DIR'];
+const INHERITED_WINDOWS = [
   'SystemRoot',
   'SystemDrive',
   'windir',
@@ -45,18 +50,48 @@ export interface CommandResult {
 const systemProgram = (name: string) => join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', name);
 
 export function inheritedEnv(extra: string[] = []): NodeJS.ProcessEnv {
-  const inherited = [...INHERITED, ...extra].flatMap((name) => (process.env[name] ? [[name, process.env[name]]] : []));
+  const inherited = [...(IS_WINDOWS ? INHERITED_WINDOWS : INHERITED_UNIX), ...extra].flatMap((name) => (process.env[name] ? [[name, process.env[name]]] : []));
   return {
     ...Object.fromEntries(inherited),
     PATH: (process.env.PATH ?? '').split(delimiter).filter(isAbsolute).join(delimiter),
-    ComSpec: systemProgram('cmd.exe'),
-    // Sin esto, Windows buscaría npm.cmd primero en la carpeta del repo.
-    NoDefaultCurrentDirectoryInExePath: '1',
+    ...(IS_WINDOWS && {
+      ComSpec: systemProgram('cmd.exe'),
+      // Sin esto, Windows buscaría npm.cmd primero en la carpeta del repo.
+      NoDefaultCurrentDirectoryInExePath: '1',
+    }),
   };
 }
 
 export function buildEnv(tempDir: string): NodeJS.ProcessEnv {
-  return { ...inheritedEnv(), TEMP: tempDir, TMP: tempDir, CI: 'true', NO_COLOR: '1' };
+  return { ...inheritedEnv(), TEMP: tempDir, TMP: tempDir, TMPDIR: tempDir, CI: 'true', NO_COLOR: '1' };
+}
+
+function startShell(command: string, { cwd, tempDir }: CommandOptions) {
+  const options = { cwd, env: buildEnv(tempDir), stdio: ['ignore', 'pipe', 'pipe'] as ['ignore', 'pipe', 'pipe'] };
+  // Con detached, el comando y lo que lance quedan en un grupo propio, que se puede cortar entero.
+  if (!IS_WINDOWS) return spawn('/bin/sh', ['-c', command], { ...options, detached: true });
+  // Los programas de consola eligen su codificación según chcp. Los mensajes del propio cmd no cambian.
+  const line = `${systemProgram('chcp.com')} 65001>nul & ${command}`;
+  return spawn(systemProgram('cmd.exe'), ['/d', '/s', '/c', `"${line}"`], {
+    ...options,
+    windowsHide: true,
+    windowsVerbatimArguments: true,
+  });
+}
+
+function killTree(child: ChildProcess): void {
+  if (child.pid === undefined) return;
+  if (IS_WINDOWS) {
+    execFile(systemProgram('taskkill.exe'), ['/pid', String(child.pid), '/t', '/f'], { windowsHide: true }, (error) => {
+      if (error) child.kill();
+    });
+    return;
+  }
+  try {
+    process.kill(-child.pid, 'SIGKILL');
+  } catch {
+    child.kill('SIGKILL');
+  }
 }
 
 class Output {
@@ -81,25 +116,14 @@ class Output {
 }
 
 export function runCommand(command: string, options: CommandOptions): Promise<CommandResult> {
-  const { cwd, tempDir, signal } = options;
+  const { signal } = options;
   return new Promise((resolve, reject) => {
     signal.throwIfAborted();
-    // Los programas de consola eligen su codificación según chcp. Los mensajes del propio cmd no cambian.
-    const line = `${systemProgram('chcp.com')} 65001>nul & ${command}`;
-    const child = spawn(systemProgram('cmd.exe'), ['/d', '/s', '/c', `"${line}"`], {
-      cwd,
-      env: buildEnv(tempDir),
-      stdio: ['ignore', 'pipe', 'pipe'],
-      windowsHide: true,
-      windowsVerbatimArguments: true,
-    });
+    const child = startShell(command, options);
     const output = new Output();
     for (const stream of [child.stdout, child.stderr]) stream.setEncoding('utf8').on('data', (chunk) => output.add(chunk));
 
-    const kill = () =>
-      execFile(systemProgram('taskkill.exe'), ['/pid', String(child.pid), '/t', '/f'], { windowsHide: true }, (error) => {
-        if (error) child.kill();
-      });
+    const kill = () => killTree(child);
     signal.addEventListener('abort', kill, { once: true });
     const release = () => signal.removeEventListener('abort', kill);
 

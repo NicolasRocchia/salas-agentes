@@ -9,6 +9,7 @@ export interface AdapterInfo {
   initialModel: string | null;
   account: string;
   install: string;
+  installMac: string;
   otherInstall?: string;
   guide: string;
   login: string;
@@ -24,6 +25,7 @@ export const ADAPTERS = {
     initialModel: 'sonnet',
     account: 'Usa tu cuenta de Claude. Hace falta un plan pago o una cuenta de Console con crédito: el plan gratuito no lo incluye.',
     install: 'irm https://claude.ai/install.ps1 | iex',
+    installMac: 'curl -fsSL https://claude.ai/install.sh | bash',
     guide: 'https://code.claude.com/docs/en/setup',
     login: 'abrí una terminal, corré "claude" y usá /login',
   },
@@ -34,6 +36,7 @@ export const ADAPTERS = {
     initialModel: null,
     account: 'Usa tu cuenta de ChatGPT, con un plan que incluya Codex, o una clave de API de OpenAI.',
     install: 'powershell -ExecutionPolicy ByPass -c "irm https://chatgpt.com/codex/install.ps1 | iex"',
+    installMac: 'brew install --cask codex',
     otherInstall: 'Si ya tenés Node: npm install -g @openai/codex',
     guide: 'https://developers.openai.com/codex/cli',
     login: 'abrí una terminal y corré "codex login"',

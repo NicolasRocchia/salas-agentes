@@ -174,7 +174,7 @@ test('no se puede crear nada afuera, excluido, ignorado ni con nombres que Windo
     'a.ts:oculto',
     '.git/hooks/pre-commit',
     '.GIT/config',
-    'GIT~1/hooks/pre-commit',
+    ...(process.platform === 'win32' ? ['GIT~1/hooks/pre-commit'] : []),
     '.git./config',
     '.git /config',
     '.env',
@@ -254,7 +254,7 @@ test('no aplica a través de una carpeta reemplazada por un enlace ni sobre un e
   assert.equal(readFileSync(join(outside, 'a.ts'), 'utf8'), 'a\n');
 });
 
-test('con un archivo abierto por otro programa deshace todo y se puede reintentar', async (t) => {
+test('con un archivo abierto por otro programa deshace todo y se puede reintentar', { skip: process.platform !== 'win32' }, async (t) => {
   const { inTurn, edit, create, remove, apply, onDisk, root, leftovers, pending, db } = await setUp(t, {
     'a.ts': 'a\n',
     'b.ts': 'b\n',

@@ -41,7 +41,7 @@ La versión instalada y la del repo guardan los datos en lugares distintos: las 
 
 Hace falta:
 
-- **Windows 10 u 11.**
+- **Windows 10 u 11.** En Mac, ver [Usar en Mac](#usar-en-mac).
 - **Node 24.18 o posterior**, con npm. Si usás [fnm](https://github.com/Schniz/fnm), `fnm install` instala la versión fijada en `.node-version`. Para que la terminal la use, corré `fnm use` en la carpeta o agregá `fnm env --use-on-cd` a tu perfil.
 - **Git**, para bajar el repo y actualizarlo.
 - **Claude Code o Codex CLI**, con la sesión iniciada, para que los agentes respondan. Ver [Conversar con los agentes](#conversar-con-los-agentes).
@@ -54,6 +54,19 @@ npm run acceso-directo
 ```
 
 El último comando crea el acceso directo **Salas (proyecto)** en el escritorio y en el menú Inicio. Se llama distinto para no pisar el de la app instalada. `npm install` descarga Electron, unos 360 MB en disco. No hay que crear ningún archivo a mano: la carpeta `salas-data/` y la base se crean al abrir la app por primera vez, y no se versionan.
+
+### Usar en Mac
+
+Corre desde el repo y en el navegador. Con Node, Git y al menos un agente con la sesión iniciada:
+
+```bash
+npm install
+npm start
+```
+
+Después abrí http://127.0.0.1:4310. Si Claude Code o Codex están solo dentro de sus apps de escritorio, Salas los encuentra igual. Los comandos que aceptes corren con `sh`, con tu usuario de Mac.
+
+Por ahora no están en Mac el instalador, la ventana propia con sus avisos ni abrir un chat en una ventana aparte. La mesa no está probada.
 
 ## Actualizar desde el repo
 

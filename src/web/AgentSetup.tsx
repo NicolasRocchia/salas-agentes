@@ -81,7 +81,9 @@ function AdapterCard({ id, status }: { id: AdapterId; status: AdapterStatus }) {
 }
 
 export function AdapterHelp({ id, status }: { id: AdapterId; status: AdapterStatus }) {
-  const { account, install, otherInstall, guide, login }: AdapterInfo = ADAPTERS[id];
+  const { account, install, installMac, otherInstall, guide, login }: AdapterInfo = ADAPTERS[id];
+  const isMac = /mac/i.test(navigator.platform);
+  const command = isMac ? installMac : install;
   const missing = !status.ok && status.reason === 'missing';
 
   return (
@@ -96,10 +98,10 @@ export function AdapterHelp({ id, status }: { id: AdapterId; status: AdapterStat
       {missing && (
         <>
           <p className="muted">{account}</p>
-          <p>Para instalarlo, abrí PowerShell desde el menú Inicio, pegá esto y apretá Enter:</p>
+          <p>Para instalarlo, abrí {isMac ? 'la app Terminal' : 'PowerShell desde el menú Inicio'}, pegá esto y apretá Enter:</p>
           <div className="install-command">
-            <code>{install}</code>
-            <CopyButton small text={install} label="Copiar comando" />
+            <code>{command}</code>
+            <CopyButton small text={command} label="Copiar comando" />
           </div>
           {otherInstall && <p className="muted">{otherInstall}</p>}
           <p>
