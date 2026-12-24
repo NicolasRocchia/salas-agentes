@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { describeStep, isWaiting, SLOW_MS, stepOf, withChanges, type Attempt } from '../src/web/invitation.ts';
+import { setLanguage, texts } from '../src/shared/texts/index.ts';
+import { describeStep, isWaiting, SLOW_MS, stepOf, withChanges, type Attempt, type Step } from '../src/web/invitation.ts';
 
 const START = Date.parse('2026-12-18T12:00:00.000Z');
 const expiresAt = new Date(START + 600_000).toISOString();
@@ -53,13 +54,53 @@ test('una respuesta atrasada no deshace un ingreso ya confirmado', () => {
   assert.equal(stepOf(withChanges(attempt(), { status: joined(true) }), START), 'joined');
 });
 
-test('cada camino dice lo suyo mientras espera', () => {
-  assert.match(describeStep(attempt(), 'waiting'), /Invitación copiada/);
-  assert.match(describeStep(attempt({ copy: 'failed' }), 'waiting'), /No se pudo copiar/);
-  assert.match(describeStep(attempt({ copy: 'again' }), 'waiting'), /Copiada otra vez/);
-  assert.match(describeStep(attempt({ copy: 'pending' }), 'waiting'), /todavía no se copió/);
-  assert.match(describeStep(attempt({ how: 'opened' }), 'waiting'), /Abriendo la ventana/);
-  assert.match(describeStep(attempt({ how: 'opened' }), 'slow'), /confirmar la carpeta/);
-  assert.equal(describeStep(attempt({ status: joined(true) }), 'joined'), '✓ Entró Ana.');
-  assert.equal(describeStep(attempt({ status: joined(false) }), 'left'), 'Ana entró, pero ya no está en la sala.');
+test('cada camino dice lo suyo mientras espera y al terminar, en el idioma de la pantalla', (t) => {
+  t.after(() => setLanguage('es'));
+  const said = (fields: Partial<Attempt>, step: Step) => describeStep(texts().invitation, attempt(fields), step);
+  const all = () => [
+    said({ ticket: null }, 'creating'),
+    said({ copy: 'pending' }, 'waiting'),
+    said({}, 'waiting'),
+    said({ copy: 'again' }, 'waiting'),
+    said({ copy: 'failed' }, 'waiting'),
+    said({ how: 'opened', copy: 'pending' }, 'waiting'),
+    said({}, 'slow'),
+    said({ how: 'opened' }, 'slow'),
+    said({ status: joined(true) }, 'joined'),
+    said({ status: joined(false) }, 'left'),
+    said({}, 'expired'),
+    said({}, 'gone'),
+    said({}, 'full'),
+  ];
+  assert.deepEqual(all(), [
+    'Preparando la invitación…',
+    'La invitación está lista, pero todavía no se copió.',
+    'Invitación copiada. Pegala en tu chat. Esperando que entre…',
+    'Copiada otra vez. Pegala en tu chat. Esperando que entre…',
+    'No se pudo copiar. Copiala a mano y pegala en tu chat. Esperando que entre…',
+    'Abriendo la ventana. Esperando que entre…',
+    'Todavía no entró. Fijate si pegaste la invitación y si tu chat ve a Salas.',
+    'Todavía no entró. Fijate si el chat te pide confirmar la carpeta o iniciar sesión.',
+    '✓ Entró Ana.',
+    'Ana entró, pero ya no está en la sala.',
+    'La invitación venció.',
+    'Esta invitación ya no sirve.',
+    'Hay muchas invitaciones sin usar. Esperá unos minutos y probá de nuevo.',
+  ]);
+  setLanguage('en');
+  assert.deepEqual(all(), [
+    'Preparing the invitation…',
+    "The invitation is ready, but it hasn't been copied yet.",
+    'Invitation copied. Paste it into your chat. Waiting for it to join…',
+    'Copied again. Paste it into your chat. Waiting for it to join…',
+    "Couldn't copy it. Copy it by hand and paste it into your chat. Waiting for it to join…",
+    'Opening the window. Waiting for it to join…',
+    "It hasn't joined yet. Check whether you pasted the invitation and whether your chat can see Salas.",
+    "It hasn't joined yet. Check whether the chat is asking you to confirm the folder or to sign in.",
+    '✓ Ana joined.',
+    'Ana joined, but is no longer in the room.',
+    'The invitation expired.',
+    'This invitation is no longer valid.',
+    'There are too many unused invitations. Wait a few minutes and try again.',
+  ]);
 });

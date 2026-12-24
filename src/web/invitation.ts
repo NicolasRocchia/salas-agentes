@@ -1,4 +1,5 @@
 import type { InvitationStatus, InvitationTicket } from '../shared/invitations.ts';
+import type { Texts } from '../shared/texts/index.ts';
 
 export const SLOW_MS = 60_000;
 
@@ -27,37 +28,27 @@ export function withChanges(attempt: Attempt, changes: Partial<Attempt>): Attemp
   return { ...attempt, ...changes, ...(confirmed && { status: attempt.status }) };
 }
 
-const COPY_TEXT: Record<Attempt['copy'], string> = {
-  pending: 'La invitación está lista, pero todavía no se copió.',
-  done: 'Invitación copiada. Pegala en tu chat. Esperando que entre…',
-  again: 'Copiada otra vez. Pegala en tu chat. Esperando que entre…',
-  failed: 'No se pudo copiar. Copiala a mano y pegala en tu chat. Esperando que entre…',
-};
-
 export const isWaiting = (step: Step) => step === 'waiting' || step === 'slow';
 
-export function describeStep(attempt: Attempt, step: Step): string {
+export function describeStep(t: Texts['invitation'], attempt: Attempt, step: Step): string {
   const name = attempt.status?.state === 'joined' ? attempt.status.agent.name : '';
   const opened = attempt.how === 'opened';
   switch (step) {
     case 'creating':
-      return 'Preparando la invitación…';
+      return t.creating;
     case 'waiting':
-      if (opened) return 'Abriendo la ventana. Esperando que entre…';
-      return COPY_TEXT[attempt.copy];
+      return opened ? t.opening : t.copy[attempt.copy];
     case 'slow':
-      return opened
-        ? 'Todavía no entró. Fijate si el chat te pide confirmar la carpeta o iniciar sesión.'
-        : 'Todavía no entró. Fijate si pegaste la invitación y si tu chat ve a Salas.';
+      return opened ? t.slowOpened : t.slowCopied;
     case 'joined':
-      return `✓ Entró ${name}.`;
+      return t.joined({ name });
     case 'left':
-      return `${name} entró, pero ya no está en la sala.`;
+      return t.left({ name });
     case 'expired':
-      return 'La invitación venció.';
+      return t.expired;
     case 'gone':
-      return 'Esta invitación ya no sirve.';
+      return t.gone;
     case 'full':
-      return 'Hay muchas invitaciones sin usar. Esperá unos minutos y probá de nuevo.';
+      return t.full;
   }
 }

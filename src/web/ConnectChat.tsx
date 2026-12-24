@@ -9,8 +9,10 @@ import { InvitationState } from './InvitationState.tsx';
 import { isWaiting } from './invitation.ts';
 import { invitationText } from './invitationText.ts';
 import { ProgramConnections } from './ProgramConnections.tsx';
+import { Rich } from './Rich.tsx';
 import { useInvitation } from './useInvitation.ts';
 import { useProblem } from './useProblem.ts';
+import { useTexts } from './useTexts.ts';
 
 interface NewChatProps {
   room: Room;
@@ -22,6 +24,7 @@ interface NewChatProps {
 }
 
 export function NewChat({ room, options, adapters, initial, busy, setBusy }: NewChatProps) {
+  const { connectChat: t } = useTexts();
   const [picked, setPicked] = useState<AdapterId | null>(null);
   const [problem, setProblem] = useProblem();
   const { attempt, step, start, change, forget } = useInvitation(room.id, 'opened');
@@ -48,11 +51,8 @@ export function NewChat({ room, options, adapters, initial, busy, setBusy }: New
 
   return (
     <div className="dialog-form">
-      <p className="muted">
-        Abre un chat nuevo en otra ventana e intenta conectarlo a esta sala. Vas a tener que dejarlo abierto. Usa una
-        carpeta de Salas, no la de tu proyecto.
-      </p>
-      <label htmlFor="chat-program">Programa</label>
+      <p className="muted">{t.newIntro}</p>
+      <label htmlFor="chat-program">{t.program}</label>
       <select
         id="chat-program"
         value={adapter}
@@ -65,8 +65,8 @@ export function NewChat({ room, options, adapters, initial, busy, setBusy }: New
       >
         {ADAPTER_IDS.map((id) => <option key={id} value={id}>{ADAPTERS[id].label}</option>)}
       </select>
-      {missing && <p className="error" role="alert">{label} todavía no está listo. Mirá su tarjeta más arriba.</p>}
-      {!options.canLaunch && <p>Para abrirlo desde acá, usá la app de Salas en Windows.</p>}
+      {missing && <p className="error" role="alert">{t.notReady({ program: label })}</p>}
+      {!options.canLaunch && <p>{t.appOnly}</p>}
       <ReadsRepo room={room} />
       {problem && (attempt === null || waiting) && <p className="error" role="alert">{problem}</p>}
       <div className="row">
@@ -75,7 +75,7 @@ export function NewChat({ room, options, adapters, initial, busy, setBusy }: New
           disabled={busy || missing || !options.canLaunch || (attempt !== null && !again)}
           onClick={() => void open()}
         >
-          {busy ? 'Abriendo…' : again ? 'Abrir otra vez' : 'Abrir ventana'}
+          {busy ? t.opening : again ? t.openAgain : t.open}
         </button>
       </div>
       <InvitationState
@@ -91,16 +91,17 @@ export function NewChat({ room, options, adapters, initial, busy, setBusy }: New
 }
 
 function ReadsRepo({ room }: { room: Room }) {
+  const { connectChat: t } = useTexts();
   if (!room.repo) return null;
   return (
     <p className="muted">
-      Va a poder leer el repo <strong>{room.repo.split(/[\\/]/).filter(Boolean).pop()}</strong>. Lo que lea se envía al
-      proveedor de ese programa.
+      <Rich parts={t.readsRepo.parts({ repo: <strong>{room.repo.split(/[\\/]/).filter(Boolean).pop()}</strong> })} />
     </p>
   );
 }
 
 export function ExistingChat({ room, options }: { room: Room; options: ChatOptions }) {
+  const { connectChat: t } = useTexts();
   const { attempt, step, start, change, forget } = useInvitation(room.id, 'copied');
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useProblem();
@@ -124,7 +125,7 @@ export function ExistingChat({ room, options }: { room: Room; options: ChatOptio
   const textFor = (code: string) => invitationText({ room, target, code, short: chosen !== '', longWait: chosen !== '' && canWaitLonger(chosen, connections[chosen]) });
   const latestTextFor = useRef(textFor);
   latestTextFor.current = textFor;
-  if (!url) return <p>No hay una dirección local para conectarse.</p>;
+  if (!url) return <p>{t.noAddress}</p>;
   const waiting = step !== null && isWaiting(step);
   const text = attempt?.ticket ? textFor(attempt.ticket.code) : '';
 
@@ -150,15 +151,15 @@ export function ExistingChat({ room, options }: { room: Room; options: ChatOptio
   return (
     <>
       <p className="muted">
-        Copiá la invitación y pegala en el chat que usás en esta PC. Lo invita a <strong>{room.name}</strong>.
+        <Rich parts={t.existingIntro.parts({ room: <strong>{room.name}</strong> })} />
       </p>
       <ProgramConnections target={target} canConnect={options.canConnect} onState={noteState} />
       <ReadsRepo room={room} />
       {configured.length > 0 && (
         <>
-          <label htmlFor="invitation-program">¿Dónde la vas a pegar?</label>
+          <label htmlFor="invitation-program">{t.where}</label>
           <select id="invitation-program" value={chosen} onChange={(event) => setProgram(event.target.value as AdapterId | '')}>
-            <option value="">En otro programa</option>
+            <option value="">{t.elsewhere}</option>
             {configured.map((id) => <option key={id} value={id}>{ADAPTERS[id].label}</option>)}
           </select>
         </>
@@ -166,16 +167,13 @@ export function ExistingChat({ room, options }: { room: Room; options: ChatOptio
       {problem && <p className="error" role="alert">{problem}</p>}
       <div className="row">
         <button className="secondary" disabled={busy || (attempt !== null && !waiting)} onClick={() => void copy()}>
-          {waiting && attempt?.copy !== 'pending' ? 'Copiar otra vez' : 'Copiar invitación'}
+          {waiting && attempt?.copy !== 'pending' ? t.copyAgain : t.copy}
         </button>
       </div>
       <InvitationState attempt={attempt} step={step} onAgain={forget} />
       {waiting && attempt?.copy === 'failed' && <textarea className="invitation-text mono" readOnly rows={6} value={text} />}
-      <p className="muted">Si tu chat no ve a Salas, abrí uno nuevo y pegá la invitación otra vez.</p>
-      <p className="muted">
-        Con un Claude Code actualizado, en la terminal o en su app, escuchar no gasta uso mientras nadie lo llame. En
-        los demás casos puede gastar aunque no haya mensajes.
-      </p>
+      <p className="muted">{t.notSeen}</p>
+      <p className="muted">{t.usage}</p>
     </>
   );
 }

@@ -1,4 +1,6 @@
+import type { Texts } from '../shared/texts/index.ts';
 import { describeStep, isWaiting, type Attempt, type Step } from './invitation.ts';
+import { useTexts } from './useTexts.ts';
 
 interface InvitationStateProps {
   attempt: Attempt | null;
@@ -6,36 +8,37 @@ interface InvitationStateProps {
   onAgain: () => void;
 }
 
-const AGAIN: Partial<Record<Step, string>> = {
-  joined: 'Invitar a otro',
-  left: 'Crear otra invitación',
-  expired: 'Crear otra invitación',
-  gone: 'Crear otra invitación',
-  full: 'Volver a intentar',
+const AGAIN: Partial<Record<Step, keyof Pick<Texts['invitation'], 'another' | 'createAnother' | 'retry'>>> = {
+  joined: 'another',
+  left: 'createAnother',
+  expired: 'createAnother',
+  gone: 'createAnother',
+  full: 'retry',
 };
 
 export function InvitationState({ attempt, step, onAgain }: InvitationStateProps) {
+  const { invitation: t } = useTexts();
   const again = step && AGAIN[step];
   return (
     <>
       <p role="status" className={step === 'joined' ? 'invitation-state joined' : 'invitation-state'}>
-        {attempt && step && describeStep(attempt, step)}
-        {attempt?.problem === 'offline' && step && isWaiting(step) && ' No pude comprobar si entró. Sigo intentando…'}
+        {attempt && step && describeStep(t, attempt, step)}
+        {attempt?.problem === 'offline' && step && isWaiting(step) && ` ${t.unchecked}`}
       </p>
       {step === 'joined' && (
         <details>
-          <summary>¿Entró pero no responde?</summary>
+          <summary>{t.silent}</summary>
           <ol className="muted">
-            <li>Mencionalo en la sala.</li>
-            <li>Fijate que su chat siga abierto y pedile ahí que vuelva a leer la sala.</li>
-            <li>Mirá que la sala no esté en pausa ni detenida, y que el agente no esté silenciado.</li>
-            <li>Si nada de eso alcanza, quitalo de la sala y creá otra invitación.</li>
+            <li>{t.silentSteps.mention}</li>
+            <li>{t.silentSteps.chat}</li>
+            <li>{t.silentSteps.room}</li>
+            <li>{t.silentSteps.remove}</li>
           </ol>
         </details>
       )}
       {again && (
         <div className="row">
-          <button type="button" className="small" onClick={onAgain}>{again}</button>
+          <button type="button" className="small" onClick={onAgain}>{t[again]}</button>
         </div>
       )}
     </>

@@ -433,6 +433,61 @@ export const es = {
     offline: 'No se pudo sumar: no hay conexión con Salas. Probá de nuevo.',
     failed: 'No se pudo sumar. {reason} Probá de nuevo.',
   },
+  connectChat: {
+    // Arriba del botón que abre un chat nuevo en otra ventana.
+    newIntro: 'Abre un chat nuevo en otra ventana e intenta conectarlo a esta sala. Vas a tener que dejarlo abierto. Usa una carpeta de Salas, no la de tu proyecto.',
+    program: 'Programa',
+    notReady: '{program} todavía no está listo. Mirá su tarjeta más arriba.',
+    appOnly: 'Para abrirlo desde acá, usá la app de Salas en Windows.',
+    opening: 'Abriendo…',
+    openAgain: 'Abrir otra vez',
+    open: 'Abrir ventana',
+    // {repo} es el nombre de la carpeta del repo, en negrita.
+    readsRepo: 'Va a poder leer el repo {repo}. Lo que lea se envía al proveedor de ese programa.',
+    noAddress: 'No hay una dirección local para conectarse.',
+    // {room} es el nombre de la sala, en negrita.
+    existingIntro: 'Copiá la invitación y pegala en el chat que usás en esta PC. Lo invita a {room}.',
+    where: '¿Dónde la vas a pegar?',
+    elsewhere: 'En otro programa',
+    copyAgain: 'Copiar otra vez',
+    copy: 'Copiar invitación',
+    notSeen: 'Si tu chat no ve a Salas, abrí uno nuevo y pegá la invitación otra vez.',
+    usage: 'Con un Claude Code actualizado, en la terminal o en su app, escuchar no gasta uso mientras nadie lo llame. En los demás casos puede gastar aunque no haya mensajes.',
+  },
+  // Cómo va una invitación mientras alguien entra con ella, y cómo terminó.
+  invitation: {
+    creating: 'Preparando la invitación…',
+    opening: 'Abriendo la ventana. Esperando que entre…',
+    // Según cómo salió copiarla.
+    copy: {
+      pending: 'La invitación está lista, pero todavía no se copió.',
+      done: 'Invitación copiada. Pegala en tu chat. Esperando que entre…',
+      again: 'Copiada otra vez. Pegala en tu chat. Esperando que entre…',
+      failed: 'No se pudo copiar. Copiala a mano y pegala en tu chat. Esperando que entre…',
+    },
+    // Pasó un minuto sin que entre: la primera, si se abrió una ventana; la segunda, si se copió la invitación.
+    slowOpened: 'Todavía no entró. Fijate si el chat te pide confirmar la carpeta o iniciar sesión.',
+    slowCopied: 'Todavía no entró. Fijate si pegaste la invitación y si tu chat ve a Salas.',
+    joined: '✓ Entró {name}.',
+    left: '{name} entró, pero ya no está en la sala.',
+    expired: 'La invitación venció.',
+    gone: 'Esta invitación ya no sirve.',
+    full: 'Hay muchas invitaciones sin usar. Esperá unos minutos y probá de nuevo.',
+    // Va después de lo que dice mientras espera, en el mismo renglón.
+    unchecked: 'No pude comprobar si entró. Sigo intentando…',
+    // El botón para empezar de nuevo, según cómo terminó.
+    another: 'Invitar a otro',
+    createAnother: 'Crear otra invitación',
+    retry: 'Volver a intentar',
+    // Una ayuda que se despliega, y sus pasos en orden.
+    silent: '¿Entró pero no responde?',
+    silentSteps: {
+      mention: 'Mencionalo en la sala.',
+      chat: 'Fijate que su chat siga abierto y pedile ahí que vuelva a leer la sala.',
+      room: 'Mirá que la sala no esté en pausa ni detenida, y que el agente no esté silenciado.',
+      remove: 'Si nada de eso alcanza, quitalo de la sala y creá otra invitación.',
+    },
+  },
   chat: {
     // En el botón que baja al final de la charla. Si además pasa algo, le sigue lo de status que lo cuenta, después de un punto.
     newMessages: 'Mensajes nuevos',
