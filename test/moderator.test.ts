@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import type { Detection } from '../src/server/adapters/adapter.ts';
+import { refusal, RequestError } from '../src/server/errors.ts';
 import { Moderator } from '../src/server/moderator.ts';
 import { connect, onEnd, openRooms, startApp, tempDir, until } from './helpers.ts';
 import { FakeAdapter, setUp, type Json } from './moderator-setup.ts';
@@ -761,7 +762,7 @@ test('la comprobación de un agente no pregunta de más', async (t) => {
     found = true;
     override async detect(): Promise<Detection> {
       asked.push('detect');
-      return this.found ? { ok: true, version: '1' } : { ok: false, reason: 'missing', problem: 'No está.' };
+      return this.found ? { ok: true, version: '1' } : { ok: false, reason: 'missing', problem: new RequestError(409, 'No está.') };
     }
     async models() {
       asked.push('models');
@@ -783,6 +784,54 @@ test('la comprobación de un agente no pregunta de más', async (t) => {
 
   probe.found = false;
   asked.length = 0;
-  assert.deepEqual(await states(), { ok: false, reason: 'missing', problem: 'No está.' });
+  assert.deepEqual(await states(), { ok: false, reason: 'missing', problem: { message: 'No está.' } });
   assert.deepEqual(asked, ['detect']);
+});
+
+test('un programa que no sirve llega a la pantalla con su problema entero y rechaza al agente con el mismo', async (t) => {
+  const path = 'C:\\Programas\\claude "x"\n{y} $&';
+  class Gone extends FakeAdapter {
+    problem = new RequestError(409, 'No está.');
+    override async detect(): Promise<Detection> {
+      return { ok: false, reason: 'broken', problem: this.problem };
+    }
+  }
+  const gone = new Gone();
+  const { origin, rooms } = await startApp(t, [], [gone]);
+  const room = rooms.create('Pruebas');
+  const states = async (query: string) => (await (await fetch(`${origin}/api/adapters${query}`)).json()) as Json;
+  const add = async (payload: Json, roomId = room.id) => {
+    const response = await fetch(`${origin}/api/rooms/${roomId}/agents`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: origin },
+      body: JSON.stringify(payload),
+    });
+    return [response.status, (await response.json()) as Json] as const;
+  };
+  const coded = {
+    message: `Encontré Claude Code en ${path}, pero no respondió a --version.`,
+    code: 'program_no_version',
+    values: { program: 'Claude Code', path },
+  };
+  const unavailable = { message: 'Ese tipo de agente no está disponible.', code: 'agent_kind_unavailable' };
+
+  for (const query of ['', '?sin_modelos']) {
+    gone.problem = new RequestError(409, 'No está.');
+    assert.deepEqual(await states(query), {
+      'claude-code': { ok: false, reason: 'broken', problem: { message: 'No está.' } },
+      codex: { ok: false, reason: 'missing', problem: unavailable },
+    });
+    gone.problem = refusal(409, 'program_no_version', { program: 'Claude Code', path });
+    assert.deepEqual((await states(query))['claude-code'], { ok: false, reason: 'broken', problem: coded });
+  }
+
+  assert.deepEqual(await add({ name: 'Claude', adapter: 'claude-code', model: null }), [409, coded]);
+  assert.deepEqual(await add({ name: 'con espacio', adapter: 'claude-code', model: null }), [409, coded], 'antes que el nombre, se mira el programa');
+  assert.deepEqual(await add({ name: 'Codex', adapter: 'codex', model: null }), [409, unavailable]);
+  assert.equal((await add({ name: 'Claude', adapter: 'claude-code', model: 'con espacio' }))[0], 400, 'antes que el programa, se mira el pedido');
+  const [status, missing] = await add({ name: 'Claude', adapter: 'claude-code', model: null }, 'no-existe');
+  assert.deepEqual([status, missing.code], [404, 'room_not_found'], 'antes que el programa, se mira la sala');
+  gone.problem = new RequestError(409, 'No está.');
+  assert.deepEqual(await add({ name: 'Claude', adapter: 'claude-code', model: null }), [409, { message: 'No está.' }]);
+  assert.equal(rooms.find(room.id).participants.length, 1);
 });

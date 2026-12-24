@@ -1,13 +1,13 @@
 import { recordFormats } from '../shared/formats.ts';
 import { roundIsFull } from '../shared/recipients.ts';
-import type { AdapterStatus, Participant, RoomEvent, RoomRules, Via } from '../shared/types.ts';
-import type { AgentAdapter, TurnRequest, TurnResult } from './adapters/adapter.ts';
+import type { Participant, RoomEvent, RoomRules, Via } from '../shared/types.ts';
+import type { AdapterState, AgentAdapter, TurnRequest, TurnResult } from './adapters/adapter.ts';
 import { newToken } from './agents.ts';
 import { awakeTimer } from './awake-timer.ts';
 import type { Changes } from './changes.ts';
 import { HUMAN_ID } from './db.ts';
 import type { Documents } from './documents.ts';
-import { RequestError } from './errors.ts';
+import { refusal, RequestError } from './errors.ts';
 import { buildPrompt, TURN_SYSTEM } from './prompt.ts';
 import { NEWS_FOR_EDITOR } from './runs.ts';
 import type { Rooms, Turn, TurnEnd } from './rooms.ts';
@@ -87,9 +87,9 @@ export class Moderator {
     return undefined;
   }
 
-  async describeAdapter(adapterId: string, withModels = true): Promise<AdapterStatus> {
+  async describeAdapter(adapterId: string, withModels = true): Promise<AdapterState> {
     const adapter = this.#adapters.get(adapterId);
-    if (!adapter) return { ok: false, reason: 'missing', problem: 'Ese tipo de agente no está disponible.' };
+    if (!adapter) return { ok: false, reason: 'missing', problem: refusal(409, 'agent_kind_unavailable') };
     const found = await adapter.detect();
     if (!found.ok) return found;
     const [models, loggedIn] = await Promise.all([
@@ -105,7 +105,7 @@ export class Moderator {
 
   async requireAvailable(adapterId: string): Promise<void> {
     const found = await this.#adapters.get(adapterId)?.detect();
-    if (!found?.ok) throw new RequestError(409, found?.problem ?? 'Ese tipo de agente no está disponible.');
+    if (!found?.ok) throw found?.problem ?? refusal(409, 'agent_kind_unavailable');
   }
 
   stop(roomId: string): void {

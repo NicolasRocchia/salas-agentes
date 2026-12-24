@@ -7,6 +7,7 @@ import { addAgent, fetchAdapters, fetchChatOptions, fetchRooms, Refusal, tell, t
 import { AdapterHelp, stateClass } from './AgentSetup.tsx';
 import { ExistingChat, NewChat } from './ConnectChat.tsx';
 import { Dialog } from './Dialog.tsx';
+import { describeProblem } from './problems.ts';
 import { useTexts } from './useTexts.ts';
 
 type Adapters = Record<AdapterId, AdapterStatus>;
@@ -181,6 +182,7 @@ interface ProgramCardProps {
 
 function ProgramCard({ id, names, status, adding, busy, checking, problem, onAdd, onCheck }: ProgramCardProps) {
   const { label, agentName } = ADAPTERS[id];
+  const { errors } = useTexts();
   const [typedName, setTypedName] = useState<string | null>(null);
   const [model, setModel] = useState(ADAPTERS[id].initialModel ?? DEFAULT_MODEL);
   const [otherModel, setOtherModel] = useState('');
@@ -272,7 +274,7 @@ function ProgramCard({ id, names, status, adding, busy, checking, problem, onAdd
           <p>
             {missing && `Falta instalar ${label} en esta PC.`}
             {noSession && `Falta iniciar sesión en ${label}.`}
-            {!status.ok && !missing && status.problem}
+            {!status.ok && !missing && describeProblem(errors, status.problem)}
           </p>
           {(missing || noSession) && (
             <details>

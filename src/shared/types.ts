@@ -13,7 +13,7 @@ export const MAX_COMMIT_CHARS = 2000;
 export interface AdapterProblem {
   ok: false;
   reason: 'missing' | 'outdated' | 'broken';
-  problem: string;
+  problem: Problem;
 }
 
 export type AdapterStatus =

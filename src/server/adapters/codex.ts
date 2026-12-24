@@ -4,6 +4,7 @@ import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { promisify } from 'node:util';
 import { MODEL_PATTERN } from '../../shared/adapters.ts';
+import { refusal } from '../errors.ts';
 import type { AdapterEvent, AgentAdapter, Detection, TurnRequest, TurnResult } from './adapter.ts';
 import {
   askStatus,
@@ -19,7 +20,8 @@ import { locate, programDirs } from './find-program.ts';
 
 const MIN_VERSION = '0.153.4';
 const NEEDS_LOGIN = /not logged in|codex login|401|unauthorized|authenticat|sign in/i;
-const NOT_FOUND = 'No encontré Codex CLI. Instalalo y comprobá que "codex" funcione en una terminal.';
+const PROGRAM = 'Codex CLI';
+const notFound = () => refusal(409, 'program_not_found', { program: PROGRAM, command: 'codex' });
 
 // Codex lee siempre el AGENTS.md global: no hay opción para apagarlo.
 const SCOPE_NOTE =
@@ -158,33 +160,33 @@ export class CodexAdapter implements AgentAdapter {
 
   async detect(): Promise<Detection> {
     const program = await locate(this.#find);
-    if (!program) return { ok: false, reason: 'missing', problem: NOT_FOUND };
+    if (!program) return { ok: false, reason: 'missing', problem: notFound() };
     let output: string;
     try {
       output = await readVersion(program);
     } catch {
-      return { ok: false, reason: 'broken', problem: `Encontré Codex CLI en ${program.command}, pero no respondió a --version.` };
+      return { ok: false, reason: 'broken', problem: refusal(409, 'program_no_version', { program: PROGRAM, path: program.command }) };
     }
     const version = /(\d+\.\d+\.\d+)/.exec(output)?.[1];
     if (!version) {
       return {
         ok: false,
         reason: 'broken',
-        problem: `Encontré Codex CLI en ${program.command}, pero no entendí su versión: "${output.slice(0, 60)}".`,
+        problem: refusal(409, 'program_version_unreadable', { program: PROGRAM, path: program.command, output: output.slice(0, 60) }),
       };
     }
     if (isAtLeast(version, MIN_VERSION)) return { ok: true, version };
     return {
       ok: false,
       reason: 'outdated',
-      problem: `Hace falta Codex CLI ${MIN_VERSION} o posterior y encontré la ${version} en ${program.command}. Corré "codex update".`,
+      problem: refusal(409, 'codex_outdated', { minimum: MIN_VERSION, version, path: program.command }),
     };
   }
 
   async *run(request: TurnRequest, signal: AbortSignal): AsyncGenerator<AdapterEvent> {
     const program = await locate(this.#find);
     if (!program) {
-      yield { type: 'result', result: { ok: false, error: NOT_FOUND, exitCode: null } };
+      yield { type: 'result', result: { ok: false, error: notFound().message, exitCode: null } };
       return;
     }
     const args = buildArguments(request);

@@ -24,7 +24,7 @@ export function createFirstRoom(agents: Agents, rooms: Rooms, moderator: Moderat
   const create = async (name: string, adapter: AdapterId) => {
     const { agentName, initialModel } = ADAPTERS[adapter];
     const status = await moderator.describeAdapter(adapter, false);
-    if (!status.ok) throw new RequestError(409, status.problem);
+    if (!status.ok) throw status.problem;
     if (status.loggedIn === false) throw refusal(409, LOGGED_OUT[adapter]);
     if (moderator.closing) throw new RequestError(409, 'Salas se está cerrando.');
     let agentId = '';

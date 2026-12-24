@@ -10,6 +10,7 @@ import {
   MAX_MESSAGE_CHARS,
   MAX_MESSAGES_PER_ROUND,
   MAX_ROLE_CHARS,
+  type AdapterStatus,
   type AlertLevel,
   type ClientMessage,
   type DocumentBackup,
@@ -17,6 +18,7 @@ import {
   type ServerMessage,
   type Via,
 } from '../shared/types.ts';
+import type { AdapterState } from './adapters/adapter.ts';
 import type { Agents } from './agents.ts';
 import type { AlertLevels } from './alert-levels.ts';
 import { MAX_ATTACHMENTS, MAX_IMAGE_BYTES } from './attachments.ts';
@@ -503,8 +505,9 @@ export async function createApp(options: AppOptions): Promise<FastifyInstance> {
   // sin_modelos: la bienvenida solo necesita saber si está y si tiene sesión, y el catálogo de Codex puede tardar.
   app.get<{ Querystring: { sin_modelos?: string } }>('/api/adapters', async (request) => {
     const withModels = request.query.sin_modelos === undefined;
+    const sent = (state: AdapterState): AdapterStatus => (state.ok ? state : { ...state, problem: state.problem.problem });
     return Object.fromEntries(
-      await Promise.all(ADAPTER_IDS.map(async (id) => [id, await moderator.describeAdapter(id, withModels)] as const)),
+      await Promise.all(ADAPTER_IDS.map(async (id) => [id, sent(await moderator.describeAdapter(id, withModels))] as const)),
     );
   });
 

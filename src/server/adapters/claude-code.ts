@@ -1,5 +1,6 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
+import { refusal } from '../errors.ts';
 import type { AdapterEvent, AgentAdapter, Detection, TurnRequest, TurnResult } from './adapter.ts';
 import {
   askStatus,
@@ -14,7 +15,8 @@ import {
 import { locate, programDirs } from './find-program.ts';
 
 const MIN_VERSION = '2.1.259';
-const NOT_FOUND = 'No encontré Claude Code. Instalalo y comprobá que "claude" funcione en una terminal.';
+const PROGRAM = 'Claude Code';
+const notFound = () => refusal(409, 'program_not_found', { program: PROGRAM, command: 'claude' });
 const NEEDS_LOGIN = /not logged in|\/login|OAuth|authenticat/i;
 
 export function findClaude(dirs: Iterable<string> = programDirs()): Program | null {
@@ -83,33 +85,33 @@ export class ClaudeCodeAdapter implements AgentAdapter {
 
   async detect(): Promise<Detection> {
     const program = await locate(this.#find);
-    if (!program) return { ok: false, reason: 'missing', problem: NOT_FOUND };
+    if (!program) return { ok: false, reason: 'missing', problem: notFound() };
     let output: string;
     try {
       output = await readVersion(program);
     } catch {
-      return { ok: false, reason: 'broken', problem: `Encontré Claude Code en ${program.command}, pero no respondió a --version.` };
+      return { ok: false, reason: 'broken', problem: refusal(409, 'program_no_version', { program: PROGRAM, path: program.command }) };
     }
     const version = /^(\d+\.\d+\.\d+)/.exec(output)?.[1];
     if (!version) {
       return {
         ok: false,
         reason: 'broken',
-        problem: `Encontré Claude Code en ${program.command}, pero no entendí su versión: "${output.slice(0, 60)}".`,
+        problem: refusal(409, 'program_version_unreadable', { program: PROGRAM, path: program.command, output: output.slice(0, 60) }),
       };
     }
     if (isAtLeast(version, MIN_VERSION)) return { ok: true, version };
     return {
       ok: false,
       reason: 'outdated',
-      problem: `Hace falta Claude Code ${MIN_VERSION} o posterior y encontré la ${version} en ${program.command}. Corré "claude update" o, si lo instalaste con WinGet, "winget upgrade Anthropic.ClaudeCode".`,
+      problem: refusal(409, 'claude_code_outdated', { minimum: MIN_VERSION, version, path: program.command }),
     };
   }
 
   async *run(request: TurnRequest, signal: AbortSignal): AsyncGenerator<AdapterEvent> {
     const program = await locate(this.#find);
     if (!program) {
-      yield { type: 'result', result: { ok: false, error: NOT_FOUND, exitCode: null } };
+      yield { type: 'result', result: { ok: false, error: notFound().message, exitCode: null } };
       return;
     }
     const args = buildArguments(request);

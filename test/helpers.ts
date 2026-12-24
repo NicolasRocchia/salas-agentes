@@ -10,7 +10,7 @@ import type { RoomEvent, ServerMessage } from '../src/shared/types.ts';
 import { Agents } from '../src/server/agents.ts';
 import type { AlertLevels } from '../src/server/alert-levels.ts';
 import { createApp } from '../src/server/app.ts';
-import type { AdapterEvent, AgentAdapter, TurnRequest } from '../src/server/adapters/adapter.ts';
+import type { AdapterEvent, AgentAdapter, Detection, TurnRequest } from '../src/server/adapters/adapter.ts';
 import { Changes } from '../src/server/changes.ts';
 import type { Connections } from '../src/server/connections.ts';
 import { openDatabase } from '../src/server/db.ts';
@@ -245,6 +245,8 @@ export function commandOf(events: AdapterEvent[]): string {
   if (!launched) throw new Error('El adaptador no informó el comando.');
   return launched.command;
 }
+
+export const unusable = (found: Detection) => (found.ok ? null : { reason: found.reason, status: found.problem.statusCode, ...found.problem.problem });
 
 const UNTIL_MS = 15_000;
 

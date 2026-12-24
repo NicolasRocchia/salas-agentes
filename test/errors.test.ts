@@ -331,16 +331,47 @@ test('cada error de Salas se escribe en el idioma de la pantalla, también en el
   assert.equal(onScreen(refusal(409, 'metasala_outlet_failed', { detail: 'spawn EACCES' }).problem), "Couldn't make the table reachable from the internet: spawn EACCES");
   assert.equal(onScreen(refusal(409, 'metasala_outlet_cut').problem), 'The table stopped being reachable from the internet. Retrying.');
   assert.equal(onScreen(refusal(409, 'metasala_door_failed', { detail: 'sin túnel' }).problem), "Couldn't open the entrance for other rooms: sin túnel");
+  const path = 'C:\\Programas\\claude.exe';
+  assert.equal(
+    onScreen(refusal(409, 'program_not_found', { program: 'Claude Code', command: 'claude' }).problem),
+    'Claude Code was not found. Install it and check that "claude" works in a terminal.',
+  );
+  assert.equal(onScreen(refusal(409, 'program_no_version', { program: 'Codex CLI', path }).problem), `Codex CLI was found at ${path}, but it didn't respond to --version.`);
+  assert.equal(
+    onScreen(refusal(409, 'program_version_unreadable', { program: 'Codex CLI', path, output: '{x} $& "y"\nz' }).problem),
+    `Codex CLI was found at ${path}, but its version could not be read: "{x} $& "y"\nz".`,
+  );
+  assert.equal(
+    onScreen(refusal(409, 'claude_code_outdated', { minimum: '2.1.259', version: '2.0.14', path }).problem),
+    `Claude Code 2.1.259 or later is required, and version 2.0.14 was found at ${path}. Run "claude update" or, if you installed it with WinGet, "winget upgrade Anthropic.ClaudeCode".`,
+  );
+  assert.equal(
+    onScreen(refusal(409, 'codex_outdated', { minimum: '0.153.4', version: '0.120.0', path }).problem),
+    `Codex CLI 0.153.4 or later is required, and version 0.120.0 was found at ${path}. Run "codex update".`,
+  );
+  assert.equal(onScreen(refusal(409, 'agent_kind_unavailable').problem), "That kind of agent isn't available.");
   assert.equal(onScreen(refusal(400, 'name_invalid', { count: 32 }).problem), 'A name can have up to 32 letters, numbers, hyphens or underscores, with no spaces.');
   assert.equal(onScreen(refusal(409, 'agent_name_other_kind', { name: 'José' }).problem), '"José" already exists and is a different kind of agent. Choose another name.');
   assert.equal(onScreen(refusal(409, 'name_taken', { name: 'José' }).problem), 'There is already a participant named "José". Choose another name.');
+  assert.equal(
+    onScreen({ ...refusal(409, 'claude_code_outdated', { minimum: '2.1.259', version: '2.0.14', path }).problem, values: { minimum: '2.1.259', version: 2, path } }),
+    `Hace falta Claude Code 2.1.259 o posterior y encontré la 2.0.14 en ${path}. Corré "claude update" o, si lo instalaste con WinGet, "winget upgrade Anthropic.ClaudeCode".`,
+  );
   setLanguage('prueba');
   assert.match(describeProblem(texts().errors, internal), /^⟦E.*⟧$/);
   assert.match(describeProblem(texts().errors, missing), /^⟦N[^]*\n- Plan \(un-id\)·*⟧$/);
 });
 
 // Los archivos del servidor que ya pasaron al catálogo. Cada zona suma los suyos.
-const CODED = ['src/server/app.ts', 'src/server/attachments.ts', 'src/server/door.ts', 'src/server/tool-result.ts', 'src/server/tunnel.ts'];
+const CODED = [
+  'src/server/adapters/claude-code.ts',
+  'src/server/adapters/codex.ts',
+  'src/server/app.ts',
+  'src/server/attachments.ts',
+  'src/server/door.ts',
+  'src/server/tool-result.ts',
+  'src/server/tunnel.ts',
+];
 const HAND_MADE = /new RequestError\(|\.send\(\{\s*message:\s*['"`]/;
 const source = (path: string) => readFileSync(join(import.meta.dirname, '..', path), 'utf8');
 

@@ -1,4 +1,5 @@
-import type { AdapterProblem } from '../../shared/types.ts';
+import type { AdapterProblem, AdapterStatus } from '../../shared/types.ts';
+import type { RequestError } from '../errors.ts';
 
 export interface TurnRequest {
   sessionId: string | null;
@@ -26,7 +27,9 @@ export type AdapterEvent =
   | { type: 'activity' }
   | { type: 'result'; result: TurnResult };
 
-export type Detection = { ok: true; version: string } | AdapterProblem;
+export type Unusable = Omit<AdapterProblem, 'problem'> & { problem: RequestError };
+export type Detection = { ok: true; version: string } | Unusable;
+export type AdapterState = Extract<AdapterStatus, { ok: true }> | Unusable;
 
 export interface AgentAdapter {
   readonly id: string;

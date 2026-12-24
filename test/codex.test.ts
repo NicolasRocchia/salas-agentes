@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { CodexAdapter, parseModels } from '../src/server/adapters/codex.ts';
-import { commandOf, onEnd, runAdapter } from './helpers.ts';
+import { setLanguage } from '../src/shared/texts/index.ts';
+import { commandOf, onEnd, runAdapter, unusable } from './helpers.ts';
 
 const fake = new CodexAdapter(() => ({
   command: process.execPath,
@@ -66,17 +67,52 @@ test('detecta la versión instalada, una vieja y la falta del programa', async (
   assert.deepEqual(await fake.detect(), { ok: true, version: '0.153.4' });
   process.env.FAKE_VERSION = 'codex-cli 0.130.0';
   onEnd(t, () => delete process.env.FAKE_VERSION);
-  const old = await fake.detect();
-  assert.ok(!old.ok && old.reason === 'outdated' && /la 0\.130\.0 en .+codex update/.test(old.problem));
+  const path = process.execPath;
+  assert.deepEqual(unusable(await fake.detect()), {
+    reason: 'outdated',
+    status: 409,
+    message: `Hace falta Codex CLI 0.153.4 o posterior y encontré la 0.130.0 en ${path}. Corré "codex update".`,
+    code: 'codex_outdated',
+    values: { minimum: '0.153.4', version: '0.130.0', path },
+  });
   process.env.FAKE_VERSION = 'no es una versión';
-  const unreadable = await fake.detect();
-  assert.ok(!unreadable.ok && unreadable.reason === 'broken' && /no entendí su versión/.test(unreadable.problem));
-  const silent = await new CodexAdapter(() => ({ command: join(import.meta.dirname, 'no-existe.exe'), prefix: [] })).detect();
-  assert.ok(!silent.ok && silent.reason === 'broken' && /no respondió/.test(silent.problem));
+  assert.deepEqual(unusable(await fake.detect()), {
+    reason: 'broken',
+    status: 409,
+    message: `Encontré Codex CLI en ${path}, pero no entendí su versión: "no es una versión".`,
+    code: 'program_version_unreadable',
+    values: { program: 'Codex CLI', path, output: 'no es una versión' },
+  });
+  process.env.FAKE_VERSION = `  {x} $& "comillas" ${'ñ'.repeat(70)}`;
+  const shown = `{x} $& "comillas" ${'ñ'.repeat(42)}`;
+  assert.equal(shown.length, 60);
+  assert.deepEqual(unusable(await fake.detect()), {
+    reason: 'broken',
+    status: 409,
+    message: `Encontré Codex CLI en ${path}, pero no entendí su versión: "${shown}".`,
+    code: 'program_version_unreadable',
+    values: { program: 'Codex CLI', path, output: shown },
+  });
+  const gone = join(import.meta.dirname, 'no-existe.exe');
+  assert.deepEqual(unusable(await new CodexAdapter(() => ({ command: gone, prefix: [] })).detect()), {
+    reason: 'broken',
+    status: 409,
+    message: `Encontré Codex CLI en ${gone}, pero no respondió a --version.`,
+    code: 'program_no_version',
+    values: { program: 'Codex CLI', path: gone },
+  });
   const missing = new CodexAdapter(() => null);
-  const absent = await missing.detect();
-  assert.ok(!absent.ok && absent.reason === 'missing');
-  assert.match((await runAdapter(missing)).result.error!, /No encontré Codex/);
+  const notFound = 'No encontré Codex CLI. Instalalo y comprobá que "codex" funcione en una terminal.';
+  assert.deepEqual(unusable(await missing.detect()), {
+    reason: 'missing',
+    status: 409,
+    message: notFound,
+    code: 'program_not_found',
+    values: { program: 'Codex CLI', command: 'codex' },
+  });
+  setLanguage('en');
+  onEnd(t, () => setLanguage('es'));
+  assert.equal((await runAdapter(missing)).result.error, notFound);
 });
 
 test('toma los modelos visibles del catálogo y descarta lo que no entiende', () => {

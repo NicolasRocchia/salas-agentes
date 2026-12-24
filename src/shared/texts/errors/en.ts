@@ -86,6 +86,13 @@ export const errors: Shape<typeof original> = {
   raise_too_long: { other: 'A message to the table can be up to {count} characters.' },
   claude_code_logged_out: 'You need to sign in to Claude Code: open a terminal, run "claude" and use /login.',
   codex_logged_out: 'You need to sign in to Codex: open a terminal and run "codex login".',
+  program_not_found: '{program} was not found. Install it and check that "{command}" works in a terminal.',
+  program_no_version: "{program} was found at {path}, but it didn't respond to --version.",
+  program_version_unreadable: '{program} was found at {path}, but its version could not be read: "{output}".',
+  claude_code_outdated:
+    'Claude Code {minimum} or later is required, and version {version} was found at {path}. Run "claude update" or, if you installed it with WinGet, "winget upgrade Anthropic.ClaudeCode".',
+  codex_outdated: 'Codex CLI {minimum} or later is required, and version {version} was found at {path}. Run "codex update".',
+  agent_kind_unavailable: "That kind of agent isn't available.",
   name_invalid: { other: 'A name can have up to {count} letters, numbers, hyphens or underscores, with no spaces.' },
   agent_name_other_kind: '"{name}" already exists and is a different kind of agent. Choose another name.',
   name_taken: 'There is already a participant named "{name}". Choose another name.',

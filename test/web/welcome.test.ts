@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
 import { act, createElement } from 'react';
+import { refusal } from '../../src/server/errors.ts';
 import { ADAPTERS, type AdapterId } from '../../src/shared/adapters.ts';
 import type { AdapterStatus } from '../../src/shared/types.ts';
 import type { AdapterStates } from '../../src/web/AgentSetup.tsx';
@@ -10,7 +11,8 @@ import { following, mount, readable, settled, typeInto, web } from './mount.ts';
 const { Welcome } = await web<typeof import('../../src/web/Welcome.tsx')>('Welcome.tsx');
 
 const installed = (version: string, loggedIn: boolean | null = true): AdapterStatus => ({ ok: true, version, models: null, loggedIn });
-const missing: AdapterStatus = { ok: false, reason: 'missing', problem: 'No está.' };
+const missing: AdapterStatus = { ok: false, reason: 'missing', problem: { message: 'No está.' } };
+const outdated = refusal(409, 'codex_outdated', { minimum: '0.153.4', version: '0.130.0', path: 'C:\\Programas\\codex.exe' }).problem;
 const claudeInstall = ADAPTERS['claude-code'].install;
 const codexInstall = ADAPTERS.codex.install;
 
@@ -146,13 +148,13 @@ const steps: { found: AdapterStates | null; tones: string[]; locked: boolean[]; 
     },
   },
   {
-    found: { 'claude-code': installed('2.1.304', false), codex: { ok: false, reason: 'outdated', problem: 'Hace falta la 0.130.0 o una posterior.' } },
+    found: { 'claude-code': installed('2.1.304', false), codex: { ok: false, reason: 'outdated', problem: outdated } },
     tones: ['setup-state problem', 'setup-state problem'],
     locked: [false, true, false],
     es: {
       cards: [
         ['Claude Code', 'Falta iniciar sesión', 'Para iniciar sesión, abrí una terminal, corré "claude" y usá /login. Después volvé a comprobar.'],
-        ['Codex', 'Versión vieja', 'Hace falta la 0.130.0 o una posterior.'],
+        ['Codex', 'Versión vieja', 'Hace falta Codex CLI 0.153.4 o posterior y encontré la 0.130.0 en C:\\Programas\\codex.exe. Corré "codex update".'],
       ],
       alert: null,
       again: 'Volver a comprobar',
@@ -161,7 +163,7 @@ const steps: { found: AdapterStates | null; tones: string[]; locked: boolean[]; 
     en: {
       cards: [
         ['Claude Code', 'Not signed in', 'To sign in, open a terminal, run "claude" and use /login. Then check again.'],
-        ['Codex', 'Outdated', 'Hace falta la 0.130.0 o una posterior.'],
+        ['Codex', 'Outdated', 'Codex CLI 0.153.4 or later is required, and version 0.130.0 was found at C:\\Programas\\codex.exe. Run "codex update".'],
       ],
       alert: null,
       again: 'Check again',
@@ -169,7 +171,7 @@ const steps: { found: AdapterStates | null; tones: string[]; locked: boolean[]; 
     },
   },
   {
-    found: { 'claude-code': { ok: false, reason: 'broken', problem: 'No respondió a tiempo.' }, codex: installed('0.130.0', false) },
+    found: { 'claude-code': { ok: false, reason: 'broken', problem: { message: 'No respondió a tiempo.' } }, codex: installed('0.130.0', false) },
     tones: ['setup-state problem', 'setup-state problem'],
     locked: [false, true, false],
     es: {

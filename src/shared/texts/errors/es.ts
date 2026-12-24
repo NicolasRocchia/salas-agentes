@@ -92,6 +92,16 @@ export const errors = {
   // Después de los dos puntos va lo de login de ese programa, de agentSetup.programs.
   claude_code_logged_out: 'Falta iniciar sesión en Claude Code: abrí una terminal, corré "claude" y usá /login.',
   codex_logged_out: 'Falta iniciar sesión en Codex: abrí una terminal y corré "codex login".',
+  // Lo que impide usar un programa. {program} es su nombre, como Claude Code; {command}, lo que se escribe en la terminal para abrirlo; {path}, dónde está en esta PC.
+  program_not_found: 'No encontré {program}. Instalalo y comprobá que "{command}" funcione en una terminal.',
+  program_no_version: 'Encontré {program} en {path}, pero no respondió a --version.',
+  // {output} es lo que respondió el programa, sin traducir.
+  program_version_unreadable: 'Encontré {program} en {path}, pero no entendí su versión: "{output}".',
+  // {minimum} y {version} son números de versión, como 2.1.259.
+  claude_code_outdated:
+    'Hace falta Claude Code {minimum} o posterior y encontré la {version} en {path}. Corré "claude update" o, si lo instalaste con WinGet, "winget upgrade Anthropic.ClaudeCode".',
+  codex_outdated: 'Hace falta Codex CLI {minimum} o posterior y encontré la {version} en {path}. Corré "codex update".',
+  agent_kind_unavailable: 'Ese tipo de agente no está disponible.',
   name_invalid: { other: 'El nombre lleva hasta {count} letras, números o guiones, sin espacios.' },
   agent_name_other_kind: '"{name}" ya existe y es de otro tipo. Elegí otro nombre.',
   name_taken: 'Ya hay un participante llamado "{name}". Elegí otro nombre.',

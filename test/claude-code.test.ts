@@ -3,7 +3,8 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { ClaudeCodeAdapter, findClaude, parseLogin } from '../src/server/adapters/claude-code.ts';
-import { commandOf, onEnd, runAdapter, tempDir } from './helpers.ts';
+import { setLanguage } from '../src/shared/texts/index.ts';
+import { commandOf, onEnd, runAdapter, tempDir, unusable } from './helpers.ts';
 
 const fake = new ClaudeCodeAdapter(() => ({
   command: process.execPath,
@@ -36,9 +37,11 @@ test('si el proceso se cae, informa el motivo sin el token', async () => {
   assert.match(result.error!, /falló con •••/);
 });
 
-test('si el programa no existe, termina con un error', async () => {
+test('si el programa no existe, termina con un error, en español aunque la pantalla esté en otro idioma', async (t) => {
+  setLanguage('en');
+  onEnd(t, () => setLanguage('es'));
   const { result } = await runAdapter(missing);
-  assert.match(result.error!, /No encontré Claude Code/);
+  assert.equal(result.error, 'No encontré Claude Code. Instalalo y comprobá que "claude" funcione en una terminal.');
 });
 
 test('abortar corta el proceso, antes o durante el turno', async () => {
@@ -53,18 +56,50 @@ test('detecta la versión instalada y dice por qué no sirve otra', async (t) =>
   assert.deepEqual(await fake.detect(), { ok: true, version: '2.1.348' });
   process.env.FAKE_VERSION = '2.1.200 (Claude Code)';
   onEnd(t, () => delete process.env.FAKE_VERSION);
-  const old = await fake.detect();
-  assert.ok(!old.ok && old.reason === 'outdated' && /la 2\.1\.200 en .+claude update/.test(old.problem));
+  const path = process.execPath;
+  assert.deepEqual(unusable(await fake.detect()), {
+    reason: 'outdated',
+    status: 409,
+    message: `Hace falta Claude Code 2.1.259 o posterior y encontré la 2.1.200 en ${path}. Corré "claude update" o, si lo instalaste con WinGet, "winget upgrade Anthropic.ClaudeCode".`,
+    code: 'claude_code_outdated',
+    values: { minimum: '2.1.259', version: '2.1.200', path },
+  });
   process.env.FAKE_VERSION = 'no es una versión';
-  const unreadable = await fake.detect();
-  assert.ok(!unreadable.ok && unreadable.reason === 'broken' && /no entendí su versión/.test(unreadable.problem));
-  const absent = await missing.detect();
-  assert.ok(!absent.ok && absent.reason === 'missing' && /No encontré/.test(absent.problem));
-  const silent = await broken.detect();
-  assert.ok(!silent.ok && silent.reason === 'broken' && /no respondió/.test(silent.problem));
+  assert.deepEqual(unusable(await fake.detect()), {
+    reason: 'broken',
+    status: 409,
+    message: `Encontré Claude Code en ${path}, pero no entendí su versión: "no es una versión".`,
+    code: 'program_version_unreadable',
+    values: { program: 'Claude Code', path, output: 'no es una versión' },
+  });
+  process.env.FAKE_VERSION = `  {x} $& "comillas" ${'ñ'.repeat(70)}`;
+  const shown = `{x} $& "comillas" ${'ñ'.repeat(42)}`;
+  assert.equal(shown.length, 60);
+  assert.deepEqual(unusable(await fake.detect()), {
+    reason: 'broken',
+    status: 409,
+    message: `Encontré Claude Code en ${path}, pero no entendí su versión: "${shown}".`,
+    code: 'program_version_unreadable',
+    values: { program: 'Claude Code', path, output: shown },
+  });
+  assert.deepEqual(unusable(await missing.detect()), {
+    reason: 'missing',
+    status: 409,
+    message: 'No encontré Claude Code. Instalalo y comprobá que "claude" funcione en una terminal.',
+    code: 'program_not_found',
+    values: { program: 'Claude Code', command: 'claude' },
+  });
+  assert.deepEqual(unusable(await broken.detect()), {
+    reason: 'broken',
+    status: 409,
+    message: `Encontré Claude Code en ${GONE}, pero no respondió a --version.`,
+    code: 'program_no_version',
+    values: { program: 'Claude Code', path: GONE },
+  });
 });
 
-const broken = new ClaudeCodeAdapter(() => ({ command: join(import.meta.dirname, 'no-existe.exe'), prefix: [] }));
+const GONE = join(import.meta.dirname, 'no-existe.exe');
+const broken = new ClaudeCodeAdapter(() => ({ command: GONE, prefix: [] }));
 
 test('distingue un programa que falta de una carpeta de trabajo que falta', async () => {
   assert.match((await runAdapter(missing)).result.error!, /No encontré Claude Code/);

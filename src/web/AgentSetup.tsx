@@ -4,6 +4,7 @@ import type { Texts } from '../shared/texts/index.ts';
 import type { AdapterStatus } from '../shared/types.ts';
 import { fetchAdapterStates } from './api.ts';
 import { CopyButton } from './CopyButton.tsx';
+import { describeProblem } from './problems.ts';
 import { Rich } from './Rich.tsx';
 import { useTexts } from './useTexts.ts';
 
@@ -82,7 +83,7 @@ function AdapterCard({ id, status }: { id: AdapterId; status: AdapterStatus }) {
 }
 
 export function AdapterHelp({ id, status }: { id: AdapterId; status: AdapterStatus }) {
-  const t = useTexts().agentSetup;
+  const { agentSetup: t, errors } = useTexts();
   const { install, npmInstall, guide }: AdapterInfo = ADAPTERS[id];
   const { account, login } = t.programs[id];
   const missing = !status.ok && status.reason === 'missing';
@@ -91,7 +92,7 @@ export function AdapterHelp({ id, status }: { id: AdapterId; status: AdapterStat
     <>
       {status.ok && status.loggedIn === null && <p className="muted">{t.sessionUnknown({ version: status.version, login })}</p>}
       {status.ok && status.loggedIn === false && <p>{t.logIn({ login })}</p>}
-      {!status.ok && !missing && <p>{status.problem}</p>}
+      {!status.ok && !missing && <p>{describeProblem(errors, status.problem)}</p>}
       {missing && (
         <>
           <p className="muted">{account}</p>

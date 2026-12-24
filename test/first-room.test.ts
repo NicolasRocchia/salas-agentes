@@ -4,11 +4,13 @@ import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import type { Detection } from '../src/server/adapters/adapter.ts';
+import { refusal, RequestError } from '../src/server/errors.ts';
 import { connect, startApp, until } from './helpers.ts';
 import { FakeAdapter, type Json } from './moderator-setup.ts';
 
 class Probe extends FakeAdapter {
   found = true;
+  problem = new RequestError(409, 'No está.');
   session: boolean | null = true;
   gate: Promise<void> | null = null;
   detections = 0;
@@ -16,7 +18,7 @@ class Probe extends FakeAdapter {
   override async detect(): Promise<Detection> {
     this.detections++;
     await this.gate;
-    return this.found ? { ok: true, version: '1' } : { ok: false, reason: 'missing', problem: 'No está.' };
+    return this.found ? { ok: true, version: '1' } : { ok: false, reason: 'missing', problem: this.problem };
   }
 
   async loggedIn() {
@@ -24,22 +26,23 @@ class Probe extends FakeAdapter {
   }
 }
 
+const posting = (origin: string) => async (payload: Json) => {
+  const response = await fetch(`${origin}/api/first-room`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Origin: origin },
+    body: JSON.stringify(payload),
+  });
+  return { status: response.status, body: (await response.json()) as Json };
+};
+
 async function setup(t: TestContext) {
   const probe = new Probe();
   const codex = new Probe('codex');
   const started = await startApp(t, [], [probe, codex]);
-  const post = async (payload: Json) => {
-    const response = await fetch(`${started.origin}/api/first-room`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Origin: started.origin },
-      body: JSON.stringify(payload),
-    });
-    return { status: response.status, body: (await response.json()) as Json };
-  };
   const agentNames = () =>
     (started.db.prepare(`SELECT name FROM agents WHERE adapter NOT IN ('human', 'system') ORDER BY name`).all() as Json[])
       .map(({ name }) => name);
-  return { ...started, probe, codex, post, agentNames };
+  return { ...started, probe, codex, post: posting(started.origin), agentNames };
 }
 
 const attempt = (changes: Json = {}) => ({ clientId: randomUUID(), name: 'Primera sala', adapter: 'claude-code', ...changes });
@@ -128,6 +131,15 @@ test('si el agente no está listo no queda nada, y la misma clave puede reintent
 
   probe.found = false;
   assert.deepEqual(await post(same), { status: 409, body: { message: 'No está.' } });
+  probe.problem = refusal(409, 'program_not_found', { program: 'Claude Code', command: 'claude' });
+  assert.deepEqual(await post(same), {
+    status: 409,
+    body: {
+      message: 'No encontré Claude Code. Instalalo y comprobá que "claude" funcione en una terminal.',
+      code: 'program_not_found',
+      values: { program: 'Claude Code', command: 'claude' },
+    },
+  });
   probe.found = true;
   probe.session = false;
   const noSession = await post(same);
@@ -140,6 +152,14 @@ test('si el agente no está listo no queda nada, y la misma clave puede reintent
   probe.session = null;
   assert.equal((await post(same)).status, 201);
   assert.equal(rooms.list().length, 1);
+});
+
+test('un tipo de agente que esta instalación no sabe lanzar se rechaza con su código', async (t) => {
+  const { origin } = await startApp(t, [], [new Probe()]);
+  assert.deepEqual(await posting(origin)(attempt({ adapter: 'codex' })), {
+    status: 409,
+    body: { message: 'Ese tipo de agente no está disponible.', code: 'agent_kind_unavailable' },
+  });
 });
 
 test('si el alta falla después de crear el agente, se deshace todo', async (t) => {
