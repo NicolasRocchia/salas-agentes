@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { parseSync } from 'vite';
 
-const TECHNICAL = /^(on[A-Z].*|className|key|type|role|id|titleId|htmlFor|name|kind|href|src|rel|target|state|popover|selector|d|fill|stroke|loading|data-.*|aria-(hidden|live|haspopup|controls|describedby|labelledby|current|expanded|selected|pressed|checked|modal|autocomplete))$/;
+const TECHNICAL = /^(on[A-Z].*|className|key|type|role|id|titleId|describedBy|htmlFor|name|kind|href|src|rel|target|state|popover|selector|d|fill|stroke|loading|data-.*|aria-(hidden|live|haspopup|controls|describedby|labelledby|current|expanded|selected|pressed|checked|modal|autocomplete))$/;
 const LETTER = /\p{L}/u;
 // Lo que reciben es un selector o una consulta de CSS. Un método, solo si se lo llama por su nombre.
 const CSS_METHOD = /^(querySelector(All)?|closest|matches|matchMedia)$/;
@@ -72,7 +72,7 @@ test('el detector de texto suelto ve lo que lee la persona y deja pasar lo técn
   assert.deepEqual(seen(`message === 'No existe esa sala.' || message.includes('No existe')`), ['No existe esa sala.', 'No existe']);
   assert.deepEqual(seen(`<p>{types.includes('Files') ? 'Soltá' : 'Arrastrá'}</p>`), ['Soltá', 'Arrastrá']);
   assert.deepEqual(seen(`<textarea aria-autocomplete="list" />`), []);
-  assert.deepEqual(seen(`<Dialog titleId="go-to-room-title"><Glyph kind="turn" /><div popover="auto" /></Dialog>`), []);
+  assert.deepEqual(seen(`<Dialog titleId="go-to-room-title" describedBy="go-to-room-text"><Glyph kind="turn" /><div popover="auto" /></Dialog>`), []);
   assert.deepEqual(seen(`document.querySelector<HTMLElement>('dialog[open], :popover-open')?.closest(wide ? '.side .list' : 'li > a')`), []);
   assert.deepEqual(seen(`useMedia('(max-width: 900px)') && node.matches(label('Dos palabras'))`), ['Dos palabras']);
   assert.deepEqual(seen(`<p>{matches('Faltan datos')}{rules[closest]('Otro texto')}</p>`), ['Faltan datos', 'Otro texto']);
