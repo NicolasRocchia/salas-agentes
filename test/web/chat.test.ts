@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
 import { act, createElement } from 'react';
+import { refusal, RequestError } from '../../src/server/errors.ts';
 import type { EventType, MetasalaStatus, Participant, Room, RoomEvent } from '../../src/shared/types.ts';
 import { following, mount, readable, settled, typeInto, web } from './mount.ts';
 
@@ -280,7 +281,7 @@ test('el recibo de un turno y el error que se reintenta cambian con el idioma', 
   assert.deepEqual(errorsOf(container), ['Beto no pudo responder: sin conexión. | Reintentar | La sala está frenada. Escribí algo para que sigan.']);
 });
 
-const mesa = (status: Partial<MetasalaStatus> = {}): MetasalaStatus => ({ role: 'host', connected: true, problem: null, outlet: null, voices: [], ...status });
+const mesa = ({ problem = null, ...status }: Partial<MetasalaStatus> = {}): MetasalaStatus => ({ role: 'host', connected: problem === null, problem, outlet: null, voices: [], ...status });
 const linked = (events: RoomEvent[], fields: Partial<Room> = {}) =>
   room([person, agent('Ana'), agent('Mesa', { adapter: 'external', guest: true, convenes: true })], {
     linkedSince: 0, lastMessageSeq: events.at(-1)?.seq ?? 0, ...fields,
@@ -294,7 +295,7 @@ const atMesa = (container: Element) => ({ tabs: tabs(container), offline: textsO
 
 test('con una mesa, las pestañas y lo que se ve en ella cambian con el idioma', async (t) => {
   stopClock(t);
-  network(t, mesa({ problem: { message: 'No responde.' } }));
+  network(t, mesa({ problem: refusal(502, 'metasala_unreachable').problem }));
   const speak = following(t);
   const { events, add } = log();
   add('message', 'Nico', 'hola');
@@ -317,7 +318,7 @@ test('con una mesa, las pestañas y lo que se ve en ella cambian con el idioma',
   assert.deepEqual(atMesa(container), {
     ...shared,
     tabs: ["This room's conversations", 'Room · Draft · 2 proposals', 'Table', 'Invite another room'],
-    offline: ['No connection to the table. No responde.'],
+    offline: ["No connection to the table. Couldn't reach the PC that hosts the table. It may be turned off, or its address may have changed."],
     log: 'Messages',
     news: ['New since your last visit'],
     notices: ['Waiting for this to reach the table: ¿Quién lo instala?'],
@@ -330,13 +331,45 @@ test('con una mesa, las pestañas y lo que se ve en ella cambian con el idioma',
     ...shared,
     days: ['Hoy'],
     tabs: ['Conversaciones de la sala', 'Sala · Borrador · 2 propuestas', 'Mesa', 'Invitar a otra sala'],
-    offline: ['Sin conexión con la mesa. No responde.'],
+    offline: ['Sin conexión con la mesa. No se pudo llegar a la PC que guarda la mesa. Puede estar apagada o haber cambiado de dirección.'],
     log: 'Mensajes',
     news: ['Nuevo desde tu última visita'],
     notices: ['Esperando que llegue a la mesa: ¿Quién lo instala?'],
     marks: ['Vamos con SQLite: de esta sala + Lo escribió la persona de esa sala, según quien lo mandó. | directo'],
     jumps: ['↑ Ir a lo nuevo'],
   });
+});
+
+test('el cartel de la mesa dice su problema en el idioma de la pantalla, y lo que explica otra PC, como vino', async (t) => {
+  const speak = following(t);
+  const offlineFor = async (problem: MetasalaStatus['problem']) => {
+    t.mock.restoreAll();
+    network(t, mesa({ role: 'member', problem }));
+    const { container, unmount } = await mount(t, chatOf(linked([]), []));
+    await settled();
+    await press(tabsOf(container)[1]!);
+    const shown = () => [...container.querySelectorAll('.offline')].map(({ outerHTML }) => outerHTML);
+    const spanish = shown();
+    await speak('en');
+    const english = shown();
+    await speak('es');
+    await unmount();
+    return [spanish, english];
+  };
+  const cartel = (text: string) => [`<div class="offline" role="status">${text}</div>`];
+  assert.deepEqual(await offlineFor(refusal(409, 'metasala_lower_waiting', { reason: refusal(409, 'post_paused') }).problem), [
+    cartel('Sin conexión con la mesa. Lo que baja está esperando: La sala está en pausa: no se publicó. Podés seguir leyendo.'),
+    cartel("No connection to the table. What comes down from the table is waiting. The room is paused: the message wasn't posted. You can keep reading."),
+  ]);
+  const said = 'Esa sala no recibe a nadie más.';
+  assert.deepEqual(await offlineFor(new RequestError(502, said).problem), [cartel(`Sin conexión con la mesa. ${said}`), cartel(`No connection to the table. ${said}`)]);
+  const waiting = `Lo que baja está esperando: ${said}`;
+  assert.deepEqual(await offlineFor(refusal(409, 'metasala_lower_waiting', { reason: new RequestError(409, said) }).problem), [
+    cartel(`Sin conexión con la mesa. ${waiting}`),
+    cartel(`No connection to the table. ${waiting}`),
+  ]);
+  assert.deepEqual(await offlineFor({ message: '' }), [[], []]);
+  assert.deepEqual(await offlineFor(null), [[], []]);
 });
 
 test('una mesa donde todavía no se dijo nada lo cuenta en los dos idiomas, y a quien la creó le dice cómo empezar', async (t) => {

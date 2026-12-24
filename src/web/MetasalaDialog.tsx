@@ -5,6 +5,7 @@ import { createMetasala, inviteToMetasala, joinMetasala, leaveMetasala, removeFr
 import { CopyButton } from './CopyButton.tsx';
 import { Dialog } from './Dialog.tsx';
 import { isLinked } from './metasala.ts';
+import { describeProblem } from './problems.ts';
 import { Rich } from './Rich.tsx';
 import { useAction } from './useAction.ts';
 import { useTexts } from './useTexts.ts';
@@ -32,7 +33,7 @@ function muted(said: string) {
 }
 
 export function MetasalaDialog({ room, status, onClose, onEntered, onLeft, onStatus }: MetasalaDialogProps) {
-  const { metasalaDialog: t, actions } = useTexts();
+  const { metasalaDialog: t, actions, errors } = useTexts();
   const { busy: acting, problem, run } = useAction();
   // La respuesta puede llegar antes que la sala ya vinculada, y hasta entonces no hay una mesa a la que pasar.
   const [entered, setEntered] = useState(false);
@@ -68,7 +69,7 @@ export function MetasalaDialog({ room, status, onClose, onEntered, onLeft, onSta
       {status && (
         <p role="status">
           {status.role === 'host' ? t.host : t.member}{' '}
-          {status.problem?.message && <span className="error">{status.problem.message}</span>}
+          {status.problem?.message && <span className="error">{describeProblem(errors, status.problem)}</span>}
         </p>
       )}
       {status?.role !== 'host' && (
@@ -85,7 +86,7 @@ export function MetasalaDialog({ room, status, onClose, onEntered, onLeft, onSta
         <section className="dialog-block" aria-labelledby="mesa-invite-title">
           <h3 id="mesa-invite-title">{t.invite}</h3>
           <p className={status.outlet.ready ? 'muted' : 'error'} role="status">
-            {status.outlet.ready ? t.outletReady : status.outlet.problem ? status.outlet.problem.message : t.outletOpening}
+            {status.outlet.ready ? t.outletReady : status.outlet.problem ? describeProblem(errors, status.outlet.problem) : t.outletOpening}
           </p>
           <label htmlFor="mesa-guest">{t.guest}</label>
           <input id="mesa-guest" data-initial-focus value={guest} disabled={busy} maxLength={80} placeholder={t.guestExample} onChange={(event) => setGuest(event.target.value)} />

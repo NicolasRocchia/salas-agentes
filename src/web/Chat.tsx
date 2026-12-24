@@ -16,6 +16,7 @@ import { MetasalaDialog } from './MetasalaDialog.tsx';
 import { describeNotice, describeReceipt, isAttached, lastOwnSeq, noticesOf, type Receipt } from './notices.ts';
 import { isOverlayOpen, onUncover } from './overlays.ts';
 import type { Prepared } from './prepared.ts';
+import { describeProblem } from './problems.ts';
 import { RoomHeader } from './RoomHeader.tsx';
 import { RoomSearch, type Found } from './RoomSearch.tsx';
 import { isKey, SEARCH_KEY } from './shortcuts.ts';
@@ -63,7 +64,7 @@ interface ChatProps {
 
 export function Chat({ ref, room, events: allEvents, reviewing, pendingShown, sidebarButton, panelButton, greeting, onGreetingUsed, read, onRead, covered, onShowPending, onGoTo }: ChatProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
-  const { chat: t, agents } = useTexts();
+  const { chat: t, agents, errors } = useTexts();
   const [prepared, setPrepared] = useState<Prepared[]>([]);
   const [addingAgent, setAddingAgent] = useState(false);
   const [mesaOpen, setMesaOpen] = useState(false);
@@ -306,7 +307,7 @@ export function Chat({ ref, room, events: allEvents, reviewing, pendingShown, si
           )}
         </div>
       )}
-      {inMetasala && link?.problem?.message && <div className="offline" role="status">{t.mesaOffline} {link.problem.message}</div>}
+      {inMetasala && link?.problem?.message && <div className="offline" role="status">{t.mesaOffline} {describeProblem(errors, link.problem)}</div>}
       {room.participants.every(({ adapter }) => adapter === 'human') && (
         <section className="no-agents" aria-labelledby="no-agents-title">
           <h2 id="no-agents-title">{t.noAgents}</h2>

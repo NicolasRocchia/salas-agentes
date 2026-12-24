@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
 import { act, createElement, useState } from 'react';
+import { refusal, RequestError } from '../../src/server/errors.ts';
 import type { MetasalaStatus, Room } from '../../src/shared/types.ts';
 import { following, mount, readable, settled, typeInto, web } from './mount.ts';
 
@@ -23,7 +24,9 @@ const host: MetasalaStatus = {
     { id: 'voz-beto', name: 'Sala-de-Beto', joined: false },
   ],
 };
-const member: MetasalaStatus = { role: 'member', connected: false, problem: { message: 'La invitación ya no vale. Pedile una nueva a quien creó la mesa.' }, outlet: null, voices: [] };
+// Como llega del servidor: el problema que arma él, pasado por JSON.
+const arrived = <T>(value: T): T => JSON.parse(JSON.stringify(value));
+const member: MetasalaStatus = { role: 'member', connected: false, problem: arrived(refusal(502, 'metasala_invitation_expired').problem), outlet: null, voices: [] };
 
 function network(t: TestContext) {
   const sent: { call: string; body: object }[] = [];
@@ -243,8 +246,23 @@ test('quien creó la mesa invita, renueva un código, quita una sala y sale, en 
   assert.deepEqual([button('Create invitation').disabled, labelled('Create a new code for Sala-de-Ana').disabled], [true, true]);
   await speak('es');
   assert.equal(waiting.textContent, 'Abriendo la salida a internet…');
-  await show({ room: linked, status: { ...host, outlet: { ready: false, problem: { message: 'Se cortó la salida a internet. Reintentando.' } } } });
+  const closed = (problem: MetasalaStatus['problem']) => show({ room: linked, status: { ...host, outlet: { ready: false, problem } } });
+  await closed(arrived(refusal(409, 'metasala_outlet_cut').problem));
   assert.equal(waiting.textContent, 'Se cortó la salida a internet. Reintentando.');
+  await closed(arrived(refusal(409, 'metasala_outlet_failed', { detail: 'spawn EACCES' }).problem));
+  assert.equal(waiting.textContent, 'No se pudo abrir la salida a internet: spawn EACCES');
+  await speak('en');
+  assert.equal(waiting.textContent, "Couldn't make the table reachable from the internet: spawn EACCES");
+  await closed(arrived(refusal(409, 'metasala_outlet_missing').problem));
+  assert.equal(
+    waiting.textContent,
+    "Couldn't find cloudflared, the program that makes the table reachable from the internet. If you installed Salas, install it again. If you run it from the source code, install cloudflared.",
+  );
+  await closed(arrived(refusal(409, 'metasala_door_failed', { detail: 'sin túnel' }).problem));
+  assert.equal(waiting.textContent, "Couldn't open the entrance for other rooms: sin túnel");
+  await closed({ message: '' });
+  assert.deepEqual([waiting.textContent, waiting.className], ['', 'error']);
+  await speak('es');
 
   answer({ status: null });
   await press(button('Salir de la mesa'));
@@ -254,7 +272,7 @@ test('quien creó la mesa invita, renueva un código, quita una sala y sale, en 
 test('una sala sentada a la mesa de otra ve su estado y cómo reconectar, en el idioma de la pantalla', async (t) => {
   const speak = following(t);
   network(t);
-  const { says, state } = await stage(t, { room: linked, status: member });
+  const { container, show, says, state } = await stage(t, { room: linked, status: member });
 
   assert.equal(state(), 'Esta sala está sentada a la mesa de otra. La invitación ya no vale. Pedile una nueva a quien creó la mesa.');
   assert.deepEqual(says(), [
@@ -275,7 +293,7 @@ test('una sala sentada a la mesa de otra ve su estado y cómo reconectar, en el 
     'Table',
     'Close',
     "This room is seated at another room's table.",
-    'La invitación ya no vale. Pedile una nueva a quien creó la mesa.',
+    'The invitation is no longer valid. Ask whoever created the table for a new one.',
     'Reconnect',
     'If you were given a new code, paste it here: the conversation picks up where it left off',
     'mesa-…',
@@ -284,4 +302,33 @@ test('una sala sentada a la mesa de otra ve su estado y cómo reconectar, en el 
     'The room stops receiving what is said at the table. Coming back takes a new invitation.',
     'Leave the table',
   ]);
+
+  const told = async (problem: MetasalaStatus['problem']) => {
+    await show({ room: linked, status: { ...member, connected: problem === null, problem: arrived(problem) } });
+    const html = () => container.querySelector('p[role="status"]')!.innerHTML;
+    const english = html();
+    await speak('es');
+    const spanish = html();
+    await speak('en');
+    return [spanish, english];
+  };
+  const seated = (spanish: string, english: string) => [
+    `Esta sala está sentada a la mesa de otra. ${spanish}`,
+    `This room is seated at another room's table. ${english}`,
+  ];
+  const error = (text: string) => `<span class="error">${text}</span>`;
+  assert.deepEqual(await told(refusal(503, 'metasala_connecting').problem), seated(error('Conectando…'), error('Connecting…')));
+  assert.deepEqual(
+    await told(refusal(409, 'metasala_lower_waiting', { reason: refusal(409, 'post_muted') }).problem),
+    seated(
+      error('Lo que baja está esperando: Estás en silencio en esta sala: no se publicó. Podés seguir leyendo.'),
+      error("What comes down from the table is waiting. You're muted in this room: the message wasn't posted. You can keep reading."),
+    ),
+  );
+  const said = 'Esa sala no recibe a nadie más.';
+  assert.deepEqual(await told(new RequestError(502, said).problem), seated(error(said), error(said)));
+  const waiting = error(`Lo que baja está esperando: ${said}`);
+  assert.deepEqual(await told(refusal(409, 'metasala_lower_waiting', { reason: new RequestError(409, said) }).problem), seated(waiting, waiting));
+  assert.deepEqual(await told({ message: '' }), seated('', ''));
+  assert.deepEqual(await told(null), seated('', ''));
 });
