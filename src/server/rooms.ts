@@ -163,8 +163,15 @@ const SELECT_EVENT = `
 
 // Cada turno ya trae el resumen de los cambios pendientes: los eventos uno por uno taparían la charla.
 const FOR_AGENTS = `e.type NOT IN ('turn_start', 'turn_end', 'error', 'repo_edit', 'run_start')`;
-const NOT_CALLED = 'Nadie te convocó desde el último mensaje de la persona. Esperá a que te mencionen';
-const LIMIT_REACHED = 'Los agentes llegaron al tope de la ronda y la sala espera a la persona';
+const BLOCKED = {
+  paused: 'La sala está en pausa',
+  muted: 'Estás en silencio en esta sala',
+  stopped: 'La sala está detenida hasta que escriba la persona',
+  blind: 'Hay una ronda a ciegas en curso',
+  not_called: 'Nadie te convocó desde el último mensaje de la persona. Esperá a que te mencionen',
+  limit: 'Los agentes llegaron al tope de la ronda y la sala espera a la persona',
+} as const;
+type Blocked = keyof typeof BLOCKED;
 const NOT_SPOKESPERSON = 'No sos el vocero de esta sala: la persona no te eligió para proponer textos para la mesa. No se propuso.';
 const RAISE_REQUESTS_PER_ROUND = 3;
 export const MAX_RAISE_CHARS = 20_000;
@@ -664,8 +671,8 @@ export class Rooms {
 
   #rejectAgent(room: Room, agentId: string): Rejection | null {
     const free = room.rules.unlimited ? Infinity : room.rules.maxAgentMessagesPerRound - room.roundMessages;
-    const blocked = this.blockedReason(room, agentId);
-    if (blocked) return { rejected: `${blocked}: no se publicó. Podés seguir leyendo.`, limitEvent: this.#recordLimit(room, blocked) };
+    const blocked = this.#blocked(room, agentId);
+    if (blocked) return { rejected: `${BLOCKED[blocked]}: no se publicó. Podés seguir leyendo.`, limitEvent: this.#recordLimit(room, blocked) };
     if (room.participants.some(({ id, guest }) => id === agentId && guest)) return null;
     const turn = this.#turns.get(room.id);
     if (free === 1 && turn?.open && !turn.answered && !turn.passed) {
@@ -683,7 +690,7 @@ export class Rooms {
       // En la misma transacción: quien perdió la credencial mientras tanto no deja anotado el tope.
       requireAccess();
       const room = this.#requireRoom(roomId);
-      return this.#recordLimit(room, this.blockedReason(room, agentId));
+      return this.#recordLimit(room, this.#blocked(room, agentId));
     });
     if (event) this.#publishChange(event);
   }
@@ -692,29 +699,34 @@ export class Rooms {
     if (this.#requireRoom(roomId).editor === agentId) this.noteLimit(roomId, agentId, requireAccess);
   }
 
-  #recordLimit(room: Room, blocked: string | null): RoomEvent | null {
-    return blocked === LIMIT_REACHED && room.status !== 'limit' ? this.#enterLimit(room) : null;
+  #recordLimit(room: Room, blocked: Blocked | null): RoomEvent | null {
+    return blocked === 'limit' && room.status !== 'limit' ? this.#enterLimit(room) : null;
   }
 
-  blockedReason(room: Room, agentId: string, inBlind = this.#blindRounds.has(room.id)): string | null {
-    if (room.paused) return 'La sala está en pausa';
+  blockedReason(room: Room, agentId: string): string | null {
+    const blocked = this.#blocked(room, agentId);
+    return blocked && BLOCKED[blocked];
+  }
+
+  #blocked(room: Room, agentId: string, inBlind = this.#blindRounds.has(room.id)): Blocked | null {
+    if (room.paused) return 'paused';
     const participant = room.participants.find(({ id }) => id === agentId);
-    if (participant?.muted) return 'Estás en silencio en esta sala';
-    if (room.status === 'stopped') return 'La sala está detenida hasta que escriba la persona';
+    if (participant?.muted) return 'muted';
+    if (room.status === 'stopped') return 'stopped';
     // Un invitado no es un agente: no espera que lo convoquen ni gasta lugares de la ronda.
-    if (participant?.guest) return inBlind ? 'Hay una ronda a ciegas en curso' : null;
-    if (inBlind) return 'Hay una ronda a ciegas en curso';
-    if (!this.#mayAnswer(room.id, agentId, { upTo: Number.MAX_SAFE_INTEGER })) return NOT_CALLED;
-    return room.status === 'limit' || roundIsFull(room) ? LIMIT_REACHED : null;
+    if (participant?.guest) return inBlind ? 'blind' : null;
+    if (inBlind) return 'blind';
+    if (!this.#mayAnswer(room.id, agentId, { upTo: Number.MAX_SAFE_INTEGER })) return 'not_called';
+    return room.status === 'limit' || roundIsFull(room) ? 'limit' : null;
   }
 
   // Va al registro para que una espera se entere aunque la app se reinicie o lo vuelvan a frenar.
   #freed(roomId: string, inBlind = this.#blindRounds.has(roomId)): string[] {
     const room = this.#requireRoom(roomId);
     return externalsIn(room).filter((agentId) => {
-      const reason = this.blockedReason(room, agentId, inBlind);
+      const blocked = this.#blocked(room, agentId, inBlind);
       // Con la ronda llena también conviene que lo intente: recién ahí queda registrado el tope, y levantarlo le avisa.
-      return reason === null || (reason === LIMIT_REACHED && room.status !== 'limit');
+      return blocked === null || (blocked === 'limit' && room.status !== 'limit');
     });
   }
 
@@ -723,7 +735,7 @@ export class Rooms {
     return externalsIn(room).filter(
       (agentId) =>
         !called.includes(agentId)
-        && this.blockedReason(room, agentId) === LIMIT_REACHED
+        && this.#blocked(room, agentId) === 'limit'
         && this.#owesReply(room.id, agentId, { moved: Number.MAX_SAFE_INTEGER }),
     );
   }
