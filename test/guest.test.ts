@@ -280,13 +280,13 @@ test('un invitado tiene un cupo de mensajes por minuto y de esperas abiertas', a
   assert.equal(rooms.eventsSince(room.id, 0).filter(({ author, type }) => author === guest.id && type === 'message').length, 20);
 
   await ana('read', { room: room.id });
-  const open = [ana('wait', { room: room.id, timeout: 1 }), ana('wait', { room: room.id, timeout: 1 })];
+  // Las tres llegan en cualquier orden: entran dos y la que sobra se rechaza enseguida.
+  const waits = Array.from({ length: 3 }, () => ana('wait', { room: room.id, timeout: 5 }));
+  const refused = await Promise.race(waits);
+  assert.match(refused.error, /esperas abiertas/);
   await listening();
-  let third: Json = {};
-  for (let attempt = 0; attempt < 50 && !third.error; attempt++) third = await ana('wait', { room: room.id, timeout: 0 });
-  assert.match(third.error, /esperas abiertas/);
   say('listo');
-  for (const result of await Promise.all(open)) assert.equal(result.error, undefined);
+  assert.equal((await Promise.all(waits)).filter(({ error }) => error === undefined).length, 2);
   assert.deepEqual((await ana('wait', { room: room.id, timeout: 0 })).events, []);
 
   const second = caller(remote, agents.createGuest('Beto', room.id).token);
