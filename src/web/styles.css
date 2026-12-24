@@ -413,6 +413,7 @@ button.section-title:hover { text-decoration: underline; text-underline-offset: 
 .editor-buttons { display: contents; }
 .program-connection { display: flex; flex-direction: column; gap: 8px; padding: 10px 0; border-bottom: 1px solid var(--line); }
 .program-connection > p { margin: 0; }
+.program-connection .row { flex-wrap: wrap; }
 .setup-command { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; align-items: center; }
 .setup-command .command-text { grid-column: 1; }
 .setup-command .small { grid-area: 1 / 2 / span 2; }
