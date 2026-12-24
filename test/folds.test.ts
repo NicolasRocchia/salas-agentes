@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { noReplyNote, passNote } from '../src/shared/passes.ts';
+import { setLanguage } from '../src/shared/texts/index.ts';
 import type { EventType, RoomEvent } from '../src/shared/types.ts';
 import { daysOf } from '../src/web/days.ts';
-import { describeFold, foldsOf } from '../src/web/folds.ts';
+import { describeFold, foldsOf, type Fold } from '../src/web/folds.ts';
 import { groupPasses, isAttached, lastOwnSeq, noticesOf } from '../src/web/notices.ts';
 
 let seq = 0;
@@ -165,6 +166,24 @@ test('la línea nombra a los agentes si son tres o menos', () => {
   assert.equal(describeFold({ ...fold, names: ['Ana'] }), '14 mensajes de Ana');
   assert.equal(describeFold({ ...fold, names: ['Ana', 'Beto', 'Ciro'] }), '14 mensajes de Ana, Beto y Ciro');
   assert.equal(describeFold({ ...fold, names: ['Ana', 'Beto', 'Ciro', 'Dani'] }), '14 mensajes de agentes');
+});
+
+const prepared = (setup: NonNullable<Fold['setup']>) => describeFold({ start: 1, first: 1, messages: 0, names: [], setup });
+
+test('la línea de la preparación cuenta cada cosa en singular y en plural', () => {
+  assert.equal(prepared({ join: 1, leave: 2, role: 2 }), 'Preparación de la sala: 1 ingreso, 2 salidas y 2 roles');
+  assert.equal(prepared({ join: 2, leave: 1, repo: 3, role: 1, rules: 2 }), 'Preparación de la sala: 2 ingresos, 1 salida, el repo, 1 rol y las reglas');
+});
+
+test('la línea de una tanda se dice también en inglés', (t) => {
+  t.after(() => setLanguage('es'));
+  setLanguage('en');
+  const fold = { start: 1, first: 1, messages: 14 };
+  assert.equal(describeFold({ ...fold, names: ['Ana'] }), '14 messages from Ana');
+  assert.equal(describeFold({ ...fold, names: ['Ana', 'Beto', 'Ciro'] }), '14 messages from Ana, Beto, and Ciro');
+  assert.equal(describeFold({ ...fold, names: ['Ana', 'Beto', 'Ciro', 'Dani'] }), '14 messages from agents');
+  assert.equal(prepared({ join: 1, leave: 2, role: 2 }), 'Room setup: 1 arrival, 2 departures, and 2 roles');
+  assert.equal(prepared({ join: 2, leave: 1, repo: 3, role: 1, rules: 2 }), 'Room setup: 2 arrivals, 1 departure, the repo, 1 role, and the rules');
 });
 
 const setup = (type: EventType, body: string) => event(type, type === 'join' || type === 'leave' ? body : 'human', body);

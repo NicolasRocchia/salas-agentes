@@ -26,6 +26,7 @@ import { useAction } from './useAction.ts';
 import { useNewAbove } from './useNewAbove.ts';
 import { useMetasala } from './useMetasala.ts';
 import { useToday } from './useNow.ts';
+import { useTexts } from './useTexts.ts';
 import { isAskOpen } from './yourTurn.ts';
 import { YourTurnBar } from './YourTurnBar.tsx';
 
@@ -62,6 +63,7 @@ interface ChatProps {
 
 export function Chat({ ref, room, events: allEvents, reviewing, pendingShown, sidebarButton, panelButton, greeting, onGreetingUsed, read, onRead, covered, onShowPending, onGoTo }: ChatProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
+  const { chat: t, agents } = useTexts();
   const [prepared, setPrepared] = useState<Prepared[]>([]);
   const [addingAgent, setAddingAgent] = useState(false);
   const [mesaOpen, setMesaOpen] = useState(false);
@@ -241,7 +243,7 @@ export function Chat({ ref, room, events: allEvents, reviewing, pendingShown, si
   const mentioned = JSON.stringify(room.participants.map(({ name, adapter, color }) => ({ name, adapter, color })));
   const people = useMemo(() => mentionable(JSON.parse(mentioned)), [mentioned]);
   const hasDraft = (each: View) => (each === 'room' ? readMessageDraft(room.id) : readMesaDraft(room.id, room.linkedSince ?? 0)).trim() !== '';
-  const below = [unread && 'Mensajes nuevos', describeActivity(room)].filter(Boolean).join('. ');
+  const below = [unread && t.newMessages, describeActivity(room)].filter(Boolean).join('. ');
   const goToNew = () => {
     const scroller = scrollRef.current!;
     const toTop = lineRef.current!.getBoundingClientRect().top - scroller.getBoundingClientRect().top - END_MARGIN;
@@ -289,42 +291,42 @@ export function Chat({ ref, room, events: allEvents, reviewing, pendingShown, si
       )}
       {views && (
         <div className="tabs chat-tabs">
-          <div className="tab-list" role="tablist" aria-label="Conversaciones de la sala">
+          <div className="tab-list" role="tablist" aria-label={t.views}>
             {(['room', 'metasala'] as const).map((each) => (
               <button key={each} role="tab" aria-selected={view === each} aria-controls="chat-messages" onClick={() => show(each)}>
-                {each === 'room' ? 'Sala' : 'Mesa'}
-                {each !== view && hasNew(views[each], seen[each]) && <span className="tab-count"> · Nuevo</span>}
-                {each !== view && hasDraft(each) && <span className="tab-count"> · Borrador</span>}
-                {each === 'room' && view !== 'room' && room.raises.length > 0 && <span className="tab-count"> · {room.raises.length === 1 ? '1 propuesta' : `${room.raises.length} propuestas`}</span>}
+                {t.tabs[each]}
+                {each !== view && hasNew(views[each], seen[each]) && <span className="tab-count"> · {t.tabNew}</span>}
+                {each !== view && hasDraft(each) && <span className="tab-count"> · {t.tabDraft}</span>}
+                {each === 'room' && view !== 'room' && room.raises.length > 0 && <span className="tab-count"> · {t.tabRaises({ count: room.raises.length })}</span>}
               </button>
             ))}
           </div>
           {inMetasala && link?.role === 'host' && !reviewing && (
-            <button className="small" aria-haspopup="dialog" onClick={() => setMesaOpen(true)}>Invitar a otra sala</button>
+            <button className="small" aria-haspopup="dialog" onClick={() => setMesaOpen(true)}>{t.invite}</button>
           )}
         </div>
       )}
-      {inMetasala && link?.problem && <div className="offline" role="status">Sin conexión con la mesa. {link.problem}</div>}
+      {inMetasala && link?.problem && <div className="offline" role="status">{t.mesaOffline} {link.problem}</div>}
       {room.participants.every(({ adapter }) => adapter === 'human') && (
         <section className="no-agents" aria-labelledby="no-agents-title">
-          <h2 id="no-agents-title">Esta sala todavía no tiene agentes</h2>
-          <p className="muted">Sumá uno para que te responda. Lo despierta la app cuando le escribís.</p>
-          <button className="primary" autoFocus onClick={() => setAddingAgent(true)}>Sumar agente</button>
+          <h2 id="no-agents-title">{t.noAgents}</h2>
+          <p className="muted">{t.noAgentsHelp}</p>
+          <button className="primary" autoFocus onClick={() => setAddingAgent(true)}>{agents.add}</button>
         </section>
       )}
       {addingAgent && <AddAgentDialog room={room} onClose={() => setAddingAgent(false)} />}
-      {newAbove && !searching && <button className="small jump-new up" onClick={goToNew}>↑ Ir a lo nuevo</button>}
+      {newAbove && !searching && <button className="small jump-new up" onClick={goToNew}>↑ {t.toNew}</button>}
       <div
         id="chat-messages"
         className="messages"
         ref={scrollRef}
         role="log"
-        aria-label="Mensajes"
+        aria-label={t.messages}
         tabIndex={0}
         onScroll={({ currentTarget }) => setAtEnd(currentTarget.scrollTop > -END_MARGIN)}
       >
         <div className="message-list">
-          {inMetasala && events?.length === 0 && <p className="notice"><span>Todavía no se dijo nada en la mesa.{link?.role === 'host' && ' Invitá a otra sala para empezar.'}</span></p>}
+          {inMetasala && events?.length === 0 && <p className="notice"><span>{link?.role === 'host' ? t.mesaEmptyHost : t.mesaEmpty}</span></p>}
           {events?.map((event) => {
             const fold = folds.get(event.seq);
             const away = fold !== undefined && !unfolded.has(fold.start);
@@ -332,11 +334,11 @@ export function Chat({ ref, room, events: allEvents, reviewing, pendingShown, si
             return (
               <Fragment key={event.seq}>
                 {days.has(event.seq) && <div className="notice day-line"><span>{describeDay(days.get(event.seq)!, today)}</span></div>}
-                {event.seq === newFrom && <div className="notice new-line" ref={lineRef}><span>Nuevo desde tu última visita</span></div>}
+                {event.seq === newFrom && <div className="notice new-line" ref={lineRef}><span>{t.newSince}</span></div>}
                 {away && fold.start === event.seq && (
                   <div className="fold-line">
                     <button type="button" onClick={() => unfold(fold)}>
-                      {describeFold(fold)} · <span>Ver</span>
+                      {describeFold(fold)} · <span>{t.fold.open}</span>
                     </button>
                   </div>
                 )}
@@ -429,33 +431,24 @@ function canRetry(
 
 function TurnError({ text, onRetry }: { text: string; onRetry: (() => Promise<unknown>) | null }) {
   const { busy, problem, run } = useAction();
+  const t = useTexts().chat;
   return (
     <div className="turn-error">
       <span>{text}</span>
       {onRetry && (
-        <button className="small" disabled={busy} onClick={() => run(onRetry)}>Reintentar</button>
+        <button className="small" disabled={busy} onClick={() => run(onRetry)}>{t.retryTurn}</button>
       )}
       {problem && <p className="error" role="alert">{problem}</p>}
     </div>
   );
 }
 
-const VIA_MARKS: Partial<Record<Via, { label: string; title: string }>> = {
-  other: {
-    label: 'sin la clave de la ventana',
-    title: 'Llegó por la API local sin la clave que agrega la ventana de la app: puede haberlo hecho otro programa de la PC, como un agente.',
-  },
-  unknown: {
-    label: 'canal sin verificar',
-    title: 'La app estaba abierta sin su ventana, por ejemplo con npm start: no se pudo verificar desde dónde llegó.',
-  },
-};
-
 function ViaMark({ via }: { via: Via | null }) {
-  const mark = via && VIA_MARKS[via];
+  const marks: Partial<Record<Via, { label: string; help: string }>> = useTexts().chat.via;
+  const mark = via && marks[via];
   if (!mark) return null;
   return (
-    <span className="via-mark" title={mark.title}>
+    <span className="via-mark" title={mark.help}>
       {mark.label}
     </span>
   );
@@ -467,7 +460,8 @@ function ReceiptLine({ receipt, name, attached, hidden }: { receipt: Receipt; na
   const [open, setOpen] = useState(false);
   const detailId = useId();
   const { read, changed, commit, run } = receipt;
-  const who = attached ? 'En este turno' : `${name}, en este turno`;
+  const t = useTexts().chat.receipt;
+  const who = attached ? t.thisTurn : t.thisTurnOf({ name });
   const parts = describeReceipt(receipt);
   return (
     <div className={attached ? 'receipt attached' : 'receipt'} hidden={hidden}>
@@ -476,8 +470,8 @@ function ReceiptLine({ receipt, name, attached, hidden }: { receipt: Receipt; na
         className="receipt-line"
         aria-expanded={open}
         aria-controls={open ? detailId : undefined}
-        aria-label={`${who}: ${displayFormats().list(parts)}`}
-        title={open ? 'Ocultar el detalle' : 'Ver qué archivos fueron y qué pidió'}
+        aria-label={t.label({ count: parts.length, who, done: parts })}
+        title={open ? t.hide : t.show}
         onClick={() => setOpen(!open)}
       >
         <svg aria-hidden="true" width="8" height="10" viewBox="0 0 8 10" fill="none" stroke="currentColor" strokeWidth="1.4">
@@ -488,10 +482,10 @@ function ReceiptLine({ receipt, name, attached, hidden }: { receipt: Receipt; na
       </button>
       {open && (
         <dl id={detailId} className="receipt-detail">
-          {read.length > 0 && <div><dt>Leyó</dt><dd><Files files={read} /></dd></div>}
-          {changed.length > 0 && <div><dt>Cambió en la copia</dt><dd><Files files={changed} /></dd></div>}
-          {commit !== null && <div className="wide"><dt>Mensaje de commit que propuso</dt><dd className="mono">{commit}</dd></div>}
-          {run !== null && <div className="wide"><dt>Corrida que pidió</dt><dd>{run}</dd></div>}
+          {read.length > 0 && <div><dt>{t.readFiles}</dt><dd><Files files={read} /></dd></div>}
+          {changed.length > 0 && <div><dt>{t.changedFiles}</dt><dd><Files files={changed} /></dd></div>}
+          {commit !== null && <div className="wide"><dt>{t.commitMessage}</dt><dd className="mono">{commit}</dd></div>}
+          {run !== null && <div className="wide"><dt>{t.runRequest}</dt><dd>{run}</dd></div>}
         </dl>
       )}
     </div>
@@ -523,6 +517,7 @@ interface EventItemProps {
 
 function EventItem({ event, notice, color, people, away, foldable, open, onOpen, forYou, found, askOpen, target, agentName, receipt, attached, fresh, onRetry, onAddress, inMetasala, openRaise }: EventItemProps) {
   const sentAt = new Date(event.createdAt);
+  const { chat: t, yourTurn } = useTexts();
   if (event.type === 'raise_request') {
     return (
       <article className={`message${openRaise ? ' for-you' : ''}`} data-seq={event.seq} hidden={away}>
@@ -531,7 +526,7 @@ function EventItem({ event, notice, color, people, away, foldable, open, onOpen,
           <time className="muted" dateTime={event.createdAt} title={displayFormats().dateTime(sentAt)}>
             {displayFormats().time(sentAt)}
           </time>
-          <span className={openRaise ? undefined : 'muted'}>propone para la mesa</span>
+          <span className={openRaise ? undefined : 'muted'}>{t.marks.raise}</span>
         </div>
         <div className="raise-request">
           <MessageBody text={event.body ?? ''} people={people} foldable={foldable} open={open} onOpen={onOpen} />
@@ -546,12 +541,12 @@ function EventItem({ event, notice, color, people, away, foldable, open, onOpen,
     if (!text && !receipt) return null;
     return (
       <>
-        {receipt && <ReceiptLine receipt={receipt} name={receipt.name ?? agentName ?? 'Un agente'} attached={attached} hidden={away} />}
+        {receipt && <ReceiptLine receipt={receipt} name={receipt.name ?? agentName ?? yourTurn.someAgent} attached={attached} hidden={away} />}
         {text && (
           <div className="notice" data-seq={event.seq} tabIndex={target ? -1 : undefined} hidden={away}>
             <span>{text}</span>
             <ViaMark via={event.via} />
-            {onAddress && <button className="small" onClick={onAddress}>Darle la palabra</button>}
+            {onAddress && <button className="small" onClick={onAddress}>{t.giveFloor}</button>}
           </div>
         )}
       </>
@@ -569,16 +564,16 @@ function EventItem({ event, notice, color, people, away, foldable, open, onOpen,
         <time className="muted" dateTime={event.createdAt} title={displayFormats().dateTime(sentAt)}>
           {displayFormats().time(sentAt)}
         </time>
-        {event.metasala && inMetasala && event.metasala.own && <span className="muted">de esta sala</span>}
-        {event.metasala && !inMetasala && <span className="muted">{event.metasala.own ? 'de esta sala, en la mesa' : 'en la mesa'}</span>}
-        {event.direct && <span className="muted" title="Lo escribió la persona de esa sala, según quien lo mandó.">directo</span>}
-        {event.blind && <span className="muted">a ciegas</span>}
+        {event.metasala && inMetasala && event.metasala.own && <span className="muted">{t.marks.own}</span>}
+        {event.metasala && !inMetasala && <span className="muted">{event.metasala.own ? t.marks.ownAtMesa : t.marks.atMesa}</span>}
+        {event.direct && <span className="muted" title={t.marks.directHelp}>{t.marks.direct}</span>}
+        {event.blind && <span className="muted">{t.marks.blind}</span>}
         {event.unsent && (
-          <span className="muted" title={`${event.authorName} lo escribió al terminar su turno y no lo mandó. Lo publicó la app para que no se pierda.`}>
-            lo publicó la app
+          <span className="muted" title={t.marks.unsentHelp({ name: event.authorName })}>
+            {t.marks.unsent}
           </span>
         )}
-        {forYou && <span>para vos</span>}
+        {forYou && <span>{t.marks.forYou}</span>}
       </div>
       <div>
         {event.body?.trim() && (
@@ -591,7 +586,7 @@ function EventItem({ event, notice, color, people, away, foldable, open, onOpen,
         )}
         {event.ask !== null && (
           <p className={askOpen ? 'message-ask' : 'message-ask closed'}>
-            <strong>Te pide:</strong> <bdi>{event.ask}</bdi>{!askOpen && <span className="ask-state"> · Cerrado</span>}
+            <strong>{t.ask}</strong> <bdi>{event.ask}</bdi>{!askOpen && <span className="ask-state"> · {t.askClosed}</span>}
           </p>
         )}
       </div>
@@ -601,15 +596,16 @@ function EventItem({ event, notice, color, people, away, foldable, open, onOpen,
 
 function AttachedImage({ url }: { url: string }) {
   const [large, setLarge] = useState(false);
+  const t = useTexts().chat.image;
   return (
     <button
       type="button"
       className={large ? 'attached-image large' : 'attached-image'}
       aria-pressed={large}
-      title={large ? 'Achicar' : 'Ver en grande'}
+      title={large ? t.shrink : t.enlarge}
       onClick={() => setLarge(!large)}
     >
-      <img src={url} alt="Imagen adjunta" loading="lazy" />
+      <img src={url} alt={t.alt} loading="lazy" />
     </button>
   );
 }

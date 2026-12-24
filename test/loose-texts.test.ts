@@ -112,11 +112,16 @@ const MOVED = [
   'src/web/agentState.ts',
   'src/web/presence.ts',
   'src/web/days.ts',
+  'src/web/MessageBody.tsx',
+  'src/web/notices.ts',
+  'src/web/folds.ts',
+  'src/web/metasala.ts',
 ];
-// Lo que la app escribe por la persona espera la decisión de si sigue al idioma de la pantalla: el nombre que se le propone a la primera sala, el saludo al primer agente y los roles de ejemplo.
+// Lo que la app escribe por la persona espera la decisión de si sigue al idioma de la pantalla: el nombre que se le propone a la primera sala, el saludo al primer agente, los roles de ejemplo y lo que se le pide a quien recién entró.
 const WRITTEN_FOR_YOU = {
   'src/web/Welcome.tsx': ['Primera sala'],
   'src/web/App.tsx': [' presentate y contame qué podés hacer en esta sala.'],
+  'src/web/Chat.tsx': [', retomá mi último mensaje.'],
   'src/web/AgentRole.tsx': [
     'Proponé soluciones concretas, con sus ventajas y riesgos. La decisión final es de la persona.',
     'Revisá lo que proponen los demás: buscá errores, supuestos falsos y casos que falten. Si algo está bien, decilo sin inventar objeciones.',

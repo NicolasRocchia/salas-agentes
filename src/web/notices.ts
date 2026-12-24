@@ -1,15 +1,18 @@
 import { isNoReplyNote, passedName, passesNote } from '../shared/passes.ts';
+import { texts } from '../shared/texts/index.ts';
 import type { RoomEvent } from '../shared/types.ts';
 
-export function describeNotice({ type, authorName, body, document, readsRepo, raise }: RoomEvent): string | null {
+export function describeNotice({ type, authorName: name, body, document, readsRepo, raise }: RoomEvent): string | null {
   if (type === 'repo_edit' || type === 'ask_done') return null;
-  if (type === 'raise_request') return `${authorName} propone mandar a la mesa: ${body}`;
-  if (raise?.request === null) return `${authorName} mandó a la mesa: ${body}`;
-  if (raise) return raise.edited ? `${authorName} mandó la propuesta a la mesa con cambios: ${body}` : `${authorName} mandó la propuesta a la mesa.`;
-  if (type === 'join') return readsRepo ? `${authorName} entró a la sala. Puede leer el repo.` : `${authorName} entró a la sala`;
+  const t = texts().chat.notices;
+  const text = body ?? '';
+  if (type === 'raise_request') return t.raiseRequest({ name, text });
+  if (raise?.request === null) return t.raiseSent({ name, text });
+  if (raise) return raise.edited ? t.raiseSentEdited({ name, text }) : t.raiseSentAsIs({ name });
+  if (type === 'join') return readsRepo ? t.joinedReadsRepo({ name }) : t.joined({ name });
   if (!document) return body;
-  const place = document.section === null ? 'el documento' : `la sección ${document.section}`;
-  return `${authorName} editó ${place} · versión ${document.version}. ${body}`;
+  const { section, version } = document;
+  return section === null ? t.docEdited({ name, version, note: text }) : t.sectionEdited({ name, section, version, note: text });
 }
 
 export function lastOwnSeq(events: RoomEvent[]): number {
@@ -122,14 +125,13 @@ export function receiptsOf(events: RoomEvent[]): { receipts: Map<number, Receipt
   return { receipts, absorbed };
 }
 
-const countFiles = (count: number): string => (count === 1 ? '1 archivo' : `${count} archivos`);
-
 export function describeReceipt({ read, changed, commit, run }: Pick<Receipt, 'read' | 'changed' | 'commit' | 'run'>): string[] {
+  const t = texts().chat.receipt;
   return [
-    ...(read.length > 0 ? [`leyó ${countFiles(read.length)}`] : []),
-    ...(changed.length > 0 ? [`cambió ${countFiles(changed.length)} en la copia`] : []),
-    ...(commit !== null ? ['propuso un commit'] : []),
-    ...(run !== null ? ['pidió correr un comando'] : []),
+    ...(read.length > 0 ? [t.read({ count: read.length })] : []),
+    ...(changed.length > 0 ? [t.changed({ count: changed.length })] : []),
+    ...(commit !== null ? [t.commit] : []),
+    ...(run !== null ? [t.run] : []),
   ];
 }
 

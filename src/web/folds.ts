@@ -1,4 +1,4 @@
-import { displayFormats } from '../shared/formats.ts';
+import { texts } from '../shared/texts/index.ts';
 import type { EventType, RoomEvent } from '../shared/types.ts';
 import { isShown, isUnanswered, passOf, type Receipt } from './notices.ts';
 
@@ -110,22 +110,20 @@ export function foldsOf(
   return folds;
 }
 
-const count = (total: number | undefined, one: string, many: string): string[] =>
-  total === undefined ? [] : [total === 1 ? one : `${total} ${many}`];
-
-function describeSetup(setup: NonNullable<Fold['setup']>): string {
+function describeSetup({ join, leave, repo, role, rules }: NonNullable<Fold['setup']>): string {
+  const t = texts().chat.fold;
   const parts = [
-    ...count(setup.join, '1 ingreso', 'ingresos'),
-    ...count(setup.leave, '1 salida', 'salidas'),
-    ...(setup.repo === undefined ? [] : ['el repo']),
-    ...count(setup.role, '1 rol', 'roles'),
-    ...(setup.rules === undefined ? [] : ['las reglas']),
+    ...(join === undefined ? [] : [t.joins({ count: join })]),
+    ...(leave === undefined ? [] : [t.leaves({ count: leave })]),
+    ...(repo === undefined ? [] : [t.repo]),
+    ...(role === undefined ? [] : [t.roles({ count: role })]),
+    ...(rules === undefined ? [] : [t.rules]),
   ];
-  return `Preparación de la sala: ${displayFormats().list(parts)}`;
+  return t.setup({ count: parts.length, parts });
 }
 
 export function describeFold({ messages, names, setup }: Fold): string {
   if (setup) return describeSetup(setup);
-  const who = names.length <= NAMED_UP_TO ? displayFormats().list(names) : 'agentes';
-  return `${messages} mensajes de ${who}`;
+  const t = texts().chat.fold;
+  return names.length <= NAMED_UP_TO ? t.messages({ count: messages, names }) : t.messagesOfMany({ count: messages });
 }

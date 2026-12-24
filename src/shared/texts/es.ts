@@ -373,6 +373,112 @@ export const es = {
       reviews: 'Revisa',
     },
   },
+  chat: {
+    // En el botón que baja al final de la charla. Si además pasa algo, le sigue lo de status que lo cuenta, después de un punto.
+    newMessages: 'Mensajes nuevos',
+    toNew: 'Ir a lo nuevo',
+    messages: 'Mensajes',
+    newSince: 'Nuevo desde tu última visita',
+    // Con una mesa, la sala tiene dos conversaciones y una pestaña para cada una.
+    views: 'Conversaciones de la sala',
+    tabs: {
+      room: 'Sala',
+      metasala: 'Mesa',
+    },
+    // Siguen al nombre de una pestaña, después de « · ».
+    tabNew: 'Nuevo',
+    tabDraft: 'Borrador',
+    tabRaises: { one: '{count} propuesta', other: '{count} propuestas' },
+    invite: 'Invitar a otra sala',
+    // Le sigue el motivo, que llega escrito.
+    mesaOffline: 'Sin conexión con la mesa.',
+    mesaEmpty: 'Todavía no se dijo nada en la mesa.',
+    mesaEmptyHost: 'Todavía no se dijo nada en la mesa. Invitá a otra sala para empezar.',
+    noAgents: 'Esta sala todavía no tiene agentes',
+    noAgentsHelp: 'Sumá uno para que te responda. Lo despierta la app cuando le escribís.',
+    // De una tanda de mensajes plegada: qué tiene adentro y, después de « · », el botón que la abre.
+    fold: {
+      messages: { other: '{count} mensajes de {names}' },
+      // Cuando son más agentes de los que entran con su nombre.
+      messagesOfMany: { other: '{count} mensajes de agentes' },
+      // {parts} junta lo que haya de joins, leaves, repo, roles y rules.
+      setup: { other: 'Preparación de la sala: {parts}' },
+      joins: { one: '{count} ingreso', other: '{count} ingresos' },
+      leaves: { one: '{count} salida', other: '{count} salidas' },
+      repo: 'el repo',
+      roles: { one: '{count} rol', other: '{count} roles' },
+      rules: 'las reglas',
+      open: 'Ver',
+    },
+    // Avisos que arma la pantalla. {text} es lo que se propone o se manda, con sus palabras.
+    notices: {
+      raiseRequest: '{name} propone mandar a la mesa: {text}',
+      raiseSent: '{name} mandó a la mesa: {text}',
+      raiseSentEdited: '{name} mandó la propuesta a la mesa con cambios: {text}',
+      raiseSentAsIs: '{name} mandó la propuesta a la mesa.',
+      waitingMesa: 'Esperando que llegue a la mesa: {text}',
+      joined: '{name} entró a la sala',
+      joinedReadsRepo: '{name} entró a la sala. Puede leer el repo.',
+      // {note} es lo que dejó dicho quien editó.
+      docEdited: '{name} editó el documento · versión {version}. {note}',
+      sectionEdited: '{name} editó la sección {section} · versión {version}. {note}',
+    },
+    // Lo que hizo un agente con el repo en un turno, en un renglón debajo de su mensaje.
+    receipt: {
+      thisTurn: 'En este turno',
+      thisTurnOf: '{name}, en este turno',
+      // Para quien usa lector de pantalla. {who} es una de las dos anteriores y {done} junta lo que haya de read, changed, commit y run.
+      label: { other: '{who}: {done}' },
+      read: { one: 'leyó {count} archivo', other: 'leyó {count} archivos' },
+      changed: { one: 'cambió {count} archivo en la copia', other: 'cambió {count} archivos en la copia' },
+      commit: 'propuso un commit',
+      run: 'pidió correr un comando',
+      hide: 'Ocultar el detalle',
+      show: 'Ver qué archivos fueron y qué pidió',
+      // Los títulos del detalle.
+      readFiles: 'Leyó',
+      changedFiles: 'Cambió en la copia',
+      commitMessage: 'Mensaje de commit que propuso',
+      runRequest: 'Corrida que pidió',
+    },
+    retryTurn: 'Reintentar',
+    // Al lado de un aviso que no llegó desde la ventana de la app: la marca y lo que explica al pasar el mouse.
+    via: {
+      other: {
+        label: 'sin la clave de la ventana',
+        help: 'Llegó por la API local sin la clave que agrega la ventana de la app: puede haberlo hecho otro programa de la PC, como un agente.',
+      },
+      unknown: {
+        label: 'canal sin verificar',
+        help: 'La app estaba abierta sin su ventana, por ejemplo con npm start: no se pudo verificar desde dónde llegó.',
+      },
+    },
+    giveFloor: 'Darle la palabra',
+    // Al lado de quien escribe, en cada mensaje. Van en minúscula: siguen al nombre y a la hora.
+    marks: {
+      raise: 'propone para la mesa',
+      own: 'de esta sala',
+      ownAtMesa: 'de esta sala, en la mesa',
+      atMesa: 'en la mesa',
+      direct: 'directo',
+      directHelp: 'Lo escribió la persona de esa sala, según quien lo mandó.',
+      blind: 'a ciegas',
+      unsent: 'lo publicó la app',
+      unsentHelp: '{name} lo escribió al terminar su turno y no lo mandó. Lo publicó la app para que no se pierda.',
+      forYou: 'para vos',
+    },
+    // Le sigue lo que pide, con sus palabras.
+    ask: 'Te pide:',
+    // Sigue al pedido, después de « · ».
+    askClosed: 'Cerrado',
+    showAll: 'Ver todo',
+    showLess: 'Ver menos',
+    image: {
+      alt: 'Imagen adjunta',
+      enlarge: 'Ver en grande',
+      shrink: 'Achicar',
+    },
+  },
   days: {
     today: 'Hoy',
     yesterday: 'Ayer',

@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { Markdown } from './Markdown.tsx';
 import type { Mentionable } from './mentions.ts';
+import { useTexts } from './useTexts.ts';
 
 const FOLD_OVER = 420;
 
@@ -15,6 +16,7 @@ interface MessageBodyProps {
 export function MessageBody({ text, people, foldable, open, onOpen }: MessageBodyProps) {
   const bodyRef = useRef<HTMLDivElement>(null);
   const [tall, setTall] = useState(false);
+  const t = useTexts().chat;
 
   useLayoutEffect(() => {
     const body = bodyRef.current;
@@ -44,7 +46,7 @@ export function MessageBody({ text, people, foldable, open, onOpen }: MessageBod
       </div>
       {canFold && (
         <button type="button" className="small fold-toggle" onClick={toggle}>
-          {folded ? 'Ver todo' : 'Ver menos'}
+          {folded ? t.showAll : t.showLess}
         </button>
       )}
     </>

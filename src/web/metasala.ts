@@ -1,3 +1,4 @@
+import { texts } from '../shared/texts/index.ts';
 import type { Room, RoomEvent } from '../shared/types.ts';
 import { fromAgent } from './unread.ts';
 
@@ -21,7 +22,7 @@ export function viewsOf(events: RoomEvent[], since: number): Views {
   };
 }
 
-export const waitingNote = ({ body }: RoomEvent): string => `Esperando que llegue a la mesa: ${body}`;
+export const waitingNote = ({ body }: RoomEvent): string => texts().chat.notices.waitingMesa({ text: body ?? '' });
 
 export type Seen = Record<View, number>;
 

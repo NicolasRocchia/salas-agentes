@@ -2,8 +2,10 @@ import assert from 'node:assert/strict';
 import { mentionedKeys } from '../src/shared/names.ts';
 import { test } from 'node:test';
 import { passNote } from '../src/shared/passes.ts';
+import { setLanguage } from '../src/shared/texts/index.ts';
 import type { EventType, RoomEvent } from '../src/shared/types.ts';
 import { freeName, type Names } from '../src/web/agentNames.ts';
+import { waitingNote } from '../src/web/metasala.ts';
 import { describeNotice, describeReceipt, groupPasses, lastOwnSeq, noticesOf, receiptsOf } from '../src/web/notices.ts';
 import { firstNewSeq, isForYou, lastShownSeq, unreadOf } from '../src/web/unread.ts';
 
@@ -184,6 +186,56 @@ test('lo que la sala propone y manda a la mesa se lee como aviso', () => {
     [event('raise_request', 'Claude', { body: 'SQLite' }), raise(null), raise(7), raise(7, true)].map((item) => describeNotice(item)),
     ['Claude propone mandar a la mesa: SQLite', 'Nico mandó a la mesa: SQLite', 'Nico mandó la propuesta a la mesa.', 'Nico mandó la propuesta a la mesa con cambios: SQLite'],
   );
+});
+
+const written = () => {
+  const raise = (request: number | null, edited = false) => event('raise', 'Nico', { body: 'SQLite', raise: { request, edited } });
+  const edit = (section: string | null) => event('doc_patch', 'Claude', { body: 'Sumé el plan', document: { version: 3, section } });
+  return [
+    ...[event('raise_request', 'Claude', { body: 'SQLite' }), raise(null), raise(7), raise(7, true)].map((item) => describeNotice(item)),
+    waitingNote(raise(null)),
+    describeNotice(event('join', 'Claude')),
+    describeNotice(event('join', 'Claude', { readsRepo: true })),
+    describeNotice(edit(null)),
+    describeNotice(edit('Plan')),
+    describeNotice(event('pause', 'Nico', { body: 'La sala quedó en pausa.' })),
+  ];
+};
+
+test('quién entra, qué se edita y lo que espera llegar a la mesa se leen como avisos, y lo que escribe el registro queda como llegó', (t) => {
+  assert.deepEqual(written().slice(4), [
+    'Esperando que llegue a la mesa: SQLite',
+    'Claude entró a la sala',
+    'Claude entró a la sala. Puede leer el repo.',
+    'Claude editó el documento · versión 3. Sumé el plan',
+    'Claude editó la sección Plan · versión 3. Sumé el plan',
+    'La sala quedó en pausa.',
+  ]);
+  t.after(() => setLanguage('es'));
+  setLanguage('en');
+  assert.deepEqual(written(), [
+    'Claude proposes sending this to the table: SQLite',
+    'Nico sent this to the table: SQLite',
+    'Nico sent the proposal to the table.',
+    'Nico sent the proposal to the table with changes: SQLite',
+    'Waiting for this to reach the table: SQLite',
+    'Claude joined the room',
+    'Claude joined the room. It can read the repo.',
+    'Claude edited the document · version 3. Sumé el plan',
+    'Claude edited the Plan section · version 3. Sumé el plan',
+    'La sala quedó en pausa.',
+  ]);
+});
+
+test('el recibo cuenta los archivos en singular y en plural, también en inglés', (t) => {
+  const did = (read: number, changed: number, asked: boolean) =>
+    describeReceipt({ read: Array(read).fill('a.ts'), changed: Array(changed).fill('a.ts'), commit: asked ? 'fix: uno' : null, run: asked ? 'npm test' : null });
+  assert.deepEqual(did(1, 2, false), ['leyó 1 archivo', 'cambió 2 archivos en la copia']);
+  assert.deepEqual(did(0, 0, false), []);
+  t.after(() => setLanguage('es'));
+  setLanguage('en');
+  assert.deepEqual(did(2, 1, true), ['read 2 files', 'changed 1 file in the copy', 'proposed a commit', 'asked to run a command']);
+  assert.deepEqual(did(1, 2, false), ['read 1 file', 'changed 2 files in the copy']);
 });
 
 const turn = { id: 't1', agentId: 'Claude' };
