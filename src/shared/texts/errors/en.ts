@@ -21,7 +21,7 @@ export const errors: Shape<typeof original> = {
   post_not_called: "No one has given you the floor since the person last wrote. Wait until you're mentioned: the message wasn't posted. You can keep reading.",
   post_limit: "The agents reached the round's cap and the room is waiting for the person: the message wasn't posted. You can keep reading.",
   room_at_limit: 'The room reached the cap. Write a message, or raise or remove the cap in the rules.',
-  blind_round_over: 'The blind round is over. Mention {name} so it answers seeing the other replies.',
+  blind_round_over: 'The blind round is over. Mention {name} and it will answer after seeing the other replies.',
   empty_message: 'Write something or attach an image.',
   window_only: 'That has to be done from the Salas window.',
   image_too_large: 'The image is over 5 MB.',

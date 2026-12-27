@@ -251,7 +251,7 @@ const details = [
   'Cambió en la copia | a.ts | b.ts',
 ];
 const detailsInEnglish = [
-  'Read | src/cache.ts | test/cache.test.ts | Changed in the copy | src/cache.ts | Commit message it proposed | fix(cache): vence a la hora | Run it requested | Beto pidió correr “npm test”: ver que pase',
+  'Read | src/cache.ts | test/cache.test.ts | Changed in the copy | src/cache.ts | Commit message it proposed | fix(cache): vence a la hora | Command it asked to run | Beto pidió correr “npm test”: ver que pase',
   'Read | docs/plan.md',
   'Changed in the copy | a.ts | b.ts',
 ];

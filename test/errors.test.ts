@@ -239,7 +239,7 @@ test('cada error de Salas se escribe en el idioma de la pantalla, también en el
   );
   assert.equal(
     describeProblem(texts().errors, sent(refusal(409, 'blind_round_over', { name: 'Ana' }).problem)),
-    'The blind round is over. Mention Ana so it answers seeing the other replies.',
+    'The blind round is over. Mention Ana and it will answer after seeing the other replies.',
   );
   assert.equal(describeProblem(texts().errors, sent(refusal(409, 'not_in_metasala').problem)), "This room isn't joined to a table.");
   assert.equal(

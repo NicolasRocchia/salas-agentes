@@ -569,7 +569,7 @@ export const en: Shape<typeof es> = {
       readFiles: 'Read',
       changedFiles: 'Changed in the copy',
       commitMessage: 'Commit message it proposed',
-      runRequest: 'Run it requested',
+      runRequest: 'Command it asked to run',
     },
     retryTurn: 'Retry',
     via: {
