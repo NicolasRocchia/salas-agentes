@@ -75,7 +75,7 @@ export const errors: Shape<typeof original> = {
   metasala_refused: 'The table refused the request.',
   metasala_other_version: 'The PC that hosts the table has another version of Salas. Both need to have the same one.',
   metasala_other_identity: 'The table responded as another room. Ask whoever created it for a new code.',
-  metasala_lower_waiting: 'What comes down from the table is waiting. {reason}',
+  metasala_lower_waiting: 'Messages from the table are waiting. {reason}',
   metasala_outlet_missing:
     "Couldn't find cloudflared, the program that makes the table reachable from the internet. If you installed Salas, install it again. If you run it from the source code, install cloudflared.",
   metasala_outlet_failed: "Couldn't make the table reachable from the internet: {detail}",

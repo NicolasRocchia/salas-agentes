@@ -359,7 +359,7 @@ test('el cartel de la mesa dice su problema en el idioma de la pantalla, y lo qu
   const cartel = (text: string) => [`<div class="offline" role="status">${text}</div>`];
   assert.deepEqual(await offlineFor(refusal(409, 'metasala_lower_waiting', { reason: refusal(409, 'post_paused') }).problem), [
     cartel('Sin conexión con la mesa. Lo que baja está esperando: La sala está en pausa: no se publicó. Podés seguir leyendo.'),
-    cartel("No connection to the table. What comes down from the table is waiting. The room is paused: the message wasn't posted. You can keep reading."),
+    cartel("No connection to the table. Messages from the table are waiting. The room is paused: the message wasn't posted. You can keep reading."),
   ]);
   const said = 'Esa sala no recibe a nadie más.';
   assert.deepEqual(await offlineFor(new RequestError(502, said).problem), [cartel(`Sin conexión con la mesa. ${said}`), cartel(`No connection to the table. ${said}`)]);

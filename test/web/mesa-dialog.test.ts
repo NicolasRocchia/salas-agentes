@@ -322,7 +322,7 @@ test('una sala sentada a la mesa de otra ve su estado y cómo reconectar, en el 
     await told(refusal(409, 'metasala_lower_waiting', { reason: refusal(409, 'post_muted') }).problem),
     seated(
       error('Lo que baja está esperando: Estás en silencio en esta sala: no se publicó. Podés seguir leyendo.'),
-      error("What comes down from the table is waiting. You're muted in this room: the message wasn't posted. You can keep reading."),
+      error("Messages from the table are waiting. You're muted in this room: the message wasn't posted. You can keep reading."),
     ),
   );
   const said = 'Esa sala no recibe a nadie más.';

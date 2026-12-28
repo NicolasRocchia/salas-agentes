@@ -324,7 +324,7 @@ test('cada error de Salas se escribe en el idioma de la pantalla, también en el
   assert.equal(onScreen(refusal(502, 'metasala_other_identity').problem), 'The table responded as another room. Ask whoever created it for a new code.');
   assert.equal(
     onScreen(refusal(409, 'metasala_lower_waiting', { reason: refusal(409, 'post_stopped') }).problem),
-    "What comes down from the table is waiting. The room is stopped until the person writes: the message wasn't posted. You can keep reading.",
+    "Messages from the table are waiting. The room is stopped until the person writes: the message wasn't posted. You can keep reading.",
   );
   assert.equal(onScreen(refusal(409, 'metasala_lower_waiting', { reason: said }).problem), 'Lo que baja está esperando: Esa sala no recibe a nadie más.');
   assert.equal(
