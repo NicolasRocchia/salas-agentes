@@ -7,7 +7,7 @@ import { setUp as setUpRoom } from './moderator-setup.ts';
 
 async function setUp(t: TestContext) {
   const started = await setUpRoom(t);
-  started.addAgent('Ana');
+  const ana = started.addAgent('Ana');
   started.addAgent('Beto', undefined, 'codex');
   const announced: Announcement[] = [];
   const stop = watchRooms(started.rooms, (announcement) => announced.push(announcement));
@@ -15,10 +15,10 @@ async function setUp(t: TestContext) {
   const joinExternal = (name: string) => {
     const id = started.agents.idByToken(started.agents.create(name).token)!;
     started.rooms.join(started.room.id, id);
-    return (body: string, ask?: string) =>
-      started.rooms.postMessage({ roomId: started.room.id, author: id, body, ...(ask && { ask }) });
+    const write = (body: string, ask?: string) => started.rooms.postMessage({ roomId: started.room.id, author: id, body, ...(ask && { ask }) });
+    return Object.assign(write, { id });
   };
-  return { ...started, announced, stop, joinExternal };
+  return { ...started, ana, announced, stop, joinExternal };
 }
 
 test('avisa una sola vez, cuando termina el último agente de la charla', async (t) => {
@@ -48,17 +48,31 @@ test('avisa los errores y el tope de mensajes', async (t) => {
   assert.match(announced[1]!.title, /llegó al tope/);
 });
 
-test('no avisa si el usuario detuvo la sala ni al cerrar la app', async (t) => {
-  const { adapter, room, moderator, say, ended, announced, stop } = await setUp(t);
-  for (const end of [() => moderator.stop(room.id), stop]) {
-    const turns = adapter.turns.length;
-    adapter.scripts.push((turn) => turn.aborted());
-    say('@Ana hola');
-    await until(() => adapter.turns.length > turns);
-    end();
-  }
+test('no avisa si la persona detuvo la sala', async (t) => {
+  const { adapter, room, moderator, say, ended, announced } = await setUp(t);
+  adapter.scripts.push((turn) => turn.aborted());
+  say('@Ana hola');
+  await until(() => adapter.turns.length === 1);
   moderator.stop(room.id);
-  await ended(2);
+  await ended(1);
+  await tick();
+  await tick();
+  assert.deepEqual(announced, []);
+});
+
+test('no avisa el final de una charla si la app se cerró justo cuando terminaba', async (t) => {
+  const { adapter, rooms, say, ended, announced, stop } = await setUp(t);
+  let thinking = false;
+  const closeAtTheEnd = rooms.subscribe((notice) => {
+    if (notice.type !== 'room') return;
+    if (notice.room.turn) thinking = true;
+    else if (thinking) stop();
+  });
+  onEnd(t, closeAtTheEnd);
+  adapter.scripts.push(async (turn) => void (await turn.call('pass', {})));
+  say('@Ana hola');
+  await ended(1);
+  await tick();
   await tick();
   assert.deepEqual(announced, []);
 });
@@ -139,8 +153,7 @@ test('un pedido avisa aparte, sin el aviso común del mismo mensaje', async (t) 
 });
 
 test('la respuesta que sigue a un permiso avisa al terminar', async (t) => {
-  const { adapter, rooms, room, say, announced } = await setUp(t);
-  const ana = rooms.find(room.id).participants.find(({ name }) => name === 'Ana')!.id;
+  const { adapter, rooms, room, ana, say, announced } = await setUp(t);
   adapter.scripts.push(async (turn) => {
     rooms.change(room.id, () => ({ type: 'run_request', author: ana, body: 'Ana pidió correr “npm test”', details: { command: 'npm test' } }));
     await turn.say('Mientras, terminé el resumen.');
@@ -160,6 +173,86 @@ test('en una ronda a ciegas el aviso no adelanta el pedido', async (t) => {
   await ended(2);
   await until(() => announced.length === 2);
   assert.deepEqual([announced[0]!.title, announced[0]!.body], ['Ana te pide algo', 'Pruebas']);
+});
+
+test('el error que sigue a un permiso avisa al terminar', async (t) => {
+  const { adapter, rooms, room, ana, say, announced } = await setUp(t);
+  adapter.scripts.push(async () => {
+    rooms.change(room.id, () => ({ type: 'run_request', author: ana, body: 'Ana pidió correr “npm test”', details: { command: 'npm test' } }));
+    return { ok: false, error: 'Sin sesión.' };
+  });
+  say('@Ana seguí');
+  await until(() => announced.length === 2);
+  assert.deepEqual(announced.map(({ title, needsPerson }) => [title, needsPerson]), [['Ana pide permiso para correr un comando', true], ['Pruebas', false]]);
+  assert.match(announced[1]!.body, /Ana no pudo responder\. Sin sesión/);
+});
+
+test('cada aviso lleva a su sala, y solo reemplaza al mismo aviso del mismo agente en esa sala', async (t) => {
+  const { rooms, room, ana, say, joinExternal, announced } = await setUp(t);
+  const other = rooms.create('Otra');
+  const vigia = joinExternal('Vigia').id;
+  const dani = joinExternal('Dani').id;
+  rooms.join(other.id, vigia);
+  const write = (roomId: string, author: string, ask?: string) => rooms.postMessage({ roomId, author, body: 'Va.', ...(ask && { ask }) });
+  const propose = (roomId: string, author: string) => rooms.change(roomId, () => ({ type: 'raise_request', author, body: 'Para la mesa.', details: {} }));
+  const askToRun = (roomId: string, author: string) =>
+    rooms.change(roomId, () => ({ type: 'run_request', author, body: 'Pidió correr “npm test”', details: { command: 'npm test' } }));
+
+  say('@Vigia y @Dani miren');
+  write(room.id, vigia);
+  write(room.id, vigia, 'Elegir A o B');
+  propose(room.id, ana);
+  propose(room.id, vigia);
+  askToRun(room.id, ana);
+  say('@Vigia mirá', other.id);
+  write(other.id, vigia);
+  write(other.id, vigia, 'Elegir A o B');
+  propose(other.id, vigia);
+  askToRun(other.id, vigia);
+  write(room.id, vigia, 'Elegir C o D');
+  write(room.id, dani, 'Elegir E o F');
+  propose(room.id, ana);
+
+  const here = (title: string) => [room.id, title];
+  const there = (title: string) => [other.id, title];
+  assert.deepEqual(announced.map(({ roomId, title }) => [roomId, title]), [
+    here('Vigia escribió'),
+    here('Vigia te pide algo'),
+    here('Ana propone mandar a la mesa'),
+    here('Vigia propone mandar a la mesa'),
+    here('Ana pide permiso para correr un comando'),
+    there('Vigia escribió'),
+    there('Vigia te pide algo'),
+    there('Vigia propone mandar a la mesa'),
+    there('Vigia pide permiso para correr un comando'),
+    here('Vigia te pide algo'),
+    here('Dani te pide algo'),
+    here('Ana propone mandar a la mesa'),
+  ]);
+  const replaced = announced.map(({ replaces }) => replaces);
+  assert.deepEqual(replaced.map((tag) => replaced.indexOf(tag)), [0, 1, 2, 3, 4, 5, 6, 7, 8, 1, 10, 2]);
+});
+
+test('lo que se dice en una mesa no avisa: ya baja a la sala de cada uno', async (t) => {
+  const { rooms, agents, announced } = await setUp(t);
+  const mesa = rooms.create('Mesa', undefined, true);
+  const voice = agents.createGuest('Equipo-Ana', mesa.id);
+  rooms.join(mesa.id, voice.id);
+  rooms.postMessage({ roomId: mesa.id, author: voice.id, body: 'Necesitamos que elijan.', ask: 'Elegir A o B' });
+  assert.deepEqual(announced, []);
+});
+
+test('el texto de un aviso se corta a los 200 caracteres, contados como se ven', async (t) => {
+  const { say, joinExternal, announced } = await setUp(t);
+  const vigia = joinExternal('Vigia');
+  for (const length of [199, 200, 201]) {
+    say('@Vigia seguí');
+    vigia('😀'.repeat(length));
+  }
+  assert.deepEqual(
+    announced.map(({ body }) => body),
+    [`Pruebas\n${'😀'.repeat(199)}`, `Pruebas\n${'😀'.repeat(200)}`, `Pruebas\n${'😀'.repeat(200)}…`],
+  );
 });
 
 test('saca los signos de Markdown sin tocar los nombres del código', () => {
