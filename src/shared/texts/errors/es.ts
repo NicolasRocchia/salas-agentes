@@ -197,6 +197,20 @@ export const errors = {
   run_busy: 'Ya hay una corrida en curso en la sala {room}.',
   run_missing: 'Esa corrida no existe.',
   app_closing: 'La app se está cerrando.',
+  // El repo de la sala, en Ajustes: la carpeta que se asocia, quién la edita y qué conectados por su cuenta la leen.
+  repo_path_not_absolute: 'Escribí la ruta completa de la carpeta.',
+  repo_folder_not_found: 'No encontré esa carpeta.',
+  repo_folder_not_trusted: 'Git no confía en esa carpeta porque es de otro usuario de Windows.',
+  repo_folder_not_git: 'Esa carpeta no es un repo de Git.',
+  changes_pending: 'Primero aplicá o descartá los cambios pendientes.',
+  repo_not_set: 'Primero asociá un repo.',
+  editor_not_agent: 'Solo puede editar un agente de esta sala.',
+  editor_is_guest: 'Un invitado de otra sala no puede editar el repo.',
+  reader_is_guest: 'Un invitado de otra sala no lee el repo.',
+  reader_is_launched: 'Los agentes que lanza la app ya pueden leer el repo.',
+  reader_is_editor: 'Está editando el repo. Primero elegí a otro editor.',
+  // El vocero es el agente que propone textos para la mesa.
+  spokesperson_not_agent: 'El vocero tiene que ser un agente de esta sala.',
   // Por qué un cambio pendiente no entra en la carpeta de la persona. Van en minúscula y sin punto: siguen a «Conflicto: » o al nombre del archivo.
   conflict_folder: 'la carpeta cambió o es un enlace',
   conflict_exists: 'ya existe en tu carpeta',

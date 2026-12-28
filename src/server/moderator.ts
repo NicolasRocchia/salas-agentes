@@ -7,7 +7,7 @@ import { awakeTimer } from './awake-timer.ts';
 import type { Changes } from './changes.ts';
 import { HUMAN_ID } from './db.ts';
 import type { Documents } from './documents.ts';
-import { refusal, RequestError } from './errors.ts';
+import { refusal } from './errors.ts';
 import { buildPrompt, TURN_SYSTEM } from './prompt.ts';
 import { NEWS_FOR_EDITOR } from './runs.ts';
 import type { Rooms, Turn, TurnEnd } from './rooms.ts';
@@ -160,9 +160,7 @@ export class Moderator {
     if (editor === agentId) return;
     this.#rooms.requireNoBlindRound(roomId);
     const agent = participants.find(({ id }) => id === agentId);
-    if (agentId !== null && agent?.adapter !== 'external' && !this.#adapters.has(agent?.adapter ?? '')) {
-      throw new RequestError(400, 'Solo puede editar un agente de esta sala.');
-    }
+    if (agentId !== null && agent?.adapter !== 'external' && !this.#adapters.has(agent?.adapter ?? '')) throw refusal(400, 'editor_not_agent');
     if (repo) this.#cutForRepo(roomId);
     this.#rooms.setEditor(roomId, agentId);
   }

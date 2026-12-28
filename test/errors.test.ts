@@ -583,6 +583,38 @@ test('cada error de Salas se escribe en el idioma de la pantalla, también en el
   const busy = refusal(409, 'run_busy', { room: 'Plan' }).problem;
   assert.equal(busy.message, 'Ya hay una corrida en curso en la sala Plan.');
   assert.equal(onScreen(busy), 'A run is already in progress in the room Plan.');
+  const settings = [
+    'repo_path_not_absolute', 'repo_folder_not_found', 'repo_folder_not_trusted', 'repo_folder_not_git', 'changes_pending', 'repo_not_set',
+    'editor_not_agent', 'editor_is_guest', 'reader_is_guest', 'reader_is_launched', 'reader_is_editor', 'spokesperson_not_agent',
+  ] as const;
+  assert.deepEqual(settings.map((code) => refusal(400, code).problem.message), [
+    'Escribí la ruta completa de la carpeta.',
+    'No encontré esa carpeta.',
+    'Git no confía en esa carpeta porque es de otro usuario de Windows.',
+    'Esa carpeta no es un repo de Git.',
+    'Primero aplicá o descartá los cambios pendientes.',
+    'Primero asociá un repo.',
+    'Solo puede editar un agente de esta sala.',
+    'Un invitado de otra sala no puede editar el repo.',
+    'Un invitado de otra sala no lee el repo.',
+    'Los agentes que lanza la app ya pueden leer el repo.',
+    'Está editando el repo. Primero elegí a otro editor.',
+    'El vocero tiene que ser un agente de esta sala.',
+  ]);
+  assert.deepEqual(settings.map((code) => onScreen(refusal(400, code).problem)), [
+    'Enter the full path to the folder.',
+    'That folder was not found.',
+    "Git doesn't trust that folder because it belongs to another Windows user.",
+    "That folder isn't a Git repo.",
+    'Apply or discard the pending changes first.',
+    'Choose a repo for this room first.',
+    'Only an agent in this room can edit the repo.',
+    "A guest from another room can't edit the repo.",
+    "A guest from another room can't read the repo.",
+    'Agents launched by the app can already read the repo.',
+    'This agent is the repo editor. Choose another editor first.',
+    'The spokesperson must be an agent in this room.',
+  ]);
   const conflicts = [
     'conflict_folder', 'conflict_exists', 'conflict_missing', 'conflict_link', 'conflict_changed', 'conflict_read_only', 'conflict_unreadable', 'conflict_no_repo',
   ] as const;
@@ -632,6 +664,7 @@ const CODED = [
   'src/server/connections.ts',
   'src/server/door.ts',
   'src/server/invitations.ts',
+  'src/server/moderator.ts',
   'src/server/open-chat.ts',
   'src/server/tool-result.ts',
   'src/server/tunnel.ts',

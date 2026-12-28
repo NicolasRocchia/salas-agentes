@@ -65,22 +65,20 @@ async function git(root: string, args: string[]): Promise<string> {
 }
 
 export async function requireGitFolder(path: string): Promise<string> {
-  if (!isAbsolute(path)) throw new RequestError(400, 'Escribí la ruta completa de la carpeta.');
+  if (!isAbsolute(path)) throw refusal(400, 'repo_path_not_absolute');
   let root: string;
   try {
     root = await realpath(path);
     if (!(await stat(root)).isDirectory()) throw new Error('No es una carpeta.');
   } catch {
-    throw new RequestError(400, 'No encontré esa carpeta.');
+    throw refusal(400, 'repo_folder_not_found');
   }
   const inside = await git(root, ['rev-parse', '--is-inside-work-tree']).catch((error) => {
     if (error instanceof RequestError) throw error;
-    if (/dubious ownership/.test(error.stderr)) {
-      throw new RequestError(400, 'Git no confía en esa carpeta porque es de otro usuario de Windows.');
-    }
+    if (/dubious ownership/.test(error.stderr)) throw refusal(400, 'repo_folder_not_trusted');
     return '';
   });
-  if (inside.trim() !== 'true') throw new RequestError(400, 'Esa carpeta no es un repo de Git.');
+  if (inside.trim() !== 'true') throw refusal(400, 'repo_folder_not_git');
   return root;
 }
 

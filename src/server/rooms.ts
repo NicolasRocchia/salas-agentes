@@ -1133,10 +1133,8 @@ export class Rooms {
   setEditor(roomId: string, agentId: string | null): void {
     this.change(roomId, (room) => {
       if (room.editor === agentId) return null;
-      if (!room.repo) throw new RequestError(409, 'Primero asociá un repo.');
-      if (room.participants.some(({ id, guest }) => id === agentId && guest)) {
-        throw new RequestError(400, 'Un invitado de otra sala no puede editar el repo.');
-      }
+      if (!room.repo) throw refusal(409, 'repo_not_set');
+      if (room.participants.some(({ id, guest }) => id === agentId && guest)) throw refusal(400, 'editor_is_guest');
       this.#db.prepare('UPDATE rooms SET editor = ? WHERE id = ?').run(agentId, roomId);
       for (const id of [room.editor, agentId]) if (id) this.saveSession(roomId, id, null);
       const name = room.participants.find(({ id }) => id === agentId)?.name;
@@ -1154,10 +1152,10 @@ export class Rooms {
     this.change(roomId, (room) => {
       const agent = room.participants.find(({ id }) => id === agentId);
       if (!agent) throw refusal(404, 'agent_not_in_room');
-      if (agent.guest) throw new RequestError(400, 'Un invitado de otra sala no lee el repo.');
-      if (agent.adapter !== 'external') throw new RequestError(400, 'Los agentes que lanza la app ya pueden leer el repo.');
-      if (!room.repo) throw new RequestError(409, 'Primero asociá un repo.');
-      if (room.editor === agentId) throw new RequestError(409, 'Está editando el repo. Primero elegí a otro editor.');
+      if (agent.guest) throw refusal(400, 'reader_is_guest');
+      if (agent.adapter !== 'external') throw refusal(400, 'reader_is_launched');
+      if (!room.repo) throw refusal(409, 'repo_not_set');
+      if (room.editor === agentId) throw refusal(409, 'reader_is_editor');
       if (agent.readsRepo === allowed) return null;
       this.#db
         .prepare('UPDATE room_agents SET reads_repo = ? WHERE room_id = ? AND agent_id = ?')
@@ -1263,9 +1261,7 @@ export class Rooms {
       this.#requireLink(room);
       if (room.spokesperson === agentId) return null;
       const agent = room.participants.find(({ id }) => id === agentId);
-      if (agentId !== null && (!agent || agent.adapter === 'human' || agent.guest)) {
-        throw new RequestError(400, 'El vocero tiene que ser un agente de esta sala.');
-      }
+      if (agentId !== null && (!agent || agent.adapter === 'human' || agent.guest)) throw refusal(400, 'spokesperson_not_agent');
       this.#db.prepare('UPDATE rooms SET spokesperson = ? WHERE id = ?').run(agentId, roomId);
       for (const id of [room.spokesperson, agentId]) if (id) this.saveSession(roomId, id, null);
       const dropped = room.raises.length === 0 ? '' : room.raises.length === 1 ? ' La propuesta que estaba pendiente quedó descartada.' : ' Las propuestas que estaban pendientes quedaron descartadas.';
@@ -1364,7 +1360,7 @@ export class Rooms {
   }
 
   requireNoChanges({ pendingChanges }: Room): void {
-    if (pendingChanges > 0) throw new RequestError(409, 'Primero aplicá o descartá los cambios pendientes.');
+    if (pendingChanges > 0) throw refusal(409, 'changes_pending');
   }
 
   addNotice(roomId: string, body: string): void {
