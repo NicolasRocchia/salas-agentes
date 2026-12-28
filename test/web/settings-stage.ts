@@ -3,10 +3,9 @@ import type { TestContext } from 'node:test';
 import { act, createElement, useState } from 'react';
 import { refusal } from '../../src/server/errors.ts';
 import type { AlertLevel, Participant, Room, RoomRules } from '../../src/shared/types.ts';
-import { following, mount, outline, settled, web } from './mount.ts';
+import { inBoth, mount, outline, settled, web } from './mount.ts';
 
 export type Answer = () => Response | Promise<Response>;
-export type Speak = ReturnType<typeof following>;
 export type Lines = string[];
 type Refused = Parameters<typeof refusal> extends [number, ...infer Call] ? Call : never;
 
@@ -279,32 +278,7 @@ export const pick = async (select: Element, value: string) => {
   await settled();
 };
 
-// El árbol saldría igual aunque algo se hubiera vuelto a montar, o aunque un control mostrara otra cosa que su atributo:
-// lo que devuelve kept se compara como objeto, con lo que cada uno tiene elegido, y el foco tiene que seguir donde estaba.
-export async function said<T>(speak: Speak, read: () => T, expected: (P: Said) => T, kept: () => unknown[]) {
-  const live = () => {
-    const parts = kept();
-    const chosen = parts.map((each) => {
-      const { value, checked, selected, disabled } = (each ?? {}) as Partial<HTMLInputElement & HTMLOptionElement>;
-      return [value, checked, selected, disabled];
-    });
-    return { parts, chosen, focused: document.activeElement };
-  };
-  const before = live();
-  const same = (lost: string) => {
-    const now = live();
-    assert.ok(now.parts.length === before.parts.length && now.parts.every((each, index) => each === before.parts[index]), lost);
-    assert.deepEqual(now.chosen, before.chosen, lost);
-    assert.equal(now.focused, before.focused, lost);
-  };
-  assert.deepEqual(read(), expected(es));
-  await speak('en');
-  assert.deepEqual(read(), expected(en));
-  same('al pasar al inglés se perdió algo');
-  await speak('es');
-  assert.deepEqual(read(), expected(es));
-  same('al volver al español se perdió algo');
-}
+export const said = inBoth(es, en);
 
 let desktop = false;
 

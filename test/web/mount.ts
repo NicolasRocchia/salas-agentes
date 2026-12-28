@@ -27,6 +27,34 @@ export function following(t: TestContext) {
   return (language: Language) => act(() => setLanguage(language));
 }
 
+// El árbol saldría igual aunque algo se hubiera vuelto a montar, o aunque un control mostrara otra cosa que su atributo:
+// por eso lo que devuelve kept se compara como objeto, con lo que cada uno tiene elegido, y el foco tiene que seguir donde estaba.
+export const inBoth = <Said>(es: Said, en: Said) =>
+  async function said<T>(speak: ReturnType<typeof following>, read: () => T, expected: (P: Said) => T, kept: () => unknown[]) {
+    const live = () => {
+      const parts = kept();
+      const chosen = parts.map((each) => {
+        const { value, checked, selected, disabled } = (each ?? {}) as Partial<HTMLInputElement & HTMLOptionElement>;
+        return [value, checked, selected, disabled];
+      });
+      return { parts, chosen, focused: document.activeElement };
+    };
+    const before = live();
+    const same = (lost: string) => {
+      const now = live();
+      assert.ok(now.parts.length === before.parts.length && now.parts.every((each, index) => each === before.parts[index]), lost);
+      assert.deepEqual(now.chosen, before.chosen, lost);
+      assert.equal(now.focused, before.focused, lost);
+    };
+    assert.deepEqual(read(), expected(es));
+    await speak('en');
+    assert.deepEqual(read(), expected(en));
+    same('al pasar al inglés se perdió algo');
+    await speak('es');
+    assert.deepEqual(read(), expected(es));
+    same('al volver al español se perdió algo');
+  };
+
 export async function mount(t: TestContext, node: ReactNode) {
   const container = document.body.appendChild(document.createElement('div'));
   const root = createRoot(container);
