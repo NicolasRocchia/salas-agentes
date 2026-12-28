@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { setLanguage } from '../src/shared/texts/index.ts';
-import type { Participant, Room, RoomRules, Run, TurnStep } from '../src/shared/types.ts';
+import { STEP_TOOLS, type Participant, type Room, type RoomRules, type Run, type StepTool, type TurnStep } from '../src/shared/types.ts';
 import { chipOf, describeAgent, describeRemoval } from '../src/web/agentState.ts';
 import { describeActivity, describeStatus, describeStep, heldActions } from '../src/web/statusText.ts';
 
@@ -33,6 +33,10 @@ test('mientras alguien piensa, dice quién sigue y cuántos mensajes van', () =>
   assert.equal(said({ roundMessages: 40, rules: { ...rules, unlimited: true } }), 'Van 40 mensajes, sin tope.');
   assert.equal(said({ paused: true, roundMessages: 2 }), 'La pausa empieza cuando termine este turno. Van 2 de 6 mensajes.');
   assert.equal(said({ blind: { Ana: 'thinking', Beto: 'pending' }, queue: ['Beto'] }), 'Ronda a ciegas. Sigue Beto.');
+  assert.equal(said({ roundMessages: 1, queue: ['x9'] }), 'Sigue x9. Va 1 de 6 mensajes.', 'de quien ya no está en la sala queda su id');
+  // Lo que frena la sala se dice cuando el turno termina.
+  assert.equal(said({ status: 'limit', roundMessages: 6, queue: ['Beto'] }), 'Van 6 de 6 mensajes.');
+  assert.equal(said({ status: 'stopped', roundMessages: 2 }), 'Van 2 de 6 mensajes.');
 });
 
 test('lo que frena la sala dice cómo seguir, sin contar mensajes', () => {
@@ -56,12 +60,21 @@ test('lo que frena la sala dice cómo seguir, sin contar mensajes', () => {
     describeStatus(room({ blind: { Ana: 'answered', Beto: 'failed' } })),
     'Ronda a ciegas: falta la respuesta de Beto. Reintentá el turno, o escribí algo para cerrarla.',
   );
+  assert.equal(
+    describeStatus(room({ blind: { Ana: 'failed', Beto: 'failed', Caro: 'answered' } })),
+    'Ronda a ciegas: falta la respuesta de Ana y Beto. Reintentá el turno, o escribí algo para cerrarla.',
+  );
+  assert.equal(describeStatus(room({ blind: { Ana: 'answered', Beto: 'pending' } })), 'Ronda a ciegas.');
+  assert.equal(describeStatus(room({ blind: { Ana: 'answered', Beto: 'answered' } })), 'Ronda a ciegas.');
+  assert.equal(describeStatus(room({ blind: { Ana: 'failed', Beto: 'pending' } })), 'Ronda a ciegas.', 'mientras falte el turno de alguien, la ronda sigue abierta');
 });
 
 test('la línea de estado ofrece lo que destraba la sala sin escribir', () => {
   const offered = (over: Partial<Room>) => heldActions(room(over));
   assert.deepEqual(offered({}), []);
   assert.deepEqual(offered({ status: 'stopped' }), []);
+  assert.deepEqual(offered({ status: 'stopped', queue: ['Beto'] }), []);
+  assert.deepEqual(offered({ roundMessages: 3, queue: ['Beto'] }), []);
   assert.deepEqual(offered({ paused: true }), [{ kind: 'resume' }]);
   assert.deepEqual(offered({ paused: true, status: 'limit', roundMessages: 6, queue: ['Beto'] }), [{ kind: 'resume' }]);
   // La pausa empieza al terminar el turno: mientras tanto no hay nada que destrabar.
@@ -72,6 +85,7 @@ test('la línea de estado ofrece lo que destraba la sala sin escribir', () => {
   ]);
   // Sin nadie esperando, subir el tope no arranca nada.
   assert.deepEqual(offered({ status: 'limit', roundMessages: 6 }), []);
+  assert.deepEqual(offered({ status: 'limit', roundMessages: 6, queue: ['Beto'], rules: { ...rules, unlimited: true } }), []);
 });
 
 test('seguir un poco más nunca pasa del máximo que admiten las reglas', () => {
@@ -86,25 +100,112 @@ test('seguir un poco más nunca pasa del máximo que admiten las reglas', () => 
 const stepSaid = (step: TurnStep) =>
   describeStep(step, (target) => ({ target }))?.map(({ part }) => (typeof part === 'string' ? part : `[${part.target}]`)).join('') ?? null;
 
-test('del último paso del agente dice qué hizo y sobre qué', () => {
-  assert.equal(stepSaid({ tool: 'repo_read', target: 'src/cache.ts' }), 'leyó [src/cache.ts]');
-  assert.equal(stepSaid({ tool: 'repo_list', target: null }), 'listó los archivos del repo');
-  assert.equal(stepSaid({ tool: 'repo_list', target: 'src' }), 'listó [src]');
-  assert.equal(stepSaid({ tool: 'repo_search', target: 'ttl' }), 'buscó en el repo [«ttl»]');
-  assert.equal(stepSaid({ tool: 'doc_patch', target: 'Plan' }), 'editó en el documento la sección [Plan]');
-  assert.equal(stepSaid({ tool: 'send', target: null }), 'publicó su respuesta');
-  assert.equal(stepSaid({ tool: 'repo_read', target: 'a/'.repeat(60) }), `leyó [${'a/'.repeat(29)}a…]`);
-  assert.equal(stepSaid({ tool: 'repo_read', target: null }), null);
-  assert.equal(stepSaid({ tool: 'otra' as never, target: null }), null);
+const STEPS: Record<StepTool, [target: string | null, es: string | null, en: string | null][]> = {
+  send: [[null, 'publicó su respuesta', 'posted its answer']],
+  pass: [[null, 'pasó', 'passed']],
+  mesa_propose: [[null, 'propuso un texto para la mesa', 'proposed a message for the table']],
+  ask_done: [[null, 'cerró un pedido', 'closed a request']],
+  read: [[null, 'releyó la charla', 'reread the conversation']],
+  attachment_get: [[null, 'miró una imagen', 'looked at an image']],
+  doc_read: [[null, 'leyó el documento', 'read the document'], ['Plan', 'leyó del documento la sección [Plan]', 'read the [Plan] section of the document']],
+  doc_patch: [[null, 'editó el documento', 'edited the document'], ['Plan', 'editó en el documento la sección [Plan]', 'edited the [Plan] section of the document']],
+  repo_list: [[null, 'listó los archivos del repo', 'listed the repo files'], ['src', 'listó [src]', 'listed [src]']],
+  repo_search: [['ttl', 'buscó en el repo [«ttl»]', 'searched the repo for [“ttl”]']],
+  repo_read: [['src/cache.ts', 'leyó [src/cache.ts]', 'read [src/cache.ts]'], [null, null, null]],
+  repo_changes: [[null, 'revisó los cambios pendientes', 'reviewed the pending changes'], ['src/cache.ts', 'revisó los cambios de [src/cache.ts]', 'reviewed the changes to [src/cache.ts]']],
+  repo_run_result: [[null, 'leyó el resultado de una corrida', 'read a run result']],
+  repo_run: [[null, 'pidió correr un comando', 'asked to run a command']],
+  repo_commit: [[null, 'propuso un commit', 'proposed a commit']],
+  repo_edit: [['src/cache.ts', 'editó [src/cache.ts]', 'edited [src/cache.ts]'], [null, null, null]],
+  repo_create: [['src/cache.ts', 'creó [src/cache.ts]', 'created [src/cache.ts]'], [null, null, null]],
+  repo_delete: [['src/cache.ts', 'borró [src/cache.ts]', 'deleted [src/cache.ts]'], [null, null, null]],
+};
+
+test('del último paso del agente dice qué hizo y sobre qué, con cada herramienta y en los dos idiomas', (t) => {
+  t.after(() => setLanguage('es'));
+  for (const [language, column] of [['es', 1], ['en', 2]] as const) {
+    setLanguage(language);
+    for (const tool of STEP_TOOLS) {
+      for (const row of STEPS[tool]) assert.equal(stepSaid({ tool, target: row[0] }), row[column], `${tool} en ${language}`);
+    }
+    assert.equal(stepSaid({ tool: 'otra' as never, target: null }), null, language);
+  }
+});
+
+test('lo que nombra un paso entra hasta los 60 caracteres, y más largo se corta', () => {
+  assert.equal(stepSaid({ tool: 'repo_read', target: 'a'.repeat(60) }), `leyó [${'a'.repeat(60)}]`);
+  assert.equal(stepSaid({ tool: 'repo_read', target: 'a'.repeat(61) }), `leyó [${'a'.repeat(59)}…]`);
 });
 
 test('el botón que lleva al final dice solo lo que está en marcha', () => {
   assert.equal(describeActivity(room({ turn })), 'Ana está pensando');
   assert.equal(describeActivity(room({ run: run('running') })), 'Corriendo un comando');
   assert.equal(describeActivity(room({ turn, run: run('running') })), 'Ana está pensando');
+  assert.equal(describeActivity(room({ turn: { ...turn, agentId: 'x9' }, run: run('running') })), 'Corriendo un comando');
+  assert.equal(describeActivity(room({ turn: { ...turn, agentId: 'x9' } })), null);
   for (const quiet of [room(), room({ paused: true }), room({ status: 'limit' }), room({ status: 'stopped' }), room({ run: run('pending') })]) {
     assert.equal(describeActivity(quiet), null);
   }
+});
+
+test('la línea de estado y el botón que lleva al final dicen lo mismo en inglés', (t) => {
+  t.after(() => setLanguage('es'));
+  setLanguage('en');
+  const said = (over: Partial<Room> = {}) => describeStatus(room({ status: 'running', turn, ...over }));
+  assert.deepEqual(
+    [
+      said({ roundMessages: 1 }),
+      said({ roundMessages: 3, queue: ['Beto'] }),
+      said({ roundMessages: 3, queue: ['Beto', 'Caro'] }),
+      said({ roundMessages: 3, queue: ['Beto', 'Caro', 'Ana'] }),
+      said({ roundMessages: 1, rules: { ...rules, unlimited: true } }),
+      said({ roundMessages: 40, rules: { ...rules, unlimited: true } }),
+      said({ paused: true, roundMessages: 2 }),
+      said({ blind: { Ana: 'thinking', Beto: 'pending' }, queue: ['Beto'] }),
+    ],
+    [
+      'Messages so far: 1 of 6.',
+      'Beto is next. Messages so far: 3 of 6.',
+      'Beto and Caro are next. Messages so far: 3 of 6.',
+      'Beto, Caro, and Ana are next. Messages so far: 3 of 6.',
+      '1 message so far, no cap.',
+      '40 messages so far, no cap.',
+      'The pause starts when this turn ends. Messages so far: 2 of 6.',
+      'Blind round. Beto is next.',
+    ],
+  );
+  assert.deepEqual(
+    [
+      describeStatus(room({ paused: true, roundMessages: 2 })),
+      describeStatus(room({ status: 'stopped' })),
+      describeStatus(room({ status: 'limit', roundMessages: 6, queue: ['Beto'] })),
+      describeStatus(room({ status: 'limit', roundMessages: 1, rules: { ...rules, maxAgentMessagesPerRound: 1 }, queue: ['Beto', 'Caro'] })),
+      describeStatus(room({ paused: true, status: 'limit', queue: ['Beto'] })),
+      describeStatus(room({ paused: true, status: 'stopped' })),
+      describeStatus(room({ blind: { Ana: 'answered', Beto: 'failed' } })),
+      describeStatus(room({ blind: { Ana: 'failed', Beto: 'failed', Caro: 'answered' } })),
+      describeStatus(room({ blind: { Ana: 'failed', Beto: 'failed', Caro: 'failed' } })),
+      describeStatus(room({ status: 'limit', roundMessages: 6 })),
+      describeStatus(room()),
+    ],
+    [
+      'Paused. You can keep writing: the agents answer when you resume the room.',
+      'Write a message so the agents can keep going.',
+      'The round is full. Messages: 6 of 6. Beto is next. Writing a message starts a new round.',
+      'The round is full. Messages: 1 of 1. Beto and Caro are next. Writing a message starts a new round.',
+      'Paused, with the round full. For the agents to keep going, resume the room and then write a message, or raise or remove the cap.',
+      'Paused. For the agents to keep going, resume the room and then write a message.',
+      'Blind round: no answer from Beto. Retry the turn, or write a message to close it.',
+      'Blind round: no answer from Ana and Beto. Retry the turn, or write a message to close it.',
+      'Blind round: no answer from Ana, Beto, and Caro. Retry the turn, or write a message to close it.',
+      'Write a message so the agents can keep going.',
+      null,
+    ],
+  );
+  assert.equal(describeActivity(room({ turn })), 'Ana is thinking');
+  assert.equal(describeActivity(room({ run: run('running') })), 'Running a command');
+  assert.equal(describeActivity(room({ turn, run: run('running') })), 'Ana is thinking');
+  assert.equal(describeActivity(room()), null);
 });
 
 test('de cada agente de la app dice qué hace ahora', () => {
