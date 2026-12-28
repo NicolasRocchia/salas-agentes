@@ -49,7 +49,7 @@ test('los botones de una propuesta para la mesa cambian con el idioma, también 
   assert.equal(document.activeElement, editor);
   await typeInto(editor, 'SQLite con WAL');
   assert.deepEqual(says(), [
-    "Text of Ana's proposal", "Send Ana's proposal to the table, with your changes", 'Send', "Leave Ana's proposal as it was", 'Cancel', "Discard Ana's proposal", 'Discard',
+    "Text of Ana's proposal", "Send Ana's proposal to the table, with your changes", 'Send', "Cancel changes to Ana's proposal", 'Cancel', "Discard Ana's proposal", 'Discard',
   ]);
 
   await speak('es');
@@ -57,7 +57,7 @@ test('los botones de una propuesta para la mesa cambian con el idioma, también 
   assert.equal(document.activeElement, editor);
   assert.equal(editor.value, 'SQLite con WAL');
   assert.deepEqual(says(), [
-    'Texto de la propuesta de Ana', 'Enviar a la mesa la propuesta de Ana, con tus cambios', 'Enviar', 'Dejar la propuesta de Ana como estaba', 'Cancelar', 'Descartar la propuesta de Ana', 'Descartar',
+    'Texto de la propuesta de Ana', 'Enviar a la mesa la propuesta de Ana, con tus cambios', 'Enviar', 'Cancelar los cambios a la propuesta de Ana', 'Cancelar', 'Descartar la propuesta de Ana', 'Descartar',
   ]);
 
   refuse({ message: 'Esa propuesta ya no está pendiente: se mandó o se descartó.', code: 'raise_not_open' });
@@ -67,7 +67,7 @@ test('los botones de una propuesta para la mesa cambian con el idioma, también 
   await speak('en');
   assert.equal(errorOf(container), 'That proposal is no longer pending: it was sent or discarded.');
 
-  await press(button("Leave Ana's proposal as it was"));
+  await press(button("Cancel changes to Ana's proposal"));
   assert.equal(container.querySelector('textarea'), null);
   refuse(null);
   await press(button("Send Ana's proposal to the table"));

@@ -717,7 +717,7 @@ export const es = {
     sendEditedLabel: 'Enviar a la mesa la propuesta de {name}, con tus cambios',
     edit: 'Editar',
     editLabel: 'Editar la propuesta de {name} antes de enviarla',
-    cancelLabel: 'Dejar la propuesta de {name} como estaba',
+    cancelLabel: 'Cancelar los cambios a la propuesta de {name}',
     discard: 'Descartar',
     discardLabel: 'Descartar la propuesta de {name}',
   },

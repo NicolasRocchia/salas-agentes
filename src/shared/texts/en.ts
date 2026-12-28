@@ -634,7 +634,7 @@ export const en: Shape<typeof es> = {
     sendEditedLabel: "Send {name}'s proposal to the table, with your changes",
     edit: 'Edit',
     editLabel: "Edit {name}'s proposal before sending it",
-    cancelLabel: "Leave {name}'s proposal as it was",
+    cancelLabel: "Cancel changes to {name}'s proposal",
     discard: 'Discard',
     discardLabel: "Discard {name}'s proposal",
   },
