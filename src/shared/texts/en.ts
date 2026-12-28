@@ -781,8 +781,8 @@ export const en: Shape<typeof es> = {
       confirmDiscard: 'Yes, discard',
       confirmDiscardOf: 'Yes, discard the changes to {path}',
       keep: 'Go back',
-      ask: 'Request a change',
-      askOf: 'Request a change to {path}',
+      ask: 'Ask for a fix',
+      askOf: 'Ask for a fix in {path}',
       change: {
         created: { other: 'Created by {authors}. {reason}' },
         modified: { other: 'Modified by {authors}. {reason}' },

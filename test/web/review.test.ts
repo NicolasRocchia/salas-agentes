@@ -95,8 +95,8 @@ const en: Said = {
   confirmDiscard: 'Yes, discard',
   confirmDiscardOf: (path) => `Yes, discard the changes to ${path}`,
   keep: 'Go back',
-  ask: 'Request a change',
-  askOf: (path) => `Request a change to ${path}`,
+  ask: 'Ask for a fix',
+  askOf: (path) => `Ask for a fix in ${path}`,
   change: {
     created: (who, reason) => `Created by ${who}. ${reason}`,
     modified: (who, reason) => `Modified by ${who}. ${reason}`,
