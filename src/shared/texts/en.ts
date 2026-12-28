@@ -672,6 +672,7 @@ export const en: Shape<typeof es> = {
       joinedReadsRepo: '{name} joined the room. It can read the repo.',
       docEdited: '{name} edited the document · version {version}. {note}',
       sectionEdited: '{name} edited the {section} section · version {version}. {note}',
+      passed: { other: '{names} passed: nothing to add.' },
     },
     receipt: {
       thisTurn: 'In this turn',

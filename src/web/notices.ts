@@ -1,5 +1,5 @@
-import { isNoReplyNote, passedName, passesNote } from '../shared/passes.ts';
-import { texts } from '../shared/texts/index.ts';
+import { isNoReplyNote, passedName } from '../shared/passes.ts';
+import { texts, type Texts } from '../shared/texts/index.ts';
 import type { RoomEvent } from '../shared/types.ts';
 
 export function describeNotice({ type, authorName: name, body, document, readsRepo, raise }: RoomEvent): string | null {
@@ -38,14 +38,16 @@ export const isShown = (event: RoomEvent, notice: string | null = describeNotice
   receipt ||
   Boolean(notice);
 
-export function groupPasses(events: RoomEvent[]): Map<number, string | null> {
+type NoticeTexts = Texts['chat']['notices'];
+
+export function groupPasses(events: RoomEvent[], t: NoticeTexts = texts().chat.notices): Map<number, string | null> {
   const notices = new Map<number, string | null>();
   let run: { seq: number; name: string }[] = [];
   const close = () => {
     const names = [...new Set(run.map(({ name }) => name))];
     if (run.length > 1) {
       for (const { seq } of run) notices.set(seq, null);
-      notices.set(run.at(-1)!.seq, passesNote(names));
+      notices.set(run.at(-1)!.seq, t.passed({ names, count: names.length }));
     }
     run = [];
   };
@@ -136,8 +138,11 @@ export function describeReceipt({ read, changed, commit, run }: Pick<Receipt, 'r
 }
 
 // Los avisos de la charla, como se ven: los pases juntos y los pedidos de cada turno dentro de su recibo.
-export function noticesOf(events: RoomEvent[]): { notices: Map<number, string | null>; receipts: Map<number, Receipt> } {
-  const notices = groupPasses(events);
+export function noticesOf(
+  events: RoomEvent[],
+  t: NoticeTexts = texts().chat.notices,
+): { notices: Map<number, string | null>; receipts: Map<number, Receipt> } {
+  const notices = groupPasses(events, t);
   const { receipts, absorbed } = receiptsOf(events);
   for (const seq of absorbed) notices.set(seq, null);
   return { notices, receipts };

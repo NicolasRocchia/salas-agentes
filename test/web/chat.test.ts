@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
-import { act, createElement } from 'react';
+import { act, createElement, useState } from 'react';
 import { refusal, RequestError } from '../../src/server/errors.ts';
+import { passNote } from '../../src/shared/passes.ts';
 import type { EventType, MetasalaStatus, Participant, Room, RoomEvent } from '../../src/shared/types.ts';
 import { following, mount, readable, settled, typeInto, web } from './mount.ts';
 
@@ -206,6 +207,38 @@ test('la charla cambia con el idioma: los días, lo nuevo, las tandas, los aviso
 
   await speak('es');
   assert.deepEqual(said(container), { ...inSpanish, folds: [], notices: [...setup, ...afterYourMessage], more: ['Ver menos'], images: ['Achicar | Imagen adjunta'] });
+});
+
+test('varios pases seguidos se juntan en un aviso que cambia con el idioma y con cada pase que llega, y uno solo queda como está en el registro', async (t) => {
+  stopClock(t);
+  network(t);
+  const speak = following(t);
+  const { events, add } = log();
+  add('message', 'Nico', '@Beto mirá', { called: ['beto'] });
+  add('turn_end', 'Beto', passNote('Beto'));
+  const mine = add('message', 'Nico', '@Ana e @Inés miren', { called: ['ana', 'inés'] });
+  add('turn_end', 'Ana', passNote('Ana'));
+  add('turn_end', 'Inés', 'Inés passed: nothing to add.', { notice: { code: 'turn_passed', name: 'Inés' } });
+  const shown = room([person, agent('Beto'), agent('Ana'), agent('Inés')], { lastMessageSeq: mine.seq });
+  let arrive!: (events: RoomEvent[]) => void;
+  function Shown() {
+    const [now, setNow] = useState(events.slice());
+    arrive = setNow;
+    return chatOf(shown, now);
+  }
+  const { container } = await mount(t, createElement(Shown));
+  const alone = passNote('Beto');
+  assert.deepEqual(said(container).notices, [alone, 'Ana e Inés pasaron: no tienen nada que agregar.']);
+
+  await speak('en');
+  assert.deepEqual(said(container).notices, [alone, 'Ana and Inés passed: nothing to add.']);
+
+  add('turn_end', 'Beto', passNote('Beto'));
+  await act(async () => arrive(events.slice()));
+  assert.deepEqual(said(container).notices, [alone, 'Ana, Inés, and Beto passed: nothing to add.']);
+
+  await speak('es');
+  assert.deepEqual(said(container).notices, [alone, 'Ana, Inés y Beto pasaron: no tienen nada que agregar.']);
 });
 
 function turns() {

@@ -76,7 +76,7 @@ export function Chat({ ref, room, events: allEvents, reviewing, pendingShown, si
   const { status: link, setStatus: setLink } = useMetasala(room.id, linked);
   const events = views ? views[view] : allEvents;
   const [seen, setSeen] = useState<Seen>(() => ({ room: read ?? 0, metasala: read ?? 0 }));
-  const { notices, receipts } = useMemo(() => noticesOf(events ?? []), [events]);
+  const { notices, receipts } = useMemo(() => noticesOf(events ?? [], t.notices), [events, t.notices]);
   const days = useMemo(() => daysOf(events ?? [], notices, receipts), [events, notices, receipts]);
   const today = useToday();
   const answeredUpTo = useMemo(() => lastOwnSeq(events ?? []), [events]);

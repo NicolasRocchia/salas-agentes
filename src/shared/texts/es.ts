@@ -767,6 +767,8 @@ export const es = {
       // {note} es lo que dejó dicho quien editó.
       docEdited: '{name} editó el documento · versión {version}. {note}',
       sectionEdited: '{name} editó la sección {section} · versión {version}. {note}',
+      // Varios agentes que pasaron uno detrás de otro, juntos en un solo aviso. {names} son esos agentes.
+      passed: { one: '{names} pasó: no tiene nada que agregar.', other: '{names} pasaron: no tienen nada que agregar.' },
     },
     // Lo que hizo un agente con el repo en un turno, en un renglón debajo de su mensaje.
     receipt: {

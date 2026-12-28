@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { mentionedKeys } from '../src/shared/names.ts';
 import { test } from 'node:test';
 import { passNote } from '../src/shared/passes.ts';
-import { setLanguage } from '../src/shared/texts/index.ts';
+import { setLanguage, texts } from '../src/shared/texts/index.ts';
 import type { EventType, RoomEvent } from '../src/shared/types.ts';
 import { freeName, type Names } from '../src/web/agentNames.ts';
 import { waitingNote } from '../src/web/metasala.ts';
@@ -79,6 +79,29 @@ test('un pase con archivos consultados entra al grupo', () => {
 
 test('el mismo agente dos veces seguidas se nombra una sola', () => {
   assert.deepEqual(shown([pass('Claude'), pass('Claude')]), [null, 'Claude pasó: no tiene nada que agregar.']);
+});
+
+test('el aviso de varios pases junta los nombres como se escribe en cada idioma', (t) => {
+  t.after(() => setLanguage('es'));
+  const together = [pass('Ana'), pass('Inés')];
+  assert.deepEqual(shown(together), [null, 'Ana e Inés pasaron: no tienen nada que agregar.']);
+  assert.deepEqual(shown([pass('{names}'), pass('$& y {count}')]), [null, '{names} y $& y {count} pasaron: no tienen nada que agregar.']);
+  setLanguage('en');
+  assert.deepEqual(shown(together), [null, 'Ana and Inés passed: nothing to add.']);
+  assert.deepEqual(shown([pass('Claude'), pass('Visual'), pass('DM')]), [null, null, 'Claude, Visual, and DM passed: nothing to add.']);
+  assert.deepEqual(shown([pass('Claude'), pass('Claude')]), [null, 'Claude passed: nothing to add.']);
+});
+
+test('los pases se juntan con las frases que recibe quien los pide, aunque después cambie el idioma', (t) => {
+  t.after(() => setLanguage('es'));
+  const events = [pass('Ana'), pass('Beto')];
+  const last = events[1]!.seq;
+  setLanguage('en');
+  const inEnglish = texts().chat.notices;
+  setLanguage('es');
+  assert.equal(groupPasses(events, inEnglish).get(last), 'Ana and Beto passed: nothing to add.');
+  assert.equal(noticesOf(events, inEnglish).notices.get(last), 'Ana and Beto passed: nothing to add.');
+  assert.equal(noticesOf(events).notices.get(last), 'Ana y Beto pasaron: no tienen nada que agregar.');
 });
 
 test('solo cuenta como pase el cierre de un turno', () => {
