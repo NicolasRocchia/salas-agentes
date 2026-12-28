@@ -1,15 +1,16 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, relative } from 'node:path';
 import { test } from 'node:test';
 import { parseSync } from 'vite';
 
-const TECHNICAL = /^(on[A-Z].*|className|key|type|role|id|titleId|describedBy|htmlFor|name|kind|href|src|rel|target|state|popover|selector|d|fill|stroke|loading|data-.*|aria-(hidden|live|haspopup|controls|describedby|labelledby|current|expanded|selected|pressed|checked|modal|autocomplete))$/;
+const TECHNICAL = /^(on[A-Z].*|className|key|type|role|id|titleId|describedBy|htmlFor|name|kind|href|src|rel|target|state|popover|selector|d|fill|stroke|strokeLinecap|strokeLinejoin|loading|data-.*|aria-(hidden|live|haspopup|controls|describedby|labelledby|current|expanded|selected|pressed|checked|modal|autocomplete))$/;
 const LETTER = /\p{L}/u;
 const DIRECTION = /^(ltr|rtl|auto)$/;
 // Lo que reciben es un selector o una consulta de CSS. Un método, solo si se lo llama por su nombre.
 const CSS_METHOD = /^(querySelector(All)?|closest|matches|matchMedia)$/;
-const CSS_FUNCTION = /^(matchMedia|useMedia)$/;
+const CSS_FUNCTION = /^(matchMedia|useMedia|focusFirst)$/;
 
 function looksWritten(text: string): boolean {
   if (!LETTER.test(text)) return false;
@@ -19,7 +20,7 @@ function looksWritten(text: string): boolean {
   return true;
 }
 
-// Una ayuda, no una garantía: fuera del JSX no ve una palabra suelta en minúscula y sin tilde, ni una palabra sola que se compara.
+// Una ayuda, no una garantía: fuera del JSX no ve una palabra suelta en minúscula y sin tilde, una sigla, un nombre con mayúsculas en el medio ni una palabra sola que se compara.
 function looseTexts(path: string, source: string): string[] {
   const { program, errors } = parseSync(path, source);
   assert.deepEqual(errors, [], path);
@@ -82,72 +83,12 @@ test('el detector de texto suelto ve lo que lee la persona y deja pasar lo técn
   assert.deepEqual(seen(`<img src={url} alt="Imagen adjunta" loading="lazy" />`), ['Imagen adjunta']);
   assert.deepEqual(seen(`<p title="Carpeta"><bdi dir="ltr">{folder}</bdi></p>`), ['Carpeta']);
   assert.deepEqual(seen(`<FolderName dir="Carpeta del proyecto" />`), ['Carpeta del proyecto']);
+  assert.deepEqual(seen(`<path strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><title>Punta redonda</title></path>`), ['Punta redonda']);
+  assert.deepEqual(seen(`focusFirst([START, '#room-panel [aria-selected="true"]']) || focusLast(['#room-panel [aria-selected="true"]'])`), ['#room-panel [aria-selected="true"]']);
 });
 
-// Los archivos que ya pasaron al catálogo. Cada zona suma los suyos.
-const MOVED = [
-  'src/web/statusText.ts',
-  'src/web/StatusLine.tsx',
-  'src/web/api.ts',
-  'src/web/problems.ts',
-  'src/web/useAction.ts',
-  'src/web/useProblem.ts',
-  'src/web/Composer.tsx',
-  'src/web/Completions.tsx',
-  'src/web/audience.ts',
-  'src/web/RoomList.tsx',
-  'src/web/RoomRow.tsx',
-  'src/web/NameForm.tsx',
-  'src/web/inbox.ts',
-  'src/web/unread.ts',
-  'src/web/GoToRoom.tsx',
-  'src/web/goToRoom.ts',
-  'src/web/yourTurn.ts',
-  'src/web/YourTurnBar.tsx',
-  'src/web/UpdateNotice.tsx',
-  'src/web/AgentSetup.tsx',
-  'src/web/CopyButton.tsx',
-  'src/web/Frame.tsx',
-  'src/web/RoomHeader.tsx',
-  'src/web/RoomPanel.tsx',
-  'src/web/shortcuts.ts',
-  'src/web/Agents.tsx',
-  'src/web/agentState.ts',
-  'src/web/presence.ts',
-  'src/web/days.ts',
-  'src/web/MessageBody.tsx',
-  'src/web/notices.ts',
-  'src/web/folds.ts',
-  'src/web/metasala.ts',
-  'src/web/RoomSearch.tsx',
-  'src/web/search.ts',
-  'src/web/MetasalaBox.tsx',
-  'src/web/RaiseActions.tsx',
-  'src/web/MetasalaDialog.tsx',
-  'src/web/AddAgent.tsx',
-  'src/web/ConnectChat.tsx',
-  'src/web/InvitationState.tsx',
-  'src/web/invitation.ts',
-  'src/web/ProgramConnections.tsx',
-  'src/web/DocumentTab.tsx',
-  'src/web/DocumentReader.tsx',
-  'src/web/DocumentEditor.tsx',
-  'src/web/DocumentHistory.tsx',
-  'src/web/Markdown.tsx',
-  'src/web/Diff.tsx',
-  'src/web/ChangesTab.tsx',
-  'src/web/Review.tsx',
-  'src/web/ReviewFile.tsx',
-  'src/web/ReviewFoot.tsx',
-  'src/web/review.ts',
-  'src/web/PendingTab.tsx',
-  'src/web/RunRequest.tsx',
-  'src/web/LastRun.tsx',
-  'src/web/RoomSettings.tsx',
-  'src/web/Repo.tsx',
-  'src/web/Alerts.tsx',
-];
-// Lo que la app escribe por la persona espera la decisión de si sigue al idioma de la pantalla: el nombre que se le propone a la primera sala, el saludo al primer agente, los roles de ejemplo y lo que se le pide a quien recién entró.
+// Lo que la app escribe por la persona espera la decisión de si sigue al idioma de la pantalla: el nombre que se le propone a la primera sala, el saludo al primer agente,
+// los roles de ejemplo, lo que se le pide a quien recién entró y el pedido de un ajuste para un archivo.
 const WRITTEN_FOR_YOU = {
   'src/web/Welcome.tsx': ['Primera sala'],
   'src/web/App.tsx': [' presentate y contame qué podés hacer en esta sala.'],
@@ -156,6 +97,7 @@ const WRITTEN_FOR_YOU = {
     'Proponé soluciones concretas, con sus ventajas y riesgos. La decisión final es de la persona.',
     'Revisá lo que proponen los demás: buscá errores, supuestos falsos y casos que falten. Si algo está bien, decilo sin inventar objeciones.',
   ],
+  'src/web/prepared.ts': ['En', ', en'],
 };
 // Lo que se escribe en una terminal va igual en cualquier idioma.
 const COMMANDS = {
@@ -169,9 +111,40 @@ const COMMANDS = {
     'codex mcp get ',
   ],
 };
-const read = (path: string) => readFileSync(join(import.meta.dirname, '..', path), 'utf8');
+// Selectores, clases y estilos que el detector no distingue de una frase.
+const CSS = {
+  'src/web/focus.ts': ['.no-agents .primary, .composer textarea'],
+  'src/web/searchText.ts': ['p, li, pre, td, th, h1, h2, h3, h4, h5, h6, blockquote, .message-author'],
+  'src/web/useSide.ts': [' side-closed', ' side-drawer'],
+  'src/web/mentions.ts': ['color: '],
+};
+// La invitación está escrita para un agente: espera la decisión de si se ofrece en otro idioma. Sus textos se cuentan, para que no entre otro sin que se note.
+const READ_BY_AGENTS = { 'src/web/invitationText.ts': 11 };
+// El detector solo lee .ts y .tsx: lo demás se mira a mano.
+const NOT_CODE = ['src/web/index.html', 'src/web/styles.css', 'src/web/tsconfig.json'];
 
-test('en los archivos que ya pasaron al catálogo no queda texto suelto', () => {
-  assert.deepEqual(Object.fromEntries(MOVED.map((path) => [path, looseTexts(path, read(path))])), Object.fromEntries(MOVED.map((path) => [path, []])));
-  for (const [path, texts] of Object.entries({ ...WRITTEN_FOR_YOU, ...COMMANDS })) assert.deepEqual(looseTexts(path, read(path)), texts, path);
+const ROOT = join(import.meta.dirname, '..');
+const read = (path: string) => readFileSync(join(ROOT, path), 'utf8');
+const filesIn = (folder: string) =>
+  readdirSync(folder, { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile())
+    .map((entry) => relative(folder, join(entry.parentPath, entry.name)).replaceAll('\\', '/'))
+    .sort();
+const isCode = (name: string) => /\.tsx?$/.test(name);
+
+test('el recorrido de una carpeta trae sus archivos y los de sus subcarpetas, y como código cuentan los .ts y los .tsx', (t) => {
+  const folder = mkdtempSync(join(tmpdir(), 'salas-pantalla-'));
+  t.after(() => rmSync(folder, { recursive: true, force: true }));
+  mkdirSync(join(folder, 'zona/parte'), { recursive: true });
+  for (const name of ['zona/parte/f.ts', 'zona/e.json', 'zona/d.tsx', 'c.css', 'b.tsx', 'a.ts']) writeFileSync(join(folder, name), '');
+  assert.deepEqual(filesIn(folder), ['a.ts', 'b.tsx', 'c.css', 'zona/d.tsx', 'zona/e.json', 'zona/parte/f.ts']);
+  assert.deepEqual(filesIn(folder).filter(isCode), ['a.ts', 'b.tsx', 'zona/d.tsx', 'zona/parte/f.ts']);
+});
+
+test('en la pantalla no queda texto suelto: lo que no va al catálogo está a la vista, archivo por archivo', () => {
+  const screen = filesIn(join(ROOT, 'src/web')).map((name) => `src/web/${name}`);
+  assert.deepEqual(screen.filter((path) => !isCode(path)), NOT_CODE);
+  const loose = screen.filter((path) => isCode(path) && !Object.hasOwn(READ_BY_AGENTS, path)).map((path) => [path, looseTexts(path, read(path))] as const);
+  assert.deepEqual(Object.fromEntries(loose.filter(([, texts]) => texts.length > 0)), { ...WRITTEN_FOR_YOU, ...COMMANDS, ...CSS });
+  for (const [path, count] of Object.entries(READ_BY_AGENTS)) assert.equal(looseTexts(path, read(path)).length, count, path);
 });
