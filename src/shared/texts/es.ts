@@ -291,6 +291,31 @@ export const es = {
     // Sigue al nombre de un archivo, después de un punto medio. Va en minúscula y sin punto final.
     sensitive: 'puede cambiar lo que se ejecuta: revisalo bien',
   },
+  // «Corridas», en la pestaña «Cambios»: cómo terminó el último comando y los que se pueden volver a correr. {command} es el comando.
+  lastRun: {
+    title: 'Corridas',
+    try: 'Probar {command}',
+    accepted: 'Los últimos comandos que aceptaste. Corren en una copia con los cambios, con tu usuario de Windows.',
+    result: {
+      passed: '{command} terminó sin error.',
+      failed: '{command} terminó con error.',
+      timeout: '{command} no terminó a tiempo.',
+      broken: '{command} no se pudo preparar.',
+      cut: '{command} se cortó.',
+      lost: '{command} se interrumpió al cerrarse la app.',
+    },
+    // Lo mismo, cuando los cambios ya no son los de esa corrida.
+    resultBefore: {
+      passed: '{command} terminó sin error, con una versión anterior de los cambios.',
+      failed: '{command} terminó con error, con una versión anterior de los cambios.',
+      timeout: '{command} no terminó a tiempo, con una versión anterior de los cambios.',
+      broken: '{command} no se pudo preparar, con una versión anterior de los cambios.',
+      cut: '{command} se cortó, con una versión anterior de los cambios.',
+      lost: '{command} se interrumpió al cerrarse la app, con una versión anterior de los cambios.',
+    },
+    seeOutput: 'Ver la salida',
+    noOutput: 'No imprimió nada.',
+  },
   frame: {
     // Cada hueco es un atajo de teclado, como Ctrl+B.
     showRooms: 'Mostrar las salas. {toggle} las muestra o las oculta. {goTo} busca una. {next} abre la próxima que te espera.',

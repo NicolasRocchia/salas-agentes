@@ -142,6 +142,7 @@ const MOVED = [
   'src/web/review.ts',
   'src/web/PendingTab.tsx',
   'src/web/RunRequest.tsx',
+  'src/web/LastRun.tsx',
 ];
 // Lo que la app escribe por la persona espera la decisión de si sigue al idioma de la pantalla: el nombre que se le propone a la primera sala, el saludo al primer agente, los roles de ejemplo y lo que se le pide a quien recién entró.
 const WRITTEN_FOR_YOU = {

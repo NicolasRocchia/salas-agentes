@@ -263,6 +263,29 @@ export const en: Shape<typeof es> = {
     seeChanges: 'See changes',
     sensitive: 'can change what gets run: review it carefully',
   },
+  lastRun: {
+    title: 'Runs',
+    try: 'Try {command}',
+    accepted: 'The latest commands you accepted. They run in a copy with the changes, as your Windows user.',
+    result: {
+      passed: '{command} finished without an error.',
+      failed: '{command} finished with an error.',
+      timeout: "{command} didn't finish in time.",
+      broken: "The copy for {command} couldn't be prepared.",
+      cut: '{command} was stopped.',
+      lost: '{command} was interrupted when the app closed.',
+    },
+    resultBefore: {
+      passed: 'With an earlier version of the changes, {command} finished without an error.',
+      failed: 'With an earlier version of the changes, {command} finished with an error.',
+      timeout: "With an earlier version of the changes, {command} didn't finish in time.",
+      broken: "With an earlier version of the changes, the copy for {command} couldn't be prepared.",
+      cut: 'With an earlier version of the changes, {command} was stopped.',
+      lost: 'With an earlier version of the changes, {command} was interrupted when the app closed.',
+    },
+    seeOutput: 'See the output',
+    noOutput: 'It printed nothing.',
+  },
   frame: {
     showRooms: 'Show the rooms. {toggle} shows or hides them. {goTo} finds one. {next} opens the next one waiting for you.',
     elsewhere: {
