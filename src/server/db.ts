@@ -1,13 +1,16 @@
 import { mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { ORIGINAL } from '../shared/texts/index.ts';
 
 export const HUMAN_ID = 'human';
 export const SYSTEM_ID = 'system';
 
 const BUSY_TIMEOUT_MS = 2000;
 
-const MIGRATIONS = [
+type Migration = string | ((existing: boolean) => string);
+
+const MIGRATIONS: Migration[] = [
   `
   CREATE TABLE rooms (
     id TEXT PRIMARY KEY,
@@ -217,6 +220,14 @@ const MIGRATIONS = [
   `
   ALTER TABLE metasala_links ADD COLUMN remote_voice TEXT;
   `,
+  // Lo que una base ya guardó está en el idioma original. Una nueva nace sin idioma: se elige al abrirla por primera vez.
+  (existing) => `
+  CREATE TABLE settings (
+    name TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+  ) WITHOUT ROWID;
+  ${existing ? `INSERT INTO settings (name, value) VALUES ('language', '${ORIGINAL}');` : ''}
+  `,
 ];
 
 // work es síncrono: con una promesa, el COMMIT llegaría antes de que termine.
@@ -281,11 +292,11 @@ export function openDatabase(path: string, help: VersionHelp = REPO_HELP): Datab
       });
     }
   }
+  const existing = current > 0;
+  const pending = MIGRATIONS.slice(current).map((migration) => (typeof migration === 'string' ? migration : migration(existing)));
   try {
-    for (const [index, sql] of MIGRATIONS.entries()) {
-      if (index < schemaVersion(db)) continue;
-      transaction(db, () => db.exec(`${sql}; PRAGMA user_version = ${index + 1};`));
-    }
+    // En una sola transacción: una base nueva que quedara a medias pasaría, al reabrirla, por la de una versión anterior.
+    transaction(db, () => db.exec([...pending, `PRAGMA user_version = ${MIGRATIONS.length}`].join(';\n')));
   } catch (error) {
     db.close();
     if (!saved) throw error;

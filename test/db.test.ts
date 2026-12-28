@@ -19,7 +19,7 @@ function oldBase(dir: string, keepLast = false): { latest: number; roomId: strin
   const { db, rooms } = openRooms(dir);
   const roomId = rooms.create('Pruebas').id;
   const latest = Number(db.prepare('PRAGMA user_version').get()?.user_version);
-  if (!keepLast) db.exec('ALTER TABLE metasala_links DROP COLUMN remote_voice');
+  if (!keepLast) db.exec('DROP TABLE settings');
   db.exec(`PRAGMA user_version = ${latest - 1}`);
   db.close();
   return { latest, roomId };
@@ -30,6 +30,27 @@ test('una base nueva o al día no deja respaldo', (t) => {
   openDatabase(join(dir, 'salas.db')).close();
   const db = openDatabase(join(dir, 'salas.db'));
   onEnd(t, () => db.close());
+  assert.equal(existsSync(join(dir, 'respaldos')), false);
+});
+
+test('si la creación de una base nueva se corta, no queda a medias: al reabrirla sigue siendo nueva', (t) => {
+  const dir = tempDir(t);
+  const path = join(dir, 'salas.db');
+  const tablesIn = (db: DatabaseSync) => db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all().map(({ name }) => name);
+  const inTheWay = new DatabaseSync(path);
+  inTheWay.exec('CREATE TABLE settings (estorbo)');
+  inTheWay.close();
+
+  assert.throws(() => openDatabase(path), /table settings already exists/);
+  const cut = new DatabaseSync(path);
+  assert.deepEqual([Number(cut.prepare('PRAGMA user_version').get()?.user_version), tablesIn(cut)], [0, ['settings']]);
+  cut.exec('DROP TABLE settings');
+  cut.close();
+
+  const db = openDatabase(path);
+  onEnd(t, () => db.close());
+  assert.ok(tablesIn(db).includes('rooms'));
+  assert.deepEqual(db.prepare('SELECT name FROM settings').all(), []);
   assert.equal(existsSync(join(dir, 'respaldos')), false);
 });
 
@@ -59,18 +80,26 @@ test('si no se puede respaldar, no migra', (t) => {
   assert.equal(versionOf(join(dir, 'salas.db')), latest - 1);
 });
 
-test('si una migración falla, el error dice dónde está el respaldo y cómo volver', (t) => {
+test('si una migración falla, la base queda como estaba, y el error dice dónde está el respaldo y cómo volver', (t) => {
   const dir = tempDir(t);
+  const path = join(dir, 'salas.db');
   const { latest } = oldBase(dir, true);
+  // Quedan dos por correr: la primera pasa y la segunda choca con la tabla que ya está.
+  const earlier = new DatabaseSync(path);
+  earlier.exec(`ALTER TABLE metasala_links DROP COLUMN remote_voice; PRAGMA user_version = ${latest - 2}`);
+  earlier.close();
 
-  assert.throws(() => openDatabase(join(dir, 'salas.db')), (error: Error) => {
+  assert.throws(() => openDatabase(path), (error: Error) => {
     const [file] = readdirSync(join(dir, 'respaldos'));
     assert.ok(file);
     assert.ok(error.message.includes(join(dir, 'respaldos', file)));
     assert.match(error.message, /No se pudo actualizar la base.+versión anterior del código.+-wal y -shm/);
     return true;
   });
-  assert.equal(versionOf(join(dir, 'salas.db')), latest - 1);
+  const kept = new DatabaseSync(path);
+  onEnd(t, () => kept.close());
+  assert.equal(Number(kept.prepare('PRAGMA user_version').get()?.user_version), latest - 2);
+  assert.deepEqual(kept.prepare("SELECT name FROM pragma_table_info('metasala_links') WHERE name = 'remote_voice'").all(), []);
 });
 
 test('una base más nueva no se abre, y el error dice qué hacer', (t) => {

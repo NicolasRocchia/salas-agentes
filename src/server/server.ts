@@ -5,6 +5,7 @@ import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { HOST, MCP_SERVER_NAME } from '../shared/network.ts';
+import type { InstallLanguage } from '../shared/texts/index.ts';
 import { ClaudeCodeAdapter } from './adapters/claude-code.ts';
 import { CodexAdapter } from './adapters/codex.ts';
 import { Agents } from './agents.ts';
@@ -13,6 +14,7 @@ import { createApp, type PickFolder } from './app.ts';
 import { Changes } from './changes.ts';
 import { openDatabase, type VersionHelp } from './db.ts';
 import { Documents } from './documents.ts';
+import { adoptLanguage, type ChooseLanguage } from './installation.ts';
 import { Invitations } from './invitations.ts';
 import { Door } from './door.ts';
 import { Metasalas } from './metasalas.ts';
@@ -45,6 +47,8 @@ interface ServerOptions {
   appVersion?: string;
   alertLevels?: AlertLevels;
   tunnel?: (port: number) => Outlet;
+  chooseLanguage?: ChooseLanguage;
+  offeredLanguages?: readonly InstallLanguage[];
 }
 
 const hostsOf = (port: number) => [`${HOST}:${port}`, `localhost:${port}`];
@@ -67,11 +71,17 @@ async function openRemote(shared: Omit<RemoteOptions, 'allowedHosts'>, port: num
   return remote;
 }
 
-export async function startServer({ dataDir, port, remotePort, extraPorts = [], pickFolder, openLocalChats = false, windowKey, versionHelp, appVersion, alertLevels, tunnel = (publicPort) => new Tunnel({ port: publicPort }) }: ServerOptions) {
+export async function startServer({ dataDir, port, remotePort, extraPorts = [], pickFolder, openLocalChats = false, windowKey, versionHelp, appVersion, alertLevels, tunnel = (publicPort) => new Tunnel({ port: publicPort }), chooseLanguage, offeredLanguages }: ServerOptions) {
   // Antes de abrir la base: migrarla rompería otra copia de la app, más vieja, que siga abierta.
   await requireFreePort(port);
   mkdirSync(dataDir, { recursive: true });
   const db = openDatabase(join(dataDir, 'salas.db'), versionHelp);
+  try {
+    await adoptLanguage(db, chooseLanguage, offeredLanguages);
+  } catch (error) {
+    db.close();
+    throw error;
+  }
   const rooms = new Rooms(db, join(dataDir, 'salas'));
   const documents = new Documents(db, rooms);
   const changes = new Changes(db, rooms);

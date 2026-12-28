@@ -5,6 +5,7 @@ import fastifyWebsocket from '@fastify/websocket';
 import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
 import { ADAPTER_IDS, isModelName, MAX_MODEL_CHARS, type AdapterId } from '../shared/adapters.ts';
 import { WINDOW_HEADER } from '../shared/network.ts';
+import { currentLanguage } from '../shared/texts/index.ts';
 import {
   ALERT_LEVELS,
   MAX_MESSAGE_CHARS,
@@ -128,6 +129,8 @@ export async function createApp(options: AppOptions): Promise<FastifyInstance> {
   app.get('/api/rooms', async () => rooms.list());
 
   app.get('/api/update', async () => ({ latest: (await updateCheck?.()) ?? null }));
+
+  app.get('/api/language', async (_request, reply) => reply.header('Cache-Control', 'no-store').send({ language: currentLanguage() }));
 
   app.get('/api/me', async () => ({ name: agents.nameOf(HUMAN_ID) }));
 

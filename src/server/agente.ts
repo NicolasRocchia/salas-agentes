@@ -5,6 +5,7 @@ import { HOST, PORT } from '../shared/network.ts';
 import { Agents } from './agents.ts';
 import { openDatabase } from './db.ts';
 import { RequestError } from './errors.ts';
+import { adoptLanguage, languageFromEnvironment, LanguageNotChosen } from './installation.ts';
 import { dataDir } from './paths.ts';
 
 const USAGE = `Uso:
@@ -37,6 +38,7 @@ if (!options) {
 mkdirSync(dataDir, { recursive: true });
 const db = openDatabase(join(dataDir, 'salas.db'));
 try {
+  await adoptLanguage(db, languageFromEnvironment);
   const agents = new Agents(db);
   const { name, token } = options.renew
     ? agents.renewToken(options.name, options.remote)
@@ -58,7 +60,7 @@ ${steps}
 
 El token no se vuelve a mostrar. Usá un agente distinto por cada sesión.`);
 } catch (error) {
-  if (!(error instanceof RequestError)) throw error;
+  if (!(error instanceof RequestError || error instanceof LanguageNotChosen)) throw error;
   console.error(error.message);
   process.exitCode = 1;
 } finally {

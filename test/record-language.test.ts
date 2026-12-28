@@ -89,12 +89,22 @@ test('la guardiana sigue lo que carga un módulo, deja pasar lo que es solo de t
   }
 });
 
-test('del catálogo, el servidor carga solo los errores originales y el motor, y no llega a los formatos de pantalla', () => {
-  const { files, byHand } = reached(sourcesIn('src/server'));
+// Cada archivo por separado, sin entrar en los de las carpetas que se le pasan: lo que carga uno no se le cuenta a quien lo usa.
+const takesPhrases = (file: string, apart: string[]) => fromCatalog(reached([file], (loaded) => !apart.includes(loaded)).files).some((text) => !ORIGINALS.includes(text));
+// Quien cambia a la vez los textos y los formatos de quien muestra algo.
+const SWITCH = 'src/shared/texts/index.ts';
+
+test('en el servidor, solo llegan al catálogo por su cuenta quien le dice el idioma a la pantalla, la migración que anota el original y quien resuelve el idioma de la instalación', () => {
+  const server = sourcesIn('src/server');
+  const { files, byHand } = reached(server);
   assert.ok(files.includes('src/shared/formats.ts'));
-  assert.deepEqual(fromCatalog(files), ORIGINALS, 'Lo que queda en el registro y lo que lee un agente no sale del idioma de la pantalla.');
   assert.deepEqual(
-    files.filter((file) => file !== 'src/shared/formats.ts' && /\b(displayFormats|setDisplayLanguage)\b/.test(readFileSync(join(ROOT, file), 'utf8'))),
+    server.filter((file) => takesPhrases(file, server)).map(named),
+    ['src/server/app.ts', 'src/server/db.ts', 'src/server/installation.ts'],
+    'Lo demás del servidor sigue escribiendo en español hasta que pase su zona. Al pasar un archivo se suma acá, y lo que escribe, a la prueba que compara el registro en los dos idiomas.',
+  );
+  assert.deepEqual(
+    files.filter((file) => ![SWITCH, 'src/shared/formats.ts'].includes(file) && /\b(displayFormats|setDisplayLanguage)\b/.test(readFileSync(join(ROOT, file), 'utf8'))),
     [],
     'El servidor y lo que comparte con la pantalla usan recordFormats, o reciben los formatos de quien los llama.',
   );
@@ -106,13 +116,11 @@ test('en el escritorio, que aloja al servidor, solo llegan al catálogo por su c
   const { files, byHand } = reached(desktop);
   assert.ok(files.includes('src/server/rooms.ts'));
   assert.deepEqual(byHand, BY_HAND, UNFOLLOWED);
-  // Cada archivo por separado, sin entrar en los otros del escritorio: lo que carga uno no se le cuenta a quien lo usa.
-  // Por eso no ve lo que un archivo del escritorio le pasa a otro: eso se mira a mano.
-  const loadsIt = (file: string) => fromCatalog(reached([file], (loaded) => !desktop.includes(loaded)).files).some((text) => !ORIGINALS.includes(text));
+  // No ve lo que un archivo del escritorio le pasa a otro: eso se mira a mano. Los del servidor tienen su propia lista.
   assert.deepEqual(
-    desktop.filter(loadsIt).map(named),
+    desktop.filter((file) => takesPhrases(file, [...desktop, ...sourcesIn('src/server')])).map(named),
     ['src/desktop/announcer.ts', 'src/desktop/dialogs.ts'],
-    'Quien arranca el servidor no toma frases del catálogo por su cuenta: se las pide a esos dos. Si pasa a tomarlas, hay que mirar a mano que nada de lo que le entrega al servidor dependa del idioma de la pantalla.',
+    'Quien arranca el servidor no toma frases del catálogo por su cuenta: se las pide a esos dos, y el idioma lo toma del servidor.',
   );
 });
 
@@ -154,7 +162,7 @@ async function played(t: TestContext, language: Language): Promise<{ kept: Json;
   return { kept: JSON.parse(JSON.stringify({ told, read, reused, record: rooms.eventsSince(room.id, 0) }).replace(VARIABLE, '…')), announced };
 }
 
-test('con otro idioma en pantalla, el registro y lo que lee un agente quedan igual, aunque el escritorio avise en ese idioma', async (t) => {
+test('con la instalación en otro idioma, el registro y lo que lee un agente todavía salen en español, aunque el escritorio ya avise en ese', async (t) => {
   t.after(() => setLanguage('es'));
   const { kept: inSpanish, announced: announcedInSpanish } = await played(t, 'es');
   const { kept: inEnglish, announced: announcedInEnglish } = await played(t, 'en');
