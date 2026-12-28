@@ -167,8 +167,8 @@ test('lo que dice la revisiÃ³n sigue al idioma de la pantalla, y lo que escribiÃ
   t.after(() => setLanguage('es'));
   setLanguage('en');
 
-  assert.equal(describeClosing('uno', { id: 'uno', state: 'pending' }), 'Back to the request');
-  assert.equal(describeClosing('uno', { id: 'dos', state: 'pending' }), 'See the new request');
+  assert.equal(describeClosing('uno', { id: 'uno', state: 'pending' }), 'Back to the command');
+  assert.equal(describeClosing('uno', { id: 'dos', state: 'pending' }), 'See the new command');
   assert.equal(describeClosing('uno', null), 'Close');
 
   const every = file('.github/x.yml', { sensitive: true, conflict: changed(), kind: 'deleted', committed: '' });
