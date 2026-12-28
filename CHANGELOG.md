@@ -27,6 +27,7 @@ Qué cambió en cada versión de Salas, escrito para quien la usa. La más nueva
 - Al sumar un agente, si su programa dejaba de estar disponible justo antes, el aviso decía que el nombre ya estaba usado y te proponía otro. Ahora dice lo que pasó y deja el nombre como estaba.
 - Al sumar un agente con un modelo escrito a mano, si el nombre del modelo no vale el aviso lo explica. Antes mostraba un mensaje técnico en inglés.
 - Al sumar un agente, con la ventana angosta y el zoom subido, los botones del aviso de que un programa ya tiene otra conexión con el mismo nombre no entraban: **Dejar como está** quedaba cortado y **Reemplazar** se apretaba hasta partir la palabra. Ahora bajan de renglón, igual que los de quitar la conexión.
+- Cuando varios agentes pasan seguidos, el aviso que los junta dice "Ana e Inés pasaron", con **e** antes de un nombre como Inés o Hilda. Antes decía "Ana y Inés".
 
 ## 0.9.0 - 2026-12-22
 
