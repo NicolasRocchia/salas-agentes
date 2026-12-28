@@ -139,6 +139,22 @@ export const errors = {
   connection_lost: '{program} quedó sin la conexión a Salas. Tocá Conectar para agregarla.',
   connection_changed_midway: 'La conexión de {program} cambió en el medio. Salas no tocó la nueva: revisala.',
   connection_recheck_failed: 'No pude volver a revisar la configuración de {program}. Puede haber quedado sin la conexión a Salas.',
+  // El documento de la sala, al guardarlo o al volver a una versión. {version} es un número de versión.
+  document_changed: 'El documento cambió: ahora es la versión {version}. No se guardó nada.',
+  document_version_missing: 'Esa versión no existe.',
+  // {max} es un número que llega ya escrito, como 100.000.
+  document_too_long: 'El documento pasa el máximo de {max} caracteres.',
+  document_not_text: 'El documento no es texto.',
+  document_fence_open: 'Hay un bloque de código sin cerrar.',
+  document_section_repeated: 'Hay dos secciones llamadas "{title}".',
+  // El archivo donde Salas guarda el documento, cuando alguien lo cambió con otro programa.
+  document_file_changed: 'El archivo volvió a cambiar. Revisá la diferencia de nuevo.',
+  document_file_too_large: 'El archivo es demasiado grande.',
+  document_file_not_utf8: 'El archivo no está guardado como UTF-8.',
+  // Un respaldo es una copia de ese archivo que Salas apartó. {name} es el nombre del archivo; {names}, uno o varios separados por comas.
+  backup_missing: 'No existe el respaldo {name}.',
+  backup_changed: 'El respaldo {name} cambió desde que lo viste. No se borró nada: revisalo de nuevo.',
+  backups_not_deleted: 'No se pudo borrar {names}. Si otro programa lo tiene abierto, cerralo y probá de nuevo.',
 } as const;
 
 // Un hueco que no figura acá recibe un texto.
@@ -148,4 +164,5 @@ export const holes = {
   metasala_join_unreachable: { reason: 'problem' },
   metasala_answered_status: { status: 'number' },
   metasala_lower_waiting: { reason: 'problem' },
+  document_changed: { version: 'number' },
 } as const satisfies HoleKinds<typeof errors>;

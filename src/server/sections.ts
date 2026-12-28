@@ -1,4 +1,4 @@
-import { RequestError } from './errors.ts';
+import { refusal, RequestError } from './errors.ts';
 import { recordFormats } from '../shared/formats.ts';
 import { nameKey } from '../shared/names.ts';
 import { HEADING, parseSections, sectionKey, type Section } from '../shared/sections.ts';
@@ -16,16 +16,14 @@ export const bodyOf = ({ title, text }: Section) =>
 export const normalizeText = (text: string) => text.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
 
 export function validateDocument(content: string): Section[] {
-  if (content.length > MAX_DOCUMENT_CHARS) {
-    throw new RequestError(400, `El documento pasa el máximo de ${recordFormats.number(MAX_DOCUMENT_CHARS)} caracteres.`);
-  }
-  if (content.includes('\0')) throw new RequestError(400, 'El documento no es texto.');
+  if (content.length > MAX_DOCUMENT_CHARS) throw refusal(400, 'document_too_long', { max: recordFormats.number(MAX_DOCUMENT_CHARS) });
+  if (content.includes('\0')) throw refusal(400, 'document_not_text');
   const { sections, unclosedFence } = parseSections(content);
-  if (unclosedFence) throw new RequestError(400, 'Hay un bloque de código sin cerrar.');
+  if (unclosedFence) throw refusal(400, 'document_fence_open');
   const seen = new Set<string>();
   for (const { title } of sections) {
     const key = sectionKey(title);
-    if (seen.has(key)) throw new RequestError(400, `Hay dos secciones llamadas "${title}".`);
+    if (seen.has(key)) throw refusal(400, 'document_section_repeated', { title: String(title) });
     seen.add(key);
   }
   return sections;
@@ -41,7 +39,7 @@ function cleanTitle(raw: string): string {
 
 function cleanBody(title: string, raw: string): string {
   const { sections, unclosedFence } = parseSections(normalizeText(raw));
-  if (unclosedFence) throw new RequestError(400, 'Hay un bloque de código sin cerrar.');
+  if (unclosedFence) throw refusal(400, 'document_fence_open');
   const [first] = sections;
   const repeatsTitle = first && first.title !== null && sectionKey(first.title) === sectionKey(title);
   if (!first || sections.length > 1 || (first.title !== null && !repeatsTitle)) {

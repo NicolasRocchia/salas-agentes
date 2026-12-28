@@ -33,8 +33,12 @@ async function setUp(t: TestContext) {
     documents.patchAsExternal(external, { roomId: room.id, section, content, revision: seen, reason: 'prueba' });
   const call = async (method: 'GET' | 'POST' | 'PUT', path = '', payload?: Json, headers: Json = { host, origin }) =>
     app.inject({ method, url: `/api/rooms/${room.id}/document${path}`, headers, ...(payload && { payload }) });
+  const refused = async (...asked: Parameters<typeof call>) => {
+    const reply = await call(...asked);
+    return [reply.statusCode, reply.json()];
+  };
   const file = () => readFileSync(view().path, 'utf8');
-  return { ...started, external, view, save, revision, patch, call, file };
+  return { ...started, external, view, save, revision, patch, call, refused, file };
 }
 
 function openDocuments(t: TestContext) {
@@ -194,43 +198,70 @@ test('un agente no puede reemplazar una sección que Codex vería recortada, ni 
 });
 
 test('la API guarda, compara, restaura y detecta conflictos', async (t) => {
-  const { call, host, view } = await setUp(t);
+  const { call, refused, host, view } = await setUp(t);
   assert.equal((await call('PUT', '', { content: '\uFEFF## A\r\n\r\na\r\n', baseVersion: 0 })).statusCode, 200);
   assert.equal(view().content, '## A\n\na\n');
-  assert.equal((await call('PUT', '', { content: 'x', baseVersion: 0 })).statusCode, 409);
-  assert.equal((await call('PUT', '', { content: '## A\n## a\n', baseVersion: 1 })).statusCode, 400);
+  const moved = [409, { message: 'El documento cambió: ahora es la versión 1. No se guardó nada.', code: 'document_changed', values: { version: 1 } }];
+  assert.deepEqual(await refused('PUT', '', { content: 'x', baseVersion: 0 }), moved);
+  assert.deepEqual(await refused('POST', '/restore', { version: 1, baseVersion: 0 }), moved);
+  const invalid = (content: string) => refused('PUT', '', { content, baseVersion: 1 });
+  assert.deepEqual(await invalid('## A\n## a\n'), [400, { message: 'Hay dos secciones llamadas "a".', code: 'document_section_repeated', values: { title: 'a' } }]);
+  assert.deepEqual(await invalid('```\nabierto'), [400, { message: 'Hay un bloque de código sin cerrar.', code: 'document_fence_open' }]);
+  assert.deepEqual(await invalid('a\0b'), [400, { message: 'El documento no es texto.', code: 'document_not_text' }]);
+  assert.deepEqual(
+    await invalid('a'.repeat(100_001)),
+    [400, { message: 'El documento pasa el máximo de 100.000 caracteres.', code: 'document_too_long', values: { max: '100.000' } }],
+  );
+  assert.equal(view().version, 1);
   assert.equal((await call('PUT', '', { content: 'x', baseVersion: 1 }, { host })).statusCode, 403);
   await call('PUT', '', { content: '## A\n\nb\n', baseVersion: 1 });
   assert.deepEqual((await call('GET', '/versions/2')).json(), { content: '## A\n\nb\n', previousContent: '## A\n\na\n' });
   const restored = (await call('POST', '/restore', { version: 1, baseVersion: 2 })).json();
   assert.deepEqual([restored.version, restored.content], [3, '## A\n\na\n']);
-  assert.equal((await call('POST', '/restore', { version: 9, baseVersion: 3 })).statusCode, 404);
+  const missing = [404, { message: 'Esa versión no existe.', code: 'document_version_missing' }];
+  assert.deepEqual(await refused('POST', '/restore', { version: 9, baseVersion: 3 }), missing);
+  assert.deepEqual(await refused('GET', '/versions/9'), missing);
   const { versions, hasMore } = (await call('GET', '/versions?before=3')).json();
   assert.deepEqual([versions.map((item: Json) => item.version), hasMore], [[2, 1], false]);
 });
 
 test('un archivo cambiado por fuera no se pisa: se trae o se descarta', async (t) => {
-  const { call, save, view, file } = await setUp(t);
+  const { call, refused, save, view, file } = await setUp(t);
   save('## A\n\nvieja\n');
   save('## A\n\nnueva\n');
   writeFileSync(view().path, '## A\n\nvieja\n');
   save('## A\n\notra\n');
   assert.equal(file(), '## A\n\nvieja\n');
   const changed = view().file as Json;
-  assert.equal(changed.state, 'changed');
+  assert.deepEqual([changed.state, changed.content, changed.problem], ['changed', '## A\n\nvieja\n', null]);
   assert.equal(view().version, 3);
 
   const fingerprint = changed.fingerprint;
-  assert.equal((await call('POST', '/file/import', { fingerprint: 'otra', baseVersion: 3 })).statusCode, 409);
-  assert.equal((await call('POST', '/file/import', { fingerprint, baseVersion: 2 })).statusCode, 409);
+  const again = [409, { message: 'El archivo volvió a cambiar. Revisá la diferencia de nuevo.', code: 'document_file_changed' }];
+  assert.deepEqual(await refused('POST', '/file/import', { fingerprint: 'otra', baseVersion: 3 }), again);
+  assert.deepEqual(await refused('POST', '/file/discard', { fingerprint: 'otra' }), again);
+  assert.deepEqual(
+    await refused('POST', '/file/import', { fingerprint, baseVersion: 2 }),
+    [409, { message: 'El documento cambió: ahora es la versión 3. No se guardó nada.', code: 'document_changed', values: { version: 3 } }],
+  );
   assert.equal((await call('POST', '/file/import', { fingerprint, baseVersion: 3 })).statusCode, 200);
   assert.deepEqual([view().version, view().content, view().file.state], [4, '## A\n\nvieja\n', 'synced']);
 
-  writeFileSync(view().path, Buffer.from([0x61, 0xe9, 0x62]));
-  const invalid = view().file as Json;
-  assert.match(invalid.problem, /UTF-8/);
-  assert.equal((await call('POST', '/file/import', { fingerprint: invalid.fingerprint, baseVersion: 4 })).statusCode, 400);
-  assert.equal((await call('POST', '/file/discard', { fingerprint: invalid.fingerprint })).statusCode, 200);
+  const unusable = async (written: string | Buffer, problem: Json) => {
+    writeFileSync(view().path, written);
+    const invalid = view().file as Json;
+    assert.deepEqual([invalid.state, invalid.content, invalid.problem], ['changed', null, problem]);
+    assert.deepEqual(await refused('POST', '/file/import', { fingerprint: invalid.fingerprint, baseVersion: 4 }), [400, problem]);
+    return invalid.fingerprint;
+  };
+  await unusable(Buffer.from([0x61, 0xe9, 0x62]), { message: 'El archivo no está guardado como UTF-8.', code: 'document_file_not_utf8' });
+  await unusable('a'.repeat(2_000_001), { message: 'El archivo es demasiado grande.', code: 'document_file_too_large' });
+  await unusable('a\0b', { message: 'El documento no es texto.', code: 'document_not_text' });
+  await unusable('## B\n## b\n', { message: 'Hay dos secciones llamadas "b".', code: 'document_section_repeated', values: { title: 'b' } });
+  await unusable('a'.repeat(100_001), { message: 'El documento pasa el máximo de 100.000 caracteres.', code: 'document_too_long', values: { max: '100.000' } });
+  const last = await unusable('~~~\nabierto', { message: 'Hay un bloque de código sin cerrar.', code: 'document_fence_open' });
+  assert.equal(view().version, 4);
+  assert.equal((await call('POST', '/file/discard', { fingerprint: last })).statusCode, 200);
   assert.equal(file(), '## A\n\nvieja\n');
 });
 
@@ -371,7 +402,7 @@ test('lo que otro programa escribe tarde en el archivo apartado queda en el resp
 });
 
 test('los respaldos se borran solo cuando la persona lo pide', async (t) => {
-  const { call, save, view, file } = await setUp(t);
+  const { call, refused, save, view, file } = await setUp(t);
   save('uno\n');
   save('dos\n');
   save('tres\n');
@@ -380,8 +411,16 @@ test('los respaldos se borran solo cuando la persona lo pide', async (t) => {
   const remove = async (chosen: unknown) => (await call('POST', '/backups/delete', { backups: chosen })).statusCode;
   assert.equal((await call('POST', '/backups/delete', {})).statusCode, 400);
   assert.equal(await remove([]), 400);
-  assert.equal(await remove([{ ...backups[0]!, name: '../documento.md' }]), 404);
-  assert.equal(await remove([{ ...backups[0]!, bytes: backups[0]!.bytes + 1 }]), 409);
+  const { name } = backups[0]!;
+  assert.deepEqual(
+    await refused('POST', '/backups/delete', { backups: [{ ...backups[0]!, name: '../documento.md' }] }),
+    [404, { message: 'No existe el respaldo ../documento.md.', code: 'backup_missing', values: { name: '../documento.md' } }],
+  );
+  assert.deepEqual(
+    await refused('POST', '/backups/delete', { backups: [backups[1], { ...backups[0]!, bytes: backups[0]!.bytes + 1 }] }),
+    [409, { message: `El respaldo ${name} cambió desde que lo viste. No se borró nada: revisalo de nuevo.`, code: 'backup_changed', values: { name } }],
+  );
+  assert.equal(view().backups.length, 2);
   assert.equal(await remove([backups[0]]), 200);
   assert.deepEqual(view().backups.map(({ name }) => name), [backups[1]!.name]);
 
@@ -393,6 +432,28 @@ test('los respaldos se borran solo cuando la persona lo pide', async (t) => {
   assert.notEqual(view().backups[0]!.name, seen[0]!.name);
   assert.equal(file(), 'cuatro\n');
   assert.ok(existsSync(view().path));
+});
+
+test('si un respaldo no se puede borrar, la persona se entera de cuál', async (t) => {
+  const { refused, save, view } = await setUp(t);
+  save('uno\n');
+  save('dos\n');
+  const dir = join(view().path, '..');
+  const stuck = ['documento.md.salas-a-1.old', 'documento.md.salas-b-2.nuevo'];
+  for (const name of stuck) mkdirSync(join(dir, name));
+  const seen = view().backups;
+  assert.equal(seen.length, 3);
+  const names = seen.flatMap(({ name }) => (stuck.includes(name) ? name : [])).join(', ');
+  assert.deepEqual(
+    await refused('POST', '/backups/delete', { backups: seen }),
+    [409, { message: `No se pudo borrar ${names}. Si otro programa lo tiene abierto, cerralo y probá de nuevo.`, code: 'backups_not_deleted', values: { names } }],
+  );
+  assert.deepEqual(view().backups.map(({ name }) => name).sort(), stuck);
+  const [one] = view().backups;
+  assert.deepEqual(
+    await refused('POST', '/backups/delete', { backups: [one] }),
+    [409, { message: `No se pudo borrar ${one!.name}. Si otro programa lo tiene abierto, cerralo y probá de nuevo.`, code: 'backups_not_deleted', values: { names: one!.name } }],
+  );
 });
 
 test('si la carpeta no admite enlaces, no copia encima: deja la versión aparte y avisa', (t) => {

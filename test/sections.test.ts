@@ -25,10 +25,14 @@ test('ubica una sección en el texto y dice en cuál está una posición', () =>
   assert.deepEqual([0, spaced.indexOf('a'), spaced.indexOf('b')].map((offset) => titleAt(spaced, offset)), ['Uno', 'Uno', 'Dos']);
 });
 
-test('rechaza documentos con secciones repetidas, bloques sin cerrar o demasiado largos', () => {
-  assert.throws(() => validateDocument('## Índice\n## indice\n'), /dos secciones/);
-  assert.throws(() => validateDocument('## Uno\n```\nsin cerrar'), /sin cerrar/);
-  assert.throws(() => validateDocument('a'.repeat(100_001)), /máximo/);
+test('rechaza documentos con secciones repetidas, bloques sin cerrar, que no son texto o demasiado largos', () => {
+  const refused = (content: string, code: string, message: string, values?: object) =>
+    assert.throws(() => validateDocument(content), { statusCode: 400, code, message, values });
+  refused('## índice\n## Indice\n', 'document_section_repeated', 'Hay dos secciones llamadas "Indice".', { title: 'Indice' });
+  refused('## Uno\n```\nsin cerrar', 'document_fence_open', 'Hay un bloque de código sin cerrar.');
+  refused('a\0b', 'document_not_text', 'El documento no es texto.');
+  refused('a'.repeat(100_001), 'document_too_long', 'El documento pasa el máximo de 100.000 caracteres.', { max: '100.000' });
+  assert.equal(validateDocument('a'.repeat(100_000)).length, 1);
 });
 
 test('reemplaza una sección sin tocar las demás, o la crea al final', () => {
@@ -47,6 +51,7 @@ test('rechaza títulos y contenidos que alterarían otras secciones', () => {
   for (const body of ['a\n## Otra\nb', '## Otra\nb', '```\nabierto', '  \n', '## Uno\n']) {
     assert.throws(() => replaceSection('', 'Uno', body), /sección|sin cerrar/, JSON.stringify(body));
   }
+  assert.throws(() => replaceSection('', 'Uno', '```\nabierto'), { statusCode: 400, code: 'document_fence_open', message: 'Hay un bloque de código sin cerrar.' });
   assert.equal(replaceSection('', 'Uno', '```\n## ejemplo\n```'), '## Uno\n\n```\n## ejemplo\n```\n');
 });
 

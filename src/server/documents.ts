@@ -14,7 +14,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { parseSections, sectionKey, type Section } from '../shared/sections.ts';
 import type { DocumentBackup, DocumentFile, DocumentView, DocumentVersion } from '../shared/types.ts';
 import { HUMAN_ID } from './db.ts';
-import { RequestError } from './errors.ts';
+import { refusal, RequestError } from './errors.ts';
 import { ENVELOPE_BYTES, fitText, MAX_RESPONSE_BYTES, sizeOf } from './response.ts';
 import { requireNotBlind, requireOpen, type Rooms, type Turn } from './rooms.ts';
 import { bodyOf, normalizeText, replaceSection, sameText, validateDocument } from './sections.ts';
@@ -58,7 +58,8 @@ interface Patch {
 type FileReading =
   | { kind: 'missing' }
   | { kind: 'unreadable' }
-  | { kind: 'read'; fingerprint: string; content: string | null; problem: string | null };
+  | { kind: 'read'; fingerprint: string; content: string; refused: null }
+  | { kind: 'read'; fingerprint: string; content: null; refused: RequestError };
 
 export interface DocumentHooks {
   afterSetAside?: (path: string) => void;
@@ -103,25 +104,23 @@ function moveAside(path: string, aside: string): boolean {
 function readFileAt(path: string): FileReading {
   try {
     const { size, mtimeMs } = statSync(path);
-    if (size > MAX_FILE_BYTES) {
-      const problem = 'El archivo es demasiado grande.';
-      return { kind: 'read', fingerprint: `${size}-${mtimeMs}`, content: null, problem };
-    }
+    if (size > MAX_FILE_BYTES) return { kind: 'read', fingerprint: `${size}-${mtimeMs}`, content: null, refused: refusal(400, 'document_file_too_large') };
     const bytes = readFileSync(path);
     let content: string;
     try {
       content = normalizeText(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
     } catch {
-      return { kind: 'read', fingerprint: hash(bytes), content: null, problem: 'El archivo no está guardado como UTF-8.' };
+      return { kind: 'read', fingerprint: hash(bytes), content: null, refused: refusal(400, 'document_file_not_utf8') };
     }
     // Sobre el texto normalizado: un editor puede guardar lo mismo con BOM o CRLF.
     const fingerprint = hash(content);
     try {
       validateDocument(content);
     } catch (error) {
-      return { kind: 'read', fingerprint, content: null, problem: (error as Error).message };
+      if (!(error instanceof RequestError)) throw error;
+      return { kind: 'read', fingerprint, content: null, refused: error };
     }
-    return { kind: 'read', fingerprint, content, problem: null };
+    return { kind: 'read', fingerprint, content, refused: null };
   } catch (error) {
     return { kind: errorCode(error) === 'ENOENT' ? 'missing' : 'unreadable' };
   }
@@ -217,10 +216,8 @@ export class Documents {
     const existing = new Map(this.backups(roomId).map((backup) => [backup.name, backup]));
     for (const { name, bytes, modifiedAt } of seen) {
       const current = existing.get(name);
-      if (!current) throw new RequestError(404, `No existe el respaldo ${name}.`);
-      if (current.bytes !== bytes || current.modifiedAt !== modifiedAt) {
-        throw new RequestError(409, `El respaldo ${name} cambió desde que lo viste. No se borró nada: revisalo de nuevo.`);
-      }
+      if (!current) throw refusal(404, 'backup_missing', { name });
+      if (current.bytes !== bytes || current.modifiedAt !== modifiedAt) throw refusal(409, 'backup_changed', { name });
     }
     const failed = seen.map(({ name }) => name).filter((name) => {
       try {
@@ -230,9 +227,7 @@ export class Documents {
         return true;
       }
     });
-    if (failed.length > 0) {
-      throw new RequestError(409, `No se pudo borrar ${failed.join(', ')}. Si otro programa lo tiene abierto, cerralo y probá de nuevo.`);
-    }
+    if (failed.length > 0) throw refusal(409, 'backups_not_deleted', { names: failed.join(', ') });
   }
 
   history(roomId: string, before = Number.MAX_SAFE_INTEGER): { versions: DocumentVersion[]; hasMore: boolean } {
@@ -327,7 +322,7 @@ export class Documents {
 
   importFile(roomId: string, baseVersion: number, fingerprint: string): void {
     const reading = this.#requireSameFile(roomId, fingerprint);
-    if (reading.content === null) throw new RequestError(400, reading.problem!);
+    if (reading.content === null) throw reading.refused;
     const content = reading.content;
     const change = { roomId, author: HUMAN_ID, reason: 'Cambios hechos en el archivo' };
     this.#commit(change, (current) => {
@@ -395,9 +390,7 @@ export class Documents {
   }
 
   #requireCurrent({ version }: Snapshot, baseVersion: number): void {
-    if (version !== baseVersion) {
-      throw new RequestError(409, `El documento cambió: ahora es la versión ${version}. No se guardó nada.`);
-    }
+    if (version !== baseVersion) throw refusal(409, 'document_changed', { version });
   }
 
   #current(roomId: string): Snapshot {
@@ -412,7 +405,7 @@ export class Documents {
     const row = this.#db
       .prepare('SELECT version, content, marks FROM doc_versions WHERE room_id = ? AND version = ?')
       .get(roomId, version);
-    if (!row) throw new RequestError(404, 'Esa versión no existe.');
+    if (!row) throw refusal(404, 'document_version_missing');
     return { ...(row as unknown as Snapshot), marks: JSON.parse(row.marks as string) };
   }
 
@@ -449,9 +442,7 @@ export class Documents {
 
   #requireSameFile(roomId: string, fingerprint: string) {
     const reading = this.#readFile(roomId);
-    if (reading.kind !== 'read' || reading.fingerprint !== fingerprint) {
-      throw new RequestError(409, 'El archivo volvió a cambiar. Revisá la diferencia de nuevo.');
-    }
+    if (reading.kind !== 'read' || reading.fingerprint !== fingerprint) throw refusal(409, 'document_file_changed');
     return reading;
   }
 
@@ -462,12 +453,10 @@ export class Documents {
     if (reading.kind === 'missing') return { state: version === 0 ? 'synced' : 'outdated' };
     if (reading.content === content) return { state: 'synced' };
     if (reading.fingerprint === this.#exportedFingerprint(roomId)) return { state: 'outdated' };
-    return {
-      state: 'changed',
-      fingerprint: reading.fingerprint,
-      content: reading.content,
-      problem: reading.problem,
-    };
+    const { fingerprint } = reading;
+    return reading.content === null
+      ? { state: 'changed', fingerprint, content: null, problem: reading.refused.problem }
+      : { state: 'changed', fingerprint, content: reading.content, problem: null };
   }
 
   #exportedFingerprint(roomId: string): string | null {

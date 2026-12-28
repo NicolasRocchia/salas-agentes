@@ -277,7 +277,8 @@ export interface DocumentSection {
 
 export type DocumentFile =
   | { state: 'synced' | 'outdated' }
-  | { state: 'changed'; fingerprint: string; content: string | null; problem: string | null };
+  | { state: 'changed'; fingerprint: string; content: string; problem: null }
+  | { state: 'changed'; fingerprint: string; content: null; problem: Problem };
 
 export interface DocumentView {
   version: number;

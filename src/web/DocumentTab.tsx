@@ -8,8 +8,10 @@ import { Diff } from './Diff.tsx';
 import { DocumentHistory } from './DocumentHistory.tsx';
 import { DocumentWindow, type DocumentPlace } from './DocumentWindow.tsx';
 import { useHasDraft } from './draft.ts';
+import { describeProblem } from './problems.ts';
 import { useAction } from './useAction.ts';
 import { useDocument, type LoadDocument } from './useDocument.ts';
+import { useTexts } from './useTexts.ts';
 
 export function DocumentTab({ room }: { room: Room }) {
   const { view, failed, load } = useDocument(room.id, room.documentVersion);
@@ -154,6 +156,7 @@ interface ChangedFileProps {
 }
 
 function ChangedFile({ roomId, view, file, load }: ChangedFileProps) {
+  const { errors } = useTexts();
   const { busy, problem, run } = useAction();
   const [confirming, setConfirming] = useState(false);
   const { fingerprint, content } = file;
@@ -161,7 +164,7 @@ function ChangedFile({ roomId, view, file, load }: ChangedFileProps) {
     <section className="warning" aria-labelledby="changed-file-title">
       <h2 id="changed-file-title">El archivo cambió por fuera</h2>
       {content === null ? (
-        <p>No se puede traer: {file.problem}</p>
+        <p>No se puede traer: {describeProblem(errors, file.problem)}</p>
       ) : (
         <>
           <p>Así quedaría el documento si traés los cambios:</p>

@@ -409,6 +409,24 @@ test('cada error de Salas se escribe en el idioma de la pantalla, también en el
     onScreen({ ...refusal(409, 'claude_code_outdated', { minimum: '2.1.259', version: '2.0.14', path }).problem, values: { minimum: '2.1.259', version: 2, path } }),
     `Hace falta Claude Code 2.1.259 o posterior y encontré la 2.0.14 en ${path}. Corré "claude update" o, si lo instalaste con WinGet, "winget upgrade Anthropic.ClaudeCode".`,
   );
+  const moved = refusal(409, 'document_changed', { version: 4 }).problem;
+  assert.equal(onScreen(moved), 'The document changed: it is now version 4. Nothing was saved.');
+  assert.equal(onScreen({ ...moved, values: { version: '4' } }), 'El documento cambió: ahora es la versión 4. No se guardó nada.');
+  assert.equal(onScreen(refusal(404, 'document_version_missing').problem), "That version doesn't exist.");
+  assert.equal(onScreen(refusal(400, 'document_too_long', { max: '100.000' }).problem), 'The document exceeds the maximum of 100.000 characters.');
+  assert.equal(onScreen(refusal(400, 'document_not_text').problem), "The document isn't text.");
+  assert.equal(onScreen(refusal(400, 'document_fence_open').problem), 'There is an unclosed code block.');
+  assert.equal(onScreen(refusal(400, 'document_section_repeated', { title: 'Plan' }).problem), 'There are two sections named "Plan".');
+  assert.equal(onScreen(refusal(409, 'document_file_changed').problem), 'The file changed once more. Check the difference again.');
+  assert.equal(onScreen(refusal(400, 'document_file_too_large').problem), 'The file is too large.');
+  assert.equal(onScreen(refusal(400, 'document_file_not_utf8').problem), "The file isn't saved as UTF-8.");
+  const backup = 'documento.md.salas-a-1.old';
+  assert.equal(onScreen(refusal(404, 'backup_missing', { name: backup }).problem), `The backup ${backup} doesn't exist.`);
+  assert.equal(onScreen(refusal(409, 'backup_changed', { name: backup }).problem), `The backup ${backup} changed since you saw it. Nothing was deleted: check it again.`);
+  assert.equal(
+    onScreen(refusal(409, 'backups_not_deleted', { names: backup }).problem),
+    `Couldn't delete ${backup}. If another program has it open, close it and try again.`,
+  );
   setLanguage('prueba');
   assert.match(describeProblem(texts().errors, internal), /^⟦E.*⟧$/);
   assert.match(describeProblem(texts().errors, missing), /^⟦N[^]*\n- Plan \(un-id\)·*⟧$/);
