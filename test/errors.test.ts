@@ -207,6 +207,7 @@ test('si algo de lo que llegó no encaja, a cualquier altura, la pantalla muestr
 });
 
 test('un error con más valores o más texto que el tope sale con el mensaje de afuera, sin llegar a escribirse', () => {
+  const CHARS = 500_000;
   const watched = () => {
     let calls = 0;
     const counting = ([code, phrase]: [string, unknown]) =>
@@ -229,13 +230,13 @@ test('un error con más valores o más texto que el tope sale con el mensaje de 
     [failed([named(1997)]), failed([named(1998)])],
     [failed([busy('Plan'), named(1995)]), failed([busy('Plan'), named(1996)])],
     [failed(gones(1999)), failed(gones(2000))],
-    [busy(long(100_000)), busy(long(100_001))],
-    [{ ...named(1), values: { names: [long(99_999)], count: 1 } }, { ...named(1), values: { names: [long(100_000)], count: 1 } }],
-    [inFile(long(60_000), busy(long(40_000))), inFile(long(60_000), busy(long(40_001)))],
-    [inFile(long(99_998), raised(1, 2)), inFile(long(99_998), raised(1, 22))],
-    [inFile(long(99_998), raised(1, 2)), inFile(long(99_998), raised(11, 2))],
-    [failed([busy(long(99_999))]), failed([busy(long(100_000))])],
-    [failed([busy('Plan'), busy(long(99_995))]), failed([busy('Plan'), busy(long(99_996))])],
+    [busy(long(CHARS)), busy(long(CHARS + 1))],
+    [{ ...named(1), values: { names: [long(CHARS - 1)], count: 1 } }, { ...named(1), values: { names: [long(CHARS)], count: 1 } }],
+    [inFile(long(CHARS - 40_000), busy(long(40_000))), inFile(long(CHARS - 40_000), busy(long(40_001)))],
+    [inFile(long(CHARS - 2), raised(1, 2)), inFile(long(CHARS - 2), raised(1, 22))],
+    [inFile(long(CHARS - 2), raised(1, 2)), inFile(long(CHARS - 2), raised(11, 2))],
+    [failed([busy(long(CHARS - 1))]), failed([busy(long(CHARS))])],
+    [failed([busy('Plan'), busy(long(CHARS - 5))]), failed([busy('Plan'), busy(long(CHARS - 4))])],
   ] as const) {
     const inside = watched();
     const text = describe(inside.said, { ...fits, message: 'respaldo' });
@@ -248,7 +249,7 @@ test('un error con más valores o más texto que el tope sale con el mensaje de 
   }
 
   const late = watched();
-  assert.equal(describe(late.said, { message: 'respaldo', code: 'followed', values: { problem: busy('Plan'), next: long(100_001) } }), 'respaldo');
+  assert.equal(describe(late.said, { message: 'respaldo', code: 'followed', values: { problem: busy('Plan'), next: long(CHARS + 1) } }), 'respaldo');
   assert.equal(late.calls(), 0);
   assert.equal(
     describe(inEnglish, { message: 'respaldo', code: 'followed', values: { problem: busy('Plan'), next: 'otra' } }),
@@ -258,7 +259,7 @@ test('un error con más valores o más texto que el tope sale con el mensaje de 
   const unread = { later: Array.from({ length: 5000 }, () => long(100)) };
   assert.equal(describe(inEnglish, { ...busy('Plan'), values: { room: 'Plan', ...unread } }), 'A run is already in progress in the room Plan.');
   assert.equal(describe(inEnglish, inFile('a', { ...gone, message: long(200_000), ...unread })), 'a: That room does not exist.');
-  assert.equal(describe(inEnglish, inFile(long(100_000), gone)), `${long(100_000)}: That room does not exist.`);
+  assert.equal(describe(inEnglish, inFile(long(CHARS), gone)), `${long(CHARS)}: That room does not exist.`);
 });
 
 test('cada error de Salas se escribe en el idioma de la pantalla, también en el de prueba', (t) => {

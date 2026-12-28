@@ -3,9 +3,9 @@ import { listed, type Kind, type Phrases } from '../shared/texts/errors/kinds.ts
 import { holesOf, type Message } from '../shared/texts/write.ts';
 
 const MAX_DEPTH = 3;
-// Para el error entero, con los que lleva adentro. Lo más grande que arma el servidor queda muy por debajo.
+// Para el error entero, con los que lleva adentro. Alcanza para el rechazo más grande de la revisión: 200 rutas de 1000 caracteres.
 const MAX_VALUES = 2000;
-const MAX_CHARS = 100_000;
+const MAX_CHARS = 500_000;
 
 type Kinds = { readonly [code: string]: { readonly [hole: string]: Kind } | undefined };
 type Write = () => string;
