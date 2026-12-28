@@ -14,19 +14,33 @@ const named = (file: string) => relative(ROOT, file).replaceAll('\\', '/');
 
 interface Loads {
   files: string[];
+  taken: Record<string, string[]>;
   byHand: boolean;
+}
+
+function nameOf(taken: any): string {
+  if (taken.type === 'ImportNamespaceSpecifier') return '*';
+  if (taken.type === 'ImportDefaultSpecifier') return 'default';
+  const from = taken.imported ?? taken.local;
+  return from.name ?? from.value;
 }
 
 function loadsOf(file: string, source: string): Loads {
   const { program, errors } = parseSync(file, source);
   assert.deepEqual(errors, [], file);
-  const loads: Loads = { files: [], byHand: false };
+  const loads: Loads = { files: [], taken: {}, byHand: false };
   const visit = (node: any): void => {
     if (!node || typeof node.type !== 'string') return;
     const declared = /^(Import|ExportNamed|ExportAll)Declaration$/.test(node.type) && (node.importKind ?? node.exportKind) !== 'type';
     const late = node.type === 'ImportExpression';
     const from = node.source?.value;
-    if ((declared || late) && typeof from === 'string' && from.startsWith('.')) loads.files.push(join(dirname(file), from));
+    if ((declared || late) && typeof from === 'string' && from.startsWith('.')) {
+      const loaded = join(dirname(file), from);
+      loads.files.push(loaded);
+      // Lo que no dice qué toma cuenta como todo: export * y una carga hecha más tarde.
+      const names = node.specifiers ? node.specifiers.filter((each: any) => (each.importKind ?? each.exportKind) !== 'type').map(nameOf) : ['*'];
+      loads.taken[loaded] = [...(loads.taken[loaded] ?? []), ...names];
+    }
     const required = node.type === 'CallExpression' && node.callee.name === 'require';
     if ((late && typeof from !== 'string') || (declared && /^(node:)?module$/.test(from)) || required) loads.byHand = true;
     for (const value of Object.values(node)) {
@@ -71,6 +85,8 @@ test('la guardiana sigue lo que carga un módulo, deja pasar lo que es solo de t
     import { type B } from '../shared/b.ts';
     import { c } from './c.ts';
     import './d.ts';
+    import whole, * as all from './i.ts';
+    import { part as other, type Shape } from './j.ts';
     export { e } from './e.ts';
     export type { F } from './f.ts';
     export * from './g.ts';
@@ -81,8 +97,22 @@ test('la guardiana sigue lo que carga un módulo, deja pasar lo que es solo de t
     const built = () => import('vite');
     quota.require(agentId);
   `;
-  const { files, byHand } = loadsOf(at, source);
-  assert.deepEqual(files.map(named), ['src/shared/b.ts', 'src/server/c.ts', 'src/server/d.ts', 'src/server/e.ts', 'src/server/g.ts', 'package.json', 'src/server/h.ts']);
+  const { files, taken, byHand } = loadsOf(at, source);
+  assert.deepEqual(
+    Object.entries(taken).map(([loaded, names]) => [named(loaded), names.join()]),
+    [
+      ['src/shared/b.ts', ''],
+      ['src/server/c.ts', 'c'],
+      ['src/server/d.ts', ''],
+      ['src/server/i.ts', 'default,*'],
+      ['src/server/j.ts', 'part'],
+      ['src/server/e.ts', 'e'],
+      ['src/server/g.ts', '*'],
+      ['package.json', 'default'],
+      ['src/server/h.ts', '*'],
+    ],
+  );
+  assert.deepEqual(files.map(named), Object.keys(taken).map(named));
   assert.equal(byHand, false);
   for (const code of ['const late = (path: string) => import(path);', "import { createRequire } from 'node:module';", "const found = require('./a.cjs');"]) {
     assert.equal(loadsOf(at, code).byHand, true, code);
@@ -94,6 +124,12 @@ const takesPhrases = (file: string, apart: string[]) => fromCatalog(reached([fil
 // Quien cambia a la vez los textos y los formatos de quien muestra algo.
 const SWITCH = 'src/shared/texts/index.ts';
 
+function takenFromCatalog(file: string): Record<string, string> {
+  const { taken } = loadsOf(join(ROOT, file), readFileSync(join(ROOT, file), 'utf8'));
+  const each = Object.entries(taken).map(([loaded, names]) => [named(loaded), names.sort().join()] as const);
+  return Object.fromEntries(each.filter(([loaded]) => fromCatalog([loaded]).length > 0 && !ORIGINALS.includes(loaded)));
+}
+
 test('en el servidor, solo llegan al catálogo por su cuenta quien le dice el idioma a la pantalla, la migración que anota el original y quien resuelve el idioma de la instalación', () => {
   const server = sourcesIn('src/server');
   const { files, byHand } = reached(server);
@@ -104,7 +140,12 @@ test('en el servidor, solo llegan al catálogo por su cuenta quien le dice el id
     'Lo demás del servidor sigue escribiendo en español hasta que pase su zona. Al pasar un archivo se suma acá, y lo que escribe, a la prueba que compara el registro en los dos idiomas.',
   );
   assert.deepEqual(
-    files.filter((file) => ![SWITCH, 'src/shared/formats.ts'].includes(file) && /\b(displayFormats|setDisplayLanguage)\b/.test(readFileSync(join(ROOT, file), 'utf8'))),
+    ['src/server/app.ts', 'src/server/db.ts'].map(takenFromCatalog),
+    [{ [SWITCH]: 'currentLanguage' }, { [SWITCH]: 'ORIGINAL' }],
+    'De esos tres, frases toma solo quien resuelve el idioma. Los otros dos toman un dato cada uno: el idioma en curso y el original.',
+  );
+  assert.deepEqual(
+    files.filter((file) => ![SWITCH, 'src/shared/formats.ts'].includes(file) && /\b(displayFormats|setDisplayLanguage|formatsFor)\b/.test(readFileSync(join(ROOT, file), 'utf8'))),
     [],
     'El servidor y lo que comparte con la pantalla usan recordFormats, o reciben los formatos de quien los llama.',
   );
@@ -122,6 +163,10 @@ test('en el escritorio, que aloja al servidor, solo llegan al catálogo por su c
     ['src/desktop/announcer.ts', 'src/desktop/dialogs.ts'],
     'Quien arranca el servidor no toma frases del catálogo por su cuenta: se las pide a esos dos, y el idioma lo toma del servidor.',
   );
+});
+
+test('la invitación todavía no llega al catálogo: es para un agente y va en el idioma de la instalación, no en el que muestra la pantalla', () => {
+  assert.deepEqual(fromCatalog(reached([join(ROOT, 'src/web/invitationText.ts')]).files), []);
 });
 
 const VARIABLE = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z|127\.0\.0\.1:\d+/g;

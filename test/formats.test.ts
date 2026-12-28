@@ -71,7 +71,7 @@ test('la pantalla sigue al idioma elegido sin cambiar de región', (t) => {
 test('ningún otro archivo arma formatos, nombra un idioma ni cambia el de los formatos por su cuenta', () => {
   const src = join(import.meta.dirname, '..', 'src');
   const names = new Set(Object.entries(LANGUAGES).flatMap(([language, { tag }]) => [language, tag]));
-  const named = new RegExp(`'(${[...names].join('|')})'`);
+  const named = new RegExp(`(['"\`])(${[...names].join('|')})\\1`);
   const list = 'shared/texts/index.ts';
   const own = readdirSync(src, { recursive: true, encoding: 'utf8' })
     .map((file) => file.replaceAll('\\', '/'))
