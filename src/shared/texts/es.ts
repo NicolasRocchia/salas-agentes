@@ -853,5 +853,60 @@ export const es = {
     label: 'Diferencia',
     same: 'No hay líneas distintas.',
   },
+  // La pestaña «Cambios» del panel y la ventana donde se revisan, archivo por archivo, los cambios que un agente dejó en su copia del repo.
+  review: {
+    title: 'Cambios',
+    loading: 'Cargando…',
+    unreadable: 'No se pudieron leer los cambios.',
+    // {reason} es una de las frases conflict_ del catálogo de rechazos: por qué el cambio no entra en la carpeta.
+    conflict: 'Conflicto: {reason}',
+    tab: {
+      none: 'No hay cambios pendientes.',
+      // {name} es el agente que puede editar el repo.
+      noneAskEditor: 'No hay cambios pendientes. Pedile a {name} que modifique algo del repo.',
+      unapplied: { one: '{count} archivo sin aplicar. Tu carpeta sigue igual.', other: '{count} archivos sin aplicar. Tu carpeta sigue igual.' },
+      proposed: '{name} propuso un mensaje para commitearlos.',
+      // Qué le pasa a cada archivo. Después va quién lo cambió: «Nuevo · Ana y Beto».
+      kinds: { created: 'Nuevo', modified: 'Modificado', deleted: 'Borrado' },
+      sensitive: 'Otras herramientas lo ejecutan u obedecen: revisalo bien',
+      open: 'Revisar y aplicar',
+    },
+    titleWithFiles: { one: 'Cambios en {count} archivo', other: 'Cambios en {count} archivos' },
+    expandAll: 'Abrir todos',
+    collapseAll: 'Plegar todos',
+    // El botón que cierra la revisión cuando se abrió desde el pedido de un agente para correr un comando.
+    backToRun: 'Volver al permiso',
+    seeNewRun: 'Ver el nuevo permiso',
+    files: 'Archivos',
+    // Archivos que estaban en la revisión y ya no. {paths} nombra hasta tres y después dice cuántos más.
+    removed: { one: 'Ya no está: {paths}.', other: 'Ya no están: {paths}.' },
+    removedMore: { other: '{count} más' },
+    // Los títulos de los grupos de archivos. Después va cuántos son, entre paréntesis.
+    groups: { fresh: 'Cambió desde que lo viste', look: 'Para mirar bien', rest: 'El resto' },
+    file: {
+      // Notas cortas al lado del nombre de un archivo plegado, separadas por un punto medio.
+      added: 'Se sumó',
+      notes: { conflict: 'Conflicto', deleted: 'Borra el archivo', sensitive: 'Lo usan otras herramientas', committed: 'Ya tenía cambios tuyos' },
+      discard: 'Descartar',
+      discardOf: 'Descartar los cambios de {path}',
+      confirmDiscard: 'Sí, descartar',
+      confirmDiscardOf: 'Sí, descartar los cambios de {path}',
+      keep: 'Volver',
+      // Lleva al campo de mensaje, para pedirle al agente que edita que corrija ese archivo.
+      ask: 'Pedir ajuste',
+      askOf: 'Pedir un ajuste en {path}',
+      // {authors} son los agentes que lo cambiaron y {reason}, el motivo que dio el último, tal como lo escribió.
+      change: {
+        created: { other: 'Nuevo, de {authors}. {reason}' },
+        modified: { other: 'Modificado por {authors}. {reason}' },
+        deleted: { other: 'Borrado por {authors}. {reason}' },
+      },
+      addedSince: 'Se sumó desde que abriste la revisión.',
+      sensitive: 'Otras herramientas lo ejecutan u obedecen: revisalo bien.',
+      // Abre la comparación con todo lo que un commit se llevaría de ese archivo.
+      committed: 'Ya tenía cambios tuyos sin commitear: un commit se los lleva también. Ver todo lo que entraría',
+      empty: 'Archivo vacío.',
+    },
+  },
   errors,
 } as const;

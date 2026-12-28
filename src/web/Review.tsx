@@ -2,13 +2,12 @@ import { startTransition, useEffect, useMemo, useRef, useState } from 'react';
 import type { PendingChanges, Room } from '../shared/types.ts';
 import { applyChanges, commitChanges, discardChanges } from './api.ts';
 import { isSecondClick } from './clicks.ts';
-import {
-  afterDiscarding, countFiles, describeRemoved, groupFiles, openFile, startReview, toggleAll, toggleFile, updateReview, whatStops, type Reviewed,
-} from './review.ts';
+import { afterDiscarding, describeRemoved, groupFiles, openFile, startReview, toggleAll, toggleFile, updateReview, whatStops, type Reviewed } from './review.ts';
 import { ReviewFile } from './ReviewFile.tsx';
 import { ReviewFoot } from './ReviewFoot.tsx';
 import { useAction } from './useAction.ts';
 import { useChanges } from './useChanges.ts';
+import { useTexts } from './useTexts.ts';
 
 interface ReviewProps {
   room: Room;
@@ -22,6 +21,7 @@ interface ReviewProps {
 }
 
 export function Review({ room, shown, className, closeLabel, onAsk, onClose, onDone }: ReviewProps) {
+  const t = useTexts().review;
   const { view: latest, load, refresh, failed } = useChanges(room);
   const [reviewed, setReviewed] = useState<Reviewed | null>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
@@ -49,12 +49,12 @@ export function Review({ room, shown, className, closeLabel, onAsk, onClose, onD
     <section className={`review${className}`} aria-labelledby="review-title">
       <header className="review-head">
         <div>
-          <h2 id="review-title" ref={titleRef} tabIndex={-1}>{total > 0 ? `Cambios en ${countFiles(total)}` : 'Cambios'}</h2>
+          <h2 id="review-title" ref={titleRef} tabIndex={-1}>{total > 0 ? t.titleWithFiles({ count: total }) : t.title}</h2>
           <div className="review-repo" title={room.repo ?? undefined}>{room.repo}</div>
         </div>
         {reviewed && total > 1 && (
           <button className="plain" onClick={(event) => !isSecondClick(event) && change(toggleAll)}>
-            {reviewed.open.length === total ? 'Plegar todos' : 'Abrir todos'}
+            {reviewed.open.length === total ? t.collapseAll : t.expandAll}
           </button>
         )}
         <button className="plain" onClick={onClose}>{closeLabel}</button>
@@ -71,7 +71,7 @@ export function Review({ room, shown, className, closeLabel, onAsk, onClose, onD
           onDone={onDone}
         />
       ) : (
-        <p className="review-detail" role="status">{failed ? 'No se pudieron leer los cambios.' : 'Cargando…'}</p>
+        <p className="review-detail" role="status">{failed ? t.unreadable : t.loading}</p>
       )}
     </section>
   );
@@ -85,6 +85,7 @@ interface ReviewingProps extends Pick<ReviewProps, 'room' | 'shown' | 'onAsk' | 
 }
 
 function Reviewing({ room, shown, latest, reviewed, onChange, load, onAsk, onDone }: ReviewingProps) {
+  const t = useTexts().review;
   const { busy, problem, run } = useAction();
   const filesRef = useRef<HTMLDivElement>(null);
   const { view, open, news } = reviewed;
@@ -122,11 +123,11 @@ function Reviewing({ room, shown, latest, reviewed, onChange, load, onAsk, onDon
 
   return (
     <>
-      <div ref={filesRef} className="review-files" role="region" aria-label="Archivos" tabIndex={0}>
+      <div ref={filesRef} className="review-files" role="region" aria-label={t.files} tabIndex={0}>
         {news.removed.length > 0 && <p className="review-detail" title={news.removed.join('\n')}>{describeRemoved(news.removed)}</p>}
-        {groups.flatMap(({ title, files }) => [
+        {groups.flatMap(({ key, files }) => [
           (groups.length > 1 || files.some(({ path }) => [...news.changed, ...news.added].includes(path))) && (
-            <h3 key={`:${title}`} className="review-group">{title} ({files.length})</h3>
+            <h3 key={`:${key}`} className="review-group">{t.groups[key]} ({files.length})</h3>
           ),
           ...files.map((file) => (
             <ReviewFile

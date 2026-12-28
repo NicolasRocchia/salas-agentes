@@ -21,6 +21,7 @@ interface ReviewFileProps {
 
 export function ReviewFile({ file, isNew, open, token, blocked, onToggle, onAsk, onDiscard }: ReviewFileProps) {
   const texts = useTexts();
+  const t = texts.review.file;
   const { path, before, after, conflict, sensitive, committed } = file;
   const lines = useMemo(() => diffLines(before, after), [before, after]);
   const { added, removed } = useMemo(() => countLines(lines), [lines]);
@@ -32,7 +33,7 @@ export function ReviewFile({ file, isNew, open, token, blocked, onToggle, onAsk,
   const ignoreUnsettled = useSettledClicks(actionsRef);
   const wasOpenRef = useRef(open);
   const { folder, name } = splitPath(path);
-  const notes = [...(isNew ? ['Se sumó'] : []), ...whyLook(file)];
+  const notes = [...(isNew ? [t.added] : []), ...whyLook(file)];
 
   useLayoutEffect(() => {
     const section = sectionRef.current!;
@@ -69,22 +70,22 @@ export function ReviewFile({ file, isNew, open, token, blocked, onToggle, onAsk,
         <div ref={actionsRef} className="review-file-actions" onClickCapture={ignoreUnsettled} onKeyDown={onKeyDown}>
           {open && confirming === token && (
             <>
-              <button className="plain danger" disabled={blocked} aria-label={`Sí, descartar los cambios de ${path}`} onClick={onDiscard}>
-                Sí, descartar
+              <button className="plain danger" disabled={blocked} aria-label={t.confirmDiscardOf({ path })} onClick={onDiscard}>
+                {t.confirmDiscard}
               </button>
-              <button className="plain" autoFocus onClick={keepIt}>Volver</button>
+              <button className="plain" autoFocus onClick={keepIt}>{t.keep}</button>
             </>
           )}
           {open && confirming !== token && (
             <>
-              {onAsk && <button className="plain" aria-label={`Pedir un ajuste en ${path}`} onClick={onAsk}>Pedir ajuste</button>}
+              {onAsk && <button className="plain" aria-label={t.askOf({ path })} onClick={onAsk}>{t.ask}</button>}
               <button
                 className="plain danger"
                 disabled={blocked}
-                aria-label={`Descartar los cambios de ${path}`}
+                aria-label={t.discardOf({ path })}
                 onClick={() => setConfirming(token)}
               >
-                Descartar
+                {t.discard}
               </button>
             </>
           )}
@@ -95,19 +96,17 @@ export function ReviewFile({ file, isNew, open, token, blocked, onToggle, onAsk,
           <div className="review-detail">
             <p className="review-full-path mono">{path}</p>
             <p>{describeChange(file)}</p>
-            {isNew && <p>Se sumó desde que abriste la revisión.</p>}
-            {conflict && <p className="error">Conflicto: {describeProblem(texts.errors, conflict)}</p>}
-            {sensitive && <p className="sensitive">Otras herramientas lo ejecutan u obedecen: revisalo bien.</p>}
+            {isNew && <p>{t.addedSince}</p>}
+            {conflict && <p className="error">{texts.review.conflict({ reason: describeProblem(texts.errors, conflict) })}</p>}
+            {sensitive && <p className="sensitive">{t.sensitive}</p>}
             {committed !== null && (
               <details>
-                <summary className="sensitive">
-                  Ya tenía cambios tuyos sin commitear: un commit se los lleva también. Ver todo lo que entraría
-                </summary>
+                <summary className="sensitive">{t.committed}</summary>
                 <Diff before={committed} after={after} />
               </details>
             )}
           </div>
-          {before === '' && after === '' ? <p className="review-detail">Archivo vacío.</p> : <NumberedDiff lines={lines} />}
+          {before === '' && after === '' ? <p className="review-detail">{t.empty}</p> : <NumberedDiff lines={lines} />}
         </>
       )}
     </section>

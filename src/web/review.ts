@@ -1,5 +1,5 @@
 import type { DiffLine } from '../shared/diff.ts';
-import { displayFormats } from '../shared/formats.ts';
+import { texts, type Texts } from '../shared/texts/index.ts';
 import type { CommitProposal, PendingChange, PendingChanges, Room, Run } from '../shared/types.ts';
 import type { CommitDraft } from './draft.ts';
 
@@ -20,7 +20,7 @@ export interface Reviewed {
 }
 
 export interface FileGroup {
-  title: string;
+  key: keyof Texts['review']['groups'];
   files: PendingChange[];
 }
 
@@ -38,20 +38,23 @@ export const returnsToRun = (fromRun: string | null, run: RunShown): run is NonN
 
 // Un agente puede reemplazar su pedido mientras la revisión lo tapa.
 export function describeClosing(fromRun: string | null, run: RunShown): string {
-  if (!returnsToRun(fromRun, run)) return 'Cerrar';
-  return run.id === fromRun ? 'Volver al permiso' : 'Ver el nuevo permiso';
+  const t = texts();
+  if (!returnsToRun(fromRun, run)) return t.actions.close;
+  return run.id === fromRun ? t.review.backToRun : t.review.seeNewRun;
 }
 
 // De lo más grave a lo menos: en ese orden se listan los archivos y se leen los motivos de cada uno.
-const REASONS: [applies: (file: PendingChange) => boolean, reason: string][] = [
-  [({ conflict }) => conflict !== null, 'Conflicto'],
-  [({ kind }) => kind === 'deleted', 'Borra el archivo'],
-  [({ sensitive }) => sensitive, 'Lo usan otras herramientas'],
-  [({ committed }) => committed !== null, 'Ya tenía cambios tuyos'],
+const REASONS: [applies: (file: PendingChange) => boolean, note: keyof Texts['review']['file']['notes']][] = [
+  [({ conflict }) => conflict !== null, 'conflict'],
+  [({ kind }) => kind === 'deleted', 'deleted'],
+  [({ sensitive }) => sensitive, 'sensitive'],
+  [({ committed }) => committed !== null, 'committed'],
 ];
 
-export const whyLook = (file: PendingChange): string[] =>
-  REASONS.filter(([applies]) => applies(file)).map(([, reason]) => reason);
+export function whyLook(file: PendingChange): string[] {
+  const { notes } = texts().review.file;
+  return REASONS.filter(([applies]) => applies(file)).map(([, note]) => notes[note]);
+}
 
 const rankOf = (file: PendingChange) => REASONS.findIndex(([applies]) => applies(file));
 
@@ -121,11 +124,12 @@ export const toggleAll = (reviewed: Reviewed): Reviewed => {
 export function groupFiles({ view: { files }, news }: Reviewed): FileGroup[] {
   const fresh = new Set([...news.changed, ...news.added]);
   const seen = files.filter(({ path }) => !fresh.has(path));
-  return [
-    { title: 'Cambió desde que lo viste', files: files.filter(({ path }) => fresh.has(path)) },
-    { title: 'Para mirar bien', files: toLookAt(seen) },
-    { title: 'El resto', files: seen.filter((file) => rankOf(file) < 0) },
-  ].filter((group) => group.files.length > 0);
+  const groups: FileGroup[] = [
+    { key: 'fresh', files: files.filter(({ path }) => fresh.has(path)) },
+    { key: 'look', files: toLookAt(seen) },
+    { key: 'rest', files: seen.filter((file) => rankOf(file) < 0) },
+  ];
+  return groups.filter((group) => group.files.length > 0);
 }
 
 export function whatStops({ turn, participants }: Pick<Room, 'turn' | 'participants'>, seen: PendingChanges, now: PendingChanges): Stop | null {
@@ -145,9 +149,10 @@ export const describeNews = ({ changed, added, removed }: News): string =>
   ].filter(Boolean).join(', ');
 
 export function describeRemoved(paths: string[]): string {
+  const t = texts().review;
   const more = paths.length - MAX_NAMED;
-  const named = more > 0 ? [...paths.slice(0, MAX_NAMED), `${more} más`] : paths;
-  return `${paths.length === 1 ? 'Ya no está' : 'Ya no están'}: ${displayFormats().list(named)}.`;
+  const named = more > 0 ? [...paths.slice(0, MAX_NAMED), t.removedMore({ count: more })] : paths;
+  return t.removed({ count: paths.length, paths: named });
 }
 
 // Lo que escribió la persona no puede esconderle una propuesta que llegó después.
@@ -161,11 +166,8 @@ export function describeEffect(files: PendingChange[]): string {
   return `Escribe ${countFiles(written)}${deleted > 0 ? ` y borra ${deleted}` : ''} en tu carpeta`;
 }
 
-export function describeChange({ kind, authors, reason }: PendingChange): string {
-  const who = displayFormats().list(authors);
-  const what = { created: `Nuevo, de ${who}`, modified: `Modificado por ${who}`, deleted: `Borrado por ${who}` }[kind];
-  return `${what}. ${reason}`;
-}
+export const describeChange = ({ kind, authors, reason }: PendingChange): string =>
+  texts().review.file.change[kind]({ count: authors.length, authors, reason });
 
 export function countLines(lines: DiffLine[]): { added: number; removed: number } {
   const total = (wanted: DiffLine['kind']) => lines.filter(({ kind }) => kind === wanted).length;

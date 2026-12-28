@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { diffLines } from '../src/shared/diff.ts';
+import { setLanguage } from '../src/shared/texts/index.ts';
 import type { PendingChange, PendingChanges } from '../src/shared/types.ts';
 import {
   afterDiscarding, countLines, describeChange, describeClosing, describeEffect, describeNews, describeRemoved, groupFiles, laterProposal, newsBetween,
@@ -18,7 +19,7 @@ const changed = () => ({ message: 'cambió en tu carpeta', code: 'conflict_chang
 const readOnly = () => ({ message: 'es de solo lectura', code: 'conflict_read_only' });
 const conflict = file('choque.ts', { conflict: changed() });
 const mine = file('mio.ts', { committed: 'antes' });
-const groups = (reviewed: ReturnType<typeof startReview>) => groupFiles(reviewed).map(({ title, files }) => [title, files.map(({ path }) => path)]);
+const groups = (reviewed: ReturnType<typeof startReview>) => groupFiles(reviewed).map(({ key, files }) => [key, files.map(({ path }) => path)]);
 const room = (turn: string | null = null) =>
   ({ turn: turn && { id: 't', agentId: turn, startedAt: '' }, participants: [{ id: 'codi', name: 'Codi' }] }) as Parameters<typeof whatStops>[0];
 
@@ -36,8 +37,8 @@ test('con pocos archivos se abren todos; con muchos, los primeros que hay que mi
   const lot = view([...many(4), mine, sensitive, deleted, conflict]);
   assert.deepEqual(startReview(lot).open, ['choque.ts', 'viejo.ts', 'package.json']);
   assert.deepEqual(groups(startReview(lot)), [
-    ['Para mirar bien', ['choque.ts', 'viejo.ts', 'package.json', 'mio.ts']],
-    ['El resto', ['src/0.ts', 'src/1.ts', 'src/2.ts', 'src/3.ts']],
+    ['look', ['choque.ts', 'viejo.ts', 'package.json', 'mio.ts']],
+    ['rest', ['src/0.ts', 'src/1.ts', 'src/2.ts', 'src/3.ts']],
   ]);
 });
 
@@ -54,7 +55,7 @@ test('al ver los nuevos, lo que cambió va arriba y se conserva lo abierto', () 
   assert.deepEqual(newsBetween(seen.view, now), { changed: ['src/4.ts'], added: ['nuevo.ts'], removed: ['src/0.ts'] });
   const next = updateReview(seen, now);
   assert.deepEqual(next.open, ['viejo.ts', 'src/4.ts', 'nuevo.ts']);
-  assert.deepEqual(groups(next)[0], ['Cambió desde que lo viste', ['src/4.ts', 'nuevo.ts']]);
+  assert.deepEqual(groups(next)[0], ['fresh', ['src/4.ts', 'nuevo.ts']]);
   assert.equal(describeNews(next.news), '1 cambió, 1 se sumó, 1 ya no está');
   assert.equal(updateReview(next, { ...now }), next, 'sin novedades no se pierden las marcas');
 });
@@ -160,4 +161,31 @@ test('cada archivo dice quién lo cambió, por qué y cuánto', () => {
   assert.deepEqual(countLines(diffLines('a\nb\nc\n', 'a\nx\ny\nc\n')), { added: 2, removed: 1 });
   assert.deepEqual(splitPath('src/web/App.tsx'), { folder: 'src/web/', name: 'App.tsx' });
   assert.deepEqual(splitPath('README.md'), { folder: '', name: 'README.md' });
+});
+
+test('lo que dice la revisión sigue al idioma de la pantalla, y lo que escribió un agente queda como llegó', (t) => {
+  t.after(() => setLanguage('es'));
+  setLanguage('en');
+
+  assert.equal(describeClosing('uno', { id: 'uno', state: 'pending' }), 'Back to the request');
+  assert.equal(describeClosing('uno', { id: 'dos', state: 'pending' }), 'See the new request');
+  assert.equal(describeClosing('uno', null), 'Close');
+
+  const every = file('.github/x.yml', { sensitive: true, conflict: changed(), kind: 'deleted', committed: '' });
+  assert.deepEqual(whyLook(every), ['Conflict', 'Deletes the file', 'Used by other tools', 'Has your uncommitted changes']);
+
+  assert.equal(describeRemoved(['a.ts']), 'No longer pending: a.ts.');
+  assert.equal(describeRemoved(['a.ts', 'index.ts']), 'No longer pending: a.ts and index.ts.');
+  assert.equal(describeRemoved(['a.ts', 'b.ts', 'c.ts']), 'No longer pending: a.ts, b.ts, and c.ts.');
+  assert.equal(describeRemoved(['a.ts', 'b.ts', 'c.ts', 'd.ts']), 'No longer pending: a.ts, b.ts, c.ts, and 1 more.');
+  assert.equal(describeRemoved(['a.ts', 'b.ts', 'c.ts', 'd.ts', 'e.ts']), 'No longer pending: a.ts, b.ts, c.ts, and 2 more.');
+
+  const reason = 'Usa {count} y {authors}.\nSegunda línea: ¿sigue?';
+  assert.equal(describeChange(file('a.ts', { kind: 'created', authors: ['Ana'], reason })), `Created by Ana. ${reason}`);
+  assert.equal(describeChange(file('a.ts', { authors: ['Ana', 'Beto'], reason })), `Modified by Ana and Beto. ${reason}`);
+  assert.equal(describeChange(file('a.ts', { kind: 'deleted', authors: ['Ana', 'Beto', 'Caro'], reason })), `Deleted by Ana, Beto, and Caro. ${reason}`);
+
+  setLanguage('es');
+  assert.equal(describeChange(file('a.ts', { authors: ['Ana', 'Beto'], reason })), `Modificado por Ana y Beto. ${reason}`);
+  assert.deepEqual(whyLook(every), ['Conflicto', 'Borra el archivo', 'Lo usan otras herramientas', 'Ya tenía cambios tuyos']);
 });
