@@ -3,7 +3,7 @@ import { test, type TestContext } from 'node:test';
 import { act, createElement, useState } from 'react';
 import { refusal } from '../../src/server/errors.ts';
 import type { ChangeKind, PendingChange, PendingChanges, Room, Run } from '../../src/shared/types.ts';
-import { following, mount, outline, settled, web } from './mount.ts';
+import { following, mount, outline, settled, typeInto, web } from './mount.ts';
 
 const { ChangesTab } = await web<typeof import('../../src/web/ChangesTab.tsx')>('ChangesTab.tsx');
 const { Review } = await web<typeof import('../../src/web/Review.tsx')>('Review.tsx');
@@ -62,6 +62,47 @@ const es = {
   notPending: 'Ese archivo no tiene cambios pendientes.',
   turnRunning: 'Se aplican o descartan sin ningún turno en curso: esperá a que termine, o cortalo.',
   nonePending: 'No hay cambios pendientes.',
+  branchChanged: 'No se aplicó ni se commiteó nada: la rama cambió desde que revisaste. Revisá los cambios de nuevo.',
+  undone: 'No se pudieron aplicar los cambios, así que los deshice. Si tenés alguno de esos archivos abierto en otro programa, cerralo y probá de nuevo.',
+  conflictsIn: (files: [path: string, reason: string][]) => `No se aplicó nada. Hay archivos con conflictos: ${files.map((each) => each.join(': ')).join('; ')}.`,
+  foot: {
+    apply: 'Aplicar a mi carpeta',
+    openCommit: 'Aplicar y commitear…',
+    commit: 'Aplicar y commitear',
+    discardAll: 'Descartar todo',
+    confirmDiscard: (count: number) => `¿Descartar los cambios de ${count} ${count === 1 ? 'archivo' : 'archivos'}? No se puede deshacer.`,
+    discard: (count: number) => `Descartar ${count} ${count === 1 ? 'archivo' : 'archivos'}`,
+    back: 'Volver',
+    message: 'Mensaje de commit',
+    messageBy: (name: string) => `Mensaje de commit que propuso ${name}`,
+    messageByBefore: (name: string) => `Mensaje de commit que propuso ${name} antes del último cambio: revisalo`,
+    later: (name: string, message: string) => `${name} propuso otro mensaje: “${message}”.`,
+    useLater: 'Usar ese',
+    backToMine: 'Volver a mi mensaje',
+    deletes: (count: number) => `Borra ${count} ${count === 1 ? 'archivo' : 'archivos'} de tu carpeta`,
+    writes: (count: number) => `Escribe ${count} ${count === 1 ? 'archivo' : 'archivos'} en tu carpeta`,
+    writesAndDeletes: (count: number, deleted: number) => `Escribe ${count} ${count === 1 ? 'archivo' : 'archivos'} y borra ${deleted} en tu carpeta`,
+    applies: (effect: string) => `${effect}, sin commitear. Si un programa vigila la carpeta, ejecuta el código nuevo enseguida.`,
+    appliesAndTells: (effect: string, name: string) => `${effect}, sin commitear, y le avisa a ${name}. Si un programa vigila la carpeta, ejecuta el código nuevo enseguida.`,
+    commits: (effect: string) =>
+      `${effect} y suma un commit con eso en tu rama actual, con tu usuario de Git y sin push. Corren los hooks del repo, que pueden ejecutar código de estos mismos cambios, y la app no responde hasta que terminan. Si el commit falla, los cambios quedan aplicados y el motivo aparece en el chat.`,
+    noCommitBlind: 'Con una ronda a ciegas abierta no se commitea.',
+    noCommitGit: 'No pude leer el repo con Git, así que desde acá no se puede commitear.',
+    turn: (name: string) => `${name} está en su turno. Vas a poder aplicar cuando termine.`,
+    turnOfSomeone: 'Un agente está en su turno. Vas a poder aplicar cuando termine.',
+    gone: 'Estos cambios ya se aplicaron o se descartaron.',
+    modified: 'Los cambios se modificaron mientras los revisabas.',
+    repoChanged: 'Tu repo cambió mientras revisabas.',
+    seeNew: (summary: string) => `Ver los nuevos (${summary})`,
+    changed: (count: number) => `${count} ${count === 1 ? 'cambió' : 'cambiaron'}`,
+    added: (count: number) => `${count} ${count === 1 ? 'se sumó' : 'se sumaron'}`,
+    removed: (count: number) => `${count} ${count === 1 ? 'ya no está' : 'ya no están'}`,
+    refresh: 'Actualizar',
+    conflicts: (count: number): [before: string, after: string] =>
+      count === 1
+        ? ['Hay un conflicto en ', '. Para aplicar el resto, descartalo y pedile al agente que lo rehaga sobre tu versión.']
+        : [`Hay conflictos en ${count} archivos. El primero es `, '. Para aplicar el resto, descartalos y pedile al agente que los rehaga sobre tu versión.'],
+  },
 };
 
 type Said = typeof es;
@@ -113,6 +154,48 @@ const en: Said = {
   notPending: 'That file has no pending changes.',
   turnRunning: 'Changes can only be applied or discarded when no turn is in progress. Wait for the current turn to finish, or skip it.',
   nonePending: 'There are no pending changes.',
+  branchChanged: 'Nothing was applied or committed: the branch changed since your review. Check the changes again.',
+  undone: "The changes couldn't be applied, so Salas undid them. If you have any of those files open in another program, close it and try again.",
+  conflictsIn: (files) =>
+    `Nothing was applied. ${files.length === 1 ? 'One file has a conflict' : 'Some files have conflicts'}: ${files.map((each) => each.join(': ')).join('; ')}.`,
+  foot: {
+    apply: 'Apply to my folder',
+    openCommit: 'Apply and commit…',
+    commit: 'Apply and commit',
+    discardAll: 'Discard all',
+    confirmDiscard: (count) => `Discard the changes to ${count} ${count === 1 ? 'file' : 'files'}? This can't be undone.`,
+    discard: (count) => `Discard ${count} ${count === 1 ? 'file' : 'files'}`,
+    back: 'Go back',
+    message: 'Commit message',
+    messageBy: (name) => `Commit message proposed by ${name}`,
+    messageByBefore: (name) => `Commit message proposed by ${name} before the latest change: review it`,
+    later: (name, message) => `${name} proposed another message: “${message}”.`,
+    useLater: 'Use that one',
+    backToMine: 'Back to my message',
+    deletes: (count) => `Deletes ${count} ${count === 1 ? 'file' : 'files'} from your folder`,
+    writes: (count) => `Writes ${count} ${count === 1 ? 'file' : 'files'} to your folder`,
+    writesAndDeletes: (count, deleted) => `Writes ${count} ${count === 1 ? 'file' : 'files'} to your folder and deletes ${deleted}`,
+    applies: (effect) => `${effect}, without committing. If a program is watching the folder, it runs the new code right away.`,
+    appliesAndTells: (effect, name) => `${effect}, without committing, and lets ${name} know. If a program is watching the folder, it runs the new code right away.`,
+    commits: (effect) =>
+      `${effect}, then commits the changes on your current branch using your Git identity, without pushing. The repo's hooks run, which can execute code from these same changes, and the app doesn't respond until they finish. If the commit fails, the changes stay applied and the reason shows up in the conversation.`,
+    noCommitBlind: "You can't commit while a blind round is open.",
+    noCommitGit: "Salas couldn't read the repo with Git, so you can't commit from here.",
+    turn: (name) => `${name}'s turn is in progress. You'll be able to apply when it finishes.`,
+    turnOfSomeone: "An agent's turn is in progress. You'll be able to apply when it finishes.",
+    gone: 'These changes were already applied or discarded.',
+    modified: 'The changes were updated while you were reviewing them.',
+    repoChanged: 'Your repo changed while you were reviewing.',
+    seeNew: (summary) => `See the updated changes (${summary})`,
+    changed: (count) => `${count} changed`,
+    added: (count) => `${count} added`,
+    removed: (count) => `${count} no longer pending`,
+    refresh: 'Refresh',
+    conflicts: (count) =>
+      count === 1
+        ? ['There is a conflict in ', '. To apply the rest, discard the changes to that file and ask the agent to redo them on top of your version.']
+        : [`There are conflicts in ${count} files. The first one is `, '. To apply the rest, discard the changes to those files and ask the agent to redo them on top of your version.'],
+  },
 };
 
 const URL = '/api/rooms/plan/changes';
@@ -272,6 +355,7 @@ test('la pestaña «Cambios» dice lo que hay pendiente en el idioma de la panta
 async function reviewStage(t: TestContext, first: Room, fromRun: string | null = null) {
   let set!: (next: Room) => void;
   let reveal!: (next: boolean) => void;
+  let finished = 0;
   const asked: string[] = [];
   function Stage() {
     useTexts();
@@ -286,7 +370,7 @@ async function reviewStage(t: TestContext, first: Room, fromRun: string | null =
       closeLabel: describeClosing(fromRun, shown.run),
       onAsk: (name: string, path: string) => void asked.push(`${name} ${path}`),
       onClose: () => {},
-      onDone: () => {},
+      onDone: () => void finished++,
     });
   }
   t.after(() => localStorage.clear());
@@ -303,6 +387,8 @@ async function reviewStage(t: TestContext, first: Room, fromRun: string | null =
     head: () => outline(one('.review-head')),
     region: () => outline(one('.review-files'))[0],
     files: () => [...one('.review-files').children].flatMap((each) => outline(each)),
+    foot: () => outline(one('footer.review-foot')),
+    done: () => finished,
     actionsOf: (path: string) => [...fileOf(path).querySelectorAll('.review-file-actions > *')].flatMap((each) => outline(each)),
     alert: () => container.querySelector('footer p.error')?.textContent ?? null,
     toggleOf: (path: string) => fileOf(path).querySelector('button.review-toggle')!,
@@ -681,4 +767,285 @@ test('el botón que cierra la revisión dice a dónde vuelve en el idioma de la 
   await said(speak, shownHead, (P) => head(P, 1, { close: P.seeNewRun }), () => [close()]);
   await arrive(room());
   await said(speak, shownHead, (P) => head(P, 1), () => [close()]);
+});
+
+const BUTTONS = 'div.review-buttons';
+const off = (ready: boolean) => (ready ? '' : '[disabled=""]');
+const footOf = (...below: (string | Lines)[]) => within('footer.review-foot', ...below);
+const tells = (text: string, muted = true) => `p${muted ? '.muted' : ''}[role="status"] "${text}"`;
+const stops = (...parts: (string | Lines)[]) => within('p[role="status"]', ...parts);
+const warns = (text: string) => `p.error[role="alert"] "${text}"`;
+const choices = (P: Said, { apply = true, discard = true } = {}) =>
+  within(
+    BUTTONS,
+    `button.primary.approve${off(apply)} "${P.foot.apply}"`,
+    `button.secondary[data-opens="commit"] "${P.foot.openCommit}"`,
+    `button.plain.danger[data-opens="discard"]${off(discard)} "${P.foot.discardAll}"`,
+  );
+const committing = (P: Said, ready = true) => within(BUTTONS, `button.primary.approve${off(ready)} "${P.foot.commit}"`, `button.secondary "${P.foot.back}"`);
+const discarding = (P: Said, count: number, ready = true) =>
+  within(BUTTONS, `button.secondary.danger${off(ready)} "${P.foot.discard(count)}"`, `button.secondary "${P.foot.back}"`);
+const messageField = (label: string, text = '', busy = false) => [
+  `label[for="commit-message"] "${label}"`,
+  `textarea.mono[id="commit-message"][rows="2"][maxlength="2000"]${busy ? '[readonly=""]' : ''}${text && ` "${text}"`}`,
+];
+const asking = (P: Said, count: number, ...more: string[]) => stops(`strong "${P.foot.confirmDiscard(count)} "`, ...more.map((text) => `"${text}"`));
+const offering = (text: string, button: string) => stops(`"${text} "`, `button.small "${button}"`);
+
+test('el pie dice qué va a pasar al aplicar, al commitear y al descartar en el idioma de la pantalla', async (t) => {
+  const speak = following(t);
+  const { pass, click } = patient(t);
+  const net = network(t, view([file('a.ts'), GONE]));
+  const { one, foot, arrive, done } = await reviewStage(t, room());
+  const button = (at: number) => one(`.review-buttons button:nth-of-type(${at})`);
+  const field = () => one('#commit-message') as HTMLTextAreaElement;
+  const focused = () => document.activeElement;
+  const effect = (P: Said) => P.foot.writesAndDeletes(1, 1);
+  const acting = (P: Said, ...more: string[]) => footOf(tells(P.foot.appliesAndTells(effect(P), 'Ana')), ...more, choices(P));
+  net.asked(`GET ${URL}`);
+
+  await said(speak, foot, acting, () => [button(1), button(2), button(3)]);
+  for (const quiet of [room({ paused: true }), room({ editor: null })]) {
+    await arrive(quiet);
+    await said(speak, foot, (P) => footOf(tells(P.foot.applies(effect(P))), choices(P)));
+  }
+  await arrive(room());
+
+  await click(button(2));
+  assert.ok(focused() === field());
+  await said(speak, foot, (P) => footOf(messageField(P.foot.message), tells(P.foot.commits(effect(P))), committing(P, false)), () => [field(), button(1), button(2), focused()]);
+  await typeInto(field(), 'fix: algo');
+  field().setSelectionRange(2, 5);
+  const written = (P: Said, ...more: string[]) => footOf(messageField(P.foot.message, 'fix: algo'), tells(P.foot.commits(effect(P))), ...more, committing(P));
+  await said(speak, () => [foot(), field().value, field().selectionStart, field().selectionEnd], (P) => [written(P), 'fix: algo', 2, 5], () => [field(), focused()]);
+
+  // Con la espera ya vencida, lo único que frena estos clics es el cambio de idioma.
+  const commit = `POST ${URL}/commit ${JSON.stringify({ token: 't1', message: 'fix: algo', head: 'h1' })}`;
+  await settled();
+  pass(600);
+  await speak('en');
+  await settled();
+  await press(button(1));
+  pass(499);
+  await press(button(1));
+  net.asked();
+  pass(1);
+  net.next.push(coded(409, 'commit_branch_changed'));
+  await press(button(1));
+  net.asked(commit);
+  assert.deepEqual(foot(), written(en, warns(en.branchChanged)));
+  await speak('es');
+  assert.deepEqual(foot(), written(es, warns(es.branchChanged)));
+
+  // Un clic que empezó antes del cambio no cuenta, por más que se suelte después de la espera. Con la barra espaciadora, tampoco.
+  const starts = [new window.Event('pointerdown', { bubbles: true }), new window.KeyboardEvent('keydown', { key: ' ', bubbles: true })];
+  for (const [index, start] of starts.entries()) {
+    await settled();
+    pass(600);
+    await act(async () => void button(1).dispatchEvent(start));
+    pass(1);
+    await speak(index === 0 ? 'en' : 'es');
+    await settled();
+    pass(600);
+    await press(button(1));
+    net.asked();
+  }
+
+  const waiting = held();
+  net.next.push(waiting.answer);
+  await click(button(1));
+  net.asked(commit);
+  const busy = (P: Said) => footOf(messageField(P.foot.message, 'fix: algo', true), tells(P.foot.commits(effect(P))), committing(P, false));
+  assert.deepEqual(foot(), busy(es));
+  await speak('en');
+  assert.deepEqual(foot(), busy(en));
+  waiting.release(coded(409, 'apply_undone'));
+  await settled();
+  assert.deepEqual(foot(), written(en, warns(en.undone)));
+  await speak('es');
+  assert.deepEqual(foot(), written(es, warns(es.undone)));
+
+  await click(button(2));
+  assert.ok(focused() === one('[data-opens="commit"]'));
+  await said(speak, foot, (P) => acting(P, warns(P.undone)));
+
+  await click(button(3));
+  assert.ok(focused() === button(2));
+  await said(speak, foot, (P) => footOf(asking(P, 2), warns(P.undone), discarding(P, 2)), () => [button(1), button(2), focused()]);
+  await act(async () => void button(2).dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+  await settled();
+  assert.ok(focused() === one('[data-opens="discard"]'));
+  assert.deepEqual(foot(), acting(es, warns(es.undone)));
+
+  net.now = view([file('a.ts')], 't2');
+  await arrive(room({ repoVersion: 2 }));
+  await press(one('footer p[role="status"] button'));
+  await click(button(3));
+  await said(speak, foot, (P) => footOf(asking(P, 1), warns(P.undone), discarding(P, 1)));
+  net.now = view([], 't3');
+  await click(button(1));
+  net.asked(`GET ${URL}`, `POST ${URL}/discard ${JSON.stringify({ token: 't2' })}`);
+  assert.equal(done(), 1);
+});
+
+test('el campo del mensaje de commit dice de quién es la propuesta en el idioma de la pantalla', async (t) => {
+  const speak = following(t);
+  const { click } = patient(t);
+  const net = network(t, view([file('a.ts')]));
+  const first = { by: 'Ana', message: 'feat: uno' };
+  const second = { by: 'Beto', message: 'feat: dos\n\nCon detalle.' };
+  const { one, foot, arrive } = await reviewStage(t, room({ proposal: first }));
+  const field = () => one('#commit-message') as HTMLTextAreaElement;
+  const choice = () => one('footer p button');
+  const shown = (P: Said, label: string, text: string, ...more: Lines[]) => footOf(messageField(label, text), ...more, tells(P.foot.commits(P.foot.writes(1))), committing(P));
+  const later = (P: Said) => within('p', `"${P.foot.later('Beto', 'feat: dos')} "`, `button.small "${P.foot.useLater}"`);
+
+  await click(one('[data-opens="commit"]'));
+  await said(speak, foot, (P) => shown(P, P.foot.messageBy('Ana'), first.message), () => [field()]);
+  await arrive(room());
+  await said(speak, foot, (P) => shown(P, P.foot.messageByBefore('Ana'), first.message), () => [field()]);
+  await typeInto(field(), 'fix: lo mío');
+  await said(speak, foot, (P) => shown(P, P.foot.message, 'fix: lo mío'), () => [field()]);
+
+  await arrive(room({ proposal: second }));
+  await said(speak, foot, (P) => shown(P, P.foot.message, 'fix: lo mío', later(P)), () => [field(), choice()]);
+  await press(choice());
+  assert.ok(document.activeElement === field());
+  await said(
+    speak,
+    () => [foot(), field().value],
+    (P) => [shown(P, P.foot.messageBy('Beto'), second.message, within('p', `button.small "${P.foot.backToMine}"`)), second.message],
+    () => [field(), choice(), document.activeElement],
+  );
+  await press(choice());
+  await said(speak, () => [foot(), field().value], (P) => [shown(P, P.foot.message, 'fix: lo mío', later(P)), 'fix: lo mío'], () => [field(), choice()]);
+
+  net.asked(`GET ${URL}`);
+  net.now = view([], 't2');
+  await click(one('.review-buttons button'));
+  net.asked(`POST ${URL}/commit ${JSON.stringify({ token: 't1', message: 'fix: lo mío', head: 'h1' })}`);
+});
+
+test('lo que frena aplicar se dice en el idioma de la pantalla, con el botón que lo destraba', async (t) => {
+  const speak = following(t);
+  const { click } = patient(t);
+  const a = file('a.ts');
+  const b = file('b.ts');
+  const net = network(t, view([a, b]));
+  const { one, foot, fileOf, toggleOf, arrive, done } = await reviewStage(t, room());
+  const turnOf = (agentId: string) => room({ turn: { id: 't', agentId, startedAt: '' } });
+  const stopped = { apply: false, discard: false };
+  const way = () => one('footer p[role="status"] button');
+  // El árbol comparado junta los textos seguidos: que el aviso sea un solo texto antes de su botón se mira aparte.
+  const pieces = () => one('footer p[role="status"]').childNodes.length;
+  let version = 1;
+  const arriveWith = async (now: PendingChanges) => {
+    net.now = now;
+    await arrive(room({ repoVersion: ++version }));
+  };
+
+  await arrive(turnOf('ana'));
+  await said(speak, foot, (P) => footOf(tells(P.foot.turn('Ana'), false), choices(P, stopped)));
+  await arrive(turnOf('ya-no-esta'));
+  await said(speak, foot, (P) => footOf(tells(P.foot.turnOfSomeone, false), choices(P, stopped)));
+
+  await arrive(room());
+  await click(one('[data-opens="discard"]'));
+  await arrive(turnOf('ana'));
+  await said(speak, foot, (P) => footOf(asking(P, 2, P.foot.turn('Ana')), discarding(P, 2, false)), () => [one('footer strong')]);
+  await arrive(room());
+  await click(one('.review-buttons button:last-child'));
+
+  await arriveWith(view([{ ...a, after: 'c\n' }, file('nuevo.ts')], 't2'));
+  const summary = (P: Said) => [P.foot.changed(1), P.foot.added(1), P.foot.removed(1)].join(', ');
+  await said(speak, foot, (P) => footOf(offering(P.foot.modified, P.foot.seeNew(summary(P))), choices(P, stopped)), () => [way()]);
+  assert.equal(pieces(), 2);
+  await press(way());
+  assert.deepEqual(foot(), footOf(tells(es.foot.appliesAndTells(es.foot.writes(2), 'Ana')), choices(es)));
+
+  await arriveWith({ ...net.now, head: 'h2' });
+  await said(speak, foot, (P) => footOf(offering(P.foot.repoChanged, P.foot.refresh), choices(P, stopped)), () => [way()]);
+  assert.equal(pieces(), 2);
+  await press(way());
+
+  const clash = { ...a, after: 'c\n', conflict: refusal(409, 'conflict_changed').problem };
+  await arriveWith({ ...view([clash, file('nuevo.ts')], 't2'), head: 'h2' });
+  await press(way());
+  const blocked = (P: Said, count: number) => {
+    const [before, after] = P.foot.conflicts(count);
+    return footOf(stops(`"${before}"`, 'button.text-link.mono "a.ts"', `"${after}"`), choices(P, { apply: false }));
+  };
+  await press(toggleOf('a.ts'));
+  assert.equal(toggleOf('a.ts').getAttribute('aria-expanded'), 'false');
+  await said(speak, foot, (P) => blocked(P, 1), () => [way()]);
+  await press(way());
+  assert.deepEqual([toggleOf('a.ts').getAttribute('aria-expanded'), document.activeElement === toggleOf('a.ts'), fileOf('a.ts') !== null], ['true', true, true]);
+
+  await click(one('[data-opens="discard"]'));
+  await said(speak, foot, (P) => footOf(asking(P, 2), discarding(P, 2)));
+  await click(one('.review-buttons button:last-child'));
+
+  await arriveWith({ ...view([clash, { ...file('nuevo.ts'), conflict: refusal(409, 'conflict_exists').problem }], 't2'), head: 'h2' });
+  await press(way());
+  await said(speak, foot, (P) => blocked(P, 2), () => [way()]);
+
+  await arriveWith({ ...view([file('otro.ts')], 't3'), head: 'h2' });
+  const replaced = (P: Said) => [P.foot.added(1), P.foot.removed(2)].join(', ');
+  await said(speak, foot, (P) => footOf(offering(P.foot.modified, P.foot.seeNew(replaced(P))), choices(P, stopped)), () => [way()]);
+  await press(way());
+
+  await arriveWith(view([], 't4'));
+  await said(speak, foot, (P) => footOf(offering(P.foot.gone, P.close), choices(P, stopped)), () => [way()]);
+  assert.equal(pieces(), 2);
+  assert.equal(done(), 0);
+  await press(way());
+  assert.equal(done(), 1);
+  net.asked(...Array(7).fill(`GET ${URL}`));
+});
+
+test('por qué no se puede commitear, y un rechazo al aplicar con sus archivos, se dicen en el idioma de la pantalla', async (t) => {
+  const speak = following(t);
+  const { click } = patient(t);
+  const a = file('a.ts');
+  const net = network(t, view([a, file('src/b.ts')]));
+  const { one, foot, alert, arrive, done } = await reviewStage(t, room());
+  const field = () => one('#commit-message') as HTMLTextAreaElement;
+  const effect = (P: Said) => P.foot.writes(2);
+  const unable = (P: Said, why: string) => footOf(messageField(P.foot.message, 'fix: algo'), tells(why), committing(P, false));
+
+  await click(one('[data-opens="commit"]'));
+  await typeInto(field(), 'fix: algo');
+  await arrive(room({ blind: { ana: 'thinking' } }));
+  await said(speak, foot, (P) => unable(P, P.foot.noCommitBlind), () => [field()]);
+  await click(one('.review-buttons button:last-child'));
+  await said(speak, foot, (P) => footOf(tells(P.foot.applies(effect(P))), choices(P)));
+
+  net.now = { ...net.now, head: null };
+  await arrive(room({ repoVersion: 2 }));
+  await press(one('footer p[role="status"] button'));
+  await click(one('[data-opens="commit"]'));
+  await said(speak, foot, (P) => unable(P, P.foot.noCommitGit), () => [field()]);
+  await arrive(room({ repoVersion: 2, blind: { ana: 'thinking' } }));
+  assert.deepEqual(foot(), unable(es, es.foot.noCommitBlind));
+  await arrive(room({ repoVersion: 2 }));
+  await click(one('.review-buttons button:last-child'));
+  net.asked(`GET ${URL}`, `GET ${URL}`);
+
+  const inFile = (path: string, reason: 'conflict_changed' | 'conflict_read_only') => refusal(409, 'conflict_in_file', { path, reason: refusal(409, reason) });
+  const apply = `POST ${URL}/apply ${JSON.stringify({ token: 't1' })}`;
+  net.next.push(coded(409, 'apply_conflicts', { count: 2, files: [inFile('a.ts', 'conflict_changed'), inFile('src/b.ts', 'conflict_read_only')] }));
+  await click(one('.review-buttons button'));
+  await said(speak, alert, (P) => P.conflictsIn([['a.ts', P.changed], ['src/b.ts', P.readOnly]]));
+  net.next.push(coded(409, 'apply_conflicts', { count: 1, files: [inFile('a.ts', 'conflict_changed')] }));
+  await click(one('.review-buttons button'));
+  await said(speak, alert, (P) => P.conflictsIn([['a.ts', P.changed]]));
+  net.next.push(answer({ message: 'respaldo', code: 'apply_conflicts', values: { count: 2, files: [inFile('a.ts', 'conflict_changed').problem, 'un archivo que esta versión no entiende'] } }, 409));
+  await click(one('.review-buttons button'));
+  await said(speak, alert, () => 'respaldo');
+  net.asked(apply, apply, apply);
+
+  net.now = view([], 't2');
+  await click(one('.review-buttons button'));
+  net.asked(apply);
+  assert.deepEqual([done(), alert()], [1, null]);
 });

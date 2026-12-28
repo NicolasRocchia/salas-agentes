@@ -2,8 +2,10 @@ import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { calledByApplying } from '../shared/recipients.ts';
 import { MAX_COMMIT_CHARS, type PendingChanges, type Room } from '../shared/types.ts';
 import { readCommitDrafts, writeCommitDrafts, type CommitDraft, type CommitDrafts } from './draft.ts';
-import { countFiles, describeEffect, describeNews, laterProposal, type Stop } from './review.ts';
+import { describeEffect, describeNews, laterProposal, type Stop } from './review.ts';
+import { Rich } from './Rich.tsx';
 import { useSettledClicks } from './useSettledClicks.ts';
+import { useTexts } from './useTexts.ts';
 
 interface ReviewFootProps {
   room: Room;
@@ -20,6 +22,7 @@ interface ReviewFootProps {
 }
 
 export function ReviewFoot({ room, shown, view, stop, busy, problem, onRefresh, onShowFile, onApply, onCommit, onDiscardAll }: ReviewFootProps) {
+  const t = useTexts().review.foot;
   const { files, head, token } = view;
   const [committing, setCommitting] = useState(false);
   // Lleva el token: si los cambios se actualizan, hay que volver a confirmar.
@@ -71,22 +74,15 @@ export function ReviewFoot({ room, shown, view, stop, busy, problem, onRefresh, 
   const stopped = stop && !(mode === 'discard' && canDiscard) && (
     <StopText stop={stop} left={files.length} onRefresh={onRefresh} onShowFile={onShowFile} />
   );
-  const whyNotCommit = room.blind
-    ? 'Con una ronda a ciegas abierta no se commitea.'
-    : head === null
-      ? 'No pude leer el repo con Git, así que desde acá no se puede commitear.'
-      : null;
+  const whyNotCommit = room.blind ? t.noCommitBlind : head === null ? t.noCommitGit : null;
+  const effect = describeEffect(files);
 
   return (
     <footer ref={footRef} className="review-foot" onKeyDown={onKeyDown}>
       {mode === 'commit' && (
         <>
           <label htmlFor="commit-message">
-            {draft !== null || !proposal
-              ? 'Mensaje de commit'
-              : room.proposal
-                ? `Mensaje de commit que propuso ${proposal.by}`
-                : `Mensaje de commit que propuso ${proposal.by} antes del último cambio: revisalo`}
+            {draft !== null || !proposal ? t.message : room.proposal ? t.messageBy({ name: proposal.by }) : t.messageByBefore({ name: proposal.by })}
           </label>
           <textarea
             id="commit-message"
@@ -100,30 +96,32 @@ export function ReviewFoot({ room, shown, view, stop, busy, problem, onRefresh, 
           />
           {later && (
             <p>
-              {later.by} propuso otro mensaje: “{later.message.split('\n')[0]}”.{' '}
-              <button className="small" disabled={busy} onClick={takeLater}>Usar ese</button>
+              {`${t.later({ name: later.by, message: later.message.split('\n')[0]! })} `}
+              <button className="small" disabled={busy} onClick={takeLater}>{t.useLater}</button>
             </p>
           )}
           {!later && replaced && (
-            <p><button className="small" disabled={busy} onClick={() => switchTo(replaced)}>Volver a mi mensaje</button></p>
+            <p><button className="small" disabled={busy} onClick={() => switchTo(replaced)}>{t.backToMine}</button></p>
           )}
         </>
       )}
       <p role="status" className={stopped || mode === 'discard' ? undefined : 'muted'}>
-        {mode === 'discard' && <strong>¿Descartar los cambios de {countFiles(files.length)}? No se puede deshacer. </strong>}
+        {mode === 'discard' && <strong>{`${t.confirmDiscard({ count: files.length })} `}</strong>}
         {stopped ||
           (mode === 'actions'
-            ? `${describeEffect(files)}, sin commitear${called && !room.paused ? `, y le avisa a ${called.name}` : ''}. Si un programa vigila la carpeta, ejecuta el código nuevo enseguida.`
-            : mode === 'commit' && (whyNotCommit ?? `${describeEffect(files)} y suma un commit con eso en tu rama actual, con tu usuario de Git y sin push. Corren los hooks del repo, que pueden ejecutar código de estos mismos cambios, y la app no responde hasta que terminan. Si el commit falla, los cambios quedan aplicados y el motivo aparece en el chat.`))}
+            ? called && !room.paused
+              ? t.appliesAndTells({ effect, name: called.name })
+              : t.applies({ effect })
+            : mode === 'commit' && (whyNotCommit ?? t.commits({ effect })))}
       </p>
       {problem && <p className="error" role="alert">{problem}</p>}
       <div ref={buttonsRef} className="review-buttons" onClickCapture={ignoreUnsettled}>
         {mode === 'actions' && (
           <>
-            <button className="primary approve" disabled={busy || stop !== null} onClick={onApply}>Aplicar a mi carpeta</button>
-            <button className="secondary" data-opens="commit" disabled={busy} onClick={() => setCommitting(true)}>Aplicar y commitear…</button>
+            <button className="primary approve" disabled={busy || stop !== null} onClick={onApply}>{t.apply}</button>
+            <button className="secondary" data-opens="commit" disabled={busy} onClick={() => setCommitting(true)}>{t.openCommit}</button>
             <button className="plain danger" data-opens="discard" disabled={busy || !canDiscard} onClick={() => setDiscarding(token)}>
-              Descartar todo
+              {t.discardAll}
             </button>
           </>
         )}
@@ -133,15 +131,15 @@ export function ReviewFoot({ room, shown, view, stop, busy, problem, onRefresh, 
             disabled={busy || stop !== null || whyNotCommit !== null || message.trim() === ''}
             onClick={() => head !== null && onCommit(message, head)}
           >
-            Aplicar y commitear
+            {t.commit}
           </button>
         )}
         {mode === 'discard' && (
           <button className="secondary danger" disabled={busy || !canDiscard} onClick={onDiscardAll}>
-            Descartar {countFiles(files.length)}
+            {t.discard({ count: files.length })}
           </button>
         )}
-        {mode !== 'actions' && <button className="secondary" autoFocus={mode === 'discard'} onClick={goBack}>Volver</button>}
+        {mode !== 'actions' && <button className="secondary" autoFocus={mode === 'discard'} onClick={goBack}>{t.back}</button>}
       </div>
     </footer>
   );
@@ -155,26 +153,22 @@ interface StopTextProps {
 }
 
 function StopText({ stop, left, onRefresh, onShowFile }: StopTextProps) {
-  if (stop.kind === 'turn') return `${stop.name} está en su turno. Vas a poder aplicar cuando termine.`;
+  const { actions, review } = useTexts();
+  const t = review.foot;
+  if (stop.kind === 'turn') return stop.name === null ? t.turnOfSomeone : t.turn({ name: stop.name });
   if (stop.kind === 'news') {
     const { news } = stop;
     if (news.removed.length === left && news.added.length === 0) {
-      return <>Estos cambios ya se aplicaron o se descartaron. <button className="small" onClick={onRefresh}>Cerrar</button></>;
+      return <>{`${t.gone} `}<button className="small" onClick={onRefresh}>{actions.close}</button></>;
     }
     const summary = describeNews(news);
     return summary ? (
-      <>Los cambios se modificaron mientras los revisabas. <button className="small" onClick={onRefresh}>Ver los nuevos ({summary})</button></>
+      <>{`${t.modified} `}<button className="small" onClick={onRefresh}>{t.seeNew({ summary })}</button></>
     ) : (
-      <>Tu repo cambió mientras revisabas. <button className="small" onClick={onRefresh}>Actualizar</button></>
+      <>{`${t.repoChanged} `}<button className="small" onClick={onRefresh}>{t.refresh}</button></>
     );
   }
   const [first] = stop.paths;
-  const only = stop.paths.length === 1;
-  return (
-    <>
-      {only ? 'Hay un conflicto en ' : `Hay conflictos en ${stop.paths.length} archivos. El primero es `}
-      <button className="text-link mono" onClick={() => onShowFile(first!)}>{first}</button>. Para aplicar el resto,{' '}
-      {only ? 'descartalo y pedile al agente que lo rehaga' : 'descartalos y pedile al agente que los rehaga'} sobre tu versión.
-    </>
-  );
+  const path = <button className="text-link mono" onClick={() => onShowFile(first!)}>{first}</button>;
+  return <Rich parts={t.conflicts.parts({ count: stop.paths.length, path })} />;
 }

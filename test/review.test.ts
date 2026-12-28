@@ -15,6 +15,7 @@ const view = (files: PendingChange[], token = files.map(({ path, after }) => pat
 const many = (total: number) => Array.from({ length: total }, (_, index) => file(`src/${index}.ts`));
 const sensitive = file('package.json', { sensitive: true });
 const deleted = file('viejo.ts', { kind: 'deleted' });
+const otherDeleted = file('mas-viejo.ts', { kind: 'deleted' });
 const changed = () => ({ message: 'cambió en tu carpeta', code: 'conflict_changed' });
 const readOnly = () => ({ message: 'es de solo lectura', code: 'conflict_read_only' });
 const conflict = file('choque.ts', { conflict: changed() });
@@ -116,6 +117,7 @@ test('lo que frena aplicar se dice de a uno, en orden', () => {
   const lot = view([file('a.ts'), conflict]);
   const newer = view([file('a.ts', { after: 'c' }), conflict]);
   assert.deepEqual(whatStops(room('codi'), lot, newer), { kind: 'turn', name: 'Codi' });
+  assert.deepEqual(whatStops(room('ya-no-esta'), lot, newer), { kind: 'turn', name: null });
   assert.deepEqual(whatStops(room(), lot, newer), { kind: 'news', news: { changed: ['a.ts'], added: [], removed: [] } });
   assert.deepEqual(whatStops(room(), lot, lot), { kind: 'conflict', paths: ['choque.ts'] });
   assert.equal(whatStops(room(), view(many(2)), view(many(2))), null);
@@ -149,8 +151,19 @@ test('un conflicto que se vuelve a leer igual no cuenta como novedad; uno que ca
 
 test('dice qué le hace a la carpeta', () => {
   assert.equal(describeEffect([file('a.ts')]), 'Escribe 1 archivo en tu carpeta');
+  assert.equal(describeEffect(many(2)), 'Escribe 2 archivos en tu carpeta');
   assert.equal(describeEffect([...many(2), deleted]), 'Escribe 2 archivos y borra 1 en tu carpeta');
+  assert.equal(describeEffect([file('a.ts'), deleted, otherDeleted]), 'Escribe 1 archivo y borra 2 en tu carpeta');
   assert.equal(describeEffect([deleted]), 'Borra 1 archivo de tu carpeta');
+  assert.equal(describeEffect([deleted, otherDeleted]), 'Borra 2 archivos de tu carpeta');
+});
+
+test('de las novedades cuenta solo lo que hubo, en orden: lo que cambió, lo que se sumó y lo que ya no está', () => {
+  assert.equal(describeNews({ changed: ['a'], added: ['b'], removed: ['c'] }), '1 cambió, 1 se sumó, 1 ya no está');
+  assert.equal(describeNews({ changed: ['a', 'b'], added: ['c', 'd'], removed: ['e', 'f'] }), '2 cambiaron, 2 se sumaron, 2 ya no están');
+  assert.equal(describeNews({ changed: [], added: ['c'], removed: [] }), '1 se sumó');
+  assert.equal(describeNews({ changed: ['a'], added: [], removed: ['e', 'f'] }), '1 cambió, 2 ya no están');
+  assert.equal(describeNews({ changed: [], added: [], removed: [] }), '');
 });
 
 test('cada archivo dice quién lo cambió, por qué y cuánto', () => {
@@ -173,6 +186,16 @@ test('lo que dice la revisión sigue al idioma de la pantalla, y lo que escribi�
 
   const every = file('.github/x.yml', { sensitive: true, conflict: changed(), kind: 'deleted', committed: '' });
   assert.deepEqual(whyLook(every), ['Conflict', 'Deletes the file', 'Used by other tools', 'Has your uncommitted changes']);
+
+  assert.equal(describeNews({ changed: ['a'], added: ['b'], removed: ['c'] }), '1 changed, 1 added, 1 no longer pending');
+  assert.equal(describeNews({ changed: ['a', 'b'], added: ['c', 'd'], removed: ['e', 'f'] }), '2 changed, 2 added, 2 no longer pending');
+  assert.equal(describeNews({ changed: [], added: [], removed: [] }), '');
+  assert.equal(describeEffect([file('a.ts')]), 'Writes 1 file to your folder');
+  assert.equal(describeEffect(many(2)), 'Writes 2 files to your folder');
+  assert.equal(describeEffect([...many(2), deleted]), 'Writes 2 files to your folder and deletes 1');
+  assert.equal(describeEffect([file('a.ts'), deleted, otherDeleted]), 'Writes 1 file to your folder and deletes 2');
+  assert.equal(describeEffect([deleted]), 'Deletes 1 file from your folder');
+  assert.equal(describeEffect([deleted, otherDeleted]), 'Deletes 2 files from your folder');
 
   assert.equal(describeRemoved(['a.ts']), 'No longer pending: a.ts.');
   assert.equal(describeRemoved(['a.ts', 'index.ts']), 'No longer pending: a.ts and index.ts.');

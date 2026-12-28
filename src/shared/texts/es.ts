@@ -907,6 +907,59 @@ export const es = {
       committed: 'Ya tenía cambios tuyos sin commitear: un commit se los lleva también. Ver todo lo que entraría',
       empty: 'Archivo vacío.',
     },
+    // El pie de la revisión: qué va a pasar al aplicar, el mensaje del commit y por qué todavía no se puede aplicar.
+    foot: {
+      apply: 'Aplicar a mi carpeta',
+      // Abre el campo del mensaje: el commit se hace después, con «Aplicar y commitear».
+      openCommit: 'Aplicar y commitear…',
+      commit: 'Aplicar y commitear',
+      discardAll: 'Descartar todo',
+      confirmDiscard: { one: '¿Descartar los cambios de {count} archivo? No se puede deshacer.', other: '¿Descartar los cambios de {count} archivos? No se puede deshacer.' },
+      discard: { one: 'Descartar {count} archivo', other: 'Descartar {count} archivos' },
+      back: 'Volver',
+      // El rótulo del campo del mensaje. {name} es el agente que lo propuso.
+      message: 'Mensaje de commit',
+      messageBy: 'Mensaje de commit que propuso {name}',
+      messageByBefore: 'Mensaje de commit que propuso {name} antes del último cambio: revisalo',
+      // {message} es la primera línea de lo que propuso. Después va el botón «Usar ese».
+      later: '{name} propuso otro mensaje: “{message}”.',
+      useLater: 'Usar ese',
+      backToMine: 'Volver a mi mensaje',
+      // Lo que le pasa a la carpeta. Van sin punto final: cada una entra en el {effect} de las tres frases que siguen.
+      effect: {
+        deletes: { one: 'Borra {count} archivo de tu carpeta', other: 'Borra {count} archivos de tu carpeta' },
+        writes: { one: 'Escribe {count} archivo en tu carpeta', other: 'Escribe {count} archivos en tu carpeta' },
+        // {deleted} es cuántos borra: uno o más.
+        writesAndDeletes: { one: 'Escribe {count} archivo y borra {deleted} en tu carpeta', other: 'Escribe {count} archivos y borra {deleted} en tu carpeta' },
+      },
+      applies: '{effect}, sin commitear. Si un programa vigila la carpeta, ejecuta el código nuevo enseguida.',
+      // {name} es el agente que edita el repo: al aplicar, la sala le da la palabra.
+      appliesAndTells: '{effect}, sin commitear, y le avisa a {name}. Si un programa vigila la carpeta, ejecuta el código nuevo enseguida.',
+      commits:
+        '{effect} y suma un commit con eso en tu rama actual, con tu usuario de Git y sin push. Corren los hooks del repo, que pueden ejecutar código de estos mismos cambios, y la app no responde hasta que terminan. Si el commit falla, los cambios quedan aplicados y el motivo aparece en el chat.',
+      noCommitBlind: 'Con una ronda a ciegas abierta no se commitea.',
+      noCommitGit: 'No pude leer el repo con Git, así que desde acá no se puede commitear.',
+      // Por qué todavía no se puede aplicar. {name} es el agente que está respondiendo.
+      turn: '{name} está en su turno. Vas a poder aplicar cuando termine.',
+      turnOfSomeone: 'Un agente está en su turno. Vas a poder aplicar cuando termine.',
+      // Después de cada una de estas tres va un botón.
+      gone: 'Estos cambios ya se aplicaron o se descartaron.',
+      modified: 'Los cambios se modificaron mientras los revisabas.',
+      repoChanged: 'Tu repo cambió mientras revisabas.',
+      // {summary} dice cuántos archivos cambiaron, cuántos se sumaron y cuántos ya no están: las frases de news que hagan falta, separadas por comas.
+      seeNew: 'Ver los nuevos ({summary})',
+      news: {
+        changed: { one: '{count} cambió', other: '{count} cambiaron' },
+        added: { one: '{count} se sumó', other: '{count} se sumaron' },
+        removed: { one: '{count} ya no está', other: '{count} ya no están' },
+      },
+      refresh: 'Actualizar',
+      // {path} es el nombre del archivo, en un botón que lo abre.
+      conflicts: {
+        one: 'Hay un conflicto en {path}. Para aplicar el resto, descartalo y pedile al agente que lo rehaga sobre tu versión.',
+        other: 'Hay conflictos en {count} archivos. El primero es {path}. Para aplicar el resto, descartalos y pedile al agente que los rehaga sobre tu versión.',
+      },
+    },
   },
   errors,
 } as const;

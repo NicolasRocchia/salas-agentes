@@ -24,13 +24,11 @@ export interface FileGroup {
   files: PendingChange[];
 }
 
-export type Stop = { kind: 'turn'; name: string } | { kind: 'news'; news: News } | { kind: 'conflict'; paths: string[] };
+export type Stop = { kind: 'turn'; name: string | null } | { kind: 'news'; news: News } | { kind: 'conflict'; paths: string[] };
 
 const NO_NEWS: News = { changed: [], added: [], removed: [] };
 
 const pathOf = ({ path }: PendingChange) => path;
-
-export const countFiles = (total: number): string => (total === 1 ? '1 archivo' : `${total} archivos`);
 
 type RunShown = Pick<Run, 'id' | 'state'> | null;
 
@@ -133,20 +131,17 @@ export function groupFiles({ view: { files }, news }: Reviewed): FileGroup[] {
 }
 
 export function whatStops({ turn, participants }: Pick<Room, 'turn' | 'participants'>, seen: PendingChanges, now: PendingChanges): Stop | null {
-  if (turn) return { kind: 'turn', name: participants.find(({ id }) => id === turn.agentId)?.name ?? 'Un agente' };
+  if (turn) return { kind: 'turn', name: participants.find(({ id }) => id === turn.agentId)?.name ?? null };
   if (isOutdated(seen, now)) return { kind: 'news', news: newsBetween(seen, now) };
   const paths = seen.files.filter(({ conflict }) => conflict !== null).map(pathOf);
   return paths.length > 0 ? { kind: 'conflict', paths } : null;
 }
 
-const count = (total: number, one: string, many: string) => total > 0 && `${total} ${total === 1 ? one : many}`;
-
-export const describeNews = ({ changed, added, removed }: News): string =>
-  [
-    count(changed.length, 'cambió', 'cambiaron'),
-    count(added.length, 'se sumó', 'se sumaron'),
-    count(removed.length, 'ya no está', 'ya no están'),
-  ].filter(Boolean).join(', ');
+export function describeNews({ changed, added, removed }: News): string {
+  const t = texts().review.foot.news;
+  const counted = [[changed, t.changed], [added, t.added], [removed, t.removed]] as const;
+  return counted.flatMap(([paths, say]) => (paths.length > 0 ? [say({ count: paths.length })] : [])).join(', ');
+}
 
 export function describeRemoved(paths: string[]): string {
   const t = texts().review;
@@ -162,8 +157,9 @@ export const laterProposal = (draft: CommitDraft | null, proposal: CommitProposa
 export function describeEffect(files: PendingChange[]): string {
   const deleted = files.filter(({ kind }) => kind === 'deleted').length;
   const written = files.length - deleted;
-  if (written === 0) return `Borra ${countFiles(deleted)} de tu carpeta`;
-  return `Escribe ${countFiles(written)}${deleted > 0 ? ` y borra ${deleted}` : ''} en tu carpeta`;
+  const t = texts().review.foot.effect;
+  if (written === 0) return t.deletes({ count: deleted });
+  return deleted > 0 ? t.writesAndDeletes({ count: written, deleted }) : t.writes({ count: written });
 }
 
 export const describeChange = ({ kind, authors, reason }: PendingChange): string =>
