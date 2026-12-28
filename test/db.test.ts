@@ -3,8 +3,10 @@ import { existsSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
+import { pathToFileURL } from 'node:url';
+import { Worker } from 'node:worker_threads';
 import { INSTALLED_HELP, openDatabase } from '../src/server/db.ts';
-import { onEnd, openRooms, tempDir } from './helpers.ts';
+import { onEnd, openRooms, tempDir, until } from './helpers.ts';
 
 function versionOf(path: string): number {
   const db = new DatabaseSync(path);
@@ -100,6 +102,40 @@ test('si una migración falla, la base queda como estaba, y el error dice dónde
   onEnd(t, () => kept.close());
   assert.equal(Number(kept.prepare('PRAGMA user_version').get()?.user_version), latest - 2);
   assert.deepEqual(kept.prepare("SELECT name FROM pragma_table_info('metasala_links') WHERE name = 'remote_voice'").all(), []);
+});
+
+function openedApart(path: string): Promise<string> {
+  const worker = new Worker(
+    `const { parentPort, workerData } = require('node:worker_threads');
+     import(workerData.module)
+       .then(({ openDatabase }) => openDatabase(workerData.path).close())
+       .then(() => 'abierta', (error) => error.message)
+       .then((said) => parentPort.postMessage(said));`,
+    { eval: true, workerData: { module: pathToFileURL(join(import.meta.dirname, '../src/server/db.ts')).href, path } },
+  );
+  return new Promise((resolve, reject) => {
+    worker.once('message', resolve);
+    worker.once('error', reject);
+  });
+}
+
+test('si otro proceso migra la base mientras este la respalda, no la migra otra vez, y si quedó más nueva no la abre', async (t) => {
+  for (const [beyond, said] of [[0, /^abierta$/], [1, /más nueva/]] as const) {
+    const dir = tempDir(t);
+    const path = join(dir, 'salas.db');
+    const { latest } = oldBase(dir);
+    const ahead = new DatabaseSync(path);
+    onEnd(t, () => ahead.isOpen && ahead.close());
+    ahead.exec('BEGIN IMMEDIATE');
+    const apart = openedApart(path);
+    // Con el respaldo hecho, el otro ya leyó la versión anterior y espera para escribir.
+    await until(() => existsSync(join(dir, 'respaldos')) && readdirSync(join(dir, 'respaldos')).length === 1);
+    ahead.exec(`CREATE TABLE settings (name TEXT PRIMARY KEY, value TEXT NOT NULL) WITHOUT ROWID; PRAGMA user_version = ${latest + beyond}; COMMIT`);
+    ahead.close();
+
+    assert.match(await apart, said);
+    assert.equal(versionOf(path), latest + beyond);
+  }
 });
 
 test('una base más nueva no se abre, y el error dice qué hacer', (t) => {

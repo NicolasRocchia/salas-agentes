@@ -294,9 +294,15 @@ export function openDatabase(path: string, help: VersionHelp = REPO_HELP): Datab
   }
   const existing = current > 0;
   const pending = MIGRATIONS.slice(current).map((migration) => (typeof migration === 'string' ? migration : migration(existing)));
+  let migrated: boolean;
   try {
     // En una sola transacción: una base nueva que quedara a medias pasaría, al reabrirla, por la de una versión anterior.
-    transaction(db, () => db.exec([...pending, `PRAGMA user_version = ${MIGRATIONS.length}`].join(';\n')));
+    migrated = transaction(db, () => {
+      // Otro proceso pudo migrarla mientras este la respaldaba o esperaba para escribir.
+      if (schemaVersion(db) !== current) return false;
+      db.exec([...pending, `PRAGMA user_version = ${MIGRATIONS.length}`].join(';\n'));
+      return true;
+    });
   } catch (error) {
     db.close();
     if (!saved) throw error;
@@ -305,7 +311,9 @@ export function openDatabase(path: string, help: VersionHelp = REPO_HELP): Datab
       { cause: error },
     );
   }
-  return db;
+  if (migrated) return db;
+  db.close();
+  return openDatabase(path, help);
 }
 
 function backUp(db: DatabaseSync, dir: string, version: number): string {
