@@ -5,6 +5,7 @@ import { dirname, join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import type { Run } from '../src/shared/types.ts';
 import { buildEnv, runCommand } from '../src/server/command.ts';
+import type { RequestError } from '../src/server/errors.ts';
 import { Runs } from '../src/server/runs.ts';
 import { startServer } from '../src/server/server.ts';
 import { onEnd, openRooms, tempDir, until } from './helpers.ts';
@@ -368,6 +369,181 @@ test('cambiar el repo corta la corrida, retira el pedido y olvida los comandos a
   assert.deepEqual([rooms.find(room.id).editor, rooms.find(room.id).commands], [null, []]);
   assert.equal((await answer('approve')).status, 409);
   assert.equal((await start(SLOW)).status, 409);
+});
+
+const GONE = { message: 'Ese pedido ya no está vigente.', code: 'run_request_gone' };
+const REQUEST_STALE = { message: 'Los cambios ya no son los del pedido. Pedile al agente que lo haga de nuevo.', code: 'run_request_stale' };
+const SEEN_STALE = { message: 'Los cambios ya no son los que estabas viendo. Revisalos de nuevo.', code: 'changes_stale' };
+const NOT_ACCEPTED = { message: 'Todavía no aceptaste ese comando para este repo.', code: 'run_command_not_accepted' };
+const WAITING = { message: 'Primero respondé el pedido de corrida del agente.', code: 'run_request_waiting' };
+const CLOSING = { message: 'La app se está cerrando.', code: 'app_closing' };
+const BLIND = { message: 'Primero tiene que terminar la ronda a ciegas.', code: 'blind_round_running' };
+const busyIn = (room: string) => ({ message: `Ya hay una corrida en curso en la sala ${room}.`, code: 'run_busy', values: { room } });
+
+async function refusing(t: TestContext) {
+  const started = await setUp(t, { 'prueba.cjs': 'console.log("ok")' });
+  const { db, rooms, changes, moderator, runs, room, root, dir, agents, adapter, request, events, ended, pids } = started;
+  const TOLD = ['run_request', 'run_start', 'run_end', 'run_reject'];
+  const state = () => [db.prepare('SELECT * FROM repo_runs ORDER BY rowid').all(), rooms.find(room.id).commands, TOLD.map((type) => events(type).map(({ body }) => body))];
+  const unchanged = async <T>(attempt: () => T | Promise<T>): Promise<T> => {
+    const before = state();
+    const answer = await attempt();
+    assert.deepEqual(state(), before);
+    return answer;
+  };
+  const refused = async (attempt: () => unknown, problem: Json, status = 409) => {
+    const sent = () => Promise.resolve().then(attempt).catch(({ statusCode, problem: told }: RequestError) => ({ status: statusCode, body: told }));
+    assert.deepEqual(await unchanged(sent), { status, body: problem });
+  };
+
+  // Otra instancia sobre la misma base: cerrarla no corta lo que corre en la de la app.
+  const closing = new Runs({ db, rooms, changes, dir: join(realpathSync.native(dir), 'otras') });
+  await closing.close();
+
+  const other = rooms.create('Otra');
+  moderator.setRepo(other.id, root);
+  db.prepare(
+    `INSERT INTO repo_runs (id, room_id, repo, command, state, requested_by, repo_version, created_at)
+     VALUES (?, ?, ?, ?, 'passed', ?, 0, '')`,
+  ).run(crypto.randomUUID(), other.id, root, SLOW, agents.Ana);
+  let running: number[] = [];
+  const elsewhere = {
+    room: other.id,
+    start: async () => {
+      runs.startOwn(other.id, SLOW, changes.token(other.id));
+      running = await pids();
+    },
+    gone: () => until(() => !running.some(isAlive)),
+    stop: async () => {
+      runs.cut(other.id);
+      await until(() => rooms.find(other.id).run!.state === 'cut');
+      await elsewhere.gone();
+    },
+  };
+
+  // Uno de los dos falla: la ronda queda abierta sin ningún turno en curso.
+  const openBlindRound = async () => {
+    adapter.scripts.push(async (turn) => void (await turn.say('respuesta')), async () => ({ ok: false, error: 'sin conexión', exitCode: 1 }));
+    const turns = events('turn_end').length;
+    assert.equal((await request('POST', 'messages', { body: 'opinen', clientId: 'ronda', blind: true })).status, 201);
+    await ended(turns + 2);
+    await until(() => rooms.find(room.id).turn === null);
+    assert.deepEqual(Object.values(rooms.find(room.id).blind ?? {}).sort(), ['answered', 'failed']);
+  };
+  return { ...started, unchanged, refused, closing, elsewhere, openBlindRound };
+}
+
+test('cada rechazo al responder un pedido de corrida llega con su código, y gana el que se mira primero', async (t) => {
+  const { inTurn, run, request, token, refused, closing, elsewhere, openBlindRound, room, runs } = await refusing(t);
+  const approve = (id: string, seen = token()) => request('POST', `runs/${id}/approve`, { token: seen });
+  const reject = (id: string) => request('POST', `runs/${id}/reject`);
+
+  await refused(() => approve('ninguno'), GONE);
+  await refused(() => reject('ninguno'), GONE);
+
+  await inTurn(async (turn) => {
+    await ask(turn);
+    await turn.call('repo_create', { path: 'despues.ts', content: 'x', reason: 'r' });
+  });
+  const old = run().id;
+  await refused(() => approve(old), REQUEST_STALE);
+  await refused(() => approve(old, 'otro'), REQUEST_STALE);
+  assert.equal((await reject(old)).body.run.state, 'rejected');
+  await refused(() => approve(old), GONE);
+  await refused(() => reject(old), GONE);
+
+  await inTurn((turn) => ask(turn));
+  const fresh = run().id;
+  await refused(() => approve(old), GONE);
+  await refused(() => approve(fresh, 'otro'), SEEN_STALE);
+  await refused(() => closing.approve(room.id, fresh, 'otro'), SEEN_STALE);
+  await refused(() => closing.approve(room.id, fresh, token()), CLOSING);
+
+  await elsewhere.start();
+  await refused(() => approve(fresh), busyIn('Otra'));
+  await openBlindRound();
+  await refused(() => approve(fresh), BLIND);
+  await refused(() => approve(fresh, 'otro'), SEEN_STALE);
+  await refused(() => closing.approve(room.id, fresh, token()), CLOSING);
+  await elsewhere.stop();
+  await refused(() => approve(fresh), BLIND);
+
+  // La app que se cierra todavía tiene activa la corrida de la otra sala: gana el cierre. Rechazar no lanza nada, y no mira el cierre, la ronda ni esa corrida.
+  await elsewhere.start();
+  const closed = runs.close();
+  await refused(() => runs.approve(room.id, fresh, token()), CLOSING);
+  runs.reject(room.id, fresh);
+  assert.equal(run().state, 'rejected');
+  await closed;
+  await elsewhere.gone();
+});
+
+test('cada rechazo de Probar llega con su código, y gana el que se mira primero', async (t) => {
+  const { inTurn, run, start, answer, accepted, token, pids, finished, refused, closing, elsewhere, openBlindRound, room, runs } = await refusing(t);
+  const never = script('nunca.cjs');
+  // Antes del pedido: una corrida que entra después pasa a ser la última de la sala y lo tapa.
+  accepted(TEST, SLOW);
+
+  await refused(() => start(never, 'otro'), SEEN_STALE);
+  await refused(() => start(never), NOT_ACCEPTED);
+  await refused(() => closing.startOwn(room.id, never, token()), NOT_ACCEPTED);
+
+  await inTurn((turn) => ask(turn));
+  await refused(() => start(never), NOT_ACCEPTED);
+  await refused(() => start(), WAITING);
+  await refused(() => closing.startOwn(room.id, TEST, token()), WAITING);
+  await answer('reject');
+  await refused(() => closing.startOwn(room.id, TEST, token()), CLOSING);
+
+  assert.equal((await start(SLOW)).status, 200);
+  const own = await pids();
+  await refused(() => start(), busyIn('Pruebas'));
+  await answer('cut');
+  await finished();
+  assert.equal(run().state, 'cut');
+  await until(() => !own.some(isAlive));
+
+  await elsewhere.start();
+  await refused(() => start(), busyIn('Otra'));
+  await openBlindRound();
+  await refused(() => start(), BLIND);
+  await refused(() => closing.startOwn(room.id, TEST, token()), CLOSING);
+  await elsewhere.stop();
+  await refused(() => start(), BLIND);
+
+  // La app que se cierra todavía tiene activa la corrida de la otra sala: gana el cierre.
+  await elsewhere.start();
+  const closed = runs.close();
+  await refused(() => runs.startOwn(room.id, TEST, token()), CLOSING);
+  await closed;
+  await elsewhere.gone();
+});
+
+test('la salida se pide por sala y con el id de la corrida, y cortar no alcanza a otra corrida ni a la de otra sala', async (t) => {
+  const { request, start, accepted, finished, run, pids, unchanged, refused, elsewhere, rooms, runs } = await refusing(t);
+  const MISSING = { message: 'Esa corrida no existe.', code: 'run_missing' };
+  accepted(TEST, SLOW);
+  assert.equal((await start()).status, 200);
+  await finished();
+  const done = run().id;
+  assert.equal((await request('GET', `runs/${done}/output`)).body.output, 'ok');
+  await refused(() => request('GET', 'runs/ninguna/output'), MISSING, 404);
+
+  await elsewhere.start();
+  const theirs = rooms.find('Otra').run!.id;
+  await refused(() => request('GET', `runs/${theirs}/output`), MISSING, 404);
+  await elsewhere.stop();
+
+  assert.equal((await start(SLOW)).status, 200);
+  const own = await pids();
+  const mine = run().id;
+  for (const id of [done, theirs, 'ninguna']) assert.equal((await unchanged(() => request('POST', `runs/${id}/cut`))).status, 200, id);
+  await unchanged(() => runs.cut(elsewhere.room, mine));
+  await unchanged(() => runs.cut(elsewhere.room));
+  // Lo que la app interrumpe al cerrarse queda como perdido: si alguno de esos cortes le hubiera llegado, quedaría como cortado.
+  await runs.close();
+  assert.equal(run().state, 'lost');
+  await until(() => !own.some(isAlive));
 });
 
 test('una corrida no escribe fuera de la copia ni ejecuta lo que se borró', async (t) => {

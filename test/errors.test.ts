@@ -563,6 +563,26 @@ test('cada error de Salas se escribe en el idioma de la pantalla, también en el
     onScreen(refusal(409, 'commit_staged', { paths: everyPath }).problem),
     `Nothing was applied or committed: you already have staged changes in ${everyPath}. Commit them or unstage them first.`,
   );
+  const runs = ['run_request_gone', 'run_request_stale', 'run_command_not_accepted', 'run_request_waiting', 'run_missing', 'app_closing'] as const;
+  assert.deepEqual(runs.map((code) => refusal(409, code).problem.message), [
+    'Ese pedido ya no está vigente.',
+    'Los cambios ya no son los del pedido. Pedile al agente que lo haga de nuevo.',
+    'Todavía no aceptaste ese comando para este repo.',
+    'Primero respondé el pedido de corrida del agente.',
+    'Esa corrida no existe.',
+    'La app se está cerrando.',
+  ]);
+  assert.deepEqual(runs.map((code) => onScreen(refusal(409, code).problem)), [
+    'That request is no longer pending.',
+    'The changes are no longer the ones in the request. Ask the agent to make a new request.',
+    "You haven't accepted that command for this repo yet.",
+    "First, respond to the agent's request to run a command.",
+    "That run doesn't exist.",
+    'The app is closing.',
+  ]);
+  const busy = refusal(409, 'run_busy', { room: 'Plan' }).problem;
+  assert.equal(busy.message, 'Ya hay una corrida en curso en la sala Plan.');
+  assert.equal(onScreen(busy), 'A run is already in progress in the room Plan.');
   const conflicts = [
     'conflict_folder', 'conflict_exists', 'conflict_missing', 'conflict_link', 'conflict_changed', 'conflict_read_only', 'conflict_unreadable', 'conflict_no_repo',
   ] as const;

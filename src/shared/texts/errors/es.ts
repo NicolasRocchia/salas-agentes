@@ -188,6 +188,15 @@ export const errors = {
   // {paths} son los archivos, separados por comas.
   commit_staged: 'No se aplicó ni se commiteó nada: ya tenés cambios preparados (staged) en {paths}. Commitealos o sacalos del index primero.',
   commit_branch_changed: 'No se aplicó ni se commiteó nada: la rama cambió desde que revisaste. Revisá los cambios de nuevo.',
+  // Correr un comando en una copia del repo: lo pide el agente que edita, y la persona lo acepta o repite uno que ya aceptó.
+  run_request_gone: 'Ese pedido ya no está vigente.',
+  run_request_stale: 'Los cambios ya no son los del pedido. Pedile al agente que lo haga de nuevo.',
+  run_command_not_accepted: 'Todavía no aceptaste ese comando para este repo.',
+  run_request_waiting: 'Primero respondé el pedido de corrida del agente.',
+  // {room} es el nombre de la sala donde está corriendo.
+  run_busy: 'Ya hay una corrida en curso en la sala {room}.',
+  run_missing: 'Esa corrida no existe.',
+  app_closing: 'La app se está cerrando.',
   // Por qué un cambio pendiente no entra en la carpeta de la persona. Van en minúscula y sin punto: siguen a «Conflicto: » o al nombre del archivo.
   conflict_folder: 'la carpeta cambió o es un enlace',
   conflict_exists: 'ya existe en tu carpeta',

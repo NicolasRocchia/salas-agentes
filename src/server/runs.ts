@@ -9,7 +9,7 @@ import { awakeTimer } from './awake-timer.ts';
 import type { Changes, Entry } from './changes.ts';
 import { runCommand } from './command.ts';
 import { HUMAN_ID, SYSTEM_ID } from './db.ts';
-import { RequestError } from './errors.ts';
+import { refusal, RequestError } from './errors.ts';
 import { requireNotBlind, requireOpen, SELECT_RUN, type Rooms, type RepoAccess } from './rooms.ts';
 import { copyRepo } from './workspace.ts';
 
@@ -101,9 +101,7 @@ export class Runs {
   approve(roomId: string, runId: string, token: string): void {
     const room = this.#rooms.find(roomId);
     const run = this.#requirePending(room, runId);
-    if (run.repoVersion !== room.repoVersion) {
-      throw new RequestError(409, 'Los cambios ya no son los del pedido. Pedile al agente que lo haga de nuevo.');
-    }
+    if (run.repoVersion !== room.repoVersion) throw refusal(409, 'run_request_stale');
     this.#requireSeen(roomId, token);
     this.#launch(room, run.command, () => {
       this.#db
@@ -124,8 +122,8 @@ export class Runs {
   startOwn(roomId: string, command: string, token: string): void {
     const room = this.#rooms.find(roomId);
     this.#requireSeen(roomId, token);
-    if (!room.commands.includes(command)) throw new RequestError(409, 'Todavía no aceptaste ese comando para este repo.');
-    if (room.run?.state === 'pending') throw new RequestError(409, 'Primero respondé el pedido de corrida del agente.');
+    if (!room.commands.includes(command)) throw refusal(409, 'run_command_not_accepted');
+    if (room.run?.state === 'pending') throw refusal(409, 'run_request_waiting');
     this.#launch(room, command, () => this.#insert(room, command, 'running', HUMAN_ID, null));
   }
 
@@ -142,7 +140,7 @@ export class Runs {
 
   output(roomId: string, runId: string): string {
     const row = this.#db.prepare('SELECT output FROM repo_runs WHERE room_id = ? AND id = ?').get(roomId, runId);
-    if (!row) throw new RequestError(404, 'Esa corrida no existe.');
+    if (!row) throw refusal(404, 'run_missing');
     return row.output as string;
   }
 
@@ -154,13 +152,11 @@ export class Runs {
   }
 
   #requireSeen(roomId: string, token: string): void {
-    if (this.#changes.token(roomId) !== token) {
-      throw new RequestError(409, 'Los cambios ya no son los que estabas viendo. Revisalos de nuevo.');
-    }
+    if (this.#changes.token(roomId) !== token) throw refusal(409, 'changes_stale');
   }
 
   #requirePending({ run }: Room, runId: string) {
-    if (run?.id !== runId || run.state !== 'pending') throw new RequestError(409, 'Ese pedido ya no está vigente.');
+    if (run?.id !== runId || run.state !== 'pending') throw refusal(409, 'run_request_gone');
     return run;
   }
 
@@ -177,9 +173,9 @@ export class Runs {
   }
 
   #launch(room: Room, command: string, save: () => string): void {
-    if (this.#closing) throw new RequestError(409, 'La app se está cerrando.');
+    if (this.#closing) throw refusal(409, 'app_closing');
     this.#rooms.requireNoBlindRound(room.id);
-    if (this.#active) throw new RequestError(409, `Ya hay una corrida en curso en la sala ${this.#active.roomName}.`);
+    if (this.#active) throw refusal(409, 'run_busy', { room: this.#active.roomName });
     const active: Active = {
       id: '',
       roomId: room.id,
