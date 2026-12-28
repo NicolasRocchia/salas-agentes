@@ -57,6 +57,23 @@ export const typeInto = (field: HTMLInputElement | HTMLTextAreaElement, text: st
     field.dispatchEvent(new window.Event('input', { bubbles: true }));
   });
 
+const ORDER = ['id', 'type', 'role', 'tabindex', 'title', 'aria-label', 'aria-labelledby', 'aria-describedby', 'aria-live', 'open', 'data-initial-focus'];
+
+// Los nodos de texto seguidos cuentan como uno: en cuántos se parte una frase no se ve ni se lee.
+export function outline(node: Element): string[] {
+  const names = node.getAttributeNames().filter((name) => name !== 'class');
+  const marks = [...ORDER.filter((name) => names.includes(name)), ...names.filter((name) => !ORDER.includes(name))].map((name) => `[${name}="${node.getAttribute(name)}"]`);
+  const head = [node.tagName.toLowerCase(), ...node.className.split(' ').filter(Boolean).map((name) => `.${name}`), ...marks].join('');
+  const below: (string | Element)[] = [];
+  for (const child of node.childNodes) {
+    if (child.nodeType === window.Node.ELEMENT_NODE) below.push(child as unknown as Element);
+    else if (typeof below.at(-1) === 'string') below[below.length - 1] += child.textContent!;
+    else below.push(child.textContent!);
+  }
+  if (below.length === 1 && typeof below[0] === 'string') return [`${head} "${below[0]}"`];
+  return [head, ...below.flatMap((part) => (typeof part === 'string' ? [`"${part}"`] : outline(part))).map((line) => `  ${line}`)];
+}
+
 const SPOKEN = ['aria-label', 'aria-description', 'title', 'alt', 'placeholder'];
 
 export function readable(root: Element): string[] {

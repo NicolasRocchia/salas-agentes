@@ -6,7 +6,7 @@ import type { AdapterId } from '../../src/shared/adapters.ts';
 import type { ProgramConnection } from '../../src/shared/connections.ts';
 import { MCP_SERVER_NAME } from '../../src/shared/network.ts';
 import type { Room } from '../../src/shared/types.ts';
-import { following, mount, settled, web } from './mount.ts';
+import { following, mount, outline, settled, web } from './mount.ts';
 
 const { ProgramConnections } = await web<typeof import('../../src/web/ProgramConnections.tsx')>('ProgramConnections.tsx');
 const { ExistingChat } = await web<typeof import('../../src/web/ConnectChat.tsx')>('ConnectChat.tsx');
@@ -229,23 +229,6 @@ async function said<T>(speak: Speak, read: () => T, expected: (said: Said) => T)
   assert.deepEqual(read(), expected(en));
   await speak('es');
   assert.deepEqual(read(), expected(es));
-}
-
-const ORDER = ['id', 'type', 'role', 'tabindex', 'title', 'aria-label', 'aria-labelledby', 'aria-describedby', 'aria-live', 'open', 'data-initial-focus'];
-
-// Los nodos de texto seguidos cuentan como uno: en cuántos se parte una frase no se ve ni se lee.
-function outline(node: Element): Lines {
-  const names = node.getAttributeNames().filter((name) => name !== 'class');
-  const marks = [...ORDER.filter((name) => names.includes(name)), ...names.filter((name) => !ORDER.includes(name))].map((name) => `[${name}="${node.getAttribute(name)}"]`);
-  const head = [node.tagName.toLowerCase(), ...node.className.split(' ').filter(Boolean).map((name) => `.${name}`), ...marks].join('');
-  const below: (string | Element)[] = [];
-  for (const child of node.childNodes) {
-    if (child.nodeType === window.Node.ELEMENT_NODE) below.push(child as unknown as Element);
-    else if (typeof below.at(-1) === 'string') below[below.length - 1] += child.textContent!;
-    else below.push(child.textContent!);
-  }
-  if (below.length === 1 && typeof below[0] === 'string') return [`${head} "${below[0]}"`];
-  return [head, ...below.flatMap((part) => (typeof part === 'string' ? [`"${part}"`] : outline(part))).map((line) => `  ${line}`)];
 }
 
 const within = (head: string, ...below: (string | Lines)[]): Lines => [head, ...below.flat().map((line) => `  ${line}`)];
