@@ -251,6 +251,46 @@ export const es = {
     // {summary} junta con «. » lo que te espera: run, ask o asks, raise o raises y filesWaiting.
     announce: 'Te toca a vos: {summary}',
   },
+  // La pestaña «Te toca»: lo que espera una respuesta de la persona. {name} es el agente que lo pidió o lo propuso.
+  pendingTab: {
+    askOf: 'Pedido de {name}',
+    // Va en negrita. Después va el pedido, tal como lo escribió el agente.
+    asksYou: '{name} te pide:',
+    answer: 'Responder',
+    answerTo: 'Responder a {name}',
+    see: 'Ver',
+    seeMessageOf: 'Ver el mensaje de {name}',
+    // Cierra el pedido: ya está atendido.
+    done: 'Listo',
+    doneOf: 'Listo, el pedido de {name}',
+    doneAll: 'Listo todo',
+    raiseOf: 'Propuesta de {name} para la mesa',
+    // Va en negrita. Debajo va el texto que propone.
+    proposes: '{name} propone mandar a la mesa:',
+    files: 'Archivos para aplicar',
+    review: 'Revisar',
+    empty: 'Nada por ahora. Acá aparecen los comandos para aprobar, los pedidos y las propuestas de los agentes, y los archivos para aplicar.',
+    // Un clic sobre un botón que acaba de aparecer o de correrse no cuenta: pudo ir a otro.
+    ignored: 'No se tomó el clic: la lista recién se abrió o cambió. Fijate y volvé a tocar.',
+  },
+  // El pedido de un agente para correr un comando en una copia del repo. {name} es el agente.
+  runRequest: {
+    title: '{name} pide permiso para correr este comando',
+    // {reason} es lo que escribió el agente.
+    reason: 'Motivo: {reason}',
+    stale: 'Los cambios se modificaron después del pedido. Rechazalo y pedile que lo haga de nuevo.',
+    copyOnly: 'Corre en una copia de tu carpeta como está ahora. No hay cambios pendientes.',
+    // Debajo va la lista de archivos.
+    copyWith: 'Corre en una copia de tu carpeta como está ahora, más estos cambios:',
+    // Abre la lista entera, cuando son más de ocho.
+    seeAll: { other: 'Ver los {count} archivos' },
+    user: 'Usa tu usuario de Windows: puede acceder a tus archivos y a internet.',
+    run: 'Correr',
+    reject: 'Rechazar',
+    seeChanges: 'Ver cambios',
+    // Sigue al nombre de un archivo, después de un punto medio. Va en minúscula y sin punto final.
+    sensitive: 'puede cambiar lo que se ejecuta: revisalo bien',
+  },
   frame: {
     // Cada hueco es un atajo de teclado, como Ctrl+B.
     showRooms: 'Mostrar las salas. {toggle} las muestra o las oculta. {goTo} busca una. {next} abre la próxima que te espera.',

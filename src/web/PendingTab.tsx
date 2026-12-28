@@ -7,6 +7,7 @@ import { RunRequest } from './RunRequest.tsx';
 import { useAction } from './useAction.ts';
 import { useToday } from './useNow.ts';
 import { useSettling } from './useSettledClicks.ts';
+import { useTexts } from './useTexts.ts';
 import { RaiseActions } from './RaiseActions.tsx';
 import { describeFiles, pendingKeys, yourTurnOf } from './yourTurn.ts';
 
@@ -27,6 +28,7 @@ function sectionWithFocus(list: HTMLElement | null): number | null {
 }
 
 export function PendingTab({ room, reviewing, onAnswer, onShowMessage, onReview }: PendingTabProps) {
+  const { pendingTab: t } = useTexts();
   const { busy, problem, run: act } = useAction();
   const today = useToday();
   const listRef = useRef<HTMLDivElement>(null);
@@ -74,22 +76,22 @@ export function PendingTab({ room, reviewing, onAnswer, onShowMessage, onReview 
       <div className="pending" ref={listRef} onClickCapture={guardCommits}>
         {run && <RunRequest key={run.id} room={room} run={run} onReview={() => onReview(run.id)} />}
         {asks.map(({ seq, name, text, at }) => (
-          <section key={seq} aria-label={`Pedido de ${name}`} tabIndex={-1}>
+          <section key={seq} aria-label={t.askOf({ name })} tabIndex={-1}>
             <p>
-              <strong>{name} te pide:</strong> <bdi>{text}</bdi>{' '}
+              <strong>{t.asksYou({ name })}</strong> <bdi>{text}</bdi>{' '}
               <time className="muted" dateTime={at}>{describeMoment(Date.parse(at), today)}</time>
             </p>
             <div className="pending-actions">
-              <button className="secondary" aria-label={`Responder a ${name}`} onClick={() => onAnswer(name)}>Responder</button>
-              <button className="plain" aria-label={`Ver el mensaje de ${name}`} onClick={() => onShowMessage(seq)}>Ver</button>
-              <button className="plain" aria-label={`Listo, el pedido de ${name}`} aria-disabled={busy} data-commits onClick={() => done([seq])}>Listo</button>
+              <button className="secondary" aria-label={t.answerTo({ name })} onClick={() => onAnswer(name)}>{t.answer}</button>
+              <button className="plain" aria-label={t.seeMessageOf({ name })} onClick={() => onShowMessage(seq)}>{t.see}</button>
+              <button className="plain" aria-label={t.doneOf({ name })} aria-disabled={busy} data-commits onClick={() => done([seq])}>{t.done}</button>
             </div>
           </section>
         ))}
         {raises.map(({ seq, name, text, at }) => (
-          <section key={`mesa-${seq}`} aria-label={`Propuesta de ${name} para la mesa`} tabIndex={-1}>
+          <section key={`mesa-${seq}`} aria-label={t.raiseOf({ name })} tabIndex={-1}>
             <p>
-              <strong>{name} propone mandar a la mesa:</strong>{' '}
+              <strong>{t.proposes({ name })}</strong>{' '}
               <time className="muted" dateTime={at}>{describeMoment(Date.parse(at), today)}</time>
             </p>
             <blockquote className="raise-text"><bdi>{text}</bdi></blockquote>
@@ -98,25 +100,21 @@ export function PendingTab({ room, reviewing, onAnswer, onShowMessage, onReview 
         ))}
         {asks.length > 1 && (
           <div className="pending-all">
-            <button className="plain" aria-disabled={busy} data-commits onClick={() => done(asks.map(({ seq }) => seq))}>Listo todo</button>
+            <button className="plain" aria-disabled={busy} data-commits onClick={() => done(asks.map(({ seq }) => seq))}>{t.doneAll}</button>
           </div>
         )}
         {files > 0 && (
-          <section className="pending-files" aria-label="Archivos para aplicar" tabIndex={-1}>
+          <section className="pending-files" aria-label={t.files} tabIndex={-1}>
             <span>{describeFiles(files)}</span>
-            <button className="secondary" onClick={() => onReview(null)}>Revisar</button>
+            <button className="secondary" onClick={() => onReview(null)}>{t.review}</button>
           </section>
         )}
         {problem && <p className="error" role="alert">{problem}</p>}
-        {shown === '' && (
-          <p className="muted">
-            Nada por ahora. Acá aparecen los comandos para aprobar, los pedidos y las propuestas de los agentes, y los archivos para aplicar.
-          </p>
-        )}
+        {shown === '' && <p className="muted">{t.empty}</p>}
       </div>
       {/* Afuera de la lista: adentro correría los botones y contaría como otro cambio. */}
       <p className="pending-ignored" role="status" ref={noticeRef}>
-        {ignored && 'No se tomó el clic: la lista recién se abrió o cambió. Fijate y volvé a tocar.'}
+        {ignored && t.ignored}
       </p>
     </>
   );

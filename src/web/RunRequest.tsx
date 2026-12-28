@@ -3,6 +3,7 @@ import { answerRun, approveRun } from './api.ts';
 import { Command } from './Command.tsx';
 import { useAction } from './useAction.ts';
 import { useChanges } from './useChanges.ts';
+import { useTexts } from './useTexts.ts';
 
 const MAX_LISTED = 8;
 
@@ -13,6 +14,7 @@ interface RunRequestProps {
 }
 
 export function RunRequest({ room, run, onReview }: RunRequestProps) {
+  const { runRequest: t, review } = useTexts();
   const { busy, problem, run: act } = useAction();
   const { view, failed } = useChanges(room);
   const files = view?.files ?? [];
@@ -25,25 +27,23 @@ export function RunRequest({ room, run, onReview }: RunRequestProps) {
 
   return (
     <section aria-labelledby="run-title" tabIndex={-1}>
-      <h2 id="run-title">{run.requesterName} pide permiso para correr este comando</h2>
+      <h2 id="run-title">{t.title({ name: run.requesterName })}</h2>
       <div className="run-requested"><Command text={run.command} /></div>
-      <p>Motivo: {run.reason}</p>
+      <p>{t.reason({ reason: run.reason ?? '' })}</p>
       {stale ? (
-        <p className="error">Los cambios se modificaron después del pedido. Rechazalo y pedile que lo haga de nuevo.</p>
+        <p className="error">{t.stale}</p>
       ) : (
         <>
-          <p className="muted">
-            Corre en una copia de tu carpeta como está ahora{view && files.length === 0 ? '. No hay cambios pendientes.' : ', más estos cambios:'}
-          </p>
+          <p className="muted">{view && files.length === 0 ? t.copyOnly : t.copyWith}</p>
           {listed.length > 0 && <RunFiles files={listed} />}
           {listed.length < files.length && (
             <details>
-              <summary>Ver los {files.length} archivos</summary>
+              <summary>{t.seeAll({ count: files.length })}</summary>
               <RunFiles files={files} />
             </details>
           )}
-          {failed && <p className="error" role="alert">No se pudieron leer los cambios.</p>}
-          <p className="muted">Usa tu usuario de Windows: puede acceder a tus archivos y a internet.</p>
+          {failed && <p className="error" role="alert">{review.unreadable}</p>}
+          <p className="muted">{t.user}</p>
         </>
       )}
       {problem && <p className="error" role="alert">{problem}</p>}
@@ -55,24 +55,25 @@ export function RunRequest({ room, run, onReview }: RunRequestProps) {
           data-commits
           onClick={() => answer(() => approveRun(room.id, run.id, view!.token))}
         >
-          Correr
+          {t.run}
         </button>
         <button className="secondary" aria-disabled={busy} data-commits onClick={() => answer(() => answerRun(room.id, run.id, 'reject'))}>
-          Rechazar
+          {t.reject}
         </button>
-        {files.length > 0 && <button className="plain" onClick={onReview}>Ver cambios</button>}
+        {files.length > 0 && <button className="plain" onClick={onReview}>{t.seeChanges}</button>}
       </div>
     </section>
   );
 }
 
 function RunFiles({ files }: { files: PendingChange[] }) {
+  const { runRequest: t } = useTexts();
   return (
     <ul className="run-files">
       {files.map(({ path, sensitive }) => (
         <li key={path}>
           <span className="mono">{path}</span>
-          {sensitive && <span className="sensitive"> · puede cambiar lo que se ejecuta: revisalo bien</span>}
+          {sensitive && <span className="sensitive">{` · ${t.sensitive}`}</span>}
         </li>
       ))}
     </ul>
