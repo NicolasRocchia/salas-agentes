@@ -61,7 +61,9 @@ const toLookAt = (files: PendingChange[]): PendingChange[] =>
 const sameContent = (one: PendingChange, other: PendingChange) =>
   one.path === other.path && one.kind === other.kind && one.before === other.before && one.after === other.after;
 
-const sameFolder = (one: PendingChange, other: PendingChange) => one.conflict === other.conflict && one.committed === other.committed;
+// Cada lectura trae su propio objeto: dos conflictos son el mismo si dicen lo mismo.
+const sameFolder = (one: PendingChange, other: PendingChange) =>
+  one.conflict?.message === other.conflict?.message && one.committed === other.committed;
 
 export function newsBetween(seen: PendingChanges, now: PendingChanges): News {
   const known = new Map(seen.files.map((file) => [file.path, file]));

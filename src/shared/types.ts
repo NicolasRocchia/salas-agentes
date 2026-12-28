@@ -307,7 +307,7 @@ export interface PendingChange {
   authors: string[];
   reason: string;
   sensitive: boolean;
-  conflict: string | null;
+  conflict: Problem | null;
   // Lo que hay en HEAD, si el archivo ya tenía cambios sin commitear: el commit se lleva también esos.
   committed: string | null;
 }

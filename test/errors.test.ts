@@ -427,6 +427,36 @@ test('cada error de Salas se escribe en el idioma de la pantalla, también en el
     onScreen(refusal(409, 'backups_not_deleted', { names: backup }).problem),
     `Couldn't delete ${backup}. If another program has it open, close it and try again.`,
   );
+  assert.equal(
+    onScreen(refusal(409, 'changes_turn_running').problem),
+    'Changes can only be applied or discarded when no turn is in progress. Wait for the current turn to finish, or skip it.',
+  );
+  assert.equal(onScreen(refusal(409, 'changes_none').problem), 'There are no pending changes.');
+  assert.equal(onScreen(refusal(409, 'changes_stale').problem), 'The changes are no longer the ones you were looking at. Check them again.');
+  assert.equal(onScreen(refusal(404, 'change_not_pending').problem), 'That file has no pending changes.');
+  const conflicts = [
+    'conflict_folder', 'conflict_exists', 'conflict_missing', 'conflict_link', 'conflict_changed', 'conflict_read_only', 'conflict_unreadable', 'conflict_no_repo',
+  ] as const;
+  assert.deepEqual(conflicts.map((code) => refusal(409, code).problem.message), [
+    'la carpeta cambió o es un enlace',
+    'ya existe en tu carpeta',
+    'ya no está en tu carpeta',
+    'es un enlace',
+    'cambió en tu carpeta',
+    'es de solo lectura',
+    'no se pudo leer',
+    'la sala no tiene un repo',
+  ]);
+  assert.deepEqual(conflicts.map((code) => onScreen(refusal(409, code).problem)), [
+    'the folder changed or is a link',
+    'it already exists in your folder',
+    'it is no longer in your folder',
+    'it is a link',
+    'it changed in your folder',
+    'it is read-only',
+    "it couldn't be read",
+    'the room has no repo',
+  ]);
   setLanguage('prueba');
   assert.match(describeProblem(texts().errors, internal), /^⟦E.*⟧$/);
   assert.match(describeProblem(texts().errors, missing), /^⟦N[^]*\n- Plan \(un-id\)·*⟧$/);

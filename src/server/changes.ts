@@ -4,7 +4,7 @@ import { calledByApplying } from '../shared/recipients.ts';
 import { MAX_COMMIT_CHARS, type ChangeKind, type PendingChange, type PendingChanges, type Room } from '../shared/types.ts';
 import { isUnambiguous } from '../shared/unambiguous.ts';
 import { HUMAN_ID, SYSTEM_ID } from './db.ts';
-import { RequestError } from './errors.ts';
+import { refusal, RequestError } from './errors.ts';
 import { commitFiles, commitOutcome, headOf, requireCommittable, uncommitted, type CommitResult } from './git.ts';
 import { cleanUp, hash, inspect, missingFolders, publish, rollBack, type Publication, type Step } from './publish.ts';
 import { requireNotBlind, requireOpen, type Rooms, type RepoAccess } from './rooms.ts';
@@ -17,8 +17,6 @@ const MAX_SUMMARY = 50;
 // Otras herramientas ejecutan u obedecen estos archivos sin que nadie los abra.
 const SENSITIVE =
   /(^|\/)(package\.json|\.gitattributes|\.gitmodules|\.mcp\.json|claude(\.local)?\.md|agents(\.override)?\.md|\.github|\.claude|\.codex|\.cursor|\.vscode|\.husky)(\/|$)|\.(bat|cmd|ps1|sh)$/i;
-
-const CLOSED = 'Se aplican o descartan sin ningún turno en curso: esperá a que termine, o cortalo.';
 
 export interface Entry {
   path: string;
@@ -79,6 +77,11 @@ const toStep = ({ path, base, content }: Entry): Step => ({
   after: content && hash(content),
 });
 
+function conflictIn(root: string, step: Step): RequestError | null {
+  const found = inspect(root, step);
+  return found && refusal(409, found);
+}
+
 export class Changes {
   readonly #db: DatabaseSync;
   readonly #rooms: Rooms;
@@ -127,7 +130,7 @@ export class Changes {
         authors: row.authors.map((id) => names.get(id) ?? id),
         reason: row.reason,
         sensitive: SENSITIVE.test(row.path),
-        conflict: repo ? inspect(repo, toStep(row)) : 'la sala no tiene un repo',
+        conflict: (repo ? conflictIn(repo, toStep(row)) : refusal(409, 'conflict_no_repo'))?.problem ?? null,
         committed: carried.has(row.path) ? toText(carried.get(row.path)!) : null,
       })),
     };
@@ -252,8 +255,8 @@ export class Changes {
     const root = this.#rooms.find(roomId).repo!;
     const steps = rows.map(toStep);
     const conflicts = steps.flatMap((step) => {
-      const problem = inspect(root, step);
-      return problem ? [`${step.path}: ${problem}`] : [];
+      const conflict = conflictIn(root, step);
+      return conflict ? [`${step.path}: ${conflict.message}`] : [];
     });
     if (conflicts.length > 0) {
       throw new RequestError(409, `No se aplicó nada. Hay archivos con conflictos: ${conflicts.join('; ')}.`);
@@ -300,7 +303,7 @@ export class Changes {
   discard(roomId: string, token: string, path?: string): void {
     const rows = this.#requireSeen(roomId, token);
     const chosen = path === undefined ? rows : rows.filter((row) => row.path === path);
-    if (chosen.length === 0) throw new RequestError(404, 'Ese archivo no tiene cambios pendientes.');
+    if (chosen.length === 0) throw refusal(404, 'change_not_pending');
     this.#rooms.change(roomId, () => {
       for (const row of chosen) this.#remove(roomId, row.path);
       this.#touch(roomId);
@@ -420,10 +423,10 @@ export class Changes {
   }
 
   #requireSeen(roomId: string, token: string): Row[] {
-    if (this.#rooms.find(roomId).turn) throw new RequestError(409, CLOSED);
+    if (this.#rooms.find(roomId).turn) throw refusal(409, 'changes_turn_running');
     const rows = this.#rows(roomId);
-    if (rows.length === 0) throw new RequestError(409, 'No hay cambios pendientes.');
-    if (tokenOf(rows) !== token) throw new RequestError(409, 'Los cambios ya no son los que estabas viendo. Revisalos de nuevo.');
+    if (rows.length === 0) throw refusal(409, 'changes_none');
+    if (tokenOf(rows) !== token) throw refusal(409, 'changes_stale');
     return rows;
   }
 

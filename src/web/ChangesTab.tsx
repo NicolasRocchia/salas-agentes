@@ -1,12 +1,15 @@
 import { displayFormats } from '../shared/formats.ts';
 import type { ChangeKind, Room } from '../shared/types.ts';
 import { LastRun } from './LastRun.tsx';
+import { describeProblem } from './problems.ts';
 import { countFiles } from './review.ts';
 import { useChanges } from './useChanges.ts';
+import { useTexts } from './useTexts.ts';
 
 const KINDS: Record<ChangeKind, string> = { created: 'Nuevo', modified: 'Modificado', deleted: 'Borrado' };
 
 export function ChangesTab({ room, onReview }: { room: Room; onReview: () => void }) {
+  const texts = useTexts();
   const { view, failed } = useChanges(room);
   const editor = room.participants.find(({ id }) => id === room.editor)?.name;
 
@@ -33,7 +36,7 @@ export function ChangesTab({ room, onReview }: { room: Room; onReview: () => voi
               <li key={file.path} className="change">
                 <span className="mono">{file.path}</span>
                 <span className="muted">{KINDS[file.kind]} · {displayFormats().list(file.authors)}</span>
-                {file.conflict && <span className="error">Conflicto: {file.conflict}</span>}
+                {file.conflict && <span className="error">Conflicto: {describeProblem(texts.errors, file.conflict)}</span>}
                 {file.sensitive && <span className="sensitive">Otras herramientas lo ejecutan u obedecen: revisalo bien</span>}
               </li>
             ))}

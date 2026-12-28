@@ -14,7 +14,9 @@ const view = (files: PendingChange[], token = files.map(({ path, after }) => pat
 const many = (total: number) => Array.from({ length: total }, (_, index) => file(`src/${index}.ts`));
 const sensitive = file('package.json', { sensitive: true });
 const deleted = file('viejo.ts', { kind: 'deleted' });
-const conflict = file('choque.ts', { conflict: 'lo cambiaste vos' });
+const changed = () => ({ message: 'cambió en tu carpeta', code: 'conflict_changed' });
+const readOnly = () => ({ message: 'es de solo lectura', code: 'conflict_read_only' });
+const conflict = file('choque.ts', { conflict: changed() });
 const mine = file('mio.ts', { committed: 'antes' });
 const groups = (reviewed: ReturnType<typeof startReview>) => groupFiles(reviewed).map(({ title, files }) => [title, files.map(({ path }) => path)]);
 const room = (turn: string | null = null) =>
@@ -41,9 +43,9 @@ test('con pocos archivos se abren todos; con muchos, los primeros que hay que mi
 
 test('cada archivo dice por qué mirarlo, de lo más grave a lo menos', () => {
   assert.deepEqual(whyLook(file('a.ts')), []);
-  assert.deepEqual(whyLook(file('.github/x.yml', { sensitive: true, conflict: 'x', kind: 'deleted', committed: '' })), [
-    'Conflicto', 'Borra el archivo', 'Lo usan otras herramientas', 'Ya tenía cambios tuyos',
-  ]);
+  const every = file('.github/x.yml', { sensitive: true, conflict: changed(), kind: 'deleted', committed: '' });
+  assert.deepEqual(whyLook(every), ['Conflicto', 'Borra el archivo', 'Lo usan otras herramientas', 'Ya tenía cambios tuyos']);
+  assert.deepEqual(whyLook({ ...every, conflict: null, sensitive: false }), ['Borra el archivo', 'Ya tenía cambios tuyos']);
 });
 
 test('al ver los nuevos, lo que cambió va arriba y se conserva lo abierto', () => {
@@ -65,7 +67,10 @@ test('de muchas novedades abre solo las primeras', () => {
 
 test('de los que ya no están nombra tres y dice cuántos faltan', () => {
   assert.equal(describeRemoved(['a.ts']), 'Ya no está: a.ts.');
+  assert.equal(describeRemoved(['a.ts', 'b.ts']), 'Ya no están: a.ts y b.ts.');
+  assert.equal(describeRemoved(['a.ts', 'index.ts']), 'Ya no están: a.ts e index.ts.');
   assert.equal(describeRemoved(['a.ts', 'b.ts', 'c.ts']), 'Ya no están: a.ts, b.ts y c.ts.');
+  assert.equal(describeRemoved(['a.ts', 'b.ts', 'c.ts', 'd.ts']), 'Ya no están: a.ts, b.ts, c.ts y 1 más.');
   assert.equal(describeRemoved(['a.ts', 'b.ts', 'c.ts', 'd.ts', 'e.ts']), 'Ya no están: a.ts, b.ts, c.ts y 2 más.');
 });
 
@@ -93,7 +98,7 @@ test('al descartar un archivo, lo demás que haya cambiado sigue sin verse', () 
   const stopAfter = (now: PendingChanges) => whatStops(room(), afterDiscarding(seen, 'src/0.ts', now).view, now);
   const news = (changed: string[]) => ({ kind: 'news', news: { changed, added: [], removed: [] } });
   assert.deepEqual(stopAfter(view(rest, 'nuevo', 'h2')), news([]), 'se movió la rama');
-  assert.deepEqual(stopAfter(view([{ ...rest[0]!, conflict: 'lo cambiaste vos' }, ...rest.slice(1)])), news(['src/1.ts']));
+  assert.deepEqual(stopAfter(view([{ ...rest[0]!, conflict: changed() }, ...rest.slice(1)])), news(['src/1.ts']));
   assert.deepEqual(stopAfter(view([{ ...rest[0]!, after: 'c' }, ...rest.slice(1)])), news(['src/1.ts']));
 });
 
@@ -118,6 +123,29 @@ test('lo que frena aplicar se dice de a uno, en orden', () => {
   assert.deepEqual(whatStops(room(), lot, { ...lot, head: 'h2' }), { kind: 'news', news: { changed: [], added: [], removed: [] } });
 });
 
+test('un conflicto que se vuelve a leer igual no cuenta como novedad; uno que cambia, sí', () => {
+  const lot = view([file('a.ts'), conflict, file('z.ts')]);
+  const again = (over: PendingChange['conflict']) => view([file('a.ts'), { ...conflict, conflict: over }, file('z.ts')], lot.token);
+  const stopped = { kind: 'conflict', paths: ['choque.ts'] };
+  const news = { kind: 'news', news: { changed: ['choque.ts'], added: [], removed: [] } };
+
+  const seen = toggleFile(startReview(lot), 'a.ts');
+  assert.equal(updateReview(seen, again(changed())), seen, 'la misma lectura en otro objeto no toca lo abierto ni las novedades');
+  const fixed = again(readOnly());
+  assert.deepEqual(updateReview(seen, fixed), { view: fixed, open: ['choque.ts', 'z.ts'], news: news.news }, 'con el mismo token, el conflicto que cambió llega a la revisión');
+  assert.deepEqual(whatStops(room(), lot, again(changed())), stopped);
+  assert.deepEqual(whatStops(room(), lot, again(readOnly())), news, 'cambió el motivo');
+  assert.deepEqual(whatStops(room(), lot, again(null)), news, 'se resolvió');
+  assert.deepEqual(whatStops(room(), again(null), lot), news, 'apareció');
+  assert.deepEqual(whatStops(room(), lot, again({ message: 'cambió en tu carpeta' })), stopped, 'sin código vale lo que dice');
+  assert.deepEqual(whatStops(room(), lot, again({ message: 'otra cosa', code: 'conflict_changed' })), news);
+
+  const rest = (over: PendingChange['conflict']) => view([file('a.ts'), { ...conflict, conflict: over }]);
+  const after = (now: PendingChanges) => whatStops(room(), afterDiscarding(startReview(lot), 'z.ts', now).view, now);
+  assert.deepEqual(after(rest(changed())), stopped, 'después de descartar otro archivo sigue siendo el mismo conflicto');
+  assert.deepEqual(after(rest(readOnly())), news);
+});
+
 test('dice qué le hace a la carpeta', () => {
   assert.equal(describeEffect([file('a.ts')]), 'Escribe 1 archivo en tu carpeta');
   assert.equal(describeEffect([...many(2), deleted]), 'Escribe 2 archivos y borra 1 en tu carpeta');
@@ -126,7 +154,9 @@ test('dice qué le hace a la carpeta', () => {
 
 test('cada archivo dice quién lo cambió, por qué y cuánto', () => {
   assert.equal(describeChange(file('a.ts', { authors: ['Ana', 'Beto'] })), 'Modificado por Ana y Beto. Lo corrige');
+  assert.equal(describeChange(file('a.ts', { authors: ['Ana', 'Inés'] })), 'Modificado por Ana e Inés. Lo corrige');
   assert.equal(describeChange(file('a.ts', { kind: 'created' })), 'Nuevo, de Codi. Lo corrige');
+  assert.equal(describeChange(file('a.ts', { kind: 'deleted', authors: ['Ana', 'Beto', 'Caro'] })), 'Borrado por Ana, Beto y Caro. Lo corrige');
   assert.deepEqual(countLines(diffLines('a\nb\nc\n', 'a\nx\ny\nc\n')), { added: 2, removed: 1 });
   assert.deepEqual(splitPath('src/web/App.tsx'), { folder: 'src/web/', name: 'App.tsx' });
   assert.deepEqual(splitPath('README.md'), { folder: '', name: 'README.md' });

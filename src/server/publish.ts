@@ -91,19 +91,28 @@ export function resolveFolder(root: string, folder: string): { existing: string;
   return null;
 }
 
-export function inspect(root: string, { path, before }: Pick<Step, 'path' | 'before'>): string | null {
+export type Conflict =
+  | 'conflict_folder'
+  | 'conflict_exists'
+  | 'conflict_missing'
+  | 'conflict_link'
+  | 'conflict_changed'
+  | 'conflict_read_only'
+  | 'conflict_unreadable';
+
+export function inspect(root: string, { path, before }: Pick<Step, 'path' | 'before'>): Conflict | null {
   try {
     const folder = resolveFolder(root, dirname(path));
-    if (!folder) return 'la carpeta cambió o es un enlace';
+    if (!folder) return 'conflict_folder';
     const target = join(root, path);
     const stats = lstatSync(target, { throwIfNoEntry: false });
-    if (before === null) return stats ? 'ya existe en tu carpeta' : null;
-    if (!stats) return 'ya no está en tu carpeta';
-    if (!stats.isFile() || stats.nlink !== 1) return 'es un enlace';
-    if (hashOf(target) !== before) return 'cambió en tu carpeta';
-    return (stats.mode & 0o200) === 0 ? 'es de solo lectura' : null;
+    if (before === null) return stats ? 'conflict_exists' : null;
+    if (!stats) return 'conflict_missing';
+    if (!stats.isFile() || stats.nlink !== 1) return 'conflict_link';
+    if (hashOf(target) !== before) return 'conflict_changed';
+    return (stats.mode & 0o200) === 0 ? 'conflict_read_only' : null;
   } catch {
-    return 'no se pudo leer';
+    return 'conflict_unreadable';
   }
 }
 

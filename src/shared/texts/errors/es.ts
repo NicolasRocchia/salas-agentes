@@ -155,6 +155,20 @@ export const errors = {
   backup_missing: 'No existe el respaldo {name}.',
   backup_changed: 'El respaldo {name} cambió desde que lo viste. No se borró nada: revisalo de nuevo.',
   backups_not_deleted: 'No se pudo borrar {names}. Si otro programa lo tiene abierto, cerralo y probá de nuevo.',
+  // Los cambios que un agente dejó pendientes en su copia del repo, cuando la persona los aplica, los commitea o los descarta.
+  changes_turn_running: 'Se aplican o descartan sin ningún turno en curso: esperá a que termine, o cortalo.',
+  changes_none: 'No hay cambios pendientes.',
+  changes_stale: 'Los cambios ya no son los que estabas viendo. Revisalos de nuevo.',
+  change_not_pending: 'Ese archivo no tiene cambios pendientes.',
+  // Por qué un cambio pendiente no entra en la carpeta de la persona. Van en minúscula y sin punto: siguen a «Conflicto: » o al nombre del archivo.
+  conflict_folder: 'la carpeta cambió o es un enlace',
+  conflict_exists: 'ya existe en tu carpeta',
+  conflict_missing: 'ya no está en tu carpeta',
+  conflict_link: 'es un enlace',
+  conflict_changed: 'cambió en tu carpeta',
+  conflict_read_only: 'es de solo lectura',
+  conflict_unreadable: 'no se pudo leer',
+  conflict_no_repo: 'la sala no tiene un repo',
 } as const;
 
 // Un hueco que no figura acá recibe un texto.

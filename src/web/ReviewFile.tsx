@@ -3,8 +3,10 @@ import { diffLines } from '../shared/diff.ts';
 import type { PendingChange } from '../shared/types.ts';
 import { isSecondClick } from './clicks.ts';
 import { Diff, NumberedDiff } from './Diff.tsx';
+import { describeProblem } from './problems.ts';
 import { countLines, describeChange, splitPath, whyLook } from './review.ts';
 import { useSettledClicks } from './useSettledClicks.ts';
+import { useTexts } from './useTexts.ts';
 
 interface ReviewFileProps {
   file: PendingChange;
@@ -18,6 +20,7 @@ interface ReviewFileProps {
 }
 
 export function ReviewFile({ file, isNew, open, token, blocked, onToggle, onAsk, onDiscard }: ReviewFileProps) {
+  const texts = useTexts();
   const { path, before, after, conflict, sensitive, committed } = file;
   const lines = useMemo(() => diffLines(before, after), [before, after]);
   const { added, removed } = useMemo(() => countLines(lines), [lines]);
@@ -93,7 +96,7 @@ export function ReviewFile({ file, isNew, open, token, blocked, onToggle, onAsk,
             <p className="review-full-path mono">{path}</p>
             <p>{describeChange(file)}</p>
             {isNew && <p>Se sumó desde que abriste la revisión.</p>}
-            {conflict && <p className="error">Conflicto: {conflict}</p>}
+            {conflict && <p className="error">Conflicto: {describeProblem(texts.errors, conflict)}</p>}
             {sensitive && <p className="sensitive">Otras herramientas lo ejecutan u obedecen: revisalo bien.</p>}
             {committed !== null && (
               <details>
