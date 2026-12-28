@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict';
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
 import { mkdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
+import { promisify } from 'node:util';
+import type { RequestError } from '../src/server/errors.ts';
+import { requireGitFolder } from '../src/server/git.ts';
 import { WINDOW_HEADER } from '../src/shared/network.ts';
 import type { Room } from '../src/shared/types.ts';
 import { plain, tempDir, until } from './helpers.ts';
@@ -11,6 +14,7 @@ import { setUp as setUpRoom, type Json } from './moderator-setup.ts';
 type Sent = { status: number; body: Json };
 
 const WINDOW = 'ventana-de-prueba';
+const run = promisify(execFile);
 
 const PATH_NOT_ABSOLUTE = { message: 'Escribí la ruta completa de la carpeta.', code: 'repo_path_not_absolute' };
 const FOLDER_NOT_FOUND = { message: 'No encontré esa carpeta.', code: 'repo_folder_not_found' };
@@ -140,18 +144,6 @@ test('cada rechazo al asociar una carpeta llega con su código, y gana el que se
   const loose = folder('suelta');
   const file = join(base, 'archivo.txt');
   writeFileSync(file, 'x');
-  // Salas le saca a Git las variables GIT_*, y sin otro usuario de Windows no hay cómo darle una carpeta ajena de verdad.
-  // Esto prueba el camino de Salas con un error armado: Git nombra la carpeta a la que apunta este .git, y ese nombre trae las palabras que Salas busca.
-  const foreign = folder('ajena');
-  writeFileSync(join(foreign, '.git'), `gitdir: ${join(base, 'detected dubious ownership in repository').replaceAll('\\', '/')}\n`);
-  // Y esto, que esas palabras son las que Git dice cuando la carpeta es de otro.
-  const unset = join(base, 'sin-configurar');
-  writeFileSync(unset, '');
-  const distrusted = spawnSync('git', ['-C', root, 'rev-parse', '--is-inside-work-tree'], {
-    encoding: 'utf8',
-    env: { ...process.env, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: unset, GIT_TEST_ASSUME_DIFFERENT_OWNER: '1' },
-  });
-  assert.match(distrusted.stderr, /^fatal: detected dubious ownership in repository at /);
   const use = (path: string | null, options?: { roomId: string }) => () => request('PUT', 'repo', { path }, options);
 
   await ignored(use(null));
@@ -160,7 +152,6 @@ test('cada rechazo al asociar una carpeta llega con su código, y gana el que se
   await refused(use(join(base, 'no-existe')), 400, FOLDER_NOT_FOUND);
   await refused(use(file), 400, FOLDER_NOT_FOUND);
   await refused(use(loose), 400, FOLDER_NOT_GIT);
-  await refused(use(foreign), 400, FOLDER_NOT_TRUSTED);
 
   await done(use(`  "${root}" `), `Los agentes pueden leer el repo ${root}. A los que se conectaron por su cuenta les podés quitar la lectura.`, (room) => room.repo, root);
   await ignored(use(root));
@@ -191,6 +182,24 @@ test('cada rechazo al asociar una carpeta llega con su código, y gana el que se
   rmSync(gone, { recursive: true, force: true });
   assert.deepEqual(await use(gone, { roomId: second.id })(), { status: 400, body: FOLDER_NOT_FOUND });
   assert.equal(rooms.find(second.id).repo, gone);
+});
+
+test('una carpeta de la que Git desconfía, porque es de otro usuario, se rechaza con su código', async (t) => {
+  const root = join(realpathSync.native(tempDir(t)), 'repo');
+  execFileSync('git', ['init', '-q', root]);
+  const unset = join(tempDir(t), 'sin-configurar');
+  writeFileSync(unset, '');
+  // Salas le saca a Git las variables GIT_*, y sin otro usuario de Windows no hay una carpeta ajena de verdad: acá pregunta un Git al que sí le llega la que lo hace desconfiar.
+  const distrustful = async (folder: string, args: string[]) => {
+    const env = { ...process.env, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: unset, GIT_TEST_ASSUME_DIFFERENT_OWNER: '1' };
+    return (await run('git', ['-C', folder, ...args], { env })).stdout;
+  };
+
+  assert.equal(await requireGitFolder(root), root);
+  await assert.rejects(requireGitFolder(root, distrustful), (error: RequestError) => {
+    assert.deepEqual([error.statusCode, error.problem], [400, FOLDER_NOT_TRUSTED]);
+    return true;
+  });
 });
 
 test('cada rechazo al elegir quién edita el repo llega con su código, y gana el que se mira primero', async (t) => {

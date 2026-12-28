@@ -64,7 +64,7 @@ async function git(root: string, args: string[]): Promise<string> {
   return stdout;
 }
 
-export async function requireGitFolder(path: string): Promise<string> {
+export async function requireGitFolder(path: string, ask = git): Promise<string> {
   if (!isAbsolute(path)) throw refusal(400, 'repo_path_not_absolute');
   let root: string;
   try {
@@ -73,7 +73,7 @@ export async function requireGitFolder(path: string): Promise<string> {
   } catch {
     throw refusal(400, 'repo_folder_not_found');
   }
-  const inside = await git(root, ['rev-parse', '--is-inside-work-tree']).catch((error) => {
+  const inside = await ask(root, ['rev-parse', '--is-inside-work-tree']).catch((error) => {
     if (error instanceof RequestError) throw error;
     if (/dubious ownership/.test(error.stderr)) throw refusal(400, 'repo_folder_not_trusted');
     return '';
