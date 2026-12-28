@@ -4,12 +4,13 @@ import { join } from 'node:path';
 import { app, BrowserWindow, dialog, Menu, Notification, shell } from 'electron';
 import { AlertLevels } from '../server/alert-levels.ts';
 import { INSTALLED_HELP, REPO_HELP } from '../server/db.ts';
+import { adoptSavedLanguage, LanguageNotChosen } from '../server/installation.ts';
 import { projectRoot } from '../server/paths.ts';
 import { isPortInUse, startServer } from '../server/server.ts';
 import { stopLeftovers, Tunnel } from '../server/tunnel.ts';
 import { HOST, WINDOW_HEADER } from '../shared/network.ts';
 import { watchRooms, type Announcement } from './announcer.ts';
-import { confirmClose, missingInterface, offerEditing, pickFolder, showStartFailure } from './dialogs.ts';
+import { askLanguage, confirmClose, missingInterface, offerEditing, pickFolder, showStartFailure } from './dialogs.ts';
 import { APP_ID, APP_NAME, ICON_PATH } from './identity.ts';
 import { roomOf, toastXml } from './toast.ts';
 import { readWindowState, saveWindowState } from './window-state.ts';
@@ -43,6 +44,7 @@ export function openDesktop({ dataDir, port, remotePort }: DesktopOptions): void
     const windowKey = randomBytes(32).toString('base64url');
     const alertLevels = new AlertLevels(join(profileDir, 'avisos.json'));
     try {
+      adoptSavedLanguage(join(dataDir, 'salas.db'));
       if (!app.isPackaged) await buildWeb();
       else if (!existsSync(join(projectRoot, 'dist/web/index.html'))) throw missingInterface();
       const server = await startServer({
@@ -54,6 +56,7 @@ export function openDesktop({ dataDir, port, remotePort }: DesktopOptions): void
         windowKey,
         alertLevels,
         versionHelp: app.isPackaged ? INSTALLED_HELP : REPO_HELP,
+        chooseLanguage: (offered) => askLanguage(dialog, opened, APP_NAME, offered, app.getPreferredSystemLanguages()),
         ...(app.isPackaged && {
           appVersion: app.getVersion(),
           tunnel: (publicPort: number) => new Tunnel({ port: publicPort, command: bundledCloudflared(), reap: () => stopLeftovers(bundledCloudflared()) }),
@@ -61,6 +64,10 @@ export function openDesktop({ dataDir, port, remotePort }: DesktopOptions): void
       });
       await connect(opened, server, `http://${HOST}:${port}`, join(profileDir, 'ventana.json'), windowKey, alertLevels);
     } catch (error) {
+      if (error instanceof LanguageNotChosen) {
+        app.exit(0);
+        return;
+      }
       console.error(error);
       showStartFailure(dialog, APP_NAME, error, isPortInUse(error));
       app.exit(1);

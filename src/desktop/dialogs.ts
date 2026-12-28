@@ -1,5 +1,5 @@
 import type { MenuItemConstructorOptions, MessageBoxOptions, OpenDialogOptions } from 'electron';
-import { texts } from '../shared/texts/index.ts';
+import { suggestedLanguage, texts, textsOf, type InstallLanguage } from '../shared/texts/index.ts';
 
 interface Boxes<Window = unknown> {
   showOpenDialog(window: Window, options: OpenDialogOptions): Promise<{ canceled: boolean; filePaths: string[] }>;
@@ -57,6 +57,30 @@ export async function confirmClose<Window>(
     noLink: true,
   });
   return ANSWERS[response] === 'close';
+}
+
+// Todavía no hay idioma: la pregunta sale en todos los que se ofrecen a la vez, y cada uno pone su parte.
+export async function askLanguage<Window extends { isDestroyed(): boolean }>(
+  boxes: Pick<Boxes<NoInfer<Window>>, 'showMessageBox'>,
+  window: Window,
+  appName: string,
+  offered: readonly InstallLanguage[],
+  preferred: readonly string[],
+): Promise<InstallLanguage | null> {
+  const each = offered.map((language) => textsOf(language).installation);
+  const suggested = suggestedLanguage(preferred, offered);
+  const { response } = await boxes.showMessageBox(window, {
+    type: 'question',
+    title: appName,
+    message: each.map(({ title }) => title).join(' · '),
+    detail: each.map(({ once }) => once).join('\n\n'),
+    buttons: [...each.map(({ name }) => name), each.map(({ quit }) => quit).join(' · ')],
+    defaultId: suggested ? offered.indexOf(suggested) : 0,
+    cancelId: offered.length,
+    noLink: true,
+  });
+  // Si la ventana se cerró mientras esperaba, la respuesta que llegue después no abre Salas.
+  return window.isDestroyed() ? null : (offered[response] ?? null);
 }
 
 export const missingInterface = (): Error => new Error(texts().desktop.failed.missingInterface);

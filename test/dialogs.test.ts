@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { confirmClose, missingInterface, offerEditing, pickFolder, showStartFailure } from '../src/desktop/dialogs.ts';
-import { setLanguage } from '../src/shared/texts/index.ts';
+import { askLanguage, confirmClose, missingInterface, offerEditing, pickFolder, showStartFailure } from '../src/desktop/dialogs.ts';
+import { setLanguage, type InstallLanguage } from '../src/shared/texts/index.ts';
 
 const es = {
   folder: 'Elegí la carpeta del repo',
@@ -162,6 +162,76 @@ test('los nombres de quienes responden salen como llegaron: repetidos, con comas
     (await questionOf(['Ana {count}', '{names}'])).message,
   ];
   assert.deepEqual(messages, ['Ana y Ana están respondiendo.', 'Ana, la primera y Beto están respondiendo.', 'Ana {count} y {names} están respondiendo.']);
+});
+
+const BOTH: readonly InstallLanguage[] = ['es', 'en'];
+const ONCE = [
+  'Se elige una sola vez y define el idioma de la pantalla, de los avisos de las salas y de lo que Salas les escribe a los agentes.',
+  'You choose only once. This sets the language of the screen, the room notices and what Salas writes to agents.',
+];
+
+async function choosing(response: number, { offered = BOTH, preferred = ['es-AR'], destroyed = false }: { offered?: readonly InstallLanguage[]; preferred?: string[]; destroyed?: boolean } = {}) {
+  const asked: unknown[][] = [];
+  const window = { isDestroyed: () => destroyed };
+  const showMessageBox = async (...request: unknown[]) => {
+    asked.push(request);
+    return { response };
+  };
+  return { chosen: await askLanguage({ showMessageBox }, window, 'Salas', offered, preferred), asked, window };
+}
+
+test('la pregunta del idioma sale en todos los que se ofrecen a la vez, haya el idioma que haya, y en el orden en que se ofrecen', async (t) => {
+  t.after(() => setLanguage('es'));
+  for (const language of ['es', 'en'] as const) {
+    setLanguage(language);
+    const { asked, window } = await choosing(0);
+    assert.deepEqual(asked, [
+      [window, { type: 'question', title: 'Salas', message: 'Idioma · Language', detail: ONCE.join('\n\n'), buttons: ['Español', 'English', 'Salir · Quit'], defaultId: 0, cancelId: 2, noLink: true }],
+    ]);
+  }
+  const { asked } = await choosing(0, { offered: ['en', 'es'] });
+  assert.deepEqual(asked[0]![1], {
+    type: 'question',
+    title: 'Salas',
+    message: 'Language · Idioma',
+    detail: ONCE.toReversed().join('\n\n'),
+    buttons: ['English', 'Español', 'Quit · Salir'],
+    defaultId: 1,
+    cancelId: 2,
+    noLink: true,
+  });
+});
+
+test('cada botón elige su idioma; salir, Escape, la cruz o una respuesta que no es un botón no eligen ninguno', async () => {
+  const chosen: (InstallLanguage | null)[] = [];
+  for (const response of [0, 1, 2, 3, -1]) chosen.push((await choosing(response)).chosen);
+  assert.deepEqual(chosen, ['es', 'en', null, null, null]);
+  const { buttons, cancelId } = (await choosing(0)).asked[0]![1] as Question;
+  assert.equal(buttons[cancelId], 'Salir · Quit');
+  assert.equal((await choosing(1, { offered: ['en', 'es'] })).chosen, 'es');
+});
+
+test('viene marcado el idioma del sistema, el que más prefiere; si no usa ninguno de los ofrecidos, inglés', async () => {
+  const marked = async (preferred: string[], offered = BOTH) => {
+    const { buttons, defaultId } = (await choosing(0, { preferred, offered })).asked[0]![1] as Question;
+    return buttons[defaultId];
+  };
+  assert.equal(await marked(['es-AR', 'en-US']), 'Español');
+  assert.equal(await marked(['es']), 'Español');
+  assert.equal(await marked(['en-US', 'es-AR']), 'English');
+  assert.equal(await marked(['en-GB']), 'English');
+  assert.equal(await marked(['pt-BR', 'es-ES', 'en-US']), 'Español');
+  assert.equal(await marked(['fr-FR', 'de']), 'English');
+  assert.equal(await marked([]), 'English');
+  assert.equal(await marked(['no vale', '', 'es_AR', 'es-AR']), 'Español');
+  assert.equal(await marked(['fr-FR'], ['es']), 'Español');
+  assert.equal(await marked(['es-AR'], ['en']), 'English');
+  assert.equal(await marked(['es-AR'], ['en', 'es']), 'Español');
+});
+
+test('si la ventana se cerró mientras la pregunta estaba abierta, la respuesta que llega después no elige nada', async () => {
+  assert.equal((await choosing(1, { destroyed: true })).chosen, null);
+  assert.equal((await choosing(1)).chosen, 'en');
 });
 
 test('si la app no pudo abrir por otro motivo, la caja muestra el error como llegó, con el nombre de la app en el título', () => {
