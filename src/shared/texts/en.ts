@@ -404,7 +404,7 @@ export const en: Shape<typeof es> = {
     open: 'Open window',
     readsRepo: "It will be able to read the {repo} repo. What it reads is sent to that program's provider.",
     noAddress: "There's no local address to connect to.",
-    existingIntro: 'Copy the invitation and paste it into the chat you use on this PC. It invites it to {room}.',
+    existingIntro: 'Copy the invitation and paste it into the chat you use on this PC. It invites that chat to {room}.',
     where: 'Where will you paste it?',
     elsewhere: 'In another program',
     copyAgain: 'Copy again',

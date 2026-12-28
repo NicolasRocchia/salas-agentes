@@ -231,7 +231,7 @@ test('un chat existente: la invitación se copia, se espera y el agente entra, e
     speak,
     () => frameOf(container),
     { intro: 'Copiá la invitación y pegala en el chat que usás en esta PC. Lo invita a <strong>Plan de obra</strong>.', repo: [], where: null, notes: NOTES.es },
-    { intro: 'Copy the invitation and paste it into the chat you use on this PC. It invites it to <strong>Plan de obra</strong>.', repo: [], where: null, notes: NOTES.en },
+    { intro: 'Copy the invitation and paste it into the chat you use on this PC. It invites that chat to <strong>Plan de obra</strong>.', repo: [], where: null, notes: NOTES.en },
   );
   await said(speak, look, flow('Copiar invitación', false, ''), flow('Copy invitation', false, ''));
 
