@@ -16,9 +16,15 @@ const phrases = {
   too_many: { one: 'Hasta {count} imagen por mensaje.', other: 'Hasta {count} imágenes por mensaje.' },
   missing: { one: 'Falta la respuesta de {names}.', other: 'Faltan las respuestas de {names}.' },
   raised: 'El tope pasó de {from} a {to}.',
+  followed: '{problem} Sigue {next}.',
   odd_hole: 'Hueco raro: {__proto__}.',
 } as const;
-const kinds = { in_file: { problem: 'problem' }, missing: { names: 'list' }, raised: { from: 'number', to: 'number' } } as const satisfies HoleKinds<typeof phrases>;
+const kinds = {
+  in_file: { problem: 'problem' },
+  missing: { names: 'list' },
+  raised: { from: 'number', to: 'number' },
+  followed: { problem: 'problem' },
+} as const satisfies HoleKinds<typeof phrases>;
 const refuse = refusals<typeof phrases, typeof kinds>(phrases);
 
 const english: Shape<typeof phrases> = {
@@ -28,6 +34,7 @@ const english: Shape<typeof phrases> = {
   too_many: { one: 'Up to {count} image per message.', other: 'Up to {count} images per message.' },
   missing: { one: 'The answer from {names} is missing.', other: 'The answers from {names} are missing.' },
   raised: 'The cap went from {from} to {to}.',
+  followed: '{problem} Next comes {next}.',
   odd_hole: 'Odd hole: {__proto__}.',
 };
 const inSpanish = written<typeof phrases>(phrases, formatsFor('es-AR'));
@@ -153,6 +160,54 @@ test('si algo de lo que llegó no encaja, a cualquier altura, la pantalla muestr
   ]) {
     assert.equal(describe(inEnglish, broken as never), 'respaldo', JSON.stringify(broken));
   }
+});
+
+test('un error con más valores o más texto que el tope sale con el mensaje de afuera, sin llegar a escribirse', () => {
+  const watched = () => {
+    let calls = 0;
+    const counting = ([code, phrase]: [string, unknown]) =>
+      [code, typeof phrase === 'function' ? (values: object) => (calls++, (phrase as (values: object) => string)(values)) : phrase] as const;
+    return { said: Object.fromEntries(Object.entries(inEnglish).map(counting)), calls: () => calls };
+  };
+  const long = (chars: number) => 'x'.repeat(chars);
+  const named = (count: number) => ({ message: 'adentro', code: 'missing', values: { names: Array.from({ length: count }, () => 'A'), count } });
+  const busy = (room: string) => ({ message: 'adentro', code: 'busy', values: { room } });
+  const raised = (from: number, to: number) => ({ message: 'adentro', code: 'raised', values: { from, to } });
+  const inFile = (path: string, problem: object) => ({ message: 'adentro', code: 'in_file', values: { path, problem } });
+  const gone = { message: 'adentro', code: 'gone' };
+
+  for (const [fits, over] of [
+    [named(1999), named(2000)],
+    [inFile('a', named(1997)), inFile('a', named(1998))],
+    [inFile('a', inFile('b', named(1995))), inFile('a', inFile('b', named(1996)))],
+    [busy(long(100_000)), busy(long(100_001))],
+    [{ ...named(1), values: { names: [long(99_999)], count: 1 } }, { ...named(1), values: { names: [long(100_000)], count: 1 } }],
+    [inFile(long(60_000), busy(long(40_000))), inFile(long(60_000), busy(long(40_001)))],
+    [inFile(long(99_998), raised(1, 2)), inFile(long(99_998), raised(1, 22))],
+    [inFile(long(99_998), raised(1, 2)), inFile(long(99_998), raised(11, 2))],
+  ] as const) {
+    const inside = watched();
+    const text = describe(inside.said, { ...fits, message: 'respaldo' });
+    assert.notEqual(text, 'respaldo');
+    assert.equal(text, describe(inEnglish, fits));
+    assert.ok(inside.calls() > 0);
+    const outside = watched();
+    assert.equal(describe(outside.said, { ...over, message: 'respaldo' }), 'respaldo');
+    assert.equal(outside.calls(), 0);
+  }
+
+  const late = watched();
+  assert.equal(describe(late.said, { message: 'respaldo', code: 'followed', values: { problem: busy('Plan'), next: long(100_001) } }), 'respaldo');
+  assert.equal(late.calls(), 0);
+  assert.equal(
+    describe(inEnglish, { message: 'respaldo', code: 'followed', values: { problem: busy('Plan'), next: 'otra' } }),
+    'A run is already in progress in the room Plan. Next comes otra.',
+  );
+
+  const unread = { later: Array.from({ length: 5000 }, () => long(100)) };
+  assert.equal(describe(inEnglish, { ...busy('Plan'), values: { room: 'Plan', ...unread } }), 'A run is already in progress in the room Plan.');
+  assert.equal(describe(inEnglish, inFile('a', { ...gone, message: long(200_000), ...unread })), 'a: That room does not exist.');
+  assert.equal(describe(inEnglish, inFile(long(100_000), gone)), `${long(100_000)}: That room does not exist.`);
 });
 
 test('cada error de Salas se escribe en el idioma de la pantalla, también en el de prueba', (t) => {
