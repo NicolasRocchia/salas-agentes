@@ -3,10 +3,14 @@ export interface DiffLine {
   text: string;
   // La línea en el archivo nuevo: lo que se quitó y los saltos no tienen.
   number: number | null;
+  // Es la última línea de su texto y no termina en salto de línea, cuando el otro texto sí.
+  unfinished?: true;
 }
 
 type Line = Pick<DiffLine, 'kind' | 'text'>;
 
+// Ninguna línea trae un salto: al final de una, la distingue de otra con el mismo texto.
+const UNFINISHED = '\n';
 const MAX_CELLS = 4_000_000;
 const CONTEXT_LINES = 2;
 
@@ -45,7 +49,7 @@ export function diffLines(beforeText: string, afterText: string): DiffLine[] {
   const after = toLines(afterText);
   if (before.length > 0 && after.length > 0 && beforeText.endsWith('\n') !== afterText.endsWith('\n')) {
     const unfinished = beforeText.endsWith('\n') ? after : before;
-    unfinished.push(`${unfinished.pop()} ⟨sin salto de línea al final⟩`);
+    unfinished.push(`${unfinished.pop()}${UNFINISHED}`);
   }
   let start = 0;
   while (start < before.length && start < after.length && before[start] === after[start]) start++;
@@ -58,7 +62,10 @@ export function diffLines(beforeText: string, afterText: string): DiffLine[] {
     ...before.slice(0, start).map(same),
     ...compare(before.slice(start, before.length - end), after.slice(start, after.length - end)),
     ...before.slice(before.length - end).map(same),
-  ].map((line): DiffLine => ({ ...line, number: line.kind === 'removed' ? null : ++number }));
+  ].map(({ kind, text }): DiffLine => {
+    const line = { kind, text, number: kind === 'removed' ? null : ++number };
+    return text.endsWith(UNFINISHED) ? { ...line, text: text.slice(0, -UNFINISHED.length), unfinished: true } : line;
+  });
   const visible = lines.map((_, index) =>
     lines.slice(Math.max(0, index - CONTEXT_LINES), index + CONTEXT_LINES + 1).some(({ kind }) => kind !== 'same'),
   );

@@ -994,6 +994,8 @@ export const es = {
   diff: {
     label: 'Diferencia',
     same: 'No hay líneas distintas.',
+    // {line} es la última línea de un texto que no termina en salto de línea, cuando el otro sí.
+    unfinished: '{line} ⟨sin salto de línea al final⟩',
   },
   // La pestaña «Cambios» del panel y la ventana donde se revisan, archivo por archivo, los cambios que un agente dejó en su copia del repo.
   review: {

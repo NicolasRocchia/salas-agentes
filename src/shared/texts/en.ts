@@ -867,6 +867,7 @@ export const en: Shape<typeof es> = {
   diff: {
     label: 'Difference',
     same: 'No lines differ.',
+    unfinished: '{line} ⟨no newline at end of file⟩',
   },
   review: {
     title: 'Changes',

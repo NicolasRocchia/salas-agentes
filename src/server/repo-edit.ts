@@ -128,7 +128,7 @@ export class RepoEditor {
     const textOf = (bytes: Uint8Array | null) => (bytes ? withUnixLines(decode(bytes)) : '');
     const signs = { same: ' ', gap: ' ', added: '+', removed: '-' };
     const diff = diffLines(textOf(entry.base), textOf(entry.content))
-      .map(({ kind, text }) => `${signs[kind]}${text}`)
+      .map(({ kind, text, unfinished }) => `${signs[kind]}${text}${unfinished ? ' ⟨sin salto de línea al final⟩' : ''}`)
       .join('\n');
     const shown = fitText(diff, MAX_RESPONSE_BYTES - ENVELOPE_BYTES);
     return {

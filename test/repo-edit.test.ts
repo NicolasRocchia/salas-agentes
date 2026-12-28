@@ -471,7 +471,42 @@ test('destaca los archivos que otras herramientas ejecutan u obedecen', async (t
   assert.deepEqual((await view()).files.filter((file) => file.sensitive).map(({ path }) => path), sensitive);
 });
 
-test('el diff muestra un cambio que solo agrega o saca el último salto de línea', () => {
-  assert.deepEqual(diffLines('a', 'a\n').map(({ kind }) => kind), ['removed', 'added']);
-  assert.match(diffLines('a\n', 'a')[1]!.text, /sin salto de línea al final/);
+const MARK = ' ⟨sin salto de línea al final⟩';
+
+test('el diff muestra un cambio que solo agrega o saca el último salto de línea, y marca con un dato la línea que no lo tiene', () => {
+  const same = (text: string, number: number) => ({ kind: 'same', text, number });
+  const removed = (text: string) => ({ kind: 'removed', text, number: null });
+  const added = (text: string, number: number) => ({ kind: 'added', text, number });
+  const unfinished = (line: object) => ({ ...line, unfinished: true });
+  assert.deepEqual(diffLines('a', 'a\n'), [unfinished(removed('a')), added('a', 1)]);
+  assert.deepEqual(diffLines('a\n', 'a'), [removed('a'), unfinished(added('a', 1))]);
+  assert.deepEqual(diffLines('a\nb\n', 'a\nc'), [same('a', 1), removed('b'), unfinished(added('c', 2))]);
+  assert.deepEqual(diffLines('b\nb', 'b\nb\n'), [same('b', 1), unfinished(removed('b')), added('b', 2)]);
+  assert.deepEqual(diffLines(`a${MARK}\n`, 'a'), [removed(`a${MARK}`), unfinished(added('a', 1))], 'el texto de una línea no se confunde con la marca');
+  assert.deepEqual(diffLines('a\r\n', 'a'), [removed('a\r'), unfinished(added('a', 1))]);
+  assert.deepEqual(diffLines('a', 'a\r\n'), [unfinished(removed('a')), added('a\r', 1)]);
+  assert.deepEqual(diffLines('a\r', 'a\r\n'), [unfinished(removed('a\r')), added('a\r', 1)]);
+  assert.deepEqual(diffLines('a \t', 'a \t\n'), [unfinished(removed('a \t')), added('a \t', 1)], 'la línea marcada conserva sus espacios finales');
+  assert.deepEqual(diffLines('a \t\n', 'a \t'), [removed('a \t'), unfinished(added('a \t', 1))]);
+  for (const [before, after] of [['a\nb', 'a\nc'], ['a\nb\n', 'a\nc\n'], ['', 'a'], ['a', ''], ['', 'a\n'], ['a\n', '']] as const) {
+    assert.deepEqual(diffLines(before, after).filter((line) => 'unfinished' in line), [], JSON.stringify([before, after]));
+  }
+});
+
+test('en dos textos demasiado largos para buscarles coincidencias, todo sale quitado y agregado, y la línea sin salto de línea al final queda marcada y limpia', () => {
+  const many = (letter: string) => Array.from({ length: 2001 }, (_, index) => (index === 1000 ? 'igual' : `${letter}${index}`)).join('\n');
+  const lines = diffLines(`${many('a')}\n`, many('b'));
+  assert.deepEqual(lines.map(({ kind }) => kind), [...Array<string>(2001).fill('removed'), ...Array<string>(2001).fill('added')]);
+  assert.deepEqual(lines.at(-1), { kind: 'added', text: 'b2000', number: 2001, unfinished: true });
+  assert.deepEqual(lines.filter((line) => 'unfinished' in line || line.text.includes('\n')), [lines.at(-1)]);
+});
+
+test('el diff que lee un agente marca la línea que quedó sin salto de línea al final', async (t) => {
+  const { inTurn, edit } = await setUp(t, { 'a.txt': 'uno\ndos\n', 'b.txt': 'uno\ndos' });
+  await inTurn(async (turn) => {
+    await edit(turn, 'a.txt', 'dos\n', 'dos');
+    await edit(turn, 'b.txt', 'dos', 'dos\n');
+    assert.equal((await turn.call('repo_changes', { path: 'a.txt' })).diff, ` uno\n-dos\n+dos${MARK}`);
+    assert.equal((await turn.call('repo_changes', { path: 'b.txt' })).diff, ` uno\n-dos${MARK}\n+dos`);
+  });
 });
