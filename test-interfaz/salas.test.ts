@@ -1,0 +1,48 @@
+import assert from 'node:assert/strict';
+import { after, test } from 'node:test';
+import { closeBrowser, eventually, isFocused, NARROW, openSalas } from './setup.ts';
+
+after(closeBrowser);
+
+test('el borrador de cada sala queda en su sala', async (t) => {
+  const { newRoom, open } = await openSalas(t);
+  const a = newRoom('Sala A', ['Ana']);
+  newRoom('Sala B', ['Beto']);
+  const page = await open(a.id);
+  await page.locator('#message').fill('para A');
+  await page.getByRole('button', { name: /^Sala B/ }).click();
+  await eventually(async () => assert.equal(await page.locator('#message').inputValue(), ''));
+  await page.getByRole('button', { name: /^Sala A/ }).click();
+  await eventually(async () => assert.equal(await page.locator('#message').inputValue(), 'para A'));
+  await page.reload();
+  await eventually(async () => assert.equal(await page.locator('#message').inputValue(), 'para A'));
+});
+
+test('con la ventana angosta, un aviso de Windows muestra la charla de esa sala', async (t) => {
+  const { newRoom, open } = await openSalas(t);
+  const a = newRoom('Sala A', ['Ana']);
+  const b = newRoom('Sala B', ['Beto']);
+  const page = await open(a.id, NARROW);
+  await page.locator('[aria-controls="room-list"]').click();
+  await page.locator('.side-backdrop').waitFor();
+  // El aviso cambia de sala con el hash.
+  await page.evaluate(`location.hash = '${b.id}'`);
+  await page.getByRole('heading', { name: 'Sala B' }).waitFor();
+  await eventually(async () => {
+    assert.equal(await page.locator('.side-backdrop').count(), 0);
+    assert.ok(await isFocused(page, '#message'));
+  });
+});
+
+test('lo que llega con un diálogo abierto no se da por leído hasta cerrarlo', async (t) => {
+  const { newRoom, open, rooms } = await openSalas(t);
+  const { id, ids } = newRoom('Sala A', ['Ana']);
+  const page = await open(id);
+  await page.getByRole('button', { name: 'Opciones de Sala A' }).click();
+  rooms.postMessage({ roomId: id, author: 'human', body: '@Ana hola', clientId: 'x' });
+  rooms.postMessage({ roomId: id, author: ids[0]!, body: 'llegó tapado' });
+  await page.locator('article', { hasText: 'llegó tapado' }).waitFor();
+  await page.locator('.room-name.unread').waitFor();
+  await page.keyboard.press('Escape');
+  await page.locator('.room-name:not(.unread)').waitFor();
+});

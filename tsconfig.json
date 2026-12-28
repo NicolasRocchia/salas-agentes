@@ -13,6 +13,6 @@
     "verbatimModuleSyntax": true,
     "skipLibCheck": true
   },
-  "include": ["src/server", "src/shared", "src/desktop", "test", "vite.config.ts"],
+  "include": ["src/server", "src/shared", "src/desktop", "test", "test-interfaz", "vite.config.ts"],
   "exclude": ["test/web"]
 }
