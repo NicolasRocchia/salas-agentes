@@ -6,6 +6,7 @@ import { parseSync } from 'vite';
 
 const TECHNICAL = /^(on[A-Z].*|className|key|type|role|id|titleId|describedBy|htmlFor|name|kind|href|src|rel|target|state|popover|selector|d|fill|stroke|loading|data-.*|aria-(hidden|live|haspopup|controls|describedby|labelledby|current|expanded|selected|pressed|checked|modal|autocomplete))$/;
 const LETTER = /\p{L}/u;
+const DIRECTION = /^(ltr|rtl|auto)$/;
 // Lo que reciben es un selector o una consulta de CSS. Un método, solo si se lo llama por su nombre.
 const CSS_METHOD = /^(querySelector(All)?|closest|matches|matchMedia)$/;
 const CSS_FUNCTION = /^(matchMedia|useMedia)$/;
@@ -28,7 +29,7 @@ function looseTexts(path: string, source: string): string[] {
     if (node.type === 'ImportDeclaration' || (node.type.startsWith('TS') && !['TSAsExpression', 'TSNonNullExpression', 'TSSatisfiesExpression'].includes(node.type))) return;
     if (node.type === 'JSXText' && LETTER.test(node.value)) found.push(node.value.trim());
     const text = node.type === 'Literal' ? node.value : node.type === 'TemplateElement' ? node.value.cooked : null;
-    if (typeof text === 'string' && LETTER.test(text) && !(attribute && TECHNICAL.test(attribute))) {
+    if (typeof text === 'string' && LETTER.test(text) && !(attribute && TECHNICAL.test(attribute)) && !(attribute === 'dir' && DIRECTION.test(text))) {
       const comparedWord = compared && !/\s/.test(text);
       if (shown || attribute ? !compared : looksWritten(text) && !comparedWord) found.push(text);
     }
@@ -79,6 +80,8 @@ test('el detector de texto suelto ve lo que lee la persona y deja pasar lo técn
   assert.deepEqual(seen(`<i style={{ ['--agent' as string]: color, ['--caption' as string]: '"Subiendo imagen"' }} />`), ['"Subiendo imagen"']);
   assert.deepEqual(seen(`<svg viewBox="0 0 10 10" fill="none" stroke="currentColor"><path d="M1.5 3.5 5 7l3.5-3.5" /><title>Abrir</title></svg>`), ['Abrir']);
   assert.deepEqual(seen(`<img src={url} alt="Imagen adjunta" loading="lazy" />`), ['Imagen adjunta']);
+  assert.deepEqual(seen(`<p title="Carpeta"><bdi dir="ltr">{folder}</bdi></p>`), ['Carpeta']);
+  assert.deepEqual(seen(`<FolderName dir="Carpeta del proyecto" />`), ['Carpeta del proyecto']);
 });
 
 // Los archivos que ya pasaron al catálogo. Cada zona suma los suyos.
