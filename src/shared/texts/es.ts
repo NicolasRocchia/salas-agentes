@@ -762,5 +762,19 @@ export const es = {
     leaveMember: 'La sala deja de recibir lo que se diga en la mesa. Para volver hace falta una invitación nueva.',
     leaveAction: 'Salir de la mesa',
   },
+  // Lo que la pantalla agrega al mostrar un texto con formato, en un mensaje o en el documento.
+  markdown: {
+    // Va en lugar de una imagen, que no se carga. {description} es su texto alternativo y su dirección.
+    image: '[imagen: {description}]',
+    copyCode: 'Copiar',
+    copyCodeTitle: 'Copiar el código',
+    // El título de las notas al pie, para quien usa lector de pantalla.
+    footnotes: 'Notas al pie',
+  },
+  // La comparación de dos versiones de un texto, línea por línea.
+  diff: {
+    label: 'Diferencia',
+    same: 'No hay líneas distintas.',
+  },
   errors,
 } as const;

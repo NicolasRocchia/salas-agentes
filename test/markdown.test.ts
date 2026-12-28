@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { after, test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { createElement, type ComponentType } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { createServer, mergeConfig } from 'vite';
@@ -12,6 +13,10 @@ const vite = await createServer(
 after(() => vite.close());
 const { Markdown } = (await vite.ssrLoadModule('/Markdown.tsx')) as { Markdown: ComponentType<{ text: string; links?: unknown }> };
 const { linksOf } = (await vite.ssrLoadModule('/references.ts')) as typeof import('../src/web/references.ts');
+// Por el mismo camino que la pantalla: importado directo sería otra copia, con su propio idioma.
+const { setLanguage } = (await vite.ssrLoadModule(
+  `/@fs/${fileURLToPath(new URL('../src/shared/texts/index.ts', import.meta.url)).replaceAll('\\', '/')}`,
+)) as typeof import('../src/shared/texts/index.ts');
 const render = (text: string, links?: unknown) => renderToStaticMarkup(createElement(Markdown, { text, links }));
 
 test('muestra formato y conserva los saltos de línea simples', () => {
@@ -27,6 +32,22 @@ test('no carga imágenes ni interpreta HTML', () => {
   );
   assert.doesNotMatch(html, /<(img|script|iframe)/);
   assert.match(html, /\[imagen: gato · https:\/\/malo\.test\/\?d=1\]/);
+});
+
+test('lo que la app escribe dentro de un texto sigue al idioma de la pantalla', (t) => {
+  t.after(() => setLanguage('es'));
+  const text = '![gato](https://malo.test/1)\n\n![](https://malo.test/2)\n\n```\nx\n```\n\nVer[^1].\n\n[^1]: Nota.';
+  const spanish = render(text);
+  const phrases = [
+    ['[imagen: gato · https://malo.test/1]', '[image: gato · https://malo.test/1]'],
+    ['[imagen: https://malo.test/2]', '[image: https://malo.test/2]'],
+    ['title="Copiar el código"', 'title="Copy the code"'],
+    ['>Copiar<', '>Copy<'],
+    ['>Notas al pie<', '>Footnotes<'],
+  ] as const;
+  for (const [said] of phrases) assert.equal(spanish.split(said).length, 2, said);
+  setLanguage('en');
+  assert.equal(render(text), phrases.reduce((html, [said, translated]) => html.replace(said, translated), spanish));
 });
 
 test('solo los enlaces http y https se pueden abrir, y muestran su dirección', () => {

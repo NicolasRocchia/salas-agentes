@@ -675,5 +675,15 @@ export const en: Shape<typeof es> = {
     leaveMember: 'The room stops receiving what is said at the table. Coming back takes a new invitation.',
     leaveAction: 'Leave the table',
   },
+  markdown: {
+    image: '[image: {description}]',
+    copyCode: 'Copy',
+    copyCodeTitle: 'Copy the code',
+    footnotes: 'Footnotes',
+  },
+  diff: {
+    label: 'Difference',
+    same: 'No lines differ.',
+  },
   errors,
 };
