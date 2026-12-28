@@ -13,14 +13,17 @@ import { useAction } from './useAction.ts';
 import { useDocument, type LoadDocument } from './useDocument.ts';
 import { useTexts } from './useTexts.ts';
 
+const FILE_NAME = 'documento.md';
+
 export function DocumentTab({ room }: { room: Room }) {
+  const t = useTexts().document;
   const { view, failed, load } = useDocument(room.id, room.documentVersion);
   const [place, setPlace] = useState<DocumentPlace | null>(null);
   const [history, setHistory] = useState(false);
   const { busy, problem, run } = useAction();
   const hasDraft = useHasDraft(room.id);
 
-  if (!view) return <p className="muted" role="status">{failed ? 'No se pudo leer el documento.' : 'Cargando…'}</p>;
+  if (!view) return <p className="muted" role="status">{failed ? t.unreadable : t.loading}</p>;
 
   const { version, last, sections, file } = view;
   const empty = sections.length === 0;
@@ -28,38 +31,32 @@ export function DocumentTab({ room }: { room: Room }) {
   return (
     <>
       <div>
-        <h2>documento.md</h2>
-        <p className="muted">
-          {last ? `Versión ${version} · último cambio de ${last.authorName}` : 'Todavía está vacío. Escribilo vos o pedíselo a un agente.'}
-        </p>
+        <h2>{FILE_NAME}</h2>
+        <p className="muted">{last ? t.lastChange({ version, name: last.authorName }) : t.empty}</p>
       </div>
       <div className="row">
-        {!empty && <button className="primary" onClick={() => setPlace({ editing: false, section: sections[0]!.title })}>Leer</button>}
+        {!empty && <button className="primary" onClick={() => setPlace({ editing: false, section: sections[0]!.title })}>{t.read}</button>}
         <button className={empty ? 'primary' : 'secondary'} onClick={() => setPlace({ editing: true })}>
-          {hasDraft ? 'Seguir con mi borrador' : empty ? 'Escribir' : 'Editar'}
+          {hasDraft ? t.resumeDraft : empty ? t.write : t.edit}
         </button>
       </div>
       {file.state === 'changed' && <ChangedFile roomId={room.id} view={view} file={file} load={load} />}
-      {file.state === 'outdated' && (
-        <p className="muted" role="status">
-          El archivo está atrasado o falta. Se actualiza solo; si lo tenés abierto en otro programa, cerralo.
-        </p>
-      )}
+      {file.state === 'outdated' && <p className="muted" role="status">{t.fileOutdated}</p>}
       <ul className="section-list">
         {sections.map((section) => (
           <li key={section.title ?? ''}>
-            <button className="section-title" title="Leer esta sección" onClick={() => setPlace({ editing: false, section: section.title })}>
-              {section.title ?? 'Antes del primer título'}
+            <button className="section-title" title={t.readSection} onClick={() => setPlace({ editing: false, section: section.title })}>
+              {section.title ?? t.beforeFirstTitle}
             </button>
             <span className="muted" style={{ color: room.colors[section.author] ?? undefined }}>
-              {section.authorName}{section.version === version && ' · recién'}
+              {section.version === version ? t.changedJustNow({ name: section.authorName }) : section.authorName}
             </span>
           </li>
         ))}
       </ul>
       {last && (
         <section className="last-change" aria-labelledby="last-change-title">
-          <h2 id="last-change-title">Último cambio</h2>
+          <h2 id="last-change-title">{t.lastChangeTitle}</h2>
           <p className="muted">{last.reason}</p>
           <Diff before={view.previousContent} after={view.content} />
         </section>
@@ -74,20 +71,18 @@ export function DocumentTab({ room }: { room: Room }) {
               run(() => load(() => restoreVersion(room.id, { version: version - 1, baseVersion: version })))
             }
           >
-            {version === 1 ? 'Deshacer y dejarlo vacío' : `Volver a la versión ${version - 1}`}
+            {version === 1 ? t.undoToEmpty : t.backToVersion({ version: version - 1 })}
           </button>
-          <button className="secondary" onClick={() => setHistory(true)}>Historial</button>
+          <button className="secondary" onClick={() => setHistory(true)}>{t.openHistory}</button>
         </>
       )}
-      <CopyButton text={view.path} label="Copiar ruta del archivo" />
+      <CopyButton text={view.path} label={t.copyFilePath} />
       <Backups roomId={room.id} view={view} load={load} />
       {place && <DocumentWindow roomId={room.id} view={view} start={place} load={load} onClose={() => setPlace(null)} />}
       {history && <DocumentHistory room={room} view={view} load={load} onClose={() => setHistory(false)} />}
     </>
   );
 }
-
-const sizeLabel = (bytes: number) => (bytes < 1024 ? `${bytes} B` : `${(bytes / 1024).toFixed(1)} KB`);
 
 interface BackupsProps {
   roomId: string;
@@ -96,6 +91,7 @@ interface BackupsProps {
 }
 
 function Backups({ roomId, view, load }: BackupsProps) {
+  const t = useTexts().document.backups;
   const { busy, problem, run } = useAction();
   const [shown, setShown] = useState(false);
   const [confirming, setConfirming] = useState(false);
@@ -106,27 +102,25 @@ function Backups({ roomId, view, load }: BackupsProps) {
       setConfirming(false);
       await load(() => deleteBackups(roomId, chosen));
     });
+  const size = (bytes: number) => (bytes < 1024 ? t.bytes({ size: bytes }) : t.kilobytes({ size: (bytes / 1024).toFixed(1) }));
   return (
     <>
       <button className="secondary" aria-expanded={shown} onClick={() => setShown(!shown)}>
-        Respaldos ({backups.length})
+        {t.toggle({ count: backups.length })}
       </button>
       {shown && (
-        <section aria-label="Respaldos">
-          <p className="muted">
-            Copias de documento.md que Salas apartó al actualizarlo, en la misma carpeta. No las borra sola: si otro
-            programa seguía escribiendo en el archivo, lo que escribió quedó acá.
-          </p>
+        <section aria-label={t.label}>
+          <p className="muted">{t.help({ file: FILE_NAME })}</p>
           <ul className="section-list">
             {backups.map((backup) => (
               <li key={backup.name}>
                 <span className="section-title">{backup.name}</span>
                 <span className="muted">
-                  {displayFormats().dateTime(new Date(backup.modifiedAt))} · {sizeLabel(backup.bytes)}
+                  {displayFormats().dateTime(new Date(backup.modifiedAt))} · {size(backup.bytes)}
                 </span>
-                <CopyButton text={view.path.slice(0, -'documento.md'.length) + backup.name} label="Copiar ruta" />
+                <CopyButton text={view.path.slice(0, -FILE_NAME.length) + backup.name} label={t.copyPath} />
                 <button className="small" disabled={busy} onClick={() => remove([backup])}>
-                  Borrar
+                  {t.remove}
                 </button>
               </li>
             ))}
@@ -139,7 +133,7 @@ function Backups({ roomId, view, load }: BackupsProps) {
               else if (!isSecondClick(event)) void remove(backups);
             }}
           >
-            {confirming ? `Sí, borrar los ${backups.length}` : 'Borrar todos'}
+            {confirming ? t.confirmRemoveAll({ count: backups.length }) : t.removeAll}
           </button>
           {problem && <p className="error" role="alert">{problem}</p>}
         </section>
@@ -156,25 +150,26 @@ interface ChangedFileProps {
 }
 
 function ChangedFile({ roomId, view, file, load }: ChangedFileProps) {
-  const { errors } = useTexts();
+  const texts = useTexts();
+  const t = texts.document.changedFile;
   const { busy, problem, run } = useAction();
   const [confirming, setConfirming] = useState(false);
-  const { fingerprint, content } = file;
+  const { fingerprint } = file;
   return (
     <section className="warning" aria-labelledby="changed-file-title">
-      <h2 id="changed-file-title">El archivo cambió por fuera</h2>
-      {content === null ? (
-        <p>No se puede traer: {describeProblem(errors, file.problem)}</p>
+      <h2 id="changed-file-title">{t.title}</h2>
+      {file.content === null ? (
+        <p>{t.cannotBring({ reason: describeProblem(texts.errors, file.problem) })}</p>
       ) : (
         <>
-          <p>Así quedaría el documento si traés los cambios:</p>
-          <Diff before={view.content} after={content} />
+          <p>{t.preview}</p>
+          <Diff before={view.content} after={file.content} />
           <button
             className="small"
             disabled={busy}
             onClick={() => run(() => load(() => importFile(roomId, { fingerprint, baseVersion: view.version })))}
           >
-            Traer los cambios
+            {t.bring}
           </button>
         </>
       )}
@@ -186,7 +181,7 @@ function ChangedFile({ roomId, view, file, load }: ChangedFileProps) {
           else if (!isSecondClick(event)) void run(() => load(() => discardFile(roomId, fingerprint)));
         }}
       >
-        {confirming ? 'Sí, perder lo que cambié en el archivo' : 'Descartarlos'}
+        {confirming ? t.confirmDiscard : t.discard}
       </button>
       {problem && <p className="error" role="alert">{problem}</p>}
     </section>

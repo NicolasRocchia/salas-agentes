@@ -4,6 +4,7 @@ import { parseSections, sectionKey } from '../shared/sections.ts';
 import type { DocumentView } from '../shared/types.ts';
 import { Markdown } from './Markdown.tsx';
 import { linksOf } from './references.ts';
+import { useTexts } from './useTexts.ts';
 
 const START_MARGIN = 24;
 
@@ -19,6 +20,8 @@ interface DocumentReaderProps {
 }
 
 export function DocumentReader({ reading, latest, section, hasDraft, onLatest, onEdit, onClose }: DocumentReaderProps) {
+  const texts = useTexts();
+  const t = texts.document;
   const { sections } = useMemo(() => parseSections(reading.content), [reading.content]);
   const links = useMemo(() => linksOf(reading.content), [reading.content]);
   const textRef = useRef<HTMLDivElement>(null);
@@ -55,28 +58,28 @@ export function DocumentReader({ reading, latest, section, hasDraft, onLatest, o
   return (
     <>
       <div className="reader-head">
-        <h2 id="document-title">Documento · versión {reading.version}</h2>
+        <h2 id="document-title">{t.reader.title({ version: reading.version })}</h2>
         {sections.length > 1 && (
-          <select title="Ir a la sección" value={at} onChange={(event) => show(Number(event.target.value))}>
-            {sections.map(({ title }, index) => <option key={title ?? ''} value={index}>{title ?? 'Antes del primer título'}</option>)}
+          <select title={t.reader.goToSection} value={at} onChange={(event) => show(Number(event.target.value))}>
+            {sections.map(({ title }, index) => <option key={title ?? ''} value={index}>{title ?? t.beforeFirstTitle}</option>)}
           </select>
         )}
         <button className="plain" onClick={() => onEdit(sections[at]?.title ?? null)}>
-          {hasDraft ? 'Seguir con mi borrador' : 'Editar'}
+          {hasDraft ? t.resumeDraft : t.edit}
         </button>
-        <button className="plain" onClick={onClose}>Cerrar</button>
+        <button className="plain" onClick={onClose}>{texts.actions.close}</button>
       </div>
-      <div ref={textRef} className="reader-text" role="region" aria-label="Texto del documento" tabIndex={0} onScroll={() => setAt(sectionAtTop())}>
+      <div ref={textRef} className="reader-text" role="region" aria-label={t.reader.text} tabIndex={0} onScroll={() => setAt(sectionAtTop())}>
         {sections.map(({ title, text }) => (
           <section key={title ?? ''} className="message-body"><Markdown text={text} links={links} /></section>
         ))}
-        {sections.length === 0 && <p className="muted">Todavía está vacío.</p>}
+        {sections.length === 0 && <p className="muted">{t.reader.empty}</p>}
       </div>
       <div className="reader-news" role="status">
         {latest.version > reading.version && (
           <>
-            <span>Hay una versión nueva{latest.last && `, de ${latest.last.authorName}`}.</span>
-            <button className="small" onClick={takeLatest}>Ver</button>
+            <span>{latest.last ? t.reader.newVersionBy({ name: latest.last.authorName }) : t.reader.newVersion}</span>
+            <button className="small" onClick={takeLatest}>{t.reader.seeNewVersion}</button>
           </>
         )}
       </div>

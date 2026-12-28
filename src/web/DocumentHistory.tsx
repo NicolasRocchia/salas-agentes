@@ -4,8 +4,10 @@ import type { DocumentVersion, DocumentView, Room } from '../shared/types.ts';
 import { fetchComparison, fetchVersions, restoreVersion } from './api.ts';
 import { Dialog } from './Dialog.tsx';
 import { Diff } from './Diff.tsx';
+import { Rich } from './Rich.tsx';
 import { useAction } from './useAction.ts';
 import type { LoadDocument } from './useDocument.ts';
+import { useTexts } from './useTexts.ts';
 
 interface DocumentHistoryProps {
   room: Room;
@@ -21,6 +23,8 @@ interface Selection {
 }
 
 export function DocumentHistory({ room: { id: roomId, colors }, view, load, onClose }: DocumentHistoryProps) {
+  const texts = useTexts();
+  const t = texts.document.history;
   const [versions, setVersions] = useState<DocumentVersion[]>([]);
   const [hasMore, setHasMore] = useState(false);
   const [selected, setSelected] = useState<Selection | null>(null);
@@ -46,10 +50,15 @@ export function DocumentHistory({ room: { id: roomId, colors }, view, load, onCl
       onClose();
     });
 
+  const line = ({ version, author, authorName, section }: DocumentVersion) => {
+    const name = <span style={{ color: colors[author] ?? undefined }}>{authorName}</span>;
+    return section ? t.versionOfSection.parts({ version, name, section }) : t.version.parts({ version, name });
+  };
+
   return (
     <Dialog titleId="history-title" wide onClose={onClose}>
       <div className="dialog-form">
-        <h2 id="history-title">Historial del documento</h2>
+        <h2 id="history-title">{t.title}</h2>
         <ul className="version-list">
           {versions.map((item) => (
             <li key={item.version}>
@@ -59,10 +68,7 @@ export function DocumentHistory({ room: { id: roomId, colors }, view, load, onCl
                 disabled={busy}
                 onClick={() => (selected?.version === item.version ? setSelected(null) : select(item.version))}
               >
-                <span>
-                  Versión {item.version} · <span style={{ color: colors[item.author] ?? undefined }}>{item.authorName}</span>
-                  {item.section && ` · ${item.section}`}
-                </span>
+                <span><Rich parts={line(item)} /></span>
                 <span className="muted">{displayFormats().dateTime(new Date(item.createdAt))} · {item.reason}</span>
               </button>
               {selected?.version === item.version && (
@@ -70,7 +76,7 @@ export function DocumentHistory({ room: { id: roomId, colors }, view, load, onCl
                   <Diff before={selected.previousContent} after={selected.content} />
                   {item.version !== view.version && (
                     <button className="small" disabled={busy} onClick={() => restore(item.version)}>
-                      Volver a la versión {item.version}
+                      {texts.document.backToVersion({ version: item.version })}
                     </button>
                   )}
                 </>
@@ -81,9 +87,9 @@ export function DocumentHistory({ room: { id: roomId, colors }, view, load, onCl
         {problem && <p className="error" role="alert">{problem}</p>}
         <div className="row">
           {hasMore && (
-            <button className="secondary" disabled={busy} onClick={() => loadPage(versions)}>Ver anteriores</button>
+            <button className="secondary" disabled={busy} onClick={() => loadPage(versions)}>{t.older}</button>
           )}
-          <button className="secondary" onClick={onClose}>Cerrar</button>
+          <button className="secondary" onClick={onClose}>{texts.actions.close}</button>
         </div>
       </div>
     </Dialog>

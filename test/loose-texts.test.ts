@@ -126,6 +126,10 @@ const MOVED = [
   'src/web/InvitationState.tsx',
   'src/web/invitation.ts',
   'src/web/ProgramConnections.tsx',
+  'src/web/DocumentTab.tsx',
+  'src/web/DocumentReader.tsx',
+  'src/web/DocumentEditor.tsx',
+  'src/web/DocumentHistory.tsx',
   'src/web/Markdown.tsx',
   'src/web/Diff.tsx',
 ];

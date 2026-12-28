@@ -8,6 +8,7 @@ import { readDraft, writeDraft, type Draft } from './draft.ts';
 import { useAction } from './useAction.ts';
 import type { LoadDocument } from './useDocument.ts';
 import { useSettledClicks } from './useSettledClicks.ts';
+import { useTexts } from './useTexts.ts';
 
 interface DocumentEditorProps {
   roomId: string;
@@ -35,6 +36,8 @@ function startAt({ text, baseContent }: Draft, section: DocumentPlace['section']
 }
 
 export function DocumentEditor({ roomId, from, latest, section, load, onRead, onSaved, onClose }: DocumentEditorProps) {
+  const texts = useTexts();
+  const t = texts.document.editor;
   const [draft, setDraft] = useState(() => readDraft(roomId) ?? draftOf(from));
   // Lleva la versión: si llega otra, hay que volver a confirmar.
   const [discarding, setDiscarding] = useState<number | null>(null);
@@ -90,12 +93,12 @@ export function DocumentEditor({ roomId, from, latest, section, load, onRead, on
   return (
     <>
       <div className="reader-head">
-        <h2 id="document-title">Editar · versión {draft.baseVersion}</h2>
-        <button className="plain" disabled={busy} onClick={() => onRead(sectionHere())}>Volver a leer</button>
-        <button className="plain" onClick={onClose}>Cerrar</button>
+        <h2 id="document-title">{t.title({ version: draft.baseVersion })}</h2>
+        <button className="plain" disabled={busy} onClick={() => onRead(sectionHere())}>{t.backToReading}</button>
+        <button className="plain" onClick={onClose}>{texts.actions.close}</button>
       </div>
       <div className="editor">
-        <label htmlFor="document-text">Cada línea que empieza con ## abre una sección.</label>
+        <label htmlFor="document-text">{t.help}</label>
         <textarea
           id="document-text"
           ref={textRef}
@@ -107,11 +110,7 @@ export function DocumentEditor({ roomId, from, latest, section, load, onRead, on
         />
         {outdated && (
           <div className="warning">
-            <p role="alert">
-              {edited
-                ? `El documento pasó a la versión ${latest.version}. Esto es lo que cambió; si guardás, tu texto lo reemplaza.`
-                : `El documento pasó a la versión ${latest.version}.`}
-            </p>
+            <p role="alert">{(edited ? t.movedOnOverDraft : t.movedOn)({ version: latest.version })}</p>
             <Diff before={draft.baseContent} after={latest.content} />
           </div>
         )}
@@ -122,7 +121,7 @@ export function DocumentEditor({ roomId, from, latest, section, load, onRead, on
               <>
                 {edited && (
                   <button className="secondary" disabled={busy} onClick={() => save(latest.version)}>
-                    Reemplazar con mi texto
+                    {t.replace}
                   </button>
                 )}
                 <button
@@ -130,16 +129,16 @@ export function DocumentEditor({ roomId, from, latest, section, load, onRead, on
                   disabled={busy}
                   onClick={() => (edited && !confirming ? setDiscarding(latest.version) : startOver())}
                 >
-                  {!edited ? 'Ver la versión nueva' : confirming ? 'Sí, perder mi borrador' : 'Descartar mi borrador'}
+                  {!edited ? t.seeNewVersion : confirming ? t.confirmDiscardDraft : t.discardDraft}
                 </button>
               </>
             ) : (
               <button className="primary" disabled={busy || !edited} onClick={() => save(draft.baseVersion)}>
-                Guardar
+                {texts.actions.save}
               </button>
             )}
           </div>
-          {edited && <p className="muted">Si salís sin guardar, tu borrador queda en esta PC.</p>}
+          {edited && <p className="muted">{t.draftKept}</p>}
         </div>
       </div>
     </>

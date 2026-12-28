@@ -762,6 +762,83 @@ export const es = {
     leaveMember: 'La sala deja de recibir lo que se diga en la mesa. Para volver hace falta una invitación nueva.',
     leaveAction: 'Salir de la mesa',
   },
+  // La pestaña «Documento» del panel y la ventana donde se lee y se edita. El documento de la sala es un texto en Markdown dividido en secciones, que Salas guarda también como archivo en la carpeta de la sala. {version} es un número de versión y {name}, quien hizo el cambio.
+  document: {
+    loading: 'Cargando…',
+    unreadable: 'No se pudo leer el documento.',
+    lastChange: 'Versión {version} · último cambio de {name}',
+    empty: 'Todavía está vacío. Escribilo vos o pedíselo a un agente.',
+    read: 'Leer',
+    write: 'Escribir',
+    edit: 'Editar',
+    resumeDraft: 'Seguir con mi borrador',
+    fileOutdated: 'El archivo está atrasado o falta. Se actualiza solo; si lo tenés abierto en otro programa, cerralo.',
+    readSection: 'Leer esta sección',
+    // El nombre de lo que está escrito antes del primer título, que no es de ninguna sección.
+    beforeFirstTitle: 'Antes del primer título',
+    // Al lado de una sección, cuando cambió en la última versión.
+    changedJustNow: '{name} · recién',
+    lastChangeTitle: 'Último cambio',
+    undoToEmpty: 'Deshacer y dejarlo vacío',
+    backToVersion: 'Volver a la versión {version}',
+    openHistory: 'Historial',
+    copyFilePath: 'Copiar ruta del archivo',
+    // Las copias del archivo que Salas apartó en vez de pisarlas. {file} es el nombre del archivo del documento.
+    backups: {
+      toggle: { other: 'Respaldos ({count})' },
+      label: 'Respaldos',
+      help: 'Copias de {file} que Salas apartó al actualizarlo, en la misma carpeta. No las borra sola: si otro programa seguía escribiendo en el archivo, lo que escribió quedó acá.',
+      // El tamaño de un respaldo. {size} es el número.
+      bytes: '{size} B',
+      kilobytes: '{size} KB',
+      copyPath: 'Copiar ruta',
+      remove: 'Borrar',
+      removeAll: 'Borrar todos',
+      // El mismo botón de removeAll, después del primer clic.
+      confirmRemoveAll: { other: 'Sí, borrar los {count}' },
+    },
+    // Cuando alguien editó el archivo con otro programa. Traer los cambios los pasa al documento de la sala.
+    changedFile: {
+      title: 'El archivo cambió por fuera',
+      // {reason} es una frase de errors, entera: por qué ese archivo no puede ser el documento.
+      cannotBring: 'No se puede traer: {reason}',
+      preview: 'Así quedaría el documento si traés los cambios:',
+      bring: 'Traer los cambios',
+      discard: 'Descartarlos',
+      // El mismo botón de discard, después del primer clic.
+      confirmDiscard: 'Sí, perder lo que cambié en el archivo',
+    },
+    reader: {
+      title: 'Documento · versión {version}',
+      goToSection: 'Ir a la sección',
+      text: 'Texto del documento',
+      empty: 'Todavía está vacío.',
+      newVersion: 'Hay una versión nueva.',
+      newVersionBy: 'Hay una versión nueva, de {name}.',
+      seeNewVersion: 'Ver',
+    },
+    editor: {
+      title: 'Editar · versión {version}',
+      backToReading: 'Volver a leer',
+      help: 'Cada línea que empieza con ## abre una sección.',
+      // Alguien guardó otra versión mientras la persona escribía.
+      movedOn: 'El documento pasó a la versión {version}.',
+      movedOnOverDraft: 'El documento pasó a la versión {version}. Esto es lo que cambió; si guardás, tu texto lo reemplaza.',
+      replace: 'Reemplazar con mi texto',
+      seeNewVersion: 'Ver la versión nueva',
+      discardDraft: 'Descartar mi borrador',
+      // El mismo botón de discardDraft, después del primer clic.
+      confirmDiscardDraft: 'Sí, perder mi borrador',
+      draftKept: 'Si salís sin guardar, tu borrador queda en esta PC.',
+    },
+    history: {
+      title: 'Historial del documento',
+      // {section} es el título de la única sección que cambió en esa versión.
+      version: 'Versión {version} · {name}',
+      versionOfSection: 'Versión {version} · {name} · {section}',
+      older: 'Ver anteriores',
+    },
+  },
   // Lo que la pantalla agrega al mostrar un texto con formato, en un mensaje o en el documento.
   markdown: {
     // Va en lugar de una imagen, que no se carga. {description} es su texto alternativo y su dirección.
