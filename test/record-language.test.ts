@@ -101,7 +101,7 @@ test('del catálogo, el servidor carga solo los errores originales y el motor, y
   assert.deepEqual(byHand, BY_HAND, UNFOLLOWED);
 });
 
-test('en el escritorio, que aloja al servidor, solo carga el catálogo quien escribe los avisos', () => {
+test('en el escritorio, que aloja al servidor, solo llegan al catálogo por su cuenta quien escribe los avisos y quien abre los diálogos', () => {
   const desktop = sourcesIn('src/desktop');
   const { files, byHand } = reached(desktop);
   assert.ok(files.includes('src/server/rooms.ts'));
@@ -111,8 +111,8 @@ test('en el escritorio, que aloja al servidor, solo carga el catálogo quien esc
   const loadsIt = (file: string) => fromCatalog(reached([file], (loaded) => !desktop.includes(loaded)).files).some((text) => !ORIGINALS.includes(text));
   assert.deepEqual(
     desktop.filter(loadsIt).map(named),
-    ['src/desktop/announcer.ts'],
-    'Quien arranca el servidor no carga el catálogo. Si pasa a necesitarlo, hay que mirar a mano que nada de lo que le entrega al servidor dependa del idioma de la pantalla.',
+    ['src/desktop/announcer.ts', 'src/desktop/dialogs.ts'],
+    'Quien arranca el servidor no toma frases del catálogo por su cuenta: se las pide a esos dos. Si pasa a tomarlas, hay que mirar a mano que nada de lo que le entrega al servidor dependa del idioma de la pantalla.',
   );
 });
 

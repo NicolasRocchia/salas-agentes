@@ -1114,6 +1114,29 @@ export const es = {
       // El texto de un aviso cuando una charla termina, o llega al tope, sin que ningún agente haya dicho nada en su turno.
       ended: 'Los agentes terminaron.',
     },
+    // El menú del botón derecho sobre un texto de la ventana.
+    menu: {
+      cut: 'Cortar',
+      copy: 'Copiar',
+      paste: 'Pegar',
+      selectAll: 'Seleccionar todo',
+    },
+    // El título de la ventana de Windows donde se elige la carpeta de un repo.
+    pickFolder: 'Elegí la carpeta del repo',
+    // La pregunta al cerrar Salas mientras algún agente responde. {names} son esos agentes.
+    closing: {
+      message: { one: '{names} está respondiendo.', other: '{names} están respondiendo.' },
+      detail: 'Si cerrás ahora, se corta la respuesta.',
+      close: 'Cerrar igual',
+      stay: 'Seguir',
+    },
+    // La caja de error cuando Salas no puede abrir. {app} es el nombre de la app.
+    failed: {
+      title: 'No se pudo abrir {app}',
+      alreadyOpen: 'Ya está abierta en otro lado, seguramente en una terminal con "npm start". Cerrala y volvé a intentar.',
+      // La interfaz es lo que se ve dentro de la ventana.
+      missingInterface: 'Falta la interfaz en la instalación. Volvé a instalar Salas.',
+    },
   },
   errors,
 } as const;

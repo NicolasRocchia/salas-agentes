@@ -66,5 +66,5 @@ export function setDisplayLanguage(language: string): void {
   displayLanguage = language;
 }
 
-// La pantalla y el escritorio los piden cada vez que muestran algo: así siguen al idioma elegido sin tocar a quien los usa.
+// La pantalla los pide cada vez que muestra algo: así sigue al idioma elegido sin tocar a quien los usa.
 export const displayFormats = (): Formats => formatsFor(displayLanguage, DISPLAY_REGION);

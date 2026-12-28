@@ -149,25 +149,7 @@ test('en la pantalla no queda texto suelto: lo que no va al catálogo está a la
   for (const [path, count] of Object.entries(READ_BY_AGENTS)) assert.equal(looseTexts(path, read(path)).length, count, path);
 });
 
-// El escritorio: sus diálogos y su menú esperan la tanda que sigue.
-const DIALOGS = {
-  'src/desktop/desktop.ts': [
-    'Falta la interfaz en la instalación. Volvé a instalar Salas.',
-    'No se pudo abrir ',
-    'Ya está abierta en otro lado, seguramente en una terminal con "npm start". Cerrala y volvé a intentar.',
-    'Elegí la carpeta del repo',
-    'Cortar',
-    'Copiar',
-    'Pegar',
-    'Seleccionar todo',
-    'está respondiendo',
-    'están respondiendo',
-    'Si cerrás ahora, se corta la respuesta.',
-    'Cerrar igual',
-    'Seguir',
-  ],
-};
-// Lo que va a la consola lo lee quien desarrolla.
+// El escritorio. Lo que va a la consola lo lee quien desarrolla.
 const LOGS = {
   'src/desktop/desktop.ts': ['No se pudo abrir la sala del aviso:', 'Windows no pudo mostrar el aviso:'],
   'src/desktop/shortcut.ts': ['Creado: ', 'No se pudo crear: '],
@@ -198,5 +180,5 @@ test('en el escritorio, lo que no va al catálogo está a la vista, archivo por 
   const desktop = filesIn(join(ROOT, 'src/desktop')).map((name) => `src/desktop/${name}`);
   assert.deepEqual(desktop.filter((path) => !isCode(path)), ['src/desktop/icono.ico']);
   const loose = desktop.filter(isCode).map((path) => [path, looseTexts(path, read(path)).sort()] as const);
-  assert.deepEqual(Object.fromEntries(loose.filter(([, texts]) => texts.length > 0)), together(DIALOGS, LOGS, NOT_SHOWN, NAMES));
+  assert.deepEqual(Object.fromEntries(loose.filter(([, texts]) => texts.length > 0)), together(LOGS, NOT_SHOWN, NAMES));
 });

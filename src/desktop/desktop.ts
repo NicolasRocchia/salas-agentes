@@ -7,9 +7,9 @@ import { INSTALLED_HELP, REPO_HELP } from '../server/db.ts';
 import { projectRoot } from '../server/paths.ts';
 import { isPortInUse, startServer } from '../server/server.ts';
 import { stopLeftovers, Tunnel } from '../server/tunnel.ts';
-import { displayFormats } from '../shared/formats.ts';
 import { HOST, WINDOW_HEADER } from '../shared/network.ts';
 import { watchRooms, type Announcement } from './announcer.ts';
+import { confirmClose, missingInterface, offerEditing, pickFolder, showStartFailure } from './dialogs.ts';
 import { APP_ID, APP_NAME, ICON_PATH } from './identity.ts';
 import { roomOf, toastXml } from './toast.ts';
 import { readWindowState, saveWindowState } from './window-state.ts';
@@ -44,14 +44,12 @@ export function openDesktop({ dataDir, port, remotePort }: DesktopOptions): void
     const alertLevels = new AlertLevels(join(profileDir, 'avisos.json'));
     try {
       if (!app.isPackaged) await buildWeb();
-      else if (!existsSync(join(projectRoot, 'dist/web/index.html'))) {
-        throw new Error('Falta la interfaz en la instalación. Volvé a instalar Salas.');
-      }
+      else if (!existsSync(join(projectRoot, 'dist/web/index.html'))) throw missingInterface();
       const server = await startServer({
         dataDir,
         port,
         remotePort,
-        pickFolder: () => pickFolder(opened),
+        pickFolder: () => pickFolder(dialog, opened),
         openLocalChats: process.platform === 'win32',
         windowKey,
         alertLevels,
@@ -64,12 +62,7 @@ export function openDesktop({ dataDir, port, remotePort }: DesktopOptions): void
       await connect(opened, server, `http://${HOST}:${port}`, join(profileDir, 'ventana.json'), windowKey, alertLevels);
     } catch (error) {
       console.error(error);
-      dialog.showErrorBox(
-        `No se pudo abrir ${APP_NAME}`,
-        isPortInUse(error)
-          ? 'Ya está abierta en otro lado, seguramente en una terminal con "npm start". Cerrala y volvé a intentar.'
-          : String(error),
-      );
+      showStartFailure(dialog, APP_NAME, error, isPortInUse(error));
       app.exit(1);
     }
   });
@@ -88,14 +81,6 @@ function createWindow(statePath: string): BrowserWindow {
   });
   if (maximized) window.maximize();
   return window;
-}
-
-async function pickFolder(window: BrowserWindow): Promise<string | null> {
-  const { canceled, filePaths } = await dialog.showOpenDialog(window, {
-    title: 'Elegí la carpeta del repo',
-    properties: ['openDirectory'],
-  });
-  return canceled ? null : (filePaths[0] ?? null);
 }
 
 async function buildWeb(): Promise<void> {
@@ -143,7 +128,7 @@ async function connect(window: BrowserWindow, server: Server, origin: string, st
     event.preventDefault();
     if (asking || closing) return;
     asking = true;
-    closing = await confirmClose(window, server);
+    closing = await confirmClose(dialog, window, APP_NAME, thinkingIn(server));
     asking = false;
     if (!closing) return;
     saveWindowState(statePath, window);
@@ -209,15 +194,7 @@ function addZoom({ webContents }: BrowserWindow): void {
 }
 
 function addContextMenu({ webContents }: BrowserWindow): void {
-  webContents.on('context-menu', (_event, { isEditable, selectionText, editFlags }) => {
-    if (!isEditable && !selectionText) return;
-    Menu.buildFromTemplate([
-      { role: 'cut', label: 'Cortar', enabled: editFlags.canCut, visible: isEditable },
-      { role: 'copy', label: 'Copiar', enabled: editFlags.canCopy },
-      { role: 'paste', label: 'Pegar', enabled: editFlags.canPaste, visible: isEditable },
-      { role: 'selectAll', label: 'Seleccionar todo' },
-    ]).popup();
-  });
+  webContents.on('context-menu', (_event, params) => offerEditing(Menu, params));
 }
 
 function notify(announcement: Announcement, onClick: () => void): Notification {
@@ -237,21 +214,9 @@ function bringToFront(window: BrowserWindow): void {
   window.focus();
 }
 
-async function confirmClose(window: BrowserWindow, { rooms }: Server): Promise<boolean> {
-  const thinking = rooms.list().flatMap(({ turn, participants }) => {
+function thinkingIn({ rooms }: Server): string[] {
+  return rooms.list().flatMap(({ turn, participants }) => {
     const agent = participants.find(({ id }) => id === turn?.agentId);
     return agent ? [agent.name] : [];
   });
-  if (thinking.length === 0) return true;
-  const { response } = await dialog.showMessageBox(window, {
-    type: 'question',
-    title: APP_NAME,
-    message: `${displayFormats().list(thinking)} ${thinking.length === 1 ? 'está respondiendo' : 'están respondiendo'}.`,
-    detail: 'Si cerrás ahora, se corta la respuesta.',
-    buttons: ['Cerrar igual', 'Seguir'],
-    defaultId: 1,
-    cancelId: 1,
-    noLink: true,
-  });
-  return response === 0;
 }

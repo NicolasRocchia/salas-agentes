@@ -962,6 +962,24 @@ export const en: Shape<typeof es> = {
       limit: '{room}: message cap reached',
       ended: 'The agents have finished.',
     },
+    menu: {
+      cut: 'Cut',
+      copy: 'Copy',
+      paste: 'Paste',
+      selectAll: 'Select all',
+    },
+    pickFolder: 'Choose the repo folder',
+    closing: {
+      message: { one: '{names} is replying.', other: '{names} are replying.' },
+      detail: 'If you close now, the reply is cut short.',
+      close: 'Close anyway',
+      stay: 'Keep open',
+    },
+    failed: {
+      title: "Couldn't open {app}",
+      alreadyOpen: "It's already open somewhere else, probably in a terminal running “npm start”. Close it and try again.",
+      missingInterface: 'The interface is missing from this installation. Reinstall Salas.',
+    },
   },
   errors,
 };
