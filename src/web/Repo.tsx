@@ -1,14 +1,16 @@
 import { useRef, useState, type FormEvent } from 'react';
-import { displayFormats } from '../shared/formats.ts';
 import type { Room } from '../shared/types.ts';
 import { Dialog } from './Dialog.tsx';
 import { pickFolder, setEditor, setReadsRepo, setRepo } from './api.ts';
+import { Rich } from './Rich.tsx';
 import { useAction } from './useAction.ts';
+import { useTexts } from './useTexts.ts';
 
 const isDesktop = navigator.userAgent.includes('Electron');
 const folderOf = (path: string) => path.split(/[\\/]/).filter(Boolean).pop() ?? path;
 
 export function Repo({ room }: { room: Room }) {
+  const { repo: t, actions, frame } = useTexts();
   const [path, setPath] = useState('');
   const [asked, setAsked] = useState<string | null>(null);
   const { busy, problem, run } = useAction();
@@ -44,39 +46,26 @@ export function Repo({ room }: { room: Room }) {
 
   return (
     <section className="dialog-block" aria-labelledby="repo-title">
-      <h3 id="repo-title">Repo</h3>
+      <h3 id="repo-title">{t.title}</h3>
       {room.repo ? (
         <>
           <p className="repo-path mono">{room.repo}</p>
-          <p className="muted">
-            Lo que los agentes leen se envía al proveedor de cada uno.
-            {room.turn && ' Si cambiás algo de acá ahora, se corta el turno en curso.'}
-          </p>
-          <label htmlFor="repo-editor">Quién puede editar</label>
+          <p className="muted">{room.turn ? t.sentCutsTurn : t.sent}</p>
+          <label htmlFor="repo-editor">{t.editor}</label>
           <select
             id="repo-editor"
             value={room.editor ?? ''}
             disabled={busy}
             onChange={(event) => run(() => setEditor(room.id, event.target.value || null))}
           >
-            <option value="">Nadie: solo lectura</option>
+            <option value="">{t.noEditor}</option>
             {agents.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
           </select>
-          {room.editor && (
-            <p className="muted">
-              Edita una copia. Nada llega a tu carpeta hasta que lo apliques desde la pestaña Cambios. Para correr los
-              tests u otro comando, te pide permiso cada vez.
-            </p>
-          )}
-          {editor && (
-            <p className="muted">
-              {editor.name} usa los permisos de su propio programa. Si ahí puede escribir en tu carpeta, la app no lo
-              puede frenar.
-            </p>
-          )}
+          {room.editor && <p className="muted">{t.editsCopy({ tab: frame.tabs.changes })}</p>}
+          {editor && <p className="muted">{t.ownPermissions({ name: editor.name })}</p>}
           {externals.length > 0 && (
             <fieldset className="repo-readers" disabled={busy}>
-              <legend>Conectados por su cuenta que pueden leerlo</legend>
+              <legend>{t.readers}</legend>
               {externals.map(({ id, name, readsRepo = false }) => (
                 <label key={id}>
                   <input
@@ -90,38 +79,25 @@ export function Repo({ room }: { room: Room }) {
               ))}
             </fieldset>
           )}
-          {room.pendingChanges > 0 && (
-            <p className="muted">Para cambiar el repo, primero aplicá o descartá los cambios pendientes.</p>
-          )}
+          {room.pendingChanges > 0 && <p className="muted">{t.pendingFirst}</p>}
         </>
       ) : (
-        <p className="muted">
-          Elegí un repo de Git para que los agentes lo lean. Lo que lean se envía al proveedor de cada uno.
-        </p>
+        <p className="muted">{t.choose}</p>
       )}
       {!isDesktop && !room.repo && (
         <form className="repo-form" onSubmit={submit}>
-          <label htmlFor="repo-path">Ruta de la carpeta</label>
-          <input
-            id="repo-path"
-            placeholder="D:\Proyectos\mi-repo"
-            value={path}
-            onChange={(event) => setPath(event.target.value)}
-          />
-          <button type="submit" className="secondary" disabled={busy || !path.trim()}>Asociar</button>
+          <label htmlFor="repo-path">{t.path}</label>
+          <input id="repo-path" placeholder={t.pathExample} value={path} onChange={(event) => setPath(event.target.value)} />
+          <button type="submit" className="secondary" disabled={busy || !path.trim()}>{t.associate}</button>
         </form>
       )}
       <div className="row">
         {isDesktop && (
-          <button className="small" disabled={busy || room.pendingChanges > 0} onClick={choose}>{room.repo ? 'Cambiar' : 'Elegir carpeta'}</button>
+          <button className="small" disabled={busy || room.pendingChanges > 0} onClick={choose}>{room.repo ? t.change : t.pick}</button>
         )}
         {room.repo && (
-          <button
-            className="small"
-            disabled={busy || room.pendingChanges > 0}
-            onClick={() => run(() => setRepo(room.id, null))}
-          >
-            Quitar
+          <button className="small" disabled={busy || room.pendingChanges > 0} onClick={() => run(() => setRepo(room.id, null))}>
+            {t.remove}
           </button>
         )}
       </div>
@@ -129,19 +105,19 @@ export function Repo({ room }: { room: Room }) {
       {asked && (
         <Dialog titleId="repo-ask-title" describedBy="repo-ask-readers" onClose={() => setAsked(null)}>
           <div className="dialog-form">
-            <h2 id="repo-ask-title">¿Usar <span className="mono">{folderOf(asked)}</span> en esta sala?</h2>
+            <h2 id="repo-ask-title"><Rich parts={t.ask.title.parts({ folder: <span className="mono">{folderOf(asked)}</span> })} /></h2>
             <p className="repo-path mono">{asked}</p>
             <div id="repo-ask-readers">
-              {nextReaders.length > 0 && (
-                <p>Van a poder leerlo: {displayFormats().list(nextReaders)}. Lo que lean se envía al proveedor de cada uno.</p>
+              {nextReaders.length > 0 && <p>{t.ask.readers({ count: nextReaders.length, names: nextReaders })}</p>}
+              {room.absentReaders.length > 0 && (
+                <p className="muted">{(nextReaders.length > 0 ? t.ask.absentToo : t.ask.absent)({ count: room.absentReaders.length, names: room.absentReaders })}</p>
               )}
-              {room.absentReaders.length > 0 && <p className="muted">Si vuelven a la sala, {nextReaders.length > 0 ? 'también' : 'van a poder leerlo'}: {displayFormats().list(room.absentReaders)}.</p>}
-              {editorName && <p className="muted">{editorName} deja de editar.</p>}
+              {editorName && <p className="muted">{t.ask.stopsEditing({ name: editorName })}</p>}
             </div>
             {problem && <p className="error" role="alert">{problem}</p>}
             <div className="row">
-              <button type="button" className="primary" disabled={busy} onClick={() => use(asked)}>Usar este repo</button>
-              <button type="button" className="secondary" data-initial-focus onClick={() => setAsked(null)}>Cancelar</button>
+              <button type="button" className="primary" disabled={busy} onClick={() => use(asked)}>{t.ask.use}</button>
+              <button type="button" className="secondary" data-initial-focus onClick={() => setAsked(null)}>{actions.cancel}</button>
             </div>
           </div>
         </Dialog>

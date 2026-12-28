@@ -6,13 +6,17 @@ import { Dialog } from './Dialog.tsx';
 import { isLinked } from './metasala.ts';
 import { Repo } from './Repo.tsx';
 import { useAction } from './useAction.ts';
+import { useTexts } from './useTexts.ts';
+
+const RESPONDERS = ['mentioned', 'all'] as const satisfies readonly RoomRules['responders'][];
 
 export function RoomSettings({ room, onClose }: { room: Room; onClose: () => void }) {
+  const { roomSettings: t, actions } = useTexts();
   return (
     <Dialog titleId="settings-title" medium onClose={onClose}>
       <div className="dialog-head">
-        <h2 id="settings-title">Ajustes de la sala</h2>
-        <button className="small" onClick={onClose}>Cerrar</button>
+        <h2 id="settings-title">{t.title}</h2>
+        <button className="small" onClick={onClose}>{actions.close}</button>
       </div>
       <Repo room={room} />
       <Rules key={room.rules.maxAgentMessagesPerRound} room={room} />
@@ -23,6 +27,7 @@ export function RoomSettings({ room, onClose }: { room: Room; onClose: () => voi
 }
 
 function Rules({ room }: { room: Room }) {
+  const t = useTexts().roomSettings.rules;
   const { responders, maxAgentMessagesPerRound, unlimited } = room.rules;
   const [limit, setLimit] = useState(String(maxAgentMessagesPerRound));
   const { busy, problem, run } = useAction();
@@ -38,18 +43,17 @@ function Rules({ room }: { room: Room }) {
 
   return (
     <section className="dialog-block" aria-labelledby="rules-title">
-      <h3 id="rules-title">Reglas</h3>
-      <label htmlFor="rule-responders">Quién responde</label>
+      <h3 id="rules-title">{t.title}</h3>
+      <label htmlFor="rule-responders">{t.responders}</label>
       <select
         id="rule-responders"
         value={responders}
         disabled={busy}
         onChange={(event) => save({ responders: event.target.value as RoomRules['responders'] })}
       >
-        <option value="mentioned">Solo el mencionado</option>
-        <option value="all">Todos, aunque mencione a alguien</option>
+        {RESPONDERS.map((id) => <option key={id} value={id}>{t.who[id]}</option>)}
       </select>
-      <label htmlFor="rule-limit">Máximo de mensajes entre todos los agentes antes de esperarte (1 a {MAX_MESSAGES_PER_ROUND})</label>
+      <label htmlFor="rule-limit">{t.limit({ max: MAX_MESSAGES_PER_ROUND })}</label>
       <input
         id="rule-limit"
         type="number"
@@ -69,26 +73,25 @@ function Rules({ room }: { room: Room }) {
           aria-describedby="rule-unlimited-help"
           onChange={(event) => save({ unlimited: event.target.checked })}
         />
-        Sin tope
+        {t.unlimited}
       </label>
-      <p id="rule-unlimited-help" className="muted">
-        Los agentes siguen hasta que pauses o detengas, aunque se pasen la palabra en círculo. A los que se conectaron por su
-        cuenta también se les renueva solo el cupo: cuánto pueden leer y editar antes de esperarte.
-      </p>
+      <p id="rule-unlimited-help" className="muted">{t.unlimitedHelp}</p>
       {problem && <p className="error" role="alert">{problem}</p>}
     </section>
   );
 }
 
 function Mesa({ room }: { room: Room }) {
+  const { roomSettings, raiseActions } = useTexts();
+  const t = roomSettings.mesa;
   const { unlimited, metasalaLiftsLimit } = room.rules;
   const { busy, problem, run } = useAction();
   const agents = room.participants.filter(({ adapter, guest }) => adapter !== 'human' && !guest);
 
   return (
     <section className="dialog-block" aria-labelledby="mesa-rules-title">
-      <h3 id="mesa-rules-title">Mesa</h3>
-      <label htmlFor="mesa-spokesperson">Vocero: qué agente propone textos para la mesa</label>
+      <h3 id="mesa-rules-title">{t.title}</h3>
+      <label htmlFor="mesa-spokesperson">{t.spokesperson}</label>
       <select
         id="mesa-spokesperson"
         value={room.spokesperson ?? ''}
@@ -96,12 +99,10 @@ function Mesa({ room }: { room: Room }) {
         aria-describedby="mesa-spokesperson-help"
         onChange={(event) => run(() => setSpokesperson(room.id, event.target.value || null))}
       >
-        <option value="">Nadie: solo escribís vos</option>
+        <option value="">{t.noSpokesperson}</option>
         {agents.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
       </select>
-      <p id="mesa-spokesperson-help" className="muted">
-        El vocero propone un texto y te queda en la sala, con el botón «Enviar». Nada sube a la mesa sin que lo mandes vos.
-      </p>
+      <p id="mesa-spokesperson-help" className="muted">{t.spokespersonHelp({ send: raiseActions.send })}</p>
       <label className="rule-check">
         <input
           type="checkbox"
@@ -110,12 +111,9 @@ function Mesa({ room }: { room: Room }) {
           aria-describedby="rule-metasala-help"
           onChange={(event) => run(() => setRules(room.id, { metasalaLiftsLimit: event.target.checked }))}
         />
-        Responder a la mesa aunque la ronda esté llena
+        {t.liftsLimit}
       </label>
-      <p id="rule-metasala-help" className="muted">
-        Cada mensaje que baja de la mesa vuelve a abrir lugar para tus agentes. Si no, esperan a que escribas. Otra sala les
-        puede dar la palabra hasta 3 veces antes de tu próximo mensaje.
-      </p>
+      <p id="rule-metasala-help" className="muted">{t.liftsLimitHelp}</p>
       {problem && <p className="error" role="alert">{problem}</p>}
     </section>
   );

@@ -361,6 +361,81 @@ export const es = {
     more: 'Más acciones',
     search: 'Buscar en la sala',
   },
+  // El diálogo «Ajustes de la sala»: después del título van el repo, las reglas, la mesa y los avisos.
+  roomSettings: {
+    title: 'Ajustes de la sala',
+    rules: {
+      title: 'Reglas',
+      responders: 'Quién responde',
+      who: {
+        mentioned: 'Solo el mencionado',
+        all: 'Todos, aunque mencione a alguien',
+      },
+      // {max} es un número, como 50.
+      limit: 'Máximo de mensajes entre todos los agentes antes de esperarte (1 a {max})',
+      unlimited: 'Sin tope',
+      unlimitedHelp:
+        'Los agentes siguen hasta que pauses o detengas, aunque se pasen la palabra en círculo. A los que se conectaron por su cuenta también se les renueva solo el cupo: cuánto pueden leer y editar antes de esperarte.',
+    },
+    // Solo si la sala está en una mesa. El vocero es el agente que propone textos para la mesa.
+    mesa: {
+      title: 'Mesa',
+      spokesperson: 'Vocero: qué agente propone textos para la mesa',
+      noSpokesperson: 'Nadie: solo escribís vos',
+      // {send} es el nombre del botón que manda la propuesta.
+      spokespersonHelp: 'El vocero propone un texto y te queda en la sala, con el botón «{send}». Nada sube a la mesa sin que lo mandes vos.',
+      liftsLimit: 'Responder a la mesa aunque la ronda esté llena',
+      liftsLimitHelp:
+        'Cada mensaje que baja de la mesa vuelve a abrir lugar para tus agentes. Si no, esperan a que escribas. Otra sala les puede dar la palabra hasta 3 veces antes de tu próximo mensaje.',
+    },
+  },
+  // El repo de la sala, en Ajustes: la carpeta de Git que leen los agentes, quién la edita y qué conectados por su cuenta la leen.
+  repo: {
+    title: 'Repo',
+    sent: 'Lo que los agentes leen se envía al proveedor de cada uno.',
+    // Lo mismo, mientras un agente tiene el turno.
+    sentCutsTurn: 'Lo que los agentes leen se envía al proveedor de cada uno. Si cambiás algo de acá ahora, se corta el turno en curso.',
+    editor: 'Quién puede editar',
+    noEditor: 'Nadie: solo lectura',
+    // {tab} es el nombre de la pestaña donde se revisan los cambios.
+    editsCopy: 'Edita una copia. Nada llega a tu carpeta hasta que lo apliques desde la pestaña {tab}. Para correr los tests u otro comando, te pide permiso cada vez.',
+    // {name} es el agente que edita, cuando se conectó por su cuenta.
+    ownPermissions: '{name} usa los permisos de su propio programa. Si ahí puede escribir en tu carpeta, la app no lo puede frenar.',
+    readers: 'Conectados por su cuenta que pueden leerlo',
+    pendingFirst: 'Para cambiar el repo, primero aplicá o descartá los cambios pendientes.',
+    choose: 'Elegí un repo de Git para que los agentes lo lean. Lo que lean se envía al proveedor de cada uno.',
+    path: 'Ruta de la carpeta',
+    // Un ejemplo de ruta, dentro del campo vacío.
+    pathExample: 'D:\\Proyectos\\mi-repo',
+    associate: 'Asociar',
+    change: 'Cambiar',
+    pick: 'Elegir carpeta',
+    remove: 'Quitar',
+    // La pregunta antes de usar una carpeta, cuando hay agentes que la van a leer. {folder} es el nombre de la carpeta; {names}, los agentes.
+    ask: {
+      title: '¿Usar {folder} en esta sala?',
+      readers: { other: 'Van a poder leerlo: {names}. Lo que lean se envía al proveedor de cada uno.' },
+      // Los que salieron de la sala y lo leerían al volver. La primera va después de la frase de arriba; la segunda, sola.
+      absentToo: { other: 'Si vuelven a la sala, también: {names}.' },
+      absent: { other: 'Si vuelven a la sala, van a poder leerlo: {names}.' },
+      // {name} es el agente que hoy edita el repo.
+      stopsEditing: '{name} deja de editar.',
+      use: 'Usar este repo',
+    },
+  },
+  // Los avisos de Windows de una sala, en Ajustes. Solo en la app de escritorio.
+  alerts: {
+    title: 'Avisos de Windows',
+    level: 'Cuándo avisarte de esta sala',
+    levels: {
+      all: 'Si me necesitan o responden',
+      needed: 'Solo si me necesitan',
+      never: 'Nunca',
+    },
+    // {needed} y {all} son los nombres de dos de las opciones de arriba.
+    help:
+      'Salen solo si la ventana de Salas no está al frente. «{needed}» avisa cuando un agente te pide algo o quiere correr un comando. «{all}» suma las respuestas, los errores y el tope de mensajes. Si no ves ninguno, revisá las notificaciones en la configuración de Windows.',
+  },
   agents: {
     // En el botón de la cabecera, cuando son más de tres. {names} son sus nombres.
     counted: { other: '{count} agentes: {names}' },

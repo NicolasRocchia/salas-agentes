@@ -326,6 +326,70 @@ export const en: Shape<typeof es> = {
     more: 'More actions',
     search: 'Search the room',
   },
+  roomSettings: {
+    title: 'Room settings',
+    rules: {
+      title: 'Rules',
+      responders: 'Who answers',
+      who: {
+        mentioned: 'Only agents that are mentioned',
+        all: 'All agents, even if I mention one',
+      },
+      limit: 'Maximum number of messages from all the agents combined before they wait for you (1 to {max})',
+      unlimited: 'No cap',
+      unlimitedHelp:
+        'The agents keep going until you pause or stop the room, even if they keep giving each other the floor in a loop. Agents connected on their own also get their quota refilled automatically: how much they can read and edit before waiting for you.',
+    },
+    mesa: {
+      title: 'Table',
+      spokesperson: 'Spokesperson: which agent proposes messages for the table',
+      noSpokesperson: 'No one: only you write',
+      spokespersonHelp: 'The spokesperson proposes a message that stays in the room with a “{send}” button. Nothing goes up to the table until you send it.',
+      liftsLimit: 'Answer the table even if the round is full',
+      liftsLimitHelp:
+        'Each message from the table makes room for your agents to answer again. Otherwise, they wait for you to write. Another room can give them the floor up to 3 times before your next message.',
+    },
+  },
+  repo: {
+    title: 'Repo',
+    sent: "What the agents read is sent to each agent's provider.",
+    sentCutsTurn: "What the agents read is sent to each agent's provider. If you change anything here now, the current turn ends.",
+    editor: 'Who can edit',
+    noEditor: 'No one: read-only',
+    editsCopy: 'It edits a copy. Changes only reach your folder when you apply them from the {tab} tab. It asks for your permission each time it needs to run the tests or another command.',
+    ownPermissions: "{name} uses the permissions of its own program. If that program lets it write to your folder, the app can't stop it.",
+    readers: 'Agents connected on their own that can read it',
+    pendingFirst: 'To change the repo, first apply or discard the pending changes.',
+    choose: "Choose a Git repo for the agents to read. What they read is sent to each agent's provider.",
+    path: 'Folder path',
+    pathExample: 'D:\\Projects\\my-repo',
+    associate: 'Use this folder',
+    change: 'Change',
+    pick: 'Choose folder',
+    remove: 'Remove',
+    ask: {
+      title: 'Use {folder} in this room?',
+      readers: {
+        one: '{names} will be able to read it. What it reads is sent to its provider.',
+        other: "{names} will be able to read it. What they read is sent to each agent's provider.",
+      },
+      absentToo: { one: '{names} will also be able to read it if it comes back to the room.', other: '{names} will also be able to read it if they come back to the room.' },
+      absent: { one: '{names} will be able to read it if it comes back to the room.', other: '{names} will be able to read it if they come back to the room.' },
+      stopsEditing: '{name} will stop editing.',
+      use: 'Use this repo',
+    },
+  },
+  alerts: {
+    title: 'Windows notifications',
+    level: 'When to notify you about this room',
+    levels: {
+      all: 'When an agent needs me or replies',
+      needed: 'Only when an agent needs me',
+      never: 'Never',
+    },
+    help:
+      'Notifications only appear when the Salas window is in the background. “{needed}” notifies you when an agent asks you for something or wants to run a command. “{all}” also notifies you of replies, errors, and when the message cap is reached. If none appear, check your notification settings in Windows.',
+  },
   agents: {
     counted: { other: '{count} agents: {names}' },
     label: { other: 'Agents: {states}' },

@@ -1,15 +1,11 @@
 import { useEffect, useState } from 'react';
-import type { AlertLevel } from '../shared/types.ts';
+import { ALERT_LEVELS, type AlertLevel } from '../shared/types.ts';
 import { fetchAlertLevel, setAlertLevel } from './api.ts';
 import { useAction } from './useAction.ts';
-
-const LEVELS: Record<AlertLevel, string> = {
-  all: 'Si me necesitan o responden',
-  needed: 'Solo si me necesitan',
-  never: 'Nunca',
-};
+import { useTexts } from './useTexts.ts';
 
 export function Alerts({ roomId }: { roomId: string }) {
+  const { alerts: t } = useTexts();
   const [level, setLevel] = useState<AlertLevel | null>(null);
   const { busy, problem, run } = useAction();
 
@@ -24,8 +20,8 @@ export function Alerts({ roomId }: { roomId: string }) {
   if (!level) return null;
   return (
     <section className="dialog-block" aria-labelledby="alerts-title">
-      <h3 id="alerts-title">Avisos de Windows</h3>
-      <label htmlFor="alert-level">Cuándo avisarte de esta sala</label>
+      <h3 id="alerts-title">{t.title}</h3>
+      <label htmlFor="alert-level">{t.level}</label>
       <select
         id="alert-level"
         value={level}
@@ -33,13 +29,9 @@ export function Alerts({ roomId }: { roomId: string }) {
         aria-describedby="alert-level-help"
         onChange={({ target }) => run(async () => setLevel((await setAlertLevel(roomId, target.value as AlertLevel)).level))}
       >
-        {Object.entries(LEVELS).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+        {ALERT_LEVELS.map((id) => <option key={id} value={id}>{t.levels[id]}</option>)}
       </select>
-      <p id="alert-level-help" className="muted">
-        Salen solo si la ventana de Salas no está al frente. «Solo si me necesitan» avisa cuando un agente te pide algo o
-        quiere correr un comando. «Si me necesitan o responden» suma las respuestas, los errores y el tope de mensajes. Si
-        no ves ninguno, revisá las notificaciones en la configuración de Windows.
-      </p>
+      <p id="alert-level-help" className="muted">{t.help({ needed: t.levels.needed, all: t.levels.all })}</p>
       {problem && <p className="error" role="alert">{problem}</p>}
     </section>
   );
