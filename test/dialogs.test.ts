@@ -17,7 +17,7 @@ const en: typeof es = {
   folder: 'Choose the repo folder',
   menu: ['Cut', 'Copy', 'Paste', 'Select all'],
   replying: ['Ana is replying.', 'Ana and Beto are replying.', 'Ana, Beto, and Caro are replying.'],
-  detail: 'If you close now, the reply is cut short.',
+  detail: 'If you close now, any reply in progress is cut short.',
   buttons: ['Close anyway', 'Keep open'],
   failed: "Couldn't open Salas",
   alreadyOpen: "It's already open somewhere else, probably in a terminal running “npm start”. Close it and try again.",

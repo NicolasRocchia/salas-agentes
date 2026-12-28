@@ -971,7 +971,7 @@ export const en: Shape<typeof es> = {
     pickFolder: 'Choose the repo folder',
     closing: {
       message: { one: '{names} is replying.', other: '{names} are replying.' },
-      detail: 'If you close now, the reply is cut short.',
+      detail: 'If you close now, any reply in progress is cut short.',
       close: 'Close anyway',
       stay: 'Keep open',
     },
