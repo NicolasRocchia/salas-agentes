@@ -55,8 +55,8 @@ function reachedFrom(folder: string) {
 const BY_HAND = ['src/server/adapters/codex.ts'];
 const UNFOLLOWED = 'Una carga que la guardiana no puede seguir se revisa a mano y se anota en BY_HAND.';
 const fromCatalog = (files: string[]) => files.filter((file) => file.startsWith('src/shared/texts/'));
-// Las frases originales de los errores y el motor que las escribe: ninguno de los dos sabe qué idioma hay en pantalla.
-const ORIGINALS = ['src/shared/texts/errors/es.ts', 'src/shared/texts/write.ts'];
+// Las frases originales de los errores, cómo se unen cuando uno lleva varios adentro y el motor que las escribe: ninguno sabe qué idioma hay en pantalla.
+const ORIGINALS = ['src/shared/texts/errors/es.ts', 'src/shared/texts/errors/kinds.ts', 'src/shared/texts/write.ts'];
 
 test('la guardiana sigue lo que carga un módulo, deja pasar lo que es solo de tipos y avisa de lo que no puede seguir', () => {
   const at = join(ROOT, 'src/server/caso.ts');

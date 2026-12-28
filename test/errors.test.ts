@@ -21,12 +21,15 @@ const phrases = {
   raised: 'El tope pasó de {from} a {to}.',
   followed: '{problem} Sigue {next}.',
   odd_hole: 'Hueco raro: {__proto__}.',
+  open: 'está abierto en otro programa',
+  failed: { one: 'Falló un archivo: {files}.', other: 'Fallaron {count} archivos: {files}.' },
 } as const;
 const kinds = {
   in_file: { problem: 'problem' },
   missing: { names: 'list' },
   raised: { from: 'number', to: 'number' },
   followed: { problem: 'problem' },
+  failed: { files: 'problems' },
 } as const satisfies HoleKinds<typeof phrases>;
 const refuse = refusals<typeof phrases, typeof kinds>(phrases);
 
@@ -39,6 +42,8 @@ const english: Shape<typeof phrases> = {
   raised: 'The cap went from {from} to {to}.',
   followed: '{problem} Next comes {next}.',
   odd_hole: 'Odd hole: {__proto__}.',
+  open: 'it is open in another program',
+  failed: { one: 'One file failed: {files}.', other: '{count} files failed: {files}.' },
 };
 const inSpanish = written<typeof phrases>(phrases, formatsFor('es-AR'));
 const inEnglish = written<typeof phrases>(english, formatsFor('en'));
@@ -88,6 +93,21 @@ test('un error que lleva otro adentro lo escribe en su frase y lo manda entero',
   assert.deepEqual(JSON.parse(JSON.stringify(outer.problem)), outer.problem);
 });
 
+test('un error que lleva una lista de otros los escribe separados por punto y coma y los manda enteros', () => {
+  const open = refuse(409, 'in_file', { path: 'a.ts', problem: refuse(409, 'open') });
+  const busy = refuse(409, 'in_file', { path: 'src/b.ts', problem: refuse(409, 'busy', { room: 'Plan' }) });
+  const files: readonly RequestError[] = [open, busy, refuse(404, 'gone')];
+  const outer = refuse(409, 'failed', { count: 3, files });
+  assert.deepEqual(outer.problem, {
+    message: 'Fallaron 3 archivos: a.ts: está abierto en otro programa; src/b.ts: Ya hay una corrida en curso en la sala Plan.; No existe esa sala..',
+    code: 'failed',
+    values: { count: 3, files: [open.problem, busy.problem, { message: 'No existe esa sala.', code: 'gone' }] },
+  });
+  assert.deepEqual(JSON.parse(JSON.stringify(outer.problem)), outer.problem);
+  assert.equal(refuse(409, 'failed', { count: 1, files: [open] }).message, 'Falló un archivo: a.ts: está abierto en otro programa.');
+  assert.deepEqual(refuse(409, 'missing', { names: [], count: 0 }).problem, { message: 'Faltan las respuestas de .', code: 'missing', values: { names: [], count: 0 } });
+});
+
 test('el mensaje de un error sale en español aunque la pantalla esté en otro idioma', (t) => {
   t.after(() => setLanguage('es'));
   setLanguage('en');
@@ -97,6 +117,7 @@ test('el mensaje de un error sale en español aunque la pantalla esté en otro i
 
 test('la pantalla escribe el error en su idioma con el código y los valores que llegaron', () => {
   const inner = refuse(409, 'busy', { room: 'Plan {count}' });
+  const opened = (path: string) => refuse(409, 'in_file', { path, problem: refuse(409, 'open') });
   for (const [refused, spanish, translated] of [
     [refuse(404, 'gone'), 'No existe esa sala.', 'That room does not exist.'],
     [inner, 'Ya hay una corrida en curso en la sala Plan {count}.', 'A run is already in progress in the room Plan {count}.'],
@@ -107,6 +128,12 @@ test('la pantalla escribe el error en su idioma con el código y los valores que
     [refuse(409, 'raised', { from: 6, to: 12 }), 'El tope pasó de 6 a 12.', 'The cap went from 6 to 12.'],
     [refuse(409, 'odd_hole', { ['__proto__']: 'Plan' }), 'Hueco raro: Plan.', 'Odd hole: Plan.'],
     [refuse(409, 'in_file', { path: 'src/a.ts', problem: inner }), 'src/a.ts: Ya hay una corrida en curso en la sala Plan {count}.', 'src/a.ts: A run is already in progress in the room Plan {count}.'],
+    [refuse(409, 'failed', { count: 1, files: [opened('a.ts')] }), 'Falló un archivo: a.ts: está abierto en otro programa.', 'One file failed: a.ts: it is open in another program.'],
+    [
+      refuse(409, 'failed', { count: 4, files: ['a.ts', 'b.ts', 'c.ts', 'd.ts'].map(opened) }),
+      `Fallaron 4 archivos: ${['a.ts', 'b.ts', 'c.ts', 'd.ts'].map((path) => `${path}: está abierto en otro programa`).join('; ')}.`,
+      `4 files failed: ${['a.ts', 'b.ts', 'c.ts', 'd.ts'].map((path) => `${path}: it is open in another program`).join('; ')}.`,
+    ],
   ] as const) {
     assert.equal(refused.message, spanish);
     assert.equal(describe(inSpanish, sent(refused.problem)), spanish);
@@ -120,6 +147,9 @@ test('si algo de lo que llegó no encaja, a cualquier altura, la pantalla muestr
   const inFile = (problem: unknown) => ({ message: 'respaldo', code: 'in_file', values: { path: 'a', problem } });
   const deep = (levels: number): object => (levels === 1 ? refuse(404, 'gone').problem : { message: 'respaldo', code: 'in_file', values: { path: String(levels), problem: deep(levels - 1) } });
   assert.equal(describe(inEnglish, sent(deep(3))), '3: 2: That room does not exist.');
+  const failed = (files: unknown, count: unknown = 2) => ({ message: 'respaldo', code: 'failed', values: { count, files } });
+  const fine = sent(deep(2));
+  assert.equal(describe(inEnglish, failed([fine, fine])), '2 files failed: 2: That room does not exist.; 2: That room does not exist..');
   for (const broken of [
     { message: 'respaldo' },
     { message: 'respaldo', code: 'nope', values: {} },
@@ -160,6 +190,17 @@ test('si algo de lo que llegó no encaja, a cualquier altura, la pantalla muestr
     inFile({ message: 'adentro', code: ['gone'] }),
     inFile({ message: 'adentro', code: { toString: null } }),
     deep(4),
+    inFile([refuse(404, 'gone').problem]),
+    { message: 'respaldo', code: 'failed', values: { files: [fine] } },
+    failed([fine], '1'),
+    failed(fine),
+    failed('ya escrito'),
+    failed({ 0: fine, length: 1 }),
+    failed([fine, 'ya escrito', fine]),
+    failed([fine, { message: 'adentro', code: 'nope' }, fine]),
+    failed([fine, { message: 'adentro' }]),
+    failed([[fine]]),
+    failed([fine, deep(3)]),
   ]) {
     assert.equal(describe(inEnglish, broken as never), 'respaldo', JSON.stringify(broken));
   }
@@ -177,17 +218,24 @@ test('un error con más valores o más texto que el tope sale con el mensaje de 
   const busy = (room: string) => ({ message: 'adentro', code: 'busy', values: { room } });
   const raised = (from: number, to: number) => ({ message: 'adentro', code: 'raised', values: { from, to } });
   const inFile = (path: string, problem: object) => ({ message: 'adentro', code: 'in_file', values: { path, problem } });
+  const failed = (files: object[]) => ({ message: 'adentro', code: 'failed', values: { count: files.length, files } });
   const gone = { message: 'adentro', code: 'gone' };
+  const gones = (count: number) => Array.from({ length: count }, () => gone);
 
   for (const [fits, over] of [
     [named(1999), named(2000)],
     [inFile('a', named(1997)), inFile('a', named(1998))],
     [inFile('a', inFile('b', named(1995))), inFile('a', inFile('b', named(1996)))],
+    [failed([named(1997)]), failed([named(1998)])],
+    [failed([busy('Plan'), named(1995)]), failed([busy('Plan'), named(1996)])],
+    [failed(gones(1999)), failed(gones(2000))],
     [busy(long(100_000)), busy(long(100_001))],
     [{ ...named(1), values: { names: [long(99_999)], count: 1 } }, { ...named(1), values: { names: [long(100_000)], count: 1 } }],
     [inFile(long(60_000), busy(long(40_000))), inFile(long(60_000), busy(long(40_001)))],
     [inFile(long(99_998), raised(1, 2)), inFile(long(99_998), raised(1, 22))],
     [inFile(long(99_998), raised(1, 2)), inFile(long(99_998), raised(11, 2))],
+    [failed([busy(long(99_999))]), failed([busy(long(100_000))])],
+    [failed([busy('Plan'), busy(long(99_995))]), failed([busy('Plan'), busy(long(99_996))])],
   ] as const) {
     const inside = watched();
     const text = describe(inside.said, { ...fits, message: 'respaldo' });
@@ -524,6 +572,16 @@ export function wrongUses(): void {
   refuse(409, 'in_file', { path: 'a', problem: 'ya escrito' });
   // @ts-expect-error un texto no entra en un hueco de lista
   refuse(409, 'missing', { names: 'Ana', count: 1 });
+  // @ts-expect-error una frase con una lista de errores pide count
+  refuse(409, 'failed', { files: [inner] });
+  // @ts-expect-error un texto no entra en una lista de errores
+  refuse(409, 'failed', { count: 1, files: ['ya escrito'] });
+  // @ts-expect-error tampoco un error ya convertido en lo que se manda
+  refuse(409, 'failed', { count: 1, files: [inner.problem] });
+  // @ts-expect-error un error solo no es una lista
+  refuse(409, 'failed', { count: 1, files: inner });
+  // @ts-expect-error una lista de errores no entra en un hueco de error anidado
+  refuse(409, 'in_file', { path: 'a', problem: [inner] });
   const either = (code: 'gone' | 'too_many') =>
     // @ts-expect-error con el código sin estrechar no se sabe qué valores pide
     refuse(400, code);
@@ -538,6 +596,8 @@ export function wrongUses(): void {
   ({ busy: { room: 'list' } }) satisfies HoleKinds<typeof phrases>;
   // @ts-expect-error tampoco al armar los rechazos
   refusals<typeof phrases, { busy: { room: 'list' } }>(phrases);
+  // @ts-expect-error una lista de errores tampoco se declara en una frase fija
+  ({ busy: { room: 'problems' } }) satisfies HoleKinds<typeof phrases>;
   const loose: { busy: string } = { busy: 'La sala {room} está ocupada.' };
   // @ts-expect-error sin sus literales, una frase no dice qué huecos tiene
   refusals<typeof loose, Record<never, never>>(loose);

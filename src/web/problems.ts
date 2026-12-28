@@ -1,5 +1,5 @@
 import { errors, holes } from '../shared/texts/errors/es.ts';
-import type { Kind, Phrases } from '../shared/texts/errors/kinds.ts';
+import { listed, type Kind, type Phrases } from '../shared/texts/errors/kinds.ts';
 import { holesOf, type Message } from '../shared/texts/write.ts';
 
 const MAX_DEPTH = 3;
@@ -46,20 +46,26 @@ export function describer(phrases: Phrases, kinds: Kinds) {
     if (typeof values !== 'object' || values === null) return null;
     const declared = own(kinds, code) ?? {};
     const filled: [string, unknown][] = [];
-    const inner: [string, Write][] = [];
+    const inner: [string, Write[]][] = [];
     for (const name of holesOf(original)) {
       const value = own(values, name);
       const kind = name === 'count' ? 'number' : ((own(declared, name) as Kind | undefined) ?? 'text');
-      if (kind === 'problem') {
-        const write = isProblem(value) && spend(budget, 0) ? read(said, value, depth + 1, budget) : null;
-        if (write === null) return null;
-        inner.push([name, write]);
+      if (kind === 'problem' || kind === 'problems') {
+        const nested = kind === 'problems' ? value : [value];
+        if (!Array.isArray(nested)) return null;
+        const writes: Write[] = [];
+        for (const each of nested) {
+          const write = isProblem(each) && spend(budget, 0) ? read(said, each, depth + 1, budget) : null;
+          if (write === null) return null;
+          writes.push(write);
+        }
+        inner.push([name, writes]);
       } else {
         if (!FITS[kind](value, budget)) return null;
         filled.push([name, value]);
       }
     }
-    return () => (phrase as (values: object) => string)(Object.fromEntries([...filled, ...inner.map(([name, write]) => [name, write()] as const)]));
+    return () => (phrase as (values: object) => string)(Object.fromEntries([...filled, ...inner.map(([name, writes]) => [name, listed(writes.map((write) => write()))] as const)]));
   };
   return (said: object, problem: Received): string => read(said, problem, 1, { values: MAX_VALUES, chars: MAX_CHARS })?.() ?? problem.message;
 }

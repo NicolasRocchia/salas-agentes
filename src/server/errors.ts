@@ -1,6 +1,6 @@
 import { recordFormats } from '../shared/formats.ts';
 import { errors, type holes } from '../shared/texts/errors/es.ts';
-import type { Asked, HoleKinds, Phrases, Problem } from '../shared/texts/errors/kinds.ts';
+import { listed, type Asked, type HoleKinds, type Phrases, type Problem } from '../shared/texts/errors/kinds.ts';
 import { holesOf, written, type Shape } from '../shared/texts/write.ts';
 
 // El texto de un error puede cambiar o traducirse: lo que el programa decida según el error, que lo decida por el código.
@@ -41,6 +41,12 @@ type Call<C extends Phrases, K> = {
 // Sin sus literales, una frase no dice qué huecos tiene y dejaría llamar sin valores.
 type Literal<C> = { readonly [Key in keyof C]: string extends C[Key] ? never : C[Key] extends string ? C[Key] : Literal<C[Key]> };
 
+// K es solo de tipos: una lista de rechazos se distingue de una de textos por lo que trae.
+const areRefusals = (value: unknown): value is readonly RequestError[] => Array.isArray(value) && value.every((each) => each instanceof RequestError);
+const saidIn = (value: unknown): unknown =>
+  value instanceof RequestError ? value.message : areRefusals(value) ? listed(value.map(({ message }) => message)) : value;
+const sentIn = (value: unknown): unknown => (value instanceof RequestError ? value.problem : areRefusals(value) ? value.map(({ problem }) => problem) : value);
+
 // El mensaje sale siempre de la frase original, en español: es lo que lee un agente y lo que queda guardado. La pantalla lo rehace en su idioma con el código y los valores.
 export function refusals<C extends Phrases, K extends HoleKinds<C>>(phrases: C & Literal<C>) {
   const originals: Phrases = phrases;
@@ -50,8 +56,8 @@ export function refusals<C extends Phrases, K extends HoleKinds<C>>(phrases: C &
     const phrase = say[code]!;
     if (typeof phrase === 'string') return new Coded(statusCode, phrase, code);
     const held = holesOf(originals[code]!).map((name) => [name, given![name]] as const);
-    const message = phrase(Object.fromEntries(held.map(([name, value]) => [name, value instanceof RequestError ? value.message : value])));
-    return new Coded(statusCode, message, code, Object.fromEntries(held.map(([name, value]) => [name, value instanceof RequestError ? value.problem : value])));
+    const message = phrase(Object.fromEntries(held.map(([name, value]) => [name, saidIn(value)])));
+    return new Coded(statusCode, message, code, Object.fromEntries(held.map(([name, value]) => [name, sentIn(value)])));
   };
 }
 
