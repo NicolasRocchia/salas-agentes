@@ -240,6 +240,7 @@ The details are in [docs/diseno.md](docs/diseno.md#mesa-en-prueba), with its kno
 | `npm run dev:server` | Server, restarts when the code changes |
 | `npm run dev:web` | Interface with live reload at http://127.0.0.1:5173 (in another terminal) |
 | `npm test` | Tests |
+| `npm run test:interfaz` | Interface tests: builds it and tests it in Microsoft Edge |
 | `npm run typecheck` | Type check |
 
 ### Publishing a version

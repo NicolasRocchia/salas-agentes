@@ -238,6 +238,7 @@ El detalle está en [docs/diseno.md](docs/diseno.md#mesa-en-prueba), con sus lí
 | `npm run dev:server` | Servidor, se reinicia al cambiar el código |
 | `npm run dev:web` | Interfaz con recarga en vivo en http://127.0.0.1:5173 (en otra terminal) |
 | `npm test` | Tests |
+| `npm run test:interfaz` | Tests de interfaz: la compila y la prueba en Microsoft Edge |
 | `npm run typecheck` | Revisión de tipos |
 
 ### Publicar una versión
