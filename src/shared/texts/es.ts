@@ -1101,5 +1101,19 @@ export const es = {
       },
     },
   },
+  // La app de escritorio: lo que escribe fuera de la ventana de Salas.
+  desktop: {
+    // Los avisos de Windows. Salvo ended, cada frase es el título de un aviso. {name} es el agente y {room}, la sala.
+    notices: {
+      raise: '{name} propone mandar a la mesa',
+      run: '{name} pide permiso para correr un comando',
+      ask: '{name} te pide algo',
+      // La primera respuesta de un agente conectado por su cuenta a lo que escribió la persona.
+      wrote: '{name} escribió',
+      limit: '{room}: llegó al tope de mensajes',
+      // El texto de un aviso cuando una charla termina, o llega al tope, sin que ningún agente haya dicho nada en su turno.
+      ended: 'Los agentes terminaron.',
+    },
+  },
   errors,
 } as const;

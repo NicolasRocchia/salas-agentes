@@ -953,5 +953,15 @@ export const en: Shape<typeof es> = {
       },
     },
   },
+  desktop: {
+    notices: {
+      raise: '{name} proposes sending a message to the table',
+      run: '{name} asks for permission to run a command',
+      ask: '{name} asks you for something',
+      wrote: '{name} replied',
+      limit: '{room}: message cap reached',
+      ended: 'The agents have finished.',
+    },
+  },
   errors,
 };

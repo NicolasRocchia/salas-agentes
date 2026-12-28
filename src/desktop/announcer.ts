@@ -1,5 +1,6 @@
 import { HUMAN_ID, SYSTEM_ID } from '../server/db.ts';
 import type { Rooms } from '../server/rooms.ts';
+import { texts } from '../shared/texts/index.ts';
 import type { ActiveTurn, RoomEvent } from '../shared/types.ts';
 
 export interface Announcement {
@@ -12,7 +13,7 @@ export interface Announcement {
 
 interface Chat {
   turn: ActiveTurn;
-  last: string;
+  last: string | null;
   lastAnnounced: boolean;
 }
 
@@ -34,7 +35,7 @@ function excerpt(markdown: string): string {
   return characters.length > MAX_BODY_CHARS ? `${characters.slice(0, MAX_BODY_CHARS).join('')}…` : characters.join('');
 }
 
-export function watchRooms(rooms: Rooms, announce: (announcement: Announcement) => void): () => void {
+export function watchRooms(rooms: Pick<Rooms, 'find' | 'subscribe' | 'isFirstReply'>, announce: (announcement: Announcement) => void): () => void {
   const running = new Map<string, Chat>();
   let stopped = false;
 
@@ -46,7 +47,7 @@ export function watchRooms(rooms: Rooms, announce: (announcement: Announcement) 
     const { last, lastAnnounced } = running.get(roomId)!;
     running.delete(roomId);
     if (status === 'stopped' || lastAnnounced) return;
-    announce({ roomId, replaces: roomId, needsPerson: false, title: name, body: excerpt(last) });
+    announce({ roomId, replaces: roomId, needsPerson: false, title: name, body: excerpt(last ?? texts().desktop.notices.ended) });
   };
 
   const announceEvent = (event: RoomEvent) => {
@@ -54,28 +55,30 @@ export function watchRooms(rooms: Rooms, announce: (announcement: Announcement) 
     const { name, participants, metasala } = rooms.find(roomId);
     // Lo que se dice en una mesa ya baja a la sala privada: avisar acá lo duplicaría.
     if (metasala) return;
+    const { notices } = texts().desktop;
     if (type === 'raise_request') {
-      announce({ roomId, replaces: `${roomId} propuesta de ${author}`, needsPerson: true, title: `${authorName} propone mandar a la mesa`, body: `${excerpt(body ?? '')}\n${name}` });
+      announce({ roomId, replaces: `${roomId} propuesta de ${author}`, needsPerson: true, title: notices.raise({ name: authorName }), body: `${excerpt(body ?? '')}\n${name}` });
       return;
     }
     if (type === 'run_request') {
-      announce({ roomId, replaces: `${roomId} corrida`, needsPerson: true, title: `${authorName} pide permiso para correr un comando`, body: name });
+      announce({ roomId, replaces: `${roomId} corrida`, needsPerson: true, title: notices.run({ name: authorName }), body: name });
       return;
     }
     const isExternal = participants.some(({ id, adapter }) => id === author && adapter === 'external');
     if (ask) {
       const replaces = `${roomId} pedido de ${author}`;
-      announce({ roomId, replaces, needsPerson: true, title: `${authorName} te pide algo`, body: blind ? name : `${ask}\n${name}` });
+      announce({ roomId, replaces, needsPerson: true, title: notices.ask({ name: authorName }), body: blind ? name : `${ask}\n${name}` });
     } else if (isExternal && rooms.isFirstReply(event)) {
-      announce({ roomId, replaces: roomId, needsPerson: false, title: `${authorName} escribió`, body: `${name}\n${excerpt(body ?? '')}` });
+      announce({ roomId, replaces: roomId, needsPerson: false, title: notices.wrote({ name: authorName }), body: `${name}\n${excerpt(body ?? '')}` });
     }
   };
 
   const announceLimit = ({ roomId, body }: RoomEvent) => {
     const chat = running.get(roomId);
     const { name } = rooms.find(roomId);
-    const last = excerpt(chat?.last ?? body ?? '');
-    announce({ roomId, replaces: roomId, needsPerson: false, title: `${name}: llegó al tope de mensajes`, body: last });
+    const { notices } = texts().desktop;
+    const last = chat ? (chat.last ?? notices.ended) : (body ?? '');
+    announce({ roomId, replaces: roomId, needsPerson: false, title: notices.limit({ room: name }), body: excerpt(last) });
     if (chat) chat.lastAnnounced = true;
   };
 
@@ -94,7 +97,7 @@ export function watchRooms(rooms: Rooms, announce: (announcement: Announcement) 
       const { id, turn } = notice.room;
       const chat = running.get(id);
       if (turn && chat) chat.turn = turn;
-      else if (turn) running.set(id, { turn, last: 'Los agentes terminaron.', lastAnnounced: false });
+      else if (turn) running.set(id, { turn, last: null, lastAnnounced: false });
       else if (chat) setImmediate(finish, id);
       return;
     }

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { setImmediate as tick } from 'node:timers/promises';
 import { test, type TestContext } from 'node:test';
 import { plainText, watchRooms, type Announcement } from '../src/desktop/announcer.ts';
+import { setLanguage } from '../src/shared/texts/index.ts';
 import { onEnd, until } from './helpers.ts';
 import { setUp as setUpRoom } from './moderator-setup.ts';
 
@@ -253,6 +254,153 @@ test('el texto de un aviso se corta a los 200 caracteres, contados como se ven',
     announced.map(({ body }) => body),
     [`Pruebas\n${'😀'.repeat(199)}`, `Pruebas\n${'😀'.repeat(200)}`, `Pruebas\n${'😀'.repeat(200)}…`],
   );
+});
+
+// Lo que el escritorio escribe en un aviso. Lo demás sale de la sala y queda como se escribió.
+const es = {
+  raise: 'Ana propone mandar a la mesa',
+  run: 'Ana pide permiso para correr un comando',
+  ask: 'Vigia te pide algo',
+  wrote: 'Vigia escribió',
+  limit: 'Pruebas: llegó al tope de mensajes',
+  ended: 'Los agentes terminaron.',
+};
+const en: typeof es = {
+  raise: 'Ana proposes sending a message to the table',
+  run: 'Ana asks for permission to run a command',
+  ask: 'Vigia asks you for something',
+  wrote: 'Vigia replied',
+  limit: 'Pruebas: message cap reached',
+  ended: 'The agents have finished.',
+};
+const shown = (announced: Announcement[]) => announced.map(({ title, body }) => [title, body]);
+
+for (const [language, phrases, earlier, earlierPhrases] of [['es', es, 'en', en], ['en', en, 'es', es]] as const) {
+  test(`con la pantalla en ${language}, cada aviso sale en ese idioma y lo que trae de la sala queda como se escribió`, async (t) => {
+    t.after(() => setLanguage('es'));
+    setLanguage(language);
+    const { adapter, rooms, room, ana, say, ended, setRule, joinExternal, announced } = await setUp(t);
+    const vigia = joinExternal('Vigia');
+    const told: Omit<Announcement, 'replaces'>[] = [];
+    const sofar = (...more: [title: string, body: string, needsPerson: boolean][]) => {
+      told.push(...more.map(([title, body, needsPerson]) => ({ roomId: room.id, needsPerson, title, body })));
+      assert.deepEqual(announced.map(({ replaces, ...rest }) => rest), told);
+    };
+    say('@Vigia mirá esto');
+    vigia('Ya lo miro.');
+    vigia('Necesito que elijas.', 'Elegir A o B');
+    sofar([phrases.wrote, 'Pruebas\nYa lo miro.', false], [phrases.ask, 'Elegir A o B\nPruebas', true]);
+
+    adapter.scripts.push(async (turn) => {
+      rooms.change(room.id, () => ({ type: 'raise_request', author: ana, body: 'Para la mesa: **listo**.', details: {} }));
+      rooms.change(room.id, () => ({ type: 'run_request', author: ana, body: 'Ana pidió correr “npm test”', details: { command: 'npm test' } }));
+      await turn.call('pass', {});
+    });
+    say('@Ana seguí');
+    await ended(1);
+    await tick();
+    await tick();
+    // El permiso ya avisó: el final de esa charla no avisa de nuevo.
+    sofar([phrases.raise, 'Para la mesa: listo.\nPruebas', true], [phrases.run, 'Pruebas', true]);
+
+    adapter.scripts.push(async (turn) => void (await turn.call('pass', {})));
+    say('@Ana otra vez');
+    await ended(2);
+    await until(() => announced.length === 5);
+    sofar(['Pruebas', phrases.ended, false]);
+
+    setRule('maxAgentMessagesPerRound', 1);
+    adapter.scripts.push(async (turn) => void (await turn.say('@Beto seguí')));
+    say('@Ana una más');
+    await until(() => announced.length === 6);
+    await ended(3);
+    await tick();
+    await tick();
+    sofar([phrases.limit, 'Ana: @Beto seguí', false]);
+    const replaced = announced.map(({ replaces }) => replaces);
+    assert.deepEqual(replaced.map((tag) => replaced.indexOf(tag)), [0, 1, 2, 3, 0, 0], 'las respuestas, el final y el tope comparten aviso; cada pedido tiene el suyo');
+  });
+
+  test(`con la pantalla en ${language}, el tope de una sala sin charla abierta se avisa con lo que dice el registro`, async (t) => {
+    t.after(() => setLanguage('es'));
+    setLanguage(language);
+    const { say, setRule, joinExternal, announced } = await setUp(t);
+    const vigia = joinExternal('Vigia');
+    setRule('maxAgentMessagesPerRound', 1);
+    say('@Vigia seguí');
+    vigia('Primero');
+    assert.throws(() => vigia('Segundo'), /tope/);
+    await tick();
+    assert.deepEqual(shown(announced), [
+      [phrases.wrote, 'Pruebas\nPrimero'],
+      [phrases.limit, 'Los agentes llegaron al tope de la ronda: 1.'],
+    ]);
+  });
+
+  test(`una charla en la que nadie dijo nada avisa en el idioma que hay cuando termina (${language}), no en el que había cuando empezó`, async (t) => {
+    t.after(() => setLanguage('es'));
+    setLanguage(earlier);
+    const { adapter, say, announced } = await setUp(t);
+    const waiting = Promise.withResolvers<void>();
+    adapter.scripts.push(async (turn) => {
+      await waiting.promise;
+      await turn.call('pass', {});
+    });
+    say('@Ana seguí');
+    try {
+      await until(() => adapter.turns.length === 1);
+      setLanguage(language);
+    } finally {
+      waiting.resolve();
+    }
+    await until(() => announced.length === 1);
+    assert.deepEqual(shown(announced), [['Pruebas', phrases.ended]]);
+  });
+
+  test(`el tope que llega mientras piensa alguien que todavía no dijo nada trae la frase del escritorio, en el idioma de ese momento (${language})`, async (t) => {
+    t.after(() => setLanguage('es'));
+    setLanguage(earlier);
+    const { adapter, say, setRule, ended, joinExternal, announced } = await setUp(t);
+    const vigia = joinExternal('Vigia');
+    const waiting = Promise.withResolvers<void>();
+    adapter.scripts.push(async (turn) => {
+      await waiting.promise;
+      await turn.call('pass', {});
+    });
+    say('@Ana y @Vigia sigan');
+    try {
+      await until(() => adapter.turns.length === 1);
+      vigia('Primero');
+      setRule('maxAgentMessagesPerRound', 1);
+      setLanguage(language);
+      assert.throws(() => vigia('Segundo'), /tope/);
+    } finally {
+      waiting.resolve();
+    }
+    await ended(1);
+    await tick();
+    assert.deepEqual(shown(announced), [
+      [earlierPhrases.wrote, 'Pruebas\nPrimero'],
+      [phrases.limit, phrases.ended],
+    ]);
+  });
+}
+
+test('un mismo observador escribe cada aviso en el idioma que hay en ese momento', async (t) => {
+  t.after(() => setLanguage('es'));
+  const { rooms, room, ana, say, joinExternal, announced } = await setUp(t);
+  const vigia = joinExternal('Vigia');
+  const expected: string[] = [];
+  for (const [language, phrases] of [['es', es], ['en', en], ['es', es]] as const) {
+    setLanguage(language);
+    say('@Vigia seguí');
+    vigia('Va.');
+    vigia('Necesito que elijas.', 'Elegir A o B');
+    rooms.change(room.id, () => ({ type: 'raise_request', author: ana, body: 'Para la mesa.', details: {} }));
+    rooms.change(room.id, () => ({ type: 'run_request', author: ana, body: 'Ana pidió correr “npm test”', details: { command: 'npm test' } }));
+    expected.push(phrases.wrote, phrases.ask, phrases.raise, phrases.run);
+  }
+  assert.deepEqual(announced.map(({ title }) => title), expected);
 });
 
 test('saca los signos de Markdown sin tocar los nombres del código', () => {

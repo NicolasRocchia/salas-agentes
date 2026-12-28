@@ -3,8 +3,10 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { parseSync } from 'vite';
+import { watchRooms } from '../src/desktop/announcer.ts';
 import type { RequestError } from '../src/server/errors.ts';
 import { setLanguage, type Language } from '../src/shared/texts/index.ts';
+import { onEnd, until } from './helpers.ts';
 import { setUp, type Json } from './moderator-setup.ts';
 
 const ROOT = join(import.meta.dirname, '..');
@@ -36,16 +38,20 @@ function loadsOf(file: string, source: string): Loads {
   return loads;
 }
 
-function reachedFrom(folder: string) {
+const isCode = (file: string) => /\.tsx?$/.test(file);
+const sourcesIn = (folder: string) =>
+  readdirSync(join(ROOT, folder), { recursive: true, encoding: 'utf8' }).filter(isCode).map((file) => join(ROOT, folder, file));
+
+function reached(starts: string[], follows: (file: string) => boolean = () => true) {
   const seen = new Set<string>();
   const byHand: string[] = [];
-  const pending = readdirSync(join(ROOT, folder), { recursive: true, encoding: 'utf8' }).map((file) => join(ROOT, folder, file));
+  const pending = [...starts];
   while (pending.length > 0) {
     const file = pending.pop()!;
-    if (seen.has(file) || !/\.tsx?$/.test(file)) continue;
+    if (seen.has(file) || !isCode(file)) continue;
     seen.add(file);
     const loads = loadsOf(file, readFileSync(file, 'utf8'));
-    pending.push(...loads.files);
+    pending.push(...loads.files.filter(follows));
     if (loads.byHand) byHand.push(named(file));
   }
   return { files: [...seen].map(named).sort(), byHand: byHand.sort() };
@@ -84,7 +90,7 @@ test('la guardiana sigue lo que carga un módulo, deja pasar lo que es solo de t
 });
 
 test('del catálogo, el servidor carga solo los errores originales y el motor, y no llega a los formatos de pantalla', () => {
-  const { files, byHand } = reachedFrom('src/server');
+  const { files, byHand } = reached(sourcesIn('src/server'));
   assert.ok(files.includes('src/shared/formats.ts'));
   assert.deepEqual(fromCatalog(files), ORIGINALS, 'Lo que queda en el registro y lo que lee un agente no sale del idioma de la pantalla.');
   assert.deepEqual(
@@ -95,18 +101,28 @@ test('del catálogo, el servidor carga solo los errores originales y el motor, y
   assert.deepEqual(byHand, BY_HAND, UNFOLLOWED);
 });
 
-test('el escritorio, que aloja al servidor, carga del catálogo lo mismo que él', () => {
-  const { files, byHand } = reachedFrom('src/desktop');
+test('en el escritorio, que aloja al servidor, solo carga el catálogo quien escribe los avisos', () => {
+  const desktop = sourcesIn('src/desktop');
+  const { files, byHand } = reached(desktop);
   assert.ok(files.includes('src/server/rooms.ts'));
-  assert.deepEqual(fromCatalog(files), ORIGINALS, 'Cuando el escritorio pase al catálogo, lo que le entregue al servidor va como código y valores, nunca como texto ya escrito.');
   assert.deepEqual(byHand, BY_HAND, UNFOLLOWED);
+  // Cada archivo por separado, sin entrar en los otros del escritorio: lo que carga uno no se le cuenta a quien lo usa.
+  // Por eso no ve lo que un archivo del escritorio le pasa a otro: eso se mira a mano.
+  const loadsIt = (file: string) => fromCatalog(reached([file], (loaded) => !desktop.includes(loaded)).files).some((text) => !ORIGINALS.includes(text));
+  assert.deepEqual(
+    desktop.filter(loadsIt).map(named),
+    ['src/desktop/announcer.ts'],
+    'Quien arranca el servidor no carga el catálogo. Si pasa a necesitarlo, hay que mirar a mano que nada de lo que le entrega al servidor dependa del idioma de la pantalla.',
+  );
 });
 
 const VARIABLE = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z|127\.0\.0\.1:\d+/g;
 
-async function played(t: TestContext, language: Language): Promise<Json> {
+async function played(t: TestContext, language: Language): Promise<{ kept: Json; announced: string[][] }> {
   setLanguage(language);
   const { rooms, room, adapter, addAgent, say, ended } = await setUp(t);
+  const announced: string[][] = [];
+  onEnd(t, watchRooms(rooms, ({ title, body }) => announced.push([title, body])));
   addAgent('Ana');
   addAgent('Beto');
   adapter.scripts.push(async (turn) => void (await turn.say('Va mi parte.')));
@@ -126,20 +142,27 @@ async function played(t: TestContext, language: Language): Promise<Json> {
   adapter.scripts.push(async (turn) => {
     read.page = await turn.call('read', { since: 0 });
     read.refused = await turn.call('doc_read', { section: 'No existe' });
-    await turn.say('Leído.');
+    await turn.call('send', { body: 'Leído.', ask: 'Elegir A o B' });
   });
   say('@Ana releé la sala');
   await ended(5);
+  adapter.scripts.push(async (turn) => void (await turn.call('pass', {})));
+  say('@Beto ¿algo más?');
+  await ended(6);
+  await until(() => announced.length === 4);
   const told = adapter.turns.map(({ request }) => ({ system: request.system, prompt: request.prompt }));
-  return JSON.parse(JSON.stringify({ told, read, reused, record: rooms.eventsSince(room.id, 0) }).replace(VARIABLE, '…'));
+  return { kept: JSON.parse(JSON.stringify({ told, read, reused, record: rooms.eventsSince(room.id, 0) }).replace(VARIABLE, '…')), announced };
 }
 
-test('con otro idioma en pantalla, el registro y lo que lee un agente quedan igual', async (t) => {
+test('con otro idioma en pantalla, el registro y lo que lee un agente quedan igual, aunque el escritorio avise en ese idioma', async (t) => {
   t.after(() => setLanguage('es'));
-  const inSpanish = await played(t, 'es');
-  const inEnglish = await played(t, 'en');
+  const { kept: inSpanish, announced: announcedInSpanish } = await played(t, 'es');
+  const { kept: inEnglish, announced: announcedInEnglish } = await played(t, 'en');
   assert.deepEqual(inEnglish, inSpanish);
-  assert.equal(inSpanish.told.length, 5);
+  const fromTheRoom = [['Pruebas', 'Ana: Va mi parte.'], ['Pruebas', 'Beto: listo']];
+  assert.deepEqual(announcedInSpanish, [...fromTheRoom, ['Ana te pide algo', 'Elegir A o B\nPruebas'], ['Pruebas', 'Los agentes terminaron.']]);
+  assert.deepEqual(announcedInEnglish, [...fromTheRoom, ['Ana asks you for something', 'Elegir A o B\nPruebas'], ['Pruebas', 'The agents have finished.']]);
+  assert.equal(inSpanish.told.length, 6);
   assert.match(JSON.stringify(inSpanish.record), /Beto pasó/);
   const notices = inSpanish.read.page.events.filter((event: Json) => event.type === 'notice').map((event: Json) => event.body);
   assert.deepEqual(notices, ['Fin de la ronda a ciegas. Respondieron Ana y Beto.']);
