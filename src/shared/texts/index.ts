@@ -16,6 +16,14 @@ export const LANGUAGES = {
 
 export type Language = keyof typeof LANGUAGES;
 
+// El de prueba no entra: solo sirve para mirar la pantalla.
+export const INSTALLABLE = ['es', 'en'] as const satisfies readonly Language[];
+export type InstallLanguage = (typeof INSTALLABLE)[number];
+// El inglés entra cuando el servidor también escriba en él.
+export const OFFERED: readonly InstallLanguage[] = ['es'];
+// En este está lo que una base guardó antes de que las instalaciones tuvieran idioma.
+export const ORIGINAL: InstallLanguage = 'es';
+
 let current: Language = 'es';
 const ready = new Map<Language, Texts>();
 const listeners = new Set<() => void>();
@@ -24,14 +32,34 @@ export const isLanguage = (value: unknown): value is Language => typeof value ==
 
 export const documentLanguage = (): string => languageOf(LANGUAGES[current].tag);
 
-export function texts(): Texts {
-  let found = ready.get(current);
+export const currentLanguage = (): Language => current;
+
+export function textsOf(language: Language): Texts {
+  let found = ready.get(language);
   if (!found) {
-    const { tag, catalog } = LANGUAGES[current];
+    const { tag, catalog } = LANGUAGES[language];
     found = written<typeof es>(catalog, formatsFor(tag));
-    ready.set(current, found);
+    ready.set(language, found);
   }
   return found;
+}
+
+export const texts = (): Texts => textsOf(current);
+
+function spokenIn(tag: string): string | null {
+  try {
+    return languageOf(tag);
+  } catch {
+    return null;
+  }
+}
+
+export function suggestedLanguage(preferred: readonly string[], offered: readonly InstallLanguage[]): InstallLanguage | undefined {
+  for (const spoken of preferred.map(spokenIn)) {
+    const found = offered.find((language) => languageOf(LANGUAGES[language].tag) === spoken);
+    if (found) return found;
+  }
+  return offered.find((language) => language === 'en') ?? offered[0];
 }
 
 export function setLanguage(next: Language): void {

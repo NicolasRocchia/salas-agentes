@@ -1142,5 +1142,20 @@ export const es = {
       missingInterface: 'Falta la interfaz en la instalación. Volvé a instalar Salas.',
     },
   },
+  // El idioma de la instalación. Estas frases salen cuando todavía no hay un idioma que usar, o cuando no se lo conoce:
+  // se muestran en todos los idiomas a la vez, y cada uno pone su parte.
+  installation: {
+    // El nombre de este idioma, escrito en él: el botón que lo elige en la pregunta del primer arranque.
+    name: 'Español',
+    // El encabezado de esa pregunta.
+    title: 'Idioma',
+    once: 'Se elige una sola vez y define el idioma de la pantalla, de los avisos de las salas y de lo que Salas les escribe a los agentes.',
+    // El botón que cierra Salas sin elegir.
+    quit: 'Salir',
+    // En la consola, a quien arranca Salas desde el código sin haber elegido. {setting} es la variable con el valor que elige este idioma, como SALAS_IDIOMA=es.
+    missing: 'Falta elegir el idioma. Para usar Salas en español, arrancá con {setting}. Se elige una sola vez.',
+    // La base quedó en un idioma que esta versión no trae.
+    unknown: 'Salas está configurada en un idioma que esta versión no trae. Instalá una versión más nueva.',
+  },
   errors,
 } as const;
