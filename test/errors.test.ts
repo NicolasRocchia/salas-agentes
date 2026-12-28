@@ -281,7 +281,7 @@ test('cada error de Salas se escribe en el idioma de la pantalla, también en el
   assert.equal(describeProblem(texts().errors, mismatch), 'The image is image/png, not {count} $& <b>.');
   assert.equal(describeProblem(texts().errors, sent(refusal(404, 'turn_not_retryable').problem)), "That turn can't be retried.");
   assert.equal(describeProblem(texts().errors, sent(refusal(409, 'agent_muted', { name: 'Ana' }).problem)), 'Ana is muted.');
-  assert.equal(describeProblem(texts().errors, sent(refusal(409, 'room_stopped').problem)), 'The room is stopped. Write a message so the agents continue.');
+  assert.equal(describeProblem(texts().errors, sent(refusal(409, 'room_stopped').problem)), 'The room is stopped. Write a message so the agents can keep going.');
   assert.equal(
     describeProblem(texts().errors, sent(refusal(409, 'room_at_limit').problem)),
     'The room reached the cap. Write a message, or raise or remove the cap in the rules.',

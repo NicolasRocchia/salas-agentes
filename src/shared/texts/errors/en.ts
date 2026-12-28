@@ -13,7 +13,7 @@ export const errors: Shape<typeof original> = {
   room_externals_full: { other: 'The room already has {count} agents connected on their own. The person can remove one.' },
   turn_not_retryable: "That turn can't be retried.",
   agent_muted: '{name} is muted.',
-  room_stopped: 'The room is stopped. Write a message so the agents continue.',
+  room_stopped: 'The room is stopped. Write a message so the agents can keep going.',
   post_paused: "The room is paused: the message wasn't posted. You can keep reading.",
   post_muted: "You're muted in this room: the message wasn't posted. You can keep reading.",
   post_stopped: "The room is stopped until the person writes: the message wasn't posted. You can keep reading.",

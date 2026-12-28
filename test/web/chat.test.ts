@@ -274,7 +274,7 @@ test('el recibo de un turno y el error que se reintenta cambian con el idioma', 
   await press(container.querySelector('.turn-error button')!);
   assert.deepEqual(calls, ['POST /api/rooms/plan/turns/t3/retry']);
   assert.deepEqual(receiptsOf(container), open('Hide the details', receiptsInEnglish, detailsInEnglish));
-  assert.deepEqual(errorsOf(container), ['Beto no pudo responder: sin conexión. | Retry | The room is stopped. Write a message so the agents continue.']);
+  assert.deepEqual(errorsOf(container), ['Beto no pudo responder: sin conexión. | Retry | The room is stopped. Write a message so the agents can keep going.']);
 
   await speak('es');
   assert.deepEqual(receiptsOf(container), open('Ocultar el detalle', receipts, details));

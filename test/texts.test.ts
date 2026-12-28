@@ -174,7 +174,7 @@ test('el idioma se cambia sin recargar, y lo que llega de afuera queda como lleg
   });
   setLanguage('en');
   assert.deepEqual(shown(), {
-    paused: 'Paused. You can keep writing: the agents answer when you resume.',
+    paused: 'Paused. You can keep writing: the agents answer when you resume the room.',
     search: 'searched the repo for “tope máximo”',
     next: 'Aurelio and Eugenia are next.',
     day: 'Monday, December 21',
