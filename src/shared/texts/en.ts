@@ -383,7 +383,7 @@ export const en: Shape<typeof es> = {
       lighter: 'lighter',
       faster: 'faster',
     },
-    notedModel: '{model}, {note}',
+    notedModel: '{model} ({note})',
     missing: "{program} isn't installed on this PC.",
     loggedOut: "You aren't signed in to {program}.",
     howToInstall: 'See how to install it',

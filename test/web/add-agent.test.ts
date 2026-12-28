@@ -159,7 +159,7 @@ test('con los programas listos el diálogo dice lo de siempre, y en inglés lo s
       'Fable',
       'Opus',
       'Sonnet',
-      'Haiku, lighter',
+      'Haiku (lighter)',
       'Other…',
     ],
     codex: [
@@ -174,7 +174,7 @@ test('con los programas listos el diálogo dice lo de siempre, y en inglés lo s
       'Model',
       'Codex default',
       'GPT-6-Astra',
-      'GPT-5.6-Luna, faster',
+      'GPT-5.6-Luna (faster)',
       'Other…',
       'The one Codex picks on its own, without your personal settings. It may be the one that counts the most toward your usage.',
     ],
@@ -216,10 +216,10 @@ test('el modelo se nombra igual en la lista y en el resumen, con su nota solo cu
   await speak('en');
   assert.equal(summary('claude-code'), 'It will use Claude claude-opus-9. It will be called Claude-2.');
   assert.equal(container.querySelector('label[for="agent-other-model-claude-code"]')!.textContent, 'Model name, as you type it in Claude Code');
-  assert.deepEqual(options('claude-code'), ['Claude Code default', 'Fable', 'Opus', 'Sonnet', 'Haiku, lighter', 'Other…']);
+  assert.deepEqual(options('claude-code'), ['Claude Code default', 'Fable', 'Opus', 'Sonnet', 'Haiku (lighter)', 'Other…']);
   assert.deepEqual(options('codex'), ['Codex default', 'Luna 5.6', 'Haiku del programa', 'Other…']);
   assert.equal(summary('codex'), 'It will use Codex Haiku del programa. It will be called Codex.');
-  assert.equal(await picked('claude-code', 'haiku'), 'It will use Claude Haiku, lighter. It will be called Claude-2.');
+  assert.equal(await picked('claude-code', 'haiku'), 'It will use Claude Haiku (lighter). It will be called Claude-2.');
   assert.equal(await picked('claude-code', ''), "It will use Claude Code's default model. It will be called Claude-2.");
   assert.equal(
     container.querySelector('#agent-model-claude-code + p')!.textContent,
