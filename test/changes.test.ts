@@ -69,7 +69,7 @@ async function setUp(t: TestContext, files: Record<string, string>) {
   return { ...started, root, write, git, inTurn, edit, request, view, conflicts, state };
 }
 
-test('cada conflicto de un cambio pendiente llega con su código, y el rechazo de aplicar los dice en español', async (t) => {
+test('cada conflicto de un cambio pendiente llega con su código, y el rechazo de aplicar o commitear los lleva a todos adentro', async (t) => {
   const { root, write, inTurn, edit, request, view, conflicts, state } = await setUp(t, {
     'a.ts': 'a\n', 'b.ts': 'b\n', 'fijo.ts': 'f\n', 'ido.ts': 'i\n', 'src/d.ts': 'd\n', 'sano.ts': 's\n',
   });
@@ -106,11 +106,16 @@ test('cada conflicto de un cambio pendiente llega con su código, y el rechazo d
   assert.deepEqual(conflicts(seen), found);
 
   const untouched = await state();
-  assert.deepEqual(await request('POST', 'changes/apply', { token: seen.token }), [409, {
+  const blocked = found.flatMap(([path, reason]) => (reason ? [{ message: `${path}: ${(reason as Json).message}`, code: 'conflict_in_file', values: { path, reason } }] : []));
+  const refused = [409, {
     message:
       'No se aplicó nada. Hay archivos con conflictos: a.ts: es un enlace; b.ts: cambió en tu carpeta; fijo.ts: es de solo lectura; ' +
       'ido.ts: ya no está en tu carpeta; nuevo.ts: ya existe en tu carpeta; src/d.ts: la carpeta cambió o es un enlace.',
-  }]);
+    code: 'apply_conflicts',
+    values: { count: 6, files: blocked },
+  }];
+  assert.deepEqual(await request('POST', 'changes/apply', { token: seen.token }), refused);
+  assert.deepEqual(await request('POST', 'changes/commit', { token: seen.token, head: seen.head, message: 'fix: prueba' }), refused);
   assert.deepEqual(await state(), untouched);
 
   const [status, left] = await request('POST', 'changes/discard', { token: seen.token, path: 'b.ts' });
@@ -147,7 +152,11 @@ test('aplicar, commitear y descartar rechazan con el mismo código, y en el mism
   const stale = { message: 'Los cambios ya no son los que estabas viendo. Revisalos de nuevo.', code: 'changes_stale' };
   const running = { message: 'Se aplican o descartan sin ningún turno en curso: esperá a que termine, o cortalo.', code: 'changes_turn_running' };
   const none = { message: 'No hay cambios pendientes.', code: 'changes_none' };
-  const wrongMessage = { message: `El mensaje del commit va sin caracteres invisibles ni espacios especiales, y con hasta ${MAX_COMMIT_CHARS} caracteres.` };
+  const wrongMessage = {
+    message: `El mensaje del commit va sin caracteres invisibles ni espacios especiales, y con hasta ${MAX_COMMIT_CHARS} caracteres.`,
+    code: 'commit_message_invalid',
+    values: { max: MAX_COMMIT_CHARS },
+  };
 
   await refusedAll(old, 409, stale);
   await refusedAll(old, 409, stale, 'no-esta.ts');

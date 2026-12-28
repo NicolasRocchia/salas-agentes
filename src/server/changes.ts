@@ -49,7 +49,7 @@ function requireMessage(text: string): string {
     .replace(/\n{3,}/g, '\n\n')
     .trim();
   if (!message || message.length > MAX_COMMIT_CHARS || !message.split('\n').every(isUnambiguous)) {
-    throw new RequestError(409, `El mensaje del commit va sin caracteres invisibles ni espacios especiales, y con hasta ${MAX_COMMIT_CHARS} caracteres.`);
+    throw refusal(409, 'commit_message_invalid', { max: MAX_COMMIT_CHARS });
   }
   return message;
 }
@@ -226,9 +226,7 @@ export class Changes {
     this.#rooms.requireNoBlindRound(roomId);
     const root = this.#rooms.find(roomId).repo!;
     const head = requireCommittable(root, rows.map(({ path }) => path));
-    if (head !== seenHead) {
-      throw new RequestError(409, 'No se aplicó ni se commiteó nada: la rama cambió desde que revisaste. Revisá los cambios de nuevo.');
-    }
+    if (head !== seenHead) throw refusal(409, 'commit_branch_changed');
     const id = randomBytes(4).toString('hex');
     this.#db
       .prepare('INSERT INTO repo_commits (id, room_id, repo, head, message) VALUES (?, ?, ?, ?, ?)')
@@ -255,12 +253,10 @@ export class Changes {
     const root = this.#rooms.find(roomId).repo!;
     const steps = rows.map(toStep);
     const conflicts = steps.flatMap((step) => {
-      const conflict = conflictIn(root, step);
-      return conflict ? [`${step.path}: ${conflict.message}`] : [];
+      const reason = conflictIn(root, step);
+      return reason ? [refusal(409, 'conflict_in_file', { path: step.path, reason })] : [];
     });
-    if (conflicts.length > 0) {
-      throw new RequestError(409, `No se aplicó nada. Hay archivos con conflictos: ${conflicts.join('; ')}.`);
-    }
+    if (conflicts.length > 0) throw refusal(409, 'apply_conflicts', { count: conflicts.length, files: conflicts });
 
     const publication = { id: randomBytes(4).toString('hex'), root, steps, newFolders: missingFolders(root, steps) };
     this.#db
@@ -288,12 +284,7 @@ export class Changes {
       if (this.#stateOf(publication.id) === 'applying') {
         console.error('No se pudieron aplicar los cambios:', error);
         const undone = this.#finish(roomId, publication, 'applying');
-        throw new RequestError(
-          409,
-          undone
-            ? 'No se pudieron aplicar los cambios, así que los deshice. Si tenés alguno de esos archivos abierto en otro programa, cerralo y probá de nuevo.'
-            : 'No se pudieron aplicar los cambios ni deshacerlos del todo. Mirá el aviso en el chat.',
-        );
+        throw refusal(409, undone ? 'apply_undone' : 'apply_not_undone');
       }
       console.error(error);
     }

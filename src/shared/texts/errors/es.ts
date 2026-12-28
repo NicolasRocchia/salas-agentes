@@ -160,6 +160,34 @@ export const errors = {
   changes_none: 'No hay cambios pendientes.',
   changes_stale: 'Los cambios ya no son los que estabas viendo. Revisalos de nuevo.',
   change_not_pending: 'Ese archivo no tiene cambios pendientes.',
+  // {files} es cada archivo que no entra, con su motivo: van separados por punto y coma.
+  apply_conflicts: { other: 'No se aplicó nada. Hay archivos con conflictos: {files}.' },
+  // {path} es el nombre del archivo; {reason}, uno de los motivos de más abajo, los que empiezan con conflict_.
+  conflict_in_file: '{path}: {reason}',
+  apply_undone: 'No se pudieron aplicar los cambios, así que los deshice. Si tenés alguno de esos archivos abierto en otro programa, cerralo y probá de nuevo.',
+  apply_not_undone: 'No se pudieron aplicar los cambios ni deshacerlos del todo. Mirá el aviso en el chat.',
+  // {max} es un número, como 2000.
+  commit_message_invalid: 'El mensaje del commit va sin caracteres invisibles ni espacios especiales, y con hasta {max} caracteres.',
+  // Lo que frena una ronda a ciegas abierta: commitear, cambiar el repo o quién lo edita, y correr un comando.
+  blind_round_running: 'Primero tiene que terminar la ronda a ciegas.',
+  git_missing: 'No encontré Git. Instalalo y volvé a abrir la app.',
+  // Por qué no se puede commitear. Merge, cherry-pick, revert, rebase, bisect, sparse checkout, staged e index.lock se dicen como en Git.
+  commit_repo_unreadable: 'No se aplicó ni se commiteó nada: no se pudo leer el repo.',
+  commit_unfinished_merge: 'No se aplicó ni se commiteó nada: el repo tiene un merge a medias. Terminalo o cancelalo primero.',
+  commit_unfinished_cherry_pick: 'No se aplicó ni se commiteó nada: el repo tiene un cherry-pick a medias. Terminalo o cancelalo primero.',
+  commit_unfinished_revert: 'No se aplicó ni se commiteó nada: el repo tiene un revert a medias. Terminalo o cancelalo primero.',
+  commit_unfinished_rebase: 'No se aplicó ni se commiteó nada: el repo tiene un rebase a medias. Terminalo o cancelalo primero.',
+  commit_unfinished_sequence: 'No se aplicó ni se commiteó nada: el repo tiene una secuencia de commits a medias. Terminalo o cancelalo primero.',
+  commit_unfinished_bisect: 'No se aplicó ni se commiteó nada: el repo tiene un bisect a medias. Terminalo o cancelalo primero.',
+  commit_git_busy: 'No se aplicó ni se commiteó nada: otro programa está usando Git en ese repo. Esperá a que termine; si no hay ninguno, quedó un index.lock de una caída.',
+  commit_no_branch: 'No se aplicó ni se commiteó nada: no estás parado en una rama.',
+  commit_no_commits: 'No se aplicó ni se commiteó nada: el repo todavía no tiene commits. Hacé el primero vos.',
+  commit_sparse_checkout: 'No se aplicó ni se commiteó nada: el repo usa sparse checkout.',
+  commit_unresolved: 'No se aplicó ni se commiteó nada: hay archivos con conflictos sin resolver.',
+  commit_staged_unreadable: 'No se aplicó ni se commiteó nada: no se pudo leer lo que tenés preparado para commitear.',
+  // {paths} son los archivos, separados por comas.
+  commit_staged: 'No se aplicó ni se commiteó nada: ya tenés cambios preparados (staged) en {paths}. Commitealos o sacalos del index primero.',
+  commit_branch_changed: 'No se aplicó ni se commiteó nada: la rama cambió desde que revisaste. Revisá los cambios de nuevo.',
   // Por qué un cambio pendiente no entra en la carpeta de la persona. Van en minúscula y sin punto: siguen a «Conflicto: » o al nombre del archivo.
   conflict_folder: 'la carpeta cambió o es un enlace',
   conflict_exists: 'ya existe en tu carpeta',
@@ -179,4 +207,7 @@ export const holes = {
   metasala_answered_status: { status: 'number' },
   metasala_lower_waiting: { reason: 'problem' },
   document_changed: { version: 'number' },
+  apply_conflicts: { files: 'problems' },
+  conflict_in_file: { reason: 'problem' },
+  commit_message_invalid: { max: 'number' },
 } as const satisfies HoleKinds<typeof errors>;

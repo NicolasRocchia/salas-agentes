@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import type { PendingChanges } from '../src/shared/types.ts';
@@ -104,42 +104,176 @@ test('el editor propone el mensaje y la persona commitea solo esos archivos', as
   assert.deepEqual([rooms.find(room.id).pendingChanges, proposal()], [0, null]);
 });
 
-test('no escribe nada si el repo no está en condiciones de commitear', async (t) => {
-  const { inTurn, edit, commit, onDisk, git, write, root, view } = await setUp(t, { 'a.ts': 'a\n' });
-  await inTurn((turn) => edit(turn, 'a.ts', 'a', 'A'));
-  const refused = async (pattern: RegExp) => {
-    const answer = await commit('fix: a');
-    assert.equal(answer.status, 409);
-    assert.match(answer.body.message, pattern);
-    assert.equal(onDisk('a.ts'), 'a\n');
-  };
-  assert.match((await commit('  ')).body.message, /El mensaje del commit va sin/);
+const NOTHING = 'No se aplicó ni se commiteó nada: ';
+const STALE = { status: 409, body: { message: 'Los cambios ya no son los que estabas viendo. Revisalos de nuevo.', code: 'changes_stale' } };
 
-  write('a.ts', 'preparado\n');
-  git('add', 'a.ts');
-  write('a.ts', 'a\n');
-  await refused(/No se aplicó ni se commiteó nada: ya tenés cambios preparados \(staged\) en a\.ts\./);
-  git('reset', '-q');
-
-  writeFileSync(join(root, '.git', 'MERGE_HEAD'), `${git('rev-parse', 'HEAD')}\n`);
-  await refused(/un merge a medias/);
-  rmSync(join(root, '.git', 'MERGE_HEAD'));
-
-  writeFileSync(join(root, '.git', 'index.lock'), '');
-  await refused(/otro programa está usando Git/);
-  rmSync(join(root, '.git', 'index.lock'));
-
-  git('checkout', '-q', '--detach');
-  await refused(/no estás parado en una rama/);
-  git('checkout', '-q', 'main');
-
+test('cada motivo por el que no se puede commitear llega con su código, y gana el que se mira primero', async (t) => {
+  const { inTurn, edit, view, commit, git, write, root, db, room, events } = await setUp(t, { 'a.ts': 'a\n', 'b.ts': 'b\n', 'c.ts': 'c\n' });
+  await inTurn(async (turn) => {
+    await edit(turn, 'a.ts', 'a', 'A');
+    await edit(turn, 'b.ts', 'b', 'B');
+  });
   const seen = await view();
+  const inGit = (...parts: string[]) => join(root, '.git', ...parts);
+  const TABLES = ['repo_changes', 'repo_publications', 'repo_commits'];
+  const TOLD = ['repo_apply', 'repo_commit', 'repo_discard', 'notice'];
+  const folder = () => readdirSync(root).filter((name) => name !== '.git').sort().map((name) => [name, readFileSync(join(root, name), 'utf8')]);
+  const kept = (name: string) => (existsSync(inGit(name)) ? readFileSync(inGit(name), 'latin1') : null);
+  const rowsIn = (table: string) => db.prepare(`SELECT * FROM ${table} WHERE room_id = ? ORDER BY rowid`).all(room.id);
+  // Lo que un rechazo no puede haber tocado, mirado sin Git: a esta altura el repo puede no estar para responder.
+  const state = () => [folder(), ['HEAD', 'refs/heads/main', 'index'].map(kept), TABLES.map(rowsIn), TOLD.map((type) => events(type).map(({ body }) => body))];
+  const refused = async (code: string, message: string, values?: Json) => {
+    const before = state();
+    assert.deepEqual(await commit('fix: a', seen), { status: 409, body: { message, code, ...(values && { values }) } }, code);
+    assert.deepEqual(state(), before, code);
+  };
+
+  // Cada paso suma un obstáculo que se mira antes que los anteriores, que siguen ahí.
+  write('a.ts', 'mío\n');
+  await refused('apply_conflicts', 'No se aplicó nada. Hay archivos con conflictos: a.ts: cambió en tu carpeta.', {
+    count: 1,
+    files: [{ message: 'a.ts: cambió en tu carpeta', code: 'conflict_in_file', values: { path: 'a.ts', reason: { message: 'cambió en tu carpeta', code: 'conflict_changed' } } }],
+  });
+
   git('commit', '-q', '--allow-empty', '-m', 'mientras revisabas');
-  assert.match((await commit('fix: a', seen)).body.message, /la rama cambió desde que revisaste/);
-  assert.equal(onDisk('a.ts'), 'a\n');
+  await refused('commit_branch_changed', `${NOTHING}la rama cambió desde que revisaste. Revisá los cambios de nuevo.`);
+
+  write('b.ts', 'preparado\n');
+  write('c.ts', 'sin cambios pendientes\n');
+  git('add', '-A');
+  await refused('commit_staged', `${NOTHING}ya tenés cambios preparados (staged) en a.ts, b.ts. Commitealos o sacalos del index primero.`, { paths: 'a.ts, b.ts' });
+
+  // Lo que deja un merge con conflictos, sin el merge a medias: ese se mira antes.
+  const blob = git('rev-parse', 'HEAD:c.ts');
+  const unmerged = [`0 ${'0'.repeat(40)}\tc.ts`, ...[1, 2, 3].map((stage) => `100644 ${blob} ${stage}\tc.ts`)];
+  execFileSync('git', ['-C', root, 'update-index', '--index-info'], { input: `${unmerged.join('\n')}\n` });
+  await refused('commit_unresolved', `${NOTHING}hay archivos con conflictos sin resolver.`);
+
+  git('config', 'core.sparseCheckout', 'true');
+  await refused('commit_sparse_checkout', `${NOTHING}el repo usa sparse checkout.`);
+
+  git('symbolic-ref', 'HEAD', 'refs/heads/vacia');
+  await refused('commit_no_commits', `${NOTHING}el repo todavía no tiene commits. Hacé el primero vos.`);
+
+  // Un HEAD suelto que apunta a un commit que no existe: no hay rama y tampoco commits.
+  writeFileSync(inGit('HEAD'), `${'1'.repeat(40)}\n`);
+  await refused('commit_no_branch', `${NOTHING}no estás parado en una rama.`);
+
+  writeFileSync(inGit('index.lock'), '');
+  await refused('commit_git_busy', `${NOTHING}otro programa está usando Git en ese repo. Esperá a que termine; si no hay ninguno, quedó un index.lock de una caída.`);
+
+  const unfinished = [
+    ['BISECT_LOG', 'commit_unfinished_bisect', 'un bisect'],
+    ['sequencer', 'commit_unfinished_sequence', 'una secuencia de commits'],
+    ['rebase-apply', 'commit_unfinished_rebase', 'un rebase'],
+    ['rebase-merge', 'commit_unfinished_rebase', 'un rebase'],
+    ['REVERT_HEAD', 'commit_unfinished_revert', 'un revert'],
+    ['CHERRY_PICK_HEAD', 'commit_unfinished_cherry_pick', 'un cherry-pick'],
+    ['MERGE_HEAD', 'commit_unfinished_merge', 'un merge'],
+  ] as const;
+  for (const [name, code, what] of unfinished) {
+    // Las dos marcas de un rebase dicen lo mismo: cada una tiene que alcanzar sola. Después siguen las dos.
+    const other = name === 'rebase-merge' ? inGit('rebase-apply') : null;
+    if (other) rmSync(other);
+    writeFileSync(inGit(name), '');
+    await refused(code, `${NOTHING}el repo tiene ${what} a medias. Terminalo o cancelalo primero.`);
+    if (other) writeFileSync(other, '');
+  }
+
+  assert.deepEqual(await commit('fix: a', { ...seen, token: 'otro' }), STALE);
+  assert.deepEqual(await commit('  ', { ...seen, token: 'otro' }), {
+    status: 409,
+    body: {
+      message: 'El mensaje del commit va sin caracteres invisibles ni espacios especiales, y con hasta 2000 caracteres.',
+      code: 'commit_message_invalid',
+      values: { max: 2000 },
+    },
+  });
+
+  for (const name of ['index.lock', ...unfinished.map(([name]) => name)]) rmSync(inGit(name));
+  git('symbolic-ref', 'HEAD', 'refs/heads/main');
+  git('config', '--unset', 'core.sparseCheckout');
+  git('reset', '-q', '--hard');
+
+  // Sin poder leer lo preparado no se sabe si hay algo sin resolver: lo dice recién al mirar lo preparado, después del sparse checkout.
+  const index = readFileSync(inGit('index'));
+  writeFileSync(inGit('index'), 'roto');
+  git('config', 'core.sparseCheckout', 'true');
+  await refused('commit_sparse_checkout', `${NOTHING}el repo usa sparse checkout.`);
+  git('config', '--unset', 'core.sparseCheckout');
+  await refused('commit_staged_unreadable', `${NOTHING}no se pudo leer lo que tenés preparado para commitear.`);
+  writeFileSync(inGit('index'), index);
+
+  const aside = join(dirname(root), 'git-aparte');
+  renameSync(inGit(), aside);
+  await refused('commit_repo_unreadable', `${NOTHING}no se pudo leer el repo.`);
+  renameSync(aside, inGit());
 
   assert.equal((await commit('fix: a   \r\n\r\n\r\n\r\nDetalle  ')).status, 200);
   assert.equal(git('log', '-1', '--format=%B'), 'fix: a\n\nDetalle');
+  assert.deepEqual(folder(), [['a.ts', 'A\n'], ['b.ts', 'B\n'], ['c.ts', 'c\n']]);
+  assert.deepEqual([...TABLES.map((table) => rowsIn(table).length), ...TOLD.map((type) => events(type).length)], [0, 0, 0, 1, 1, 0, 0]);
+});
+
+test('con una ronda a ciegas abierta no se commitea, pero se puede descartar y aplicar', async (t) => {
+  const { inTurn, edit, request, view, commit, adapter, addAgent, ended, events, rooms, room, root, onDisk } = await setUp(t, { 'a.ts': 'a\n', 'b.ts': 'b\n' });
+  addAgent('Beto');
+  await inTurn(async (turn) => {
+    await edit(turn, 'a.ts', 'a', 'A');
+    await edit(turn, 'b.ts', 'b', 'B');
+  });
+  // Uno responde y el otro falla: la ronda queda abierta, a la espera del reintento, sin ningún turno en curso.
+  adapter.scripts.push(async (turn) => void (await turn.say('respuesta')), async () => ({ ok: false, error: 'sin conexión', exitCode: 1 }));
+  const turns = events('turn_end').length;
+  assert.equal((await request('POST', 'messages', { body: 'opinen', clientId: 'ronda', blind: true })).status, 201);
+  await ended(turns + 2);
+  await new Promise((resolve) => setTimeout(resolve, 30));
+  assert.deepEqual([rooms.find(room.id).turn, Object.values(rooms.find(room.id).blind ?? {}).sort()], [null, ['answered', 'failed']]);
+
+  const seen = await view();
+  const blind = { status: 409, body: { message: 'Primero tiene que terminar la ronda a ciegas.', code: 'blind_round_running' } };
+  assert.deepEqual(await commit('fix: a', seen), blind);
+  writeFileSync(join(root, '.git', 'MERGE_HEAD'), '');
+  assert.deepEqual(await commit('fix: a', seen), blind, 'la ronda se mira antes que el repo');
+  assert.deepEqual(await commit('fix: a', { ...seen, token: 'otro' }), STALE, 'y después que los cambios');
+  rmSync(join(root, '.git', 'MERGE_HEAD'));
+  assert.deepEqual([onDisk('a.ts'), onDisk('b.ts'), events('repo_apply').length, events('repo_commit').length], ['a\n', 'b\n', 0, 0]);
+
+  const left = await request('POST', 'changes/discard', { token: seen.token, path: 'b.ts' });
+  assert.deepEqual([left.status, (left.body as PendingChanges).files.map(({ path }) => path)], [200, ['a.ts']]);
+  const applied = await request('POST', 'changes/apply', { token: left.body.token });
+  assert.deepEqual([applied.status, applied.body.files, onDisk('a.ts'), onDisk('b.ts')], [200, [], 'A\n', 'b\n']);
+});
+
+test('si aplicar falla y tampoco se puede deshacer, lo dice con su código y queda todo para terminar al reabrir', async (t) => {
+  const { inTurn, edit, request, view, commit, onDisk, root, db, room, rooms, events } = await setUp(t, { 'src/a.ts': 'a\n' });
+  await inTurn((turn) => edit(turn, 'src/a.ts', 'a', 'A'));
+  const seen = await view();
+  const notices = events('notice').length;
+  const rowsIn = (table: string) => db.prepare(`SELECT COUNT(*) AS total FROM ${table} WHERE room_id = ?`).get(room.id)!.total;
+  const left = () => [rowsIn('repo_publications'), rowsIn('repo_commits'), events('notice').length - notices, readdirSync(join(root, 'src')).length];
+  const notUndone = { status: 409, body: { message: 'No se pudieron aplicar los cambios ni deshacerlos del todo. Mirá el aviso en el chat.', code: 'apply_not_undone' } };
+  // Sin permiso para mover ni borrar lo que hay en la carpeta, el archivo nuevo se escribe pero no entra en su lugar, y después tampoco se lo puede quitar.
+  const access = (...change: string[]) => execFileSync('icacls', [join(root, 'src'), ...change], { stdio: 'ignore' });
+  t.mock.method(console, 'error', () => {});
+  access('/deny', '*S-1-1-0:(OI)(CI)(DE,DC)');
+  try {
+    assert.deepEqual(await request('POST', 'changes/apply', { token: seen.token }), notUndone);
+    assert.deepEqual(left(), [1, 0, 1, 2]);
+    assert.deepEqual(await commit('fix: a', seen), notUndone);
+    assert.deepEqual(left(), [2, 0, 2, 3]);
+  } finally {
+    access('/remove:d', '*S-1-1-0');
+  }
+  const told = () => events('notice').slice(notices).map(({ body }) => body!);
+  for (const notice of told()) {
+    assert.match(notice, /^No pude terminar de ordenar .+\. Puede haber archivos terminados en \.salas-[0-9a-f]{8}\.old con la versión anterior: no los borres\. Se reintenta al reabrir la app\.$/);
+  }
+  assert.deepEqual([onDisk('src/a.ts'), (await view()).files.length, events('repo_apply').length, events('repo_commit').length], ['a\n', 1, 0, 0]);
+
+  new Changes(db, rooms).recover();
+  assert.deepEqual([left(), onDisk('src/a.ts'), (await view()).files.length], [[0, 0, 4, 1], 'a\n', 1]);
+  assert.deepEqual(told().slice(2), Array(2).fill('La app se cerró mientras aplicaba cambios del repo. Los deshizo y siguen pendientes en la pestaña Cambios.'));
 });
 
 test('un renombre preparado no deja recrear el archivo de origen dentro del commit', async (t) => {

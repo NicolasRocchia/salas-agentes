@@ -672,9 +672,7 @@ export class Rooms {
   }
 
   requireNoBlindRound(roomId: string): void {
-    if (this.#blindRounds.has(roomId)) {
-      throw new RequestError(409, 'Primero tiene que terminar la ronda a ciegas.');
-    }
+    if (this.#blindRounds.has(roomId)) throw refusal(409, 'blind_round_running');
   }
 
   #rejectAgent(room: Room, agentId: string): Rejection | null {

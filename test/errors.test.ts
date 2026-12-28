@@ -483,6 +483,86 @@ test('cada error de Salas se escribe en el idioma de la pantalla, también en el
   assert.equal(onScreen(refusal(409, 'changes_none').problem), 'There are no pending changes.');
   assert.equal(onScreen(refusal(409, 'changes_stale').problem), 'The changes are no longer the ones you were looking at. Check them again.');
   assert.equal(onScreen(refusal(404, 'change_not_pending').problem), 'That file has no pending changes.');
+  const linked = refusal(409, 'conflict_in_file', { path: 'a.ts', reason: refusal(409, 'conflict_link') });
+  const edited = refusal(409, 'conflict_in_file', { path: 'src/b.ts', reason: refusal(409, 'conflict_changed') });
+  assert.deepEqual(sent(refusal(409, 'apply_conflicts', { count: 2, files: [linked, edited] }).problem), {
+    message: 'No se aplicó nada. Hay archivos con conflictos: a.ts: es un enlace; src/b.ts: cambió en tu carpeta.',
+    code: 'apply_conflicts',
+    values: {
+      count: 2,
+      files: [
+        { message: 'a.ts: es un enlace', code: 'conflict_in_file', values: { path: 'a.ts', reason: { message: 'es un enlace', code: 'conflict_link' } } },
+        { message: 'src/b.ts: cambió en tu carpeta', code: 'conflict_in_file', values: { path: 'src/b.ts', reason: { message: 'cambió en tu carpeta', code: 'conflict_changed' } } },
+      ],
+    },
+  });
+  assert.equal(onScreen(refusal(409, 'apply_conflicts', { count: 1, files: [linked] }).problem), 'Nothing was applied. One file has a conflict: a.ts: it is a link.');
+  assert.equal(
+    onScreen(refusal(409, 'apply_conflicts', { count: 2, files: [linked, edited] }).problem),
+    'Nothing was applied. Some files have conflicts: a.ts: it is a link; src/b.ts: it changed in your folder.',
+  );
+  assert.equal(onScreen(linked.problem), 'a.ts: it is a link');
+  const longest = (index: number) => String(index).padEnd(1000, 'x');
+  const widest = Array.from({ length: 200 }, (_, index) => refusal(409, 'conflict_in_file', { path: longest(index), reason: refusal(409, 'conflict_changed') }));
+  assert.equal(
+    onScreen(refusal(409, 'apply_conflicts', { count: 200, files: widest }).problem),
+    `Nothing was applied. Some files have conflicts: ${widest.map((_, index) => `${longest(index)}: it changed in your folder`).join('; ')}.`,
+  );
+  assert.equal(
+    onScreen(refusal(409, 'apply_undone').problem),
+    "The changes couldn't be applied, so Salas undid them. If you have any of those files open in another program, close it and try again.",
+  );
+  assert.equal(onScreen(refusal(409, 'apply_not_undone').problem), "The changes couldn't be applied or fully undone. See the notice in the conversation.");
+  const tooLong = refusal(409, 'commit_message_invalid', { max: 2000 }).problem;
+  assert.equal(tooLong.message, 'El mensaje del commit va sin caracteres invisibles ni espacios especiales, y con hasta 2000 caracteres.');
+  assert.equal(onScreen(tooLong), 'The commit message must be at most 2000 characters long and contain no invisible characters or special spaces.');
+  assert.equal(onScreen({ ...tooLong, values: { max: '2000' } }), tooLong.message);
+  assert.equal(onScreen(refusal(409, 'blind_round_running').problem), 'The blind round has to finish first.');
+  assert.equal(onScreen(refusal(409, 'git_missing').problem), 'Git was not found. Install it and reopen the app.');
+  const notCommitted = [
+    'commit_repo_unreadable', 'commit_unfinished_merge', 'commit_unfinished_cherry_pick', 'commit_unfinished_revert', 'commit_unfinished_rebase', 'commit_unfinished_sequence',
+    'commit_unfinished_bisect', 'commit_git_busy', 'commit_no_branch', 'commit_no_commits', 'commit_sparse_checkout', 'commit_unresolved', 'commit_staged_unreadable', 'commit_branch_changed',
+  ] as const;
+  assert.deepEqual(notCommitted.map((code) => refusal(409, code).problem.message), [
+    'No se aplicó ni se commiteó nada: no se pudo leer el repo.',
+    'No se aplicó ni se commiteó nada: el repo tiene un merge a medias. Terminalo o cancelalo primero.',
+    'No se aplicó ni se commiteó nada: el repo tiene un cherry-pick a medias. Terminalo o cancelalo primero.',
+    'No se aplicó ni se commiteó nada: el repo tiene un revert a medias. Terminalo o cancelalo primero.',
+    'No se aplicó ni se commiteó nada: el repo tiene un rebase a medias. Terminalo o cancelalo primero.',
+    'No se aplicó ni se commiteó nada: el repo tiene una secuencia de commits a medias. Terminalo o cancelalo primero.',
+    'No se aplicó ni se commiteó nada: el repo tiene un bisect a medias. Terminalo o cancelalo primero.',
+    'No se aplicó ni se commiteó nada: otro programa está usando Git en ese repo. Esperá a que termine; si no hay ninguno, quedó un index.lock de una caída.',
+    'No se aplicó ni se commiteó nada: no estás parado en una rama.',
+    'No se aplicó ni se commiteó nada: el repo todavía no tiene commits. Hacé el primero vos.',
+    'No se aplicó ni se commiteó nada: el repo usa sparse checkout.',
+    'No se aplicó ni se commiteó nada: hay archivos con conflictos sin resolver.',
+    'No se aplicó ni se commiteó nada: no se pudo leer lo que tenés preparado para commitear.',
+    'No se aplicó ni se commiteó nada: la rama cambió desde que revisaste. Revisá los cambios de nuevo.',
+  ]);
+  assert.deepEqual(notCommitted.map((code) => onScreen(refusal(409, code).problem)), [
+    "Nothing was applied or committed: the repo couldn't be read.",
+    'Nothing was applied or committed: the repo has a merge in progress. Finish it or cancel it first.',
+    'Nothing was applied or committed: the repo has a cherry-pick in progress. Finish it or cancel it first.',
+    'Nothing was applied or committed: the repo has a revert in progress. Finish it or cancel it first.',
+    'Nothing was applied or committed: the repo has a rebase in progress. Finish it or cancel it first.',
+    'Nothing was applied or committed: the repo has a commit sequence in progress. Finish it or cancel it first.',
+    'Nothing was applied or committed: the repo has a bisect session in progress. Finish it or cancel it first.',
+    'Nothing was applied or committed: another program is using Git in that repo. Wait for it to finish; if no program is using Git, an index.lock file was left behind after a crash.',
+    "Nothing was applied or committed: you're not on a branch.",
+    'Nothing was applied or committed: the repo has no commits yet. Make the first one yourself.',
+    'Nothing was applied or committed: the repo uses sparse checkout.',
+    'Nothing was applied or committed: there are files with unresolved conflicts.',
+    "Nothing was applied or committed: Salas couldn't read what you have staged for commit.",
+    'Nothing was applied or committed: the branch changed since your review. Check the changes again.',
+  ]);
+  const staged = refusal(409, 'commit_staged', { paths: 'a.ts, src/b.ts' }).problem;
+  assert.equal(staged.message, 'No se aplicó ni se commiteó nada: ya tenés cambios preparados (staged) en a.ts, src/b.ts. Commitealos o sacalos del index primero.');
+  assert.equal(onScreen(staged), 'Nothing was applied or committed: you already have staged changes in a.ts, src/b.ts. Commit them or unstage them first.');
+  const everyPath = widest.map((_, index) => longest(index)).join(', ');
+  assert.equal(
+    onScreen(refusal(409, 'commit_staged', { paths: everyPath }).problem),
+    `Nothing was applied or committed: you already have staged changes in ${everyPath}. Commit them or unstage them first.`,
+  );
   const conflicts = [
     'conflict_folder', 'conflict_exists', 'conflict_missing', 'conflict_link', 'conflict_changed', 'conflict_read_only', 'conflict_unreadable', 'conflict_no_repo',
   ] as const;

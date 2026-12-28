@@ -272,8 +272,13 @@ test('con un archivo abierto por otro programa deshace todo y se puede reintenta
   await once(locker.stdout, 'data');
   t.mock.method(console, 'error', () => {});
   const failed = await apply();
-  assert.equal(failed.status, 409);
-  assert.match(failed.body.message, /los deshice/);
+  assert.deepEqual(failed, {
+    status: 409,
+    body: {
+      message: 'No se pudieron aplicar los cambios, así que los deshice. Si tenés alguno de esos archivos abierto en otro programa, cerralo y probá de nuevo.',
+      code: 'apply_undone',
+    },
+  });
   assert.deepEqual([onDisk('a.ts'), onDisk('b.ts'), onDisk('c.ts')], ['a\n', 'b\n', 'c\n']);
   assert.ok(!existsSync(join(root, 'aa')));
   assert.deepEqual([leftovers(), pending()], [[], 4]);

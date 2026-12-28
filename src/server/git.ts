@@ -4,7 +4,7 @@ import { realpath, stat } from 'node:fs/promises';
 import { delimiter, dirname, isAbsolute, join } from 'node:path';
 import { promisify } from 'node:util';
 import { inheritedEnv } from './command.ts';
-import { RequestError } from './errors.ts';
+import { refusal, RequestError } from './errors.ts';
 
 const GIT_TIMEOUT_MS = 5_000;
 const COMMIT_TIMEOUT_MS = 60_000;
@@ -27,15 +27,15 @@ const FOR_COMMIT = [
   'FNM_MULTISHELL_PATH',
 ];
 
-const UNFINISHED: Record<string, string> = {
-  MERGE_HEAD: 'un merge',
-  CHERRY_PICK_HEAD: 'un cherry-pick',
-  REVERT_HEAD: 'un revert',
-  'rebase-merge': 'un rebase',
-  'rebase-apply': 'un rebase',
-  sequencer: 'una secuencia de commits',
-  BISECT_LOG: 'un bisect',
-};
+const UNFINISHED = {
+  MERGE_HEAD: 'commit_unfinished_merge',
+  CHERRY_PICK_HEAD: 'commit_unfinished_cherry_pick',
+  REVERT_HEAD: 'commit_unfinished_revert',
+  'rebase-merge': 'commit_unfinished_rebase',
+  'rebase-apply': 'commit_unfinished_rebase',
+  sequencer: 'commit_unfinished_sequence',
+  BISECT_LOG: 'commit_unfinished_bisect',
+} as const;
 
 const run = promisify(execFile);
 let gitPath: string | undefined;
@@ -47,7 +47,7 @@ function findGit(): string {
     .filter(isAbsolute)
     .map((dir) => join(dir, 'git.exe'))
     .find((path) => existsSync(path));
-  if (!gitPath) throw new RequestError(409, 'No encontré Git. Instalalo y volvé a abrir la app.');
+  if (!gitPath) throw refusal(409, 'git_missing');
   return gitPath;
 }
 
@@ -151,29 +151,22 @@ export function headOf(root: string): string | null {
 }
 
 export function requireCommittable(root: string, paths: string[]): string {
-  const refuse = (problem: string) => new RequestError(409, `No se aplicó ni se commiteó nada: ${problem}`);
   const gitDir = gitSync(root, ['rev-parse', '--absolute-git-dir']);
-  if (!gitDir.ok) throw refuse('no se pudo leer el repo.');
-  for (const [name, what] of Object.entries(UNFINISHED)) {
-    if (existsSync(join(textOf(gitDir), name))) throw refuse(`el repo tiene ${what} a medias. Terminalo o cancelalo primero.`);
+  if (!gitDir.ok) throw refusal(409, 'commit_repo_unreadable');
+  for (const [name, code] of Object.entries(UNFINISHED)) {
+    if (existsSync(join(textOf(gitDir), name))) throw refusal(409, code);
   }
-  if (existsSync(join(textOf(gitDir), 'index.lock'))) {
-    throw refuse('otro programa está usando Git en ese repo. Esperá a que termine; si no hay ninguno, quedó un index.lock de una caída.');
-  }
-  if (!gitSync(root, ['symbolic-ref', '-q', 'HEAD']).ok) throw refuse('no estás parado en una rama.');
+  if (existsSync(join(textOf(gitDir), 'index.lock'))) throw refusal(409, 'commit_git_busy');
+  if (!gitSync(root, ['symbolic-ref', '-q', 'HEAD']).ok) throw refusal(409, 'commit_no_branch');
   const head = headOf(root);
-  if (!head) throw refuse('el repo todavía no tiene commits. Hacé el primero vos.');
-  if (textOf(gitSync(root, ['config', '--bool', 'core.sparseCheckout'])) === 'true') {
-    throw refuse('el repo usa sparse checkout.');
-  }
-  if (textOf(gitSync(root, ['ls-files', '-u'])) !== '') throw refuse('hay archivos con conflictos sin resolver.');
+  if (!head) throw refusal(409, 'commit_no_commits');
+  if (textOf(gitSync(root, ['config', '--bool', 'core.sparseCheckout'])) === 'true') throw refusal(409, 'commit_sparse_checkout');
+  if (textOf(gitSync(root, ['ls-files', '-u'])) !== '') throw refusal(409, 'commit_unresolved');
   const staged = gitSync(root, ['diff', '--cached', '--name-only', '--no-renames', '-z', '--relative']);
-  if (!staged.ok) throw refuse('no se pudo leer lo que tenés preparado para commitear.');
+  if (!staged.ok) throw refusal(409, 'commit_staged_unreadable');
   const wanted = keysOf(paths);
   const mixed = listOf(staged).filter((path) => wanted.has(path.toLowerCase()));
-  if (mixed.length > 0) {
-    throw refuse(`ya tenés cambios preparados (staged) en ${mixed.join(', ')}. Commitealos o sacalos del index primero.`);
-  }
+  if (mixed.length > 0) throw refusal(409, 'commit_staged', { paths: mixed.join(', ') });
   return head;
 }
 
