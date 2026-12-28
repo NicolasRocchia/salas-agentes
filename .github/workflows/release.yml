@@ -1,0 +1,123 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  # En un PR que toca el armado, arma el instalador sin publicar nada.
+  pull_request:
+    paths:
+      - .github/workflows/release.yml
+      - .node-version
+      - instalador/**
+      - package.json
+      - package-lock.json
+      - src/desktop/icono.ico
+      - vite.config.ts
+
+permissions:
+  contents: read
+
+jobs:
+  instalador:
+    name: Armar el instalador
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      # Sin caché: lo que se publica se arma desde cero.
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+
+      - name: Comprobar el tag, la versión y los cambios
+        shell: bash
+        env:
+          TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+        run: node instalador/publicacion.ts comprobar "$TAG"
+
+      - name: Instalar dependencias
+        run: npm ci
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Tests
+        run: npm test
+
+      - name: Tests de interfaz
+        run: npm run test:interfaz
+
+      - name: Empaquetar
+        run: npm run empaquetar
+
+      - name: Calcular la suma y armar las notas
+        run: node instalador/publicacion.ts describir
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: instalador
+          path: |
+            release/Salas-Setup-*.exe
+            release/Salas-Setup-*.exe.sha256
+            release/notas.md
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
+  # Aparte, para que el permiso de escritura no conviva con el código de las dependencias.
+  borrador:
+    name: Crear el borrador del release
+    if: github.event_name == 'push'
+    needs: instalador
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: instalador
+          path: instalador
+
+      # El artefacto lo arma el otro job, junto al código de las dependencias: de ahí solo sale lo que el tag dice que tiene que haber.
+      - name: Comprobar lo que llegó
+        shell: bash
+        working-directory: instalador
+        run: |
+          name="Salas-Setup-${TAG#v}.exe"
+          if [ "$(ls -A | sort)" != "$(printf '%s\n' "$name" "$name.sha256" notas.md | sort)" ]; then
+            echo "::error::El artefacto tendría que traer solo $name, $name.sha256 y notas.md."
+            ls -A
+            exit 1
+          fi
+          for file in "$name" "$name.sha256" notas.md; do
+            if [ ! -f "$file" ] || [ -L "$file" ]; then
+              echo "::error::$file tendría que ser un archivo."
+              exit 1
+            fi
+          done
+          sum="$(sha256sum "$name" | cut -d ' ' -f 1)"
+          if ! printf '%s  %s\n' "$sum" "$name" | cmp -s - "$name.sha256"; then
+            echo "::error::$name.sha256 no trae la suma de $name."
+            exit 1
+          fi
+
+      - name: Crear el borrador
+        shell: bash
+        working-directory: instalador
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          name="Salas-Setup-${TAG#v}.exe"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "::error::Ya hay un release o un borrador para $TAG. Si es un borrador que no sirve, borralo y volvé a correr este job."
+            exit 1
+          fi
+          gh release create "$TAG" "$name" "$name.sha256" --verify-tag --draft --title "Salas ${TAG#v}" --notes-file notas.md
