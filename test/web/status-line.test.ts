@@ -76,7 +76,7 @@ const en: Said = {
   said: {
     next: 'Beto is next. Messages so far: 3 of 6.',
     pauseAfterTurn: 'The pause starts when this turn ends.',
-    paused: 'Paused. You can keep writing: the agents answer when you resume the room.',
+    paused: 'Paused. You can keep writing: the agents will answer when you resume the room.',
     pausedFull: 'Paused, with the round full. For the agents to keep going, resume the room and then write a message, or raise or remove the cap.',
     pausedStopped: 'Paused. For the agents to keep going, resume the room and then write a message.',
     full: 'The round is full. Messages: 6 of 6. Beto is next. Writing a message starts a new round.',
@@ -84,7 +84,7 @@ const en: Said = {
     top: 'The round is full. Messages: 30 of 30. Beto is next. Writing a message starts a new round.',
     stopped: 'Write a message so the agents can keep going.',
     blind: 'Blind round.',
-    missing: 'Blind round: no answer from Beto. Retry the turn, or write a message to close it.',
+    missing: 'Blind round: no answer from Beto. Retry a failed turn, or write a message to close the round.',
   },
   resume: ['Resume', 'Ends the pause'],
   removeCap: ['Remove the cap', 'Leaves the room with no cap: the agents keep going until you pause or stop the room. You can set it again in Settings.'],
