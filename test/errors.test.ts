@@ -358,7 +358,7 @@ test('cada error de Salas se escribe en el idioma de la pantalla, también en el
   assert.equal(onScreen(refusal(409, 'name_taken', { name: 'José' }).problem), 'There is already a participant named "José". Choose another name.');
   assert.equal(
     onScreen(refusal(400, 'model_invalid', { count: 80 }).problem),
-    "That model name isn't valid: it can have up to 80 letters a to z, numbers or the characters . _ : / [ ] -, and it has to start with a letter or a number.",
+    "That model name isn't valid: use up to 80 characters (letters a to z, numbers, and . _ : / [ ] -), starting with a letter or a number.",
   );
   assert.equal(onScreen(refusal(400, 'chat_id_invalid').problem), 'Invalid identifier.');
   assert.equal(onScreen(refusal(400, 'chat_invitation_invalid').problem), 'Invalid invitation.');
@@ -470,7 +470,7 @@ test('un nombre de modelo lleva solo lo que dice su explicación, y hasta el lar
   assert.equal(ascii.filter(after).join(''), '-./0123456789:ABCDEFGHIJKLMNOPQRSTUVWXYZ[]_abcdefghijklmnopqrstuvwxyz');
   assert.equal(ascii.filter(first).join(''), '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz');
   assert.deepEqual([...beyond.filter(after), ...beyond.filter(first)], []);
-  for (const phrase of [spanishErrors.model_invalid.other, englishErrors.model_invalid.other]) assert.ok(phrase.includes(' . _ : / [ ] -,'), phrase);
+  for (const phrase of [spanishErrors.model_invalid.other, englishErrors.model_invalid.other]) assert.match(phrase, / \. _ : \/ \[ \] -[,)]/);
   assert.deepEqual([0, 1, 79, 80, 81].filter((length) => isModelName('x'.repeat(length))), [1, 79, 80]);
 });
 
