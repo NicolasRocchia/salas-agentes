@@ -148,3 +148,55 @@ test('en la pantalla no queda texto suelto: lo que no va al catálogo está a la
   assert.deepEqual(Object.fromEntries(loose.filter(([, texts]) => texts.length > 0)), { ...WRITTEN_FOR_YOU, ...COMMANDS, ...CSS });
   for (const [path, count] of Object.entries(READ_BY_AGENTS)) assert.equal(looseTexts(path, read(path)).length, count, path);
 });
+
+// El escritorio: sus diálogos y su menú esperan la tanda que sigue.
+const DIALOGS = {
+  'src/desktop/desktop.ts': [
+    'Falta la interfaz en la instalación. Volvé a instalar Salas.',
+    'No se pudo abrir ',
+    'Ya está abierta en otro lado, seguramente en una terminal con "npm start". Cerrala y volvé a intentar.',
+    'Elegí la carpeta del repo',
+    'Cortar',
+    'Copiar',
+    'Pegar',
+    'Seleccionar todo',
+    'está respondiendo',
+    'están respondiendo',
+    'Si cerrás ahora, se corta la respuesta.',
+    'Cerrar igual',
+    'Seguir',
+  ],
+};
+// Lo que va a la consola lo lee quien desarrolla.
+const LOGS = {
+  'src/desktop/desktop.ts': ['No se pudo abrir la sala del aviso:', 'Windows no pudo mostrar el aviso:'],
+  'src/desktop/shortcut.ts': ['Creado: ', 'No se pudo crear: '],
+  'src/desktop/window-state.ts': ['No se pudo guardar la posición de la ventana:'],
+};
+// Nadie lo lee: la marca con la que un aviso reemplaza a otro, el XML que lo arma, el código que corre en la página y las carpetas de Windows.
+const NOT_SHOWN = {
+  'src/desktop/announcer.ts': [' propuesta de ', ' corrida', ' pedido de '],
+  'src/desktop/desktop.ts': ['location.hash = '],
+  'src/desktop/shortcut.ts': ['Microsoft', 'Windows', 'Start Menu', 'Programs'],
+  'src/desktop/toast.ts': ['<toast launch="sala=', '"><visual><binding template="ToastGeneric"><text>'],
+};
+// El nombre de la app no se traduce, y el acceso directo espera la decisión de si se traduce.
+const NAMES = {
+  'src/desktop/identity.ts': ['Salas'],
+  'src/desktop/shortcut.ts': [' (proyecto).lnk', 'Salas de agentes'],
+};
+
+function together(...groups: Record<string, string[]>[]): Record<string, string[]> {
+  const all: Record<string, string[]> = {};
+  for (const group of groups) {
+    for (const [path, texts] of Object.entries(group)) all[path] = [...(all[path] ?? []), ...texts].sort();
+  }
+  return all;
+}
+
+test('en el escritorio, lo que no va al catálogo está a la vista, archivo por archivo y con su motivo', () => {
+  const desktop = filesIn(join(ROOT, 'src/desktop')).map((name) => `src/desktop/${name}`);
+  assert.deepEqual(desktop.filter((path) => !isCode(path)), ['src/desktop/icono.ico']);
+  const loose = desktop.filter(isCode).map((path) => [path, looseTexts(path, read(path)).sort()] as const);
+  assert.deepEqual(Object.fromEntries(loose.filter(([, texts]) => texts.length > 0)), together(DIALOGS, LOGS, NOT_SHOWN, NAMES));
+});
