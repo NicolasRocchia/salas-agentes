@@ -141,9 +141,10 @@ test('cada rechazo al asociar una carpeta llega con su código, y gana el que se
   const file = join(base, 'archivo.txt');
   writeFileSync(file, 'x');
   // Salas le saca a Git las variables GIT_*, y sin otro usuario de Windows no hay cómo darle una carpeta ajena de verdad.
-  // Esto prueba el camino de Salas con un error armado: Git nombra la carpeta a la que apunta este .git, y ese nombre trae las palabras que Salas busca.
-  const foreign = folder('ajena');
-  writeFileSync(join(foreign, '.git'), `gitdir: ${join(base, 'detected dubious ownership in repository').replaceAll('\\', '/')}\n`);
+  // Esto prueba el camino de Salas con un error armado: la carpeta trae en su nombre las palabras que Salas busca y su .git apunta adentro de ella, a algo que no existe.
+  // Git nombra esa carpeta en los dos casos: hasta la 2.55 dice a dónde apunta el .git, y desde la 2.56, dónde está.
+  const foreign = folder('detected dubious ownership in repository');
+  writeFileSync(join(foreign, '.git'), `gitdir: ${join(foreign, 'no-existe').replaceAll('\\', '/')}\n`);
   // Y esto, que esas palabras son las que Git dice cuando la carpeta es de otro.
   const unset = join(base, 'sin-configurar');
   writeFileSync(unset, '');
