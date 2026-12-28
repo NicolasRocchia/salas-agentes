@@ -35,6 +35,6 @@ jobs:
         if: ${{ !cancelled() && steps.dependencias.outcome == 'success' }}
         run: npm test
 
-      - name: Build
+      - name: Build y tests de interfaz
         if: ${{ !cancelled() && steps.dependencias.outcome == 'success' }}
-        run: npm run build
+        run: npm run test:interfaz
