@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { after, test } from 'node:test';
+import { setLanguage } from '../src/shared/texts/index.ts';
 import { closeBrowser, eventually, isFocused, NARROW, openSalas } from './setup.ts';
 
 after(closeBrowser);
@@ -16,6 +17,25 @@ test('el borrador de cada sala queda en su sala', async (t) => {
   await eventually(async () => assert.equal(await page.locator('#message').inputValue(), 'para A'));
   await page.reload();
   await eventually(async () => assert.equal(await page.locator('#message').inputValue(), 'para A'));
+});
+
+test('la pantalla abre en el idioma de la instalación, y ?idioma= cambia solo lo que muestra esa pestaña', async (t) => {
+  t.after(() => setLanguage('es'));
+  const { newRoom, open } = await openSalas(t);
+  const { id } = newRoom('Sala A');
+  setLanguage('en');
+  const page = await open(id);
+  const shown = async () => [await page.evaluate('document.documentElement.lang'), await page.locator('#message').getAttribute('placeholder')];
+  assert.deepEqual(await shown(), ['en', 'Write to the room…']);
+
+  const inSpanish = new URL(page.url());
+  inSpanish.searchParams.set('idioma', 'es');
+  await page.goto(inSpanish.href);
+  await page.locator('#chat-messages').waitFor();
+  assert.deepEqual(await shown(), ['es', 'Escribí a la sala…']);
+
+  const other = await open(id);
+  assert.equal(await other.locator('#message').getAttribute('placeholder'), 'Write to the room…');
 });
 
 test('con la ventana angosta, un aviso de Windows muestra la charla de esa sala', async (t) => {
