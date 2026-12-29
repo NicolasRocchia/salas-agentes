@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { refusal, refusals, RequestError } from '../src/server/errors.ts';
@@ -782,34 +782,45 @@ test('un nombre de modelo lleva solo lo que dice su explicación, y hasta el lar
   assert.deepEqual([0, 1, 79, 80, 81].filter((length) => isModelName('x'.repeat(length))), [1, 79, 80]);
 });
 
-// Los archivos del servidor que ya pasaron al catálogo. Cada zona suma los suyos.
-const CODED = [
-  'src/server/adapters/claude-code.ts',
-  'src/server/adapters/codex.ts',
-  'src/server/app.ts',
-  'src/server/asks.ts',
-  'src/server/attachments.ts',
-  'src/server/connections.ts',
-  'src/server/door.ts',
-  'src/server/first-room.ts',
-  'src/server/git.ts',
-  'src/server/invitations.ts',
-  'src/server/moderator.ts',
-  'src/server/open-chat.ts',
-  'src/server/repo-edit.ts',
-  'src/server/sections.ts',
-  'src/server/tool-result.ts',
-  'src/server/tunnel.ts',
-  'src/server/wait-tasks.ts',
-  'src/server/workspace.ts',
+// Los archivos del servidor que todavía arman errores a mano. Cada tanda saca los suyos.
+const BY_HAND = [
+  'src/server/agents.ts',
+  'src/server/bridge.ts',
+  'src/server/changes.ts',
+  'src/server/documents.ts',
+  'src/server/external-quotas.ts',
+  'src/server/mcp-route.ts',
+  'src/server/mcp.ts',
+  'src/server/metasalas.ts',
+  'src/server/remote.ts',
+  'src/server/repo.ts',
+  'src/server/rooms.ts',
+  'src/server/runs.ts',
 ];
-const HAND_MADE = /new RequestError\(|\.send\(\{\s*message:\s*['"`]/;
-const source = (path: string) => readFileSync(join(import.meta.dirname, '..', path), 'utf8');
+const HAND_MADE = /new\s+RequestError\s*\(|extends\s+RequestError\b|\.send\(\s*\{\s*message\b/;
+// Con otro nombre, la búsqueda de arriba no lo encontraría.
+const RENAMED = /\bRequestError\s+as\b|import\s*\*\s*as\s+\w+\s+from\s+['"][^'"]*\/errors\.ts['"]/;
+const root = join(import.meta.dirname, '..');
+const source = (path: string) => readFileSync(join(root, path), 'utf8');
 
-test('en un archivo que ya pasó al catálogo no se arma un error a mano', () => {
-  for (const path of CODED) assert.doesNotMatch(source(path), HAND_MADE, path);
-  assert.match(source('src/server/rooms.ts'), HAND_MADE);
-  assert.match("reply.code(403).send({ message: 'Origen no permitido.' })", HAND_MADE);
+test('el servidor no arma errores a mano fuera de los archivos que todavía no pasaron al catálogo', () => {
+  const files = readdirSync(join(root, 'src/server'), { recursive: true, encoding: 'utf8' })
+    .filter((name) => name.endsWith('.ts'))
+    .map((name) => `src/server/${name.replaceAll('\\', '/')}`)
+    .sort();
+  assert.deepEqual(files.filter((path) => path !== 'src/server/errors.ts' && HAND_MADE.test(source(path))), BY_HAND);
+  assert.deepEqual(files.filter((path) => RENAMED.test(source(path))), []);
+  const byHand = [
+    "throw new RequestError(409, 'Ya terminaste este turno.');",
+    'throw new RequestError (409, problem);',
+    'class QuotaError extends RequestError {',
+    "reply.code(403).send({ message: 'Origen no permitido.' })",
+    'reply.code(429).send({ message: BUSY })',
+  ];
+  for (const sample of byHand) assert.match(sample, HAND_MADE);
+  assert.doesNotMatch('reply.code(error.statusCode).send(error instanceof RequestError ? error.problem : { message: error.message })', HAND_MADE);
+  assert.match("import { RequestError as Refused } from './errors.ts';", RENAMED);
+  assert.match("import * as errors from '../errors.ts';", RENAMED);
 });
 
 export function wrongUses(): void {
