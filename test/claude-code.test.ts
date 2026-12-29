@@ -37,11 +37,11 @@ test('si el proceso se cae, informa el motivo sin el token', async () => {
   assert.match(result.error!, /falló con •••/);
 });
 
-test('si el programa no existe, termina con un error, en español aunque la pantalla esté en otro idioma', async (t) => {
+test('si el programa no existe, termina con un error, en el idioma de la instalación', async (t) => {
+  assert.equal((await runAdapter(missing)).result.error, 'No encontré Claude Code. Instalalo y comprobá que "claude" funcione en una terminal.');
   setLanguage('en');
   onEnd(t, () => setLanguage('es'));
-  const { result } = await runAdapter(missing);
-  assert.equal(result.error, 'No encontré Claude Code. Instalalo y comprobá que "claude" funcione en una terminal.');
+  assert.equal((await runAdapter(missing)).result.error, 'Claude Code was not found. Install it and check that "claude" works in a terminal.');
 });
 
 test('abortar corta el proceso, antes o durante el turno', async () => {

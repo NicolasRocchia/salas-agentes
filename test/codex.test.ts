@@ -116,9 +116,10 @@ test('detecta la versión instalada, una vieja y la falta del programa', async (
     code: 'program_not_found',
     values: { program: 'Codex CLI', command: 'codex' },
   });
+  assert.equal((await runAdapter(missing)).result.error, notFound);
   setLanguage('en');
   onEnd(t, () => setLanguage('es'));
-  assert.equal((await runAdapter(missing)).result.error, notFound);
+  assert.equal((await runAdapter(missing)).result.error, 'Codex CLI was not found. Install it and check that "codex" works in a terminal.');
 });
 
 test('toma los modelos visibles del catálogo y descarta lo que no entiende', () => {

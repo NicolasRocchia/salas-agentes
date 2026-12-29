@@ -232,9 +232,11 @@ test('repetir un envío del invitado con el mismo client_id no lo duplica', asyn
   const [first, again] = [await ana('send', message), await ana('send', message)];
   assert.equal(first.seq, again.seq);
   assert.equal(rooms.eventsSince(room.id, 0).filter(({ author, type }) => author === guest.id && type === 'message').length, 1);
+  const reused = { ...message, body: 'otro texto' };
+  assert.equal((await ana('send', reused)).error, 'Ese client_id ya se usó con otro mensaje.');
   t.after(() => setLanguage('es'));
   setLanguage('en');
-  assert.equal((await ana('send', { ...message, body: 'otro texto' })).error, 'Ese client_id ya se usó con otro mensaje.');
+  assert.equal((await ana('send', reused)).error, 'That client_id was already used with another message.');
 });
 
 test('el token de un invitado se renueva solo como remoto', async (t) => {

@@ -6,10 +6,10 @@ import { refusal, refusals, RequestError } from '../src/server/errors.ts';
 import { isModelName } from '../src/shared/adapters.ts';
 import { formatsFor } from '../src/shared/formats.ts';
 import { errors as englishErrors } from '../src/shared/texts/errors/en.ts';
-import { errors as spanishErrors } from '../src/shared/texts/errors/es.ts';
-import type { HoleKinds } from '../src/shared/texts/errors/kinds.ts';
-import { setLanguage, texts } from '../src/shared/texts/index.ts';
-import { written, type Shape } from '../src/shared/texts/write.ts';
+import { errors as spanishErrors, holes as spanishHoles } from '../src/shared/texts/errors/es.ts';
+import type { HoleKinds, Kind } from '../src/shared/texts/errors/kinds.ts';
+import { currentLanguage, INSTALLABLE, setLanguage, textsOf } from '../src/shared/texts/index.ts';
+import { holesOf, written, type Shape } from '../src/shared/texts/write.ts';
 import { describeProblem, describer } from '../src/web/problems.ts';
 
 const phrases = {
@@ -31,7 +31,6 @@ const kinds = {
   followed: { problem: 'problem' },
   failed: { files: 'problems' },
 } as const satisfies HoleKinds<typeof phrases>;
-const refuse = refusals<typeof phrases, typeof kinds>(phrases);
 
 const english: Shape<typeof phrases> = {
   gone: 'That room does not exist.',
@@ -47,6 +46,7 @@ const english: Shape<typeof phrases> = {
 };
 const inSpanish = written<typeof phrases>(phrases, formatsFor('es-AR'));
 const inEnglish = written<typeof phrases>(english, formatsFor('en'));
+const refuse = refusals<typeof phrases, typeof kinds>(phrases, () => (currentLanguage() === 'en' ? inEnglish : inSpanish));
 const describe = describer(phrases, kinds);
 const sent = (problem: object) => JSON.parse(JSON.stringify(problem));
 
@@ -108,11 +108,55 @@ test('un error que lleva una lista de otros los escribe separados por punto y co
   assert.deepEqual(refuse(409, 'missing', { names: [], count: 0 }).problem, { message: 'Faltan las respuestas de .', code: 'missing', values: { names: [], count: 0 } });
 });
 
-test('el mensaje de un error sale en español aunque la pantalla esté en otro idioma', (t) => {
+test('el mensaje de un error sale en el idioma que tiene la instalación al rechazar, y después no cambia', (t) => {
   t.after(() => setLanguage('es'));
+  const before = [refusal(500, 'internal'), refuse(409, 'missing', { names: ['Ana', 'Beto'], count: 2 })];
   setLanguage('en');
+  assert.deepEqual(before.map(({ message }) => message), ['Error interno del servidor.', 'Faltan las respuestas de Ana y Beto.']);
+  assert.equal(refusal(500, 'internal').message, 'Internal server error.');
+  assert.equal(refuse(409, 'missing', { names: ['Ana', 'Beto'], count: 2 }).message, 'The answers from Ana and Beto are missing.');
+  assert.equal(refuse(409, 'in_file', { path: 'a.ts', problem: before[0]! }).message, 'a.ts: Error interno del servidor.');
+  assert.equal(refusal(413, 'image_side_too_long', { width: 8001, height: 2, count: 8000 }).message, 'The image is 8001×2: the maximum is 8000 pixels per side.');
+  assert.equal(refusal(415, 'image_mismatch', { actual: 'image/png', declared: 'image/gif' }).message, 'The image is image/png, not image/gif.');
+  setLanguage('es');
   assert.equal(refusal(500, 'internal').message, 'Error interno del servidor.');
-  assert.equal(refuse(409, 'missing', { names: ['Ana', 'Beto'], count: 2 }).message, 'Faltan las respuestas de Ana y Beto.');
+});
+
+test('en cada idioma, el servidor escribe cada rechazo como lo muestra la pantalla en ese idioma, lo mande la instalación que lo mande', (t) => {
+  t.after(() => setLanguage('es'));
+  const refuseAny = refusal as unknown as (status: number, code: string, values: object) => RequestError;
+  const kinds: { readonly [code: string]: { readonly [hole: string]: Kind } | undefined } = spanishHoles;
+  const codes = Object.keys(spanishErrors) as (keyof typeof spanishErrors)[];
+  const given = (code: keyof typeof spanishErrors, count: number) =>
+    Object.fromEntries(
+      holesOf(spanishErrors[code]).map((name, index) => {
+        const muted = refusal(409, 'agent_muted', { name: `Ana de ${name}` });
+        const filled = { text: `«${name}»`, number: 100 + index, list: ['Ana', 'Beto'].slice(0, count), problem: muted, problems: [muted, refusal(404, 'room_missing')].slice(0, count) };
+        return [name, name === 'count' ? count : filled[kinds[code]?.[name] ?? 'text']];
+      }),
+    );
+  const sentAs = (value: unknown): unknown => (value instanceof RequestError ? value.problem : Array.isArray(value) ? value.map(sentAs) : value);
+  for (const count of [1, 2]) {
+    const refused = INSTALLABLE.map((language) => {
+      setLanguage(language);
+      const each = codes.map((code) => {
+        const values = given(code, count);
+        const made = refuseAny(409, code, values);
+        const names = Object.keys(values);
+        assert.deepEqual(made.values, names.length > 0 ? Object.fromEntries(names.map((name) => [name, sentAs(values[name])])) : undefined, `${code} en ${language}`);
+        return made;
+      });
+      return { language, each };
+    });
+    for (const [index, code] of codes.entries()) {
+      for (const from of refused) {
+        for (const to of refused) {
+          const shown = describeProblem(textsOf(to.language).errors, sent(from.each[index]!.problem));
+          assert.equal(shown, to.each[index]!.message, `${code}, de una instalación en ${from.language} a una pantalla en ${to.language}`);
+        }
+      }
+    }
+  }
 });
 
 test('la pantalla escribe el error en su idioma con el código y los valores que llegaron', () => {
@@ -262,46 +306,46 @@ test('un error con más valores o más texto que el tope sale con el mensaje de 
   assert.equal(describe(inEnglish, inFile(long(CHARS), gone)), `${long(CHARS)}: That room does not exist.`);
 });
 
-test('cada error de Salas se escribe en el idioma de la pantalla, también en el de prueba', (t) => {
-  t.after(() => setLanguage('es'));
+test('cada error de Salas se escribe en el idioma de la pantalla, también en el de prueba y aunque la instalación que lo manda esté en otro', () => {
+  let screen = textsOf('es').errors;
   const internal = sent(refusal(500, 'internal').problem);
-  assert.equal(describeProblem(texts().errors, internal), 'Error interno del servidor.');
-  setLanguage('en');
-  assert.equal(describeProblem(texts().errors, internal), 'Internal server error.');
-  assert.equal(describeProblem(texts().errors, sent(refusal(409, 'client_id_reused').problem)), 'That client_id was already used with another message.');
-  assert.equal(describeProblem(texts().errors, { message: 'Sin código, queda como llegó.' }), 'Sin código, queda como llegó.');
+  assert.equal(describeProblem(screen, internal), 'Error interno del servidor.');
+  screen = textsOf('en').errors;
+  assert.equal(describeProblem(screen, internal), 'Internal server error.');
+  assert.equal(describeProblem(screen, sent(refusal(409, 'client_id_reused').problem)), 'That client_id was already used with another message.');
+  assert.equal(describeProblem(screen, { message: 'Sin código, queda como llegó.' }), 'Sin código, queda como llegó.');
   const missing = sent(refusal(404, 'room_not_found', { rooms: '\n- Plan (un-id)' }).problem);
-  assert.equal(describeProblem(texts().errors, missing), "That room doesn't exist.\nAvailable rooms:\n- Plan (un-id)");
-  assert.equal(describeProblem(texts().errors, { ...missing, values: {} }), 'No existe esa sala.\nSalas disponibles:\n- Plan (un-id)');
+  assert.equal(describeProblem(screen, missing), "That room doesn't exist.\nAvailable rooms:\n- Plan (un-id)");
+  assert.equal(describeProblem(screen, { ...missing, values: {} }), 'No existe esa sala.\nSalas disponibles:\n- Plan (un-id)');
   const long = sent(refusal(413, 'image_side_too_long', { width: 8001, height: 2, count: 8000 }).problem);
-  assert.equal(describeProblem(texts().errors, long), 'The image is 8001×2: the maximum is 8000 pixels per side.');
-  assert.equal(describeProblem(texts().errors, { ...long, values: { ...long.values, width: '8001' } }), 'La imagen mide 8001×2: el máximo es 8000 píxeles por lado.');
-  assert.equal(describeProblem(texts().errors, sent(refusal(400, 'too_many_images', { count: 1 }).problem)), 'Up to 1 image per message.');
+  assert.equal(describeProblem(screen, long), 'The image is 8001×2: the maximum is 8000 pixels per side.');
+  assert.equal(describeProblem(screen, { ...long, values: { ...long.values, width: '8001' } }), 'La imagen mide 8001×2: el máximo es 8000 píxeles por lado.');
+  assert.equal(describeProblem(screen, sent(refusal(400, 'too_many_images', { count: 1 }).problem)), 'Up to 1 image per message.');
   const mismatch = sent(refusal(415, 'image_mismatch', { actual: 'image/png', declared: '{count} $& <b>' }).problem);
-  assert.equal(describeProblem(texts().errors, mismatch), 'The image is image/png, not {count} $& <b>.');
-  assert.equal(describeProblem(texts().errors, sent(refusal(404, 'turn_not_retryable').problem)), "That turn can't be retried.");
-  assert.equal(describeProblem(texts().errors, sent(refusal(409, 'agent_muted', { name: 'Ana' }).problem)), 'Ana is muted.');
-  assert.equal(describeProblem(texts().errors, sent(refusal(409, 'room_stopped').problem)), 'The room is stopped. Write a message so the agents can keep going.');
+  assert.equal(describeProblem(screen, mismatch), 'The image is image/png, not {count} $& <b>.');
+  assert.equal(describeProblem(screen, sent(refusal(404, 'turn_not_retryable').problem)), "That turn can't be retried.");
+  assert.equal(describeProblem(screen, sent(refusal(409, 'agent_muted', { name: 'Ana' }).problem)), 'Ana is muted.');
+  assert.equal(describeProblem(screen, sent(refusal(409, 'room_stopped').problem)), 'The room is stopped. Write a message so the agents can keep going.');
   assert.equal(
-    describeProblem(texts().errors, sent(refusal(409, 'room_at_limit').problem)),
+    describeProblem(screen, sent(refusal(409, 'room_at_limit').problem)),
     'The room reached the cap. Write a message, or raise or remove the cap in the rules.',
   );
   assert.equal(
-    describeProblem(texts().errors, sent(refusal(409, 'blind_round_over', { name: 'Ana' }).problem)),
+    describeProblem(screen, sent(refusal(409, 'blind_round_over', { name: 'Ana' }).problem)),
     'The blind round is over. Mention Ana and it will answer after seeing the other replies.',
   );
-  assert.equal(describeProblem(texts().errors, sent(refusal(409, 'not_in_metasala').problem)), "This room isn't joined to a table.");
+  assert.equal(describeProblem(screen, sent(refusal(409, 'not_in_metasala').problem)), "This room isn't joined to a table.");
   assert.equal(
-    describeProblem(texts().errors, sent(refusal(409, 'raise_not_open').problem)),
+    describeProblem(screen, sent(refusal(409, 'raise_not_open').problem)),
     'That proposal is no longer pending: it was sent or discarded.',
   );
-  assert.equal(describeProblem(texts().errors, sent(refusal(400, 'raise_empty').problem)), 'Write something to send to the table.');
+  assert.equal(describeProblem(screen, sent(refusal(400, 'raise_empty').problem)), 'Write something to send to the table.');
   assert.equal(
-    describeProblem(texts().errors, sent(refusal(400, 'raise_too_long', { count: 20_000 }).problem)),
+    describeProblem(screen, sent(refusal(400, 'raise_too_long', { count: 20_000 }).problem)),
     'A message to the table can be up to 20000 characters.',
   );
-  assert.equal(describeProblem(texts().errors, sent(refusal(404, 'room_missing').problem)), "That room doesn't exist.");
-  const onScreen = (problem: object) => describeProblem(texts().errors, sent(problem));
+  assert.equal(describeProblem(screen, sent(refusal(404, 'room_missing').problem)), "That room doesn't exist.");
+  const onScreen = (problem: object) => describeProblem(screen, sent(problem));
   assert.equal(
     onScreen(refusal(409, 'room_externals_full', { count: 10 }).problem),
     'The room already has 10 agents connected on their own. The person can remove one.',
@@ -638,9 +682,9 @@ test('cada error de Salas se escribe en el idioma de la pantalla, también en el
     "it couldn't be read",
     'the room has no repo',
   ]);
-  setLanguage('prueba');
-  assert.match(describeProblem(texts().errors, internal), /^⟦E.*⟧$/);
-  assert.match(describeProblem(texts().errors, missing), /^⟦N[^]*\n- Plan \(un-id\)·*⟧$/);
+  screen = textsOf('prueba').errors;
+  assert.match(describeProblem(screen, internal), /^⟦E.*⟧$/);
+  assert.match(describeProblem(screen, missing), /^⟦N[^]*\n- Plan \(un-id\)·*⟧$/);
 });
 
 test('un nombre de modelo lleva solo lo que dice su explicación, y hasta el largo que dice', () => {
@@ -729,12 +773,13 @@ export function wrongUses(): void {
   // @ts-expect-error una lista no se declara en una frase fija
   ({ busy: { room: 'list' } }) satisfies HoleKinds<typeof phrases>;
   // @ts-expect-error tampoco al armar los rechazos
-  refusals<typeof phrases, { busy: { room: 'list' } }>(phrases);
+  refusals<typeof phrases, { busy: { room: 'list' } }>(phrases, () => inSpanish);
   // @ts-expect-error una lista de errores tampoco se declara en una frase fija
   ({ busy: { room: 'problems' } }) satisfies HoleKinds<typeof phrases>;
   const loose: { busy: string } = { busy: 'La sala {room} está ocupada.' };
+  const looseSaid = written<typeof loose>(loose, formatsFor('es-AR'));
   // @ts-expect-error sin sus literales, una frase no dice qué huecos tiene
-  refusals<typeof loose, Record<never, never>>(loose);
+  refusals<typeof loose, Record<never, never>>(loose, () => looseSaid);
   // @ts-expect-error no se declara un hueco que la frase no tiene
   ({ busy: { other: 'number' } }) satisfies HoleKinds<typeof phrases>;
   // @ts-expect-error count no se declara: es siempre un número

@@ -329,7 +329,7 @@ for (const [language, phrases, earlier, earlierPhrases] of [['es', es, 'en', en]
     setRule('maxAgentMessagesPerRound', 1);
     say('@Vigia seguí');
     vigia('Primero');
-    assert.throws(() => vigia('Segundo'), /tope/);
+    assert.throws(() => vigia('Segundo'), { code: 'post_limit' });
     await tick();
     assert.deepEqual(shown(announced), [
       [phrases.wrote, 'Pruebas\nPrimero'],
@@ -373,7 +373,7 @@ for (const [language, phrases, earlier, earlierPhrases] of [['es', es, 'en', en]
       vigia('Primero');
       setRule('maxAgentMessagesPerRound', 1);
       setLanguage(language);
-      assert.throws(() => vigia('Segundo'), /tope/);
+      assert.throws(() => vigia('Segundo'), { code: 'post_limit' });
     } finally {
       waiting.resolve();
     }

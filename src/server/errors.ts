@@ -1,7 +1,7 @@
-import { recordFormats } from '../shared/formats.ts';
 import { errors, type holes } from '../shared/texts/errors/es.ts';
 import { listed, type Asked, type HoleKinds, type Phrases, type Problem } from '../shared/texts/errors/kinds.ts';
-import { holesOf, written, type Shape } from '../shared/texts/write.ts';
+import { texts } from '../shared/texts/index.ts';
+import { holesOf, type Written } from '../shared/texts/write.ts';
 
 // El texto de un error puede cambiar o traducirse: lo que el programa decida según el error, que lo decida por el código.
 export type ErrorCode = keyof typeof errors;
@@ -47,13 +47,13 @@ const saidIn = (value: unknown): unknown =>
   value instanceof RequestError ? value.message : areRefusals(value) ? listed(value.map(({ message }) => message)) : value;
 const sentIn = (value: unknown): unknown => (value instanceof RequestError ? value.problem : areRefusals(value) ? value.map(({ problem }) => problem) : value);
 
-// El mensaje sale siempre de la frase original, en español: es lo que lee un agente y lo que queda guardado. La pantalla lo rehace en su idioma con el código y los valores.
-export function refusals<C extends Phrases, K extends HoleKinds<C>>(phrases: C & Literal<C>) {
+// El mensaje sale en el idioma de la instalación: es lo que lee un agente y lo que queda guardado. La pantalla lo rehace con el código y los valores.
+// Las frases se piden al rechazar y no al cargar el módulo: el idioma se resuelve después, al arrancar.
+export function refusals<C extends Phrases, K extends HoleKinds<C>>(phrases: C & Literal<C>, said: () => Written<C>) {
   const originals: Phrases = phrases;
-  const say = written<C>(originals as Shape<C>, recordFormats) as { readonly [code: string]: string | ((values: object) => string) };
   return (statusCode: number, ...call: Call<C, K>): RequestError => {
     const [code, given] = call as readonly [string, { readonly [hole: string]: unknown }?];
-    const phrase = say[code]!;
+    const phrase = (said() as { readonly [code: string]: string | ((values: object) => string) })[code]!;
     if (typeof phrase === 'string') return new Coded(statusCode, phrase, code);
     const held = holesOf(originals[code]!).map((name) => [name, given![name]] as const);
     const message = phrase(Object.fromEntries(held.map(([name, value]) => [name, saidIn(value)])));
@@ -61,4 +61,4 @@ export function refusals<C extends Phrases, K extends HoleKinds<C>>(phrases: C &
   };
 }
 
-export const refusal = refusals<typeof errors, typeof holes>(errors);
+export const refusal = refusals<typeof errors, typeof holes>(errors, () => texts().errors);
