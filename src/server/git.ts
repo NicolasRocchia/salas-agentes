@@ -89,7 +89,7 @@ export async function isIgnored(root: string, path: string): Promise<boolean> {
   } catch (error) {
     if ((error as { code?: unknown }).code === 1) return false;
     if (error instanceof RequestError) throw error;
-    throw new RequestError(409, 'No se guardó: Git no acepta esa ruta.');
+    throw refusal(409, 'edit_git_rejects_path');
   }
 }
 
@@ -105,7 +105,7 @@ export async function listFiles(root: string): Promise<string[]> {
   } catch (error) {
     if (error instanceof RequestError) throw error;
     console.error('No se pudo listar el repo:', error);
-    throw new RequestError(409, 'No se pudo leer el repo. Puede que la carpeta ya no exista o que sea demasiado grande.');
+    throw refusal(409, 'repo_unreadable');
   }
 }
 

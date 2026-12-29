@@ -1,16 +1,14 @@
 import type { DatabaseSync } from 'node:sqlite';
 import type { Ask } from '../shared/types.ts';
-import { RequestError } from './errors.ts';
+import { refusal } from './errors.ts';
 
 export const MAX_ASK_CHARS = 140;
 
 export function normalizeAsk(text: string): string {
   const ask = text.replace(/\p{Bidi_Control}/gu, '').replace(/[\s\p{Cc}]+/gu, ' ').trim();
-  if (!/[^\s\p{Cf}\p{Default_Ignorable_Code_Point}]/u.test(ask)) throw new RequestError(400, 'El pedido está vacío: no se publicó nada. Escribí en ask qué necesitás de la persona, o no lo mandes.');
+  if (!/[^\s\p{Cf}\p{Default_Ignorable_Code_Point}]/u.test(ask)) throw refusal(400, 'ask_empty');
   const { length } = [...ask];
-  if (length > MAX_ASK_CHARS) {
-    throw new RequestError(400, `El pedido tiene ${length} caracteres y el máximo es ${MAX_ASK_CHARS}: no se publicó nada. Acortalo y dejá el detalle en el mensaje.`);
-  }
+  if (length > MAX_ASK_CHARS) throw refusal(400, 'ask_too_long', { length, max: MAX_ASK_CHARS });
   return ask;
 }
 

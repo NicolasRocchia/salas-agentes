@@ -682,6 +682,89 @@ test('cada error de Salas se escribe en el idioma de la pantalla, también en el
     "it couldn't be read",
     'the room has no repo',
   ]);
+  const toAgents = [
+    refusal(400, 'ask_empty'),
+    refusal(400, 'ask_too_long', { length: 141, max: 140 }),
+    refusal(409, 'wait_rejoined'),
+    refusal(400, 'section_title_invalid', { count: 120 }),
+    refusal(400, 'section_content_many'),
+    refusal(400, 'section_would_be_empty'),
+    refusal(409, 'repo_unreadable'),
+    refusal(409, 'run_link_outside', { from: 'C:\\Salas\\repo\\node_modules\\externo', target: 'C:\\Salas\\otro' }),
+  ];
+  assert.deepEqual(toAgents.map(({ message }) => message), [
+    'El pedido está vacío: no se publicó nada. Escribí en ask qué necesitás de la persona, o no lo mandes.',
+    'El pedido tiene 141 caracteres y el máximo es 140: no se publicó nada. Acortalo y dejá el detalle en el mensaje.',
+    'Saliste de la sala y volviste a entrar, así que esta espera terminó. Si seguís escuchando, llamá otra vez a wait.',
+    'El título va en una sola línea, sin ## y con hasta 120 caracteres.',
+    'content lleva una sola sección, sin otros títulos ##. Para subtítulos usá ###.',
+    'La sección quedaría vacía. Solo la persona puede borrar secciones.',
+    'No se pudo leer el repo. Puede que la carpeta ya no exista o que sea demasiado grande.',
+    'C:\\Salas\\repo\\node_modules\\externo es un enlace a C:\\Salas\\otro, fuera del repo. Instalá esa dependencia sin enlazarla.',
+  ]);
+  assert.deepEqual(toAgents.map(({ problem }) => onScreen(problem)), [
+    "The request is empty: nothing was posted. Write in ask what you need from the person, or leave ask out.",
+    'The request has 141 characters and the maximum is 140: nothing was posted. Shorten it and leave the details in the message.',
+    "You left the room and joined again, so this wait ended. If you're still listening, call wait again.",
+    'The title must be on a single line, without ##, and at most 120 characters long.',
+    'content must hold a single section, with no other ## headings. For subheadings, use ###.',
+    'The section would be left empty. Only the person can delete sections.',
+    "The repo couldn't be read. The folder may no longer exist, or it may be too large.",
+    'C:\\Salas\\repo\\node_modules\\externo is a link to C:\\Salas\\otro, outside the repo. Install that dependency without linking it.',
+  ]);
+  const firstRoom = [refusal(409, 'first_room_closing'), refusal(409, 'first_room_attempt_other'), refusal(429, 'first_room_attempts_full')];
+  assert.deepEqual(firstRoom.map(({ message }) => message), [
+    'Salas se está cerrando.',
+    'Ese intento corresponde a otra sala.',
+    'Hay demasiados intentos recientes. Esperá un momento.',
+  ]);
+  assert.deepEqual(firstRoom.map(({ problem }) => onScreen(problem)), [
+    'Salas is closing.',
+    'That attempt belongs to another room.',
+    'There are too many recent attempts. Wait a moment.',
+  ]);
+  const notSaved = [
+    'edit_not_utf8', 'edit_text_invalid', 'edit_too_large', 'edit_mixed_line_endings', 'edit_old_text_missing', 'edit_old_text_repeated', 'edit_unchanged', 'edit_path_invalid',
+    'edit_path_excluded', 'edit_path_too_long', 'edit_folder_invalid', 'edit_file_exists', 'edit_path_clash', 'edit_git_ignored', 'edit_git_rejects_path', 'edit_file_changed', 'edit_is_link',
+  ] as const;
+  assert.deepEqual(notSaved.map((code) => refusal(409, code).problem.message), [
+    'No se guardó: el archivo no está en UTF-8 y editarlo podría arruinar sus caracteres.',
+    'No se guardó: el texto tiene caracteres que no son válidos.',
+    'No se guardó: el archivo superaría 1 MB.',
+    'No se guardó: el archivo mezcla finales de línea de Windows y de Unix.',
+    'No se guardó: old_text no está en el archivo. Copialo tal cual de repo_read.',
+    'No se guardó: old_text aparece más de una vez. Incluí más líneas de alrededor para que sea único.',
+    'No se guardó: el texto nuevo es igual al anterior.',
+    'No se guardó: la ruta tiene que ser relativa al repo y tener nombres válidos en Windows.',
+    'No se guardó: ese archivo está excluido de la sala, como las claves y los .env.',
+    'No se guardó: la ruta es demasiado larga.',
+    'No se guardó: esa carpeta es un archivo, un enlace o no está dentro del repo.',
+    'No se guardó: ese archivo ya existe. Leelo con repo_read y cambialo con repo_edit.',
+    'No se guardó: esa ruta choca con otro archivo creado en la sala.',
+    'No se guardó: Git ignora esa ruta.',
+    'No se guardó: Git no acepta esa ruta.',
+    'No se guardó: el archivo cambió desde que lo leíste. Leelo de nuevo con repo_read.',
+    'No se guardó: es un enlace simbólico.',
+  ]);
+  assert.deepEqual(notSaved.map((code) => onScreen(refusal(409, code).problem)), [
+    "Nothing was saved: the file isn't UTF-8, and editing it could corrupt its characters.",
+    'Nothing was saved: the text has invalid characters.',
+    'Nothing was saved: the file would exceed 1 MB.',
+    'Nothing was saved: the file mixes Windows and Unix line endings.',
+    "Nothing was saved: old_text isn't in the file. Copy it exactly as repo_read returned it.",
+    'Nothing was saved: old_text appears more than once. Include more of the surrounding lines to make it unique.',
+    'Nothing was saved: the new text is the same as the old one.',
+    'Nothing was saved: the path must be relative to the repo and use names that are valid on Windows.',
+    'Nothing was saved: that file is excluded from the room, like keys and .env files.',
+    'Nothing was saved: the path is too long.',
+    "Nothing was saved: that folder is a file, a link, or isn't inside the repo.",
+    'Nothing was saved: that file already exists. Read it with repo_read and change it with repo_edit.',
+    'Nothing was saved: that path conflicts with another file created in the room.',
+    'Nothing was saved: Git ignores that path.',
+    "Nothing was saved: Git doesn't accept that path.",
+    'Nothing was saved: the file changed since you read it. Read it again with repo_read.',
+    "Nothing was saved: it's a symbolic link.",
+  ]);
   screen = textsOf('prueba').errors;
   assert.match(describeProblem(screen, internal), /^⟦E.*⟧$/);
   assert.match(describeProblem(screen, missing), /^⟦N[^]*\n- Plan \(un-id\)·*⟧$/);
@@ -704,14 +787,21 @@ const CODED = [
   'src/server/adapters/claude-code.ts',
   'src/server/adapters/codex.ts',
   'src/server/app.ts',
+  'src/server/asks.ts',
   'src/server/attachments.ts',
   'src/server/connections.ts',
   'src/server/door.ts',
+  'src/server/first-room.ts',
+  'src/server/git.ts',
   'src/server/invitations.ts',
   'src/server/moderator.ts',
   'src/server/open-chat.ts',
+  'src/server/repo-edit.ts',
+  'src/server/sections.ts',
   'src/server/tool-result.ts',
   'src/server/tunnel.ts',
+  'src/server/wait-tasks.ts',
+  'src/server/workspace.ts',
 ];
 const HAND_MADE = /new RequestError\(|\.send\(\{\s*message:\s*['"`]/;
 const source = (path: string) => readFileSync(join(import.meta.dirname, '..', path), 'utf8');

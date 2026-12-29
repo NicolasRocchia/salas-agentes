@@ -10,7 +10,7 @@ import {
 } from '@modelcontextprotocol/server';
 import * as z from 'zod/v4';
 import type { Agents } from './agents.ts';
-import { RequestError } from './errors.ts';
+import { refusal } from './errors.ts';
 import type { Rooms } from './rooms.ts';
 import { failure, success, type ToolResult } from './tool-result.ts';
 
@@ -278,9 +278,7 @@ export class WaitTasks {
   #resultOf({ roomId, agentId, joinSeq, since, until }: WaitTask): ToolResult | null {
     try {
       this.#rooms.requireMember(roomId, agentId);
-      if (this.#rooms.joinSeq(roomId, agentId) !== joinSeq) {
-        throw new RequestError(409, 'Saliste de la sala y volviste a entrar, así que esta espera terminó. Si seguís escuchando, llamá otra vez a wait.');
-      }
+      if (this.#rooms.joinSeq(roomId, agentId) !== joinSeq) throw refusal(409, 'wait_rejoined');
       const at = this.#rooms.newsAt(roomId, agentId, since);
       if (at !== null && (until === null || at <= until)) return success(newsNotice(this.#rooms.find(roomId).name, until));
       return until !== null && Date.now() >= until ? success(TASK_DUE) : null;

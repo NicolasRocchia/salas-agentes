@@ -337,7 +337,11 @@ async function played(t: TestContext, language: Language): Promise<{ kept: Json;
   adapter.scripts.push(async (turn) => {
     read.page = await turn.call('read', { since: 0 });
     read.refused = await turn.call('doc_read', { section: 'No existe' });
-    read.missing = await turn.call('attachment_get', { id: 'no-existe' });
+    read.coded = [
+      await turn.call('attachment_get', { id: 'no-existe' }),
+      await turn.call('send', { body: 'Leído.', ask: ' ' }),
+      await turn.call('doc_patch', { section: 'Idea', content: '## Uno\n\na\n\n## Dos\n\nb', reason: 'Dos títulos' }),
+    ];
     await turn.call('send', { body: 'Leído.', ask: 'Elegir A o B' });
   });
   say('@Ana releé la sala');
@@ -364,16 +368,23 @@ test('con la instalación en otro idioma, salen en ese los rechazos con código 
     es: 'No encontré Claude Code. Instalalo y comprobá que "claude" funcione en una terminal.',
     en: 'Claude Code was not found. Install it and check that "claude" works in a terminal.',
   };
-  const withCode = ({ read, reused }: Json) => [read.missing, reused];
+  const withCode = ({ read, reused }: Json) => [...read.coded, reused];
   const rest = (kept: Json, failure: string): Json =>
-    JSON.parse(JSON.stringify({ ...kept, read: { ...kept.read, missing: null }, reused: null }), (_, value) => (typeof value === 'string' ? value.replaceAll(failure, '…') : value));
+    JSON.parse(JSON.stringify({ ...kept, read: { ...kept.read, coded: null }, reused: null }), (_, value) => (typeof value === 'string' ? value.replaceAll(failure, '…') : value));
   assert.deepEqual(rest(inEnglish, notFound.en), rest(inSpanish, notFound.es));
   const failures = ({ record }: Json) => record.filter(({ type }: Json) => type === 'error').map(({ body }: Json) => body);
   assert.deepEqual([failures(inSpanish), failures(inEnglish)], [[`Ana no pudo responder. ${notFound.es}`], [`Ana no pudo responder. ${notFound.en}`]]);
   assert.deepEqual(rest(inSpanish, notFound.es).record.slice(-4).map(({ type, body }: Json) => [type, body]), [['retry', 'Reintento del turno de Ana.'], ['turn_start', null], ['message', 'listo'], ['turn_end', null]]);
-  assert.deepEqual(withCode(inSpanish), [{ error: 'Esa imagen no existe en esta sala.' }, { message: 'Ese client_id ya se usó con otro mensaje.', code: 'client_id_reused' }]);
+  assert.deepEqual(withCode(inSpanish), [
+    { error: 'Esa imagen no existe en esta sala.' },
+    { error: 'El pedido está vacío: no se publicó nada. Escribí en ask qué necesitás de la persona, o no lo mandes.' },
+    { error: 'content lleva una sola sección, sin otros títulos ##. Para subtítulos usá ###.' },
+    { message: 'Ese client_id ya se usó con otro mensaje.', code: 'client_id_reused' },
+  ]);
   assert.deepEqual(withCode(inEnglish), [
     { error: "That image doesn't exist in this room." },
+    { error: "The request is empty: nothing was posted. Write in ask what you need from the person, or leave ask out." },
+    { error: 'content must hold a single section, with no other ## headings. For subheadings, use ###.' },
     { message: 'That client_id was already used with another message.', code: 'client_id_reused' },
   ]);
   const fromTheRoom = [['Pruebas', 'Ana: Va mi parte.'], ['Pruebas', 'Beto: listo']];

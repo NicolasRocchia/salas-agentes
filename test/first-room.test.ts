@@ -208,7 +208,7 @@ test('si Salas se está cerrando mientras comprueba el agente, no crea nada', as
   await moderator.close();
   open();
 
-  assert.deepEqual(await pending, { status: 409, body: { message: 'Salas se está cerrando.' } });
+  assert.deepEqual(await pending, { status: 409, body: { message: 'Salas se está cerrando.', code: 'first_room_closing' } });
   assert.equal(rooms.list().length, 0);
 });
 

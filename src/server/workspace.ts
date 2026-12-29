@@ -1,7 +1,7 @@
 import { copyFile, mkdir, readdir, readlink, realpath, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { keyOf, type Entry } from './changes.ts';
-import { RequestError } from './errors.ts';
+import { refusal } from './errors.ts';
 import { listFiles } from './git.ts';
 import { isExcluded, openListed } from './repo.ts';
 
@@ -38,7 +38,7 @@ async function copyLink([from, to]: Pair, places: Pair[]): Promise<void> {
   if (!stats?.isDirectory()) return;
   const copy = relocate(target, places);
   // Un enlace al original dejaría que la corrida escriba fuera de la copia.
-  if (!copy) throw new RequestError(409, `${from} es un enlace a ${target}, fuera del repo. Instalá esa dependencia sin enlazarla.`);
+  if (!copy) throw refusal(409, 'run_link_outside', { from, target });
   await symlink(copy, to, 'junction');
 }
 

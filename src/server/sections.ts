@@ -1,4 +1,4 @@
-import { refusal, RequestError } from './errors.ts';
+import { refusal } from './errors.ts';
 import { recordFormats } from '../shared/formats.ts';
 import { nameKey } from '../shared/names.ts';
 import { HEADING, parseSections, sectionKey, type Section } from '../shared/sections.ts';
@@ -33,7 +33,7 @@ function cleanTitle(raw: string): string {
   const title = raw.trim().replace(/^##[ \t]+/, '').normalize('NFC');
   const valid =
     title.length <= MAX_TITLE_CHARS && !/\p{Cc}/u.test(title) && nameKey(title) !== '' && HEADING.exec(`## ${title}`)?.[1] === title;
-  if (!valid) throw new RequestError(400, `El título va en una sola línea, sin ## y con hasta ${MAX_TITLE_CHARS} caracteres.`);
+  if (!valid) throw refusal(400, 'section_title_invalid', { count: MAX_TITLE_CHARS });
   return title;
 }
 
@@ -43,10 +43,10 @@ function cleanBody(title: string, raw: string): string {
   const [first] = sections;
   const repeatsTitle = first && first.title !== null && sectionKey(first.title) === sectionKey(title);
   if (!first || sections.length > 1 || (first.title !== null && !repeatsTitle)) {
-    throw new RequestError(400, 'content lleva una sola sección, sin otros títulos ##. Para subtítulos usá ###.');
+    throw refusal(400, 'section_content_many');
   }
   const body = bodyOf(first);
-  if (body === '') throw new RequestError(400, 'La sección quedaría vacía. Solo la persona puede borrar secciones.');
+  if (body === '') throw refusal(400, 'section_would_be_empty');
   return body;
 }
 

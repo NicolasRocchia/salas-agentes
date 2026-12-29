@@ -1,7 +1,7 @@
 import { ADAPTERS, type AdapterId } from '../shared/adapters.ts';
 import type { FirstRoom } from '../shared/types.ts';
 import type { Agents } from './agents.ts';
-import { refusal, RequestError, type ErrorCode } from './errors.ts';
+import { refusal, type ErrorCode } from './errors.ts';
 import type { Moderator } from './moderator.ts';
 import type { Rooms } from './rooms.ts';
 
@@ -26,7 +26,7 @@ export function createFirstRoom(agents: Agents, rooms: Rooms, moderator: Moderat
     const status = await moderator.describeAdapter(adapter, false);
     if (!status.ok) throw status.problem;
     if (status.loggedIn === false) throw refusal(409, LOGGED_OUT[adapter]);
-    if (moderator.closing) throw new RequestError(409, 'Salas se está cerrando.');
+    if (moderator.closing) throw refusal(409, 'first_room_closing');
     let agentId = '';
     const room = rooms.create(name, () => (agentId = agents.insertManaged(agentName, adapter, initialModel).id));
     return { roomId: room.id, agentId };
@@ -37,9 +37,9 @@ export function createFirstRoom(agents: Agents, rooms: Rooms, moderator: Moderat
     for (const [id, { at, settled }] of attempts) if (settled && now - at > MAX_AGE) attempts.delete(id);
     const signature = JSON.stringify([name, adapter]);
     let attempt = attempts.get(clientId);
-    if (attempt && attempt.signature !== signature) throw new RequestError(409, 'Ese intento corresponde a otra sala.');
+    if (attempt && attempt.signature !== signature) throw refusal(409, 'first_room_attempt_other');
     if (!attempt) {
-      if (attempts.size >= MAX_ATTEMPTS) throw new RequestError(429, 'Hay demasiados intentos recientes. Esperá un momento.');
+      if (attempts.size >= MAX_ATTEMPTS) throw refusal(429, 'first_room_attempts_full');
       const fresh: Attempt = { signature, at: now, settled: false, created: create(name, adapter) };
       attempts.set(clientId, fresh);
       // Un fallo no creó nada: se olvida para que la misma clave pueda reintentar.

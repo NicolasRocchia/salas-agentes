@@ -24,6 +24,11 @@ export const errors = {
   room_at_limit: 'La sala llegó al tope. Escribí algo, o subí o quitá el tope en las reglas.',
   blind_round_over: 'La ronda a ciegas ya terminó. Mencioná a {name} para que responda viendo las demás respuestas.',
   empty_message: 'Escribí algo o adjuntá una imagen.',
+  // Lo que lee un agente cuando manda un mensaje con un pedido para la persona. ask es el parámetro donde va el pedido; {length} y {max}, cantidades de caracteres.
+  ask_empty: 'El pedido está vacío: no se publicó nada. Escribí en ask qué necesitás de la persona, o no lo mandes.',
+  ask_too_long: 'El pedido tiene {length} caracteres y el máximo es {max}: no se publicó nada. Acortalo y dejá el detalle en el mensaje.',
+  // wait es la herramienta con la que un agente espera novedades de la sala.
+  wait_rejoined: 'Saliste de la sala y volviste a entrar, así que esta espera terminó. Si seguís escuchando, llamá otra vez a wait.',
   window_only: 'Eso se hace desde la ventana de Salas.',
   image_too_large: 'La imagen pasa de 5 MB.',
   image_not_file: 'Mandá la imagen como archivo.',
@@ -125,6 +130,10 @@ export const errors = {
   invitation_used: 'La invitación ya se usó. No se recupera la key: quitá al agente sin conexión e invitá de nuevo.',
   invitation_missing: 'La invitación no existe para esta sala o ya no está disponible. Pedí otra.',
   invitation_expired: 'La invitación venció. Creá otra con un intento nuevo.',
+  // Al crear la primera sala, desde la bienvenida. Un intento es un pedido de crearla; si se repite porque no llegó la respuesta, sigue siendo el mismo.
+  first_room_closing: 'Salas se está cerrando.',
+  first_room_attempt_other: 'Ese intento corresponde a otra sala.',
+  first_room_attempts_full: 'Hay demasiados intentos recientes. Esperá un momento.',
   // Al conectar un programa con Salas desde su tarjeta, o al actualizar o quitar esa conexión. {program} es su nombre, como Claude Code.
   connection_program_missing: 'Falta instalar {program} en esta PC.',
   connection_unreadable: 'No pude revisar la configuración de {program}. No se cambió nada.',
@@ -147,6 +156,10 @@ export const errors = {
   document_not_text: 'El documento no es texto.',
   document_fence_open: 'Hay un bloque de código sin cerrar.',
   document_section_repeated: 'Hay dos secciones llamadas "{title}".',
+  // Lo que lee un agente cuando cambia una sección del documento. content es el parámetro donde va el texto de la sección; {count}, el máximo de caracteres del título.
+  section_title_invalid: { other: 'El título va en una sola línea, sin ## y con hasta {count} caracteres.' },
+  section_content_many: 'content lleva una sola sección, sin otros títulos ##. Para subtítulos usá ###.',
+  section_would_be_empty: 'La sección quedaría vacía. Solo la persona puede borrar secciones.',
   // El archivo donde Salas guarda el documento, cuando alguien lo cambió con otro programa.
   document_file_changed: 'El archivo volvió a cambiar. Revisá la diferencia de nuevo.',
   document_file_too_large: 'El archivo es demasiado grande.',
@@ -196,6 +209,8 @@ export const errors = {
   // {room} es el nombre de la sala donde está corriendo.
   run_busy: 'Ya hay una corrida en curso en la sala {room}.',
   run_missing: 'Esa corrida no existe.',
+  // Al armar la copia del repo donde corre el comando. {from} y {target} son rutas de esta PC.
+  run_link_outside: '{from} es un enlace a {target}, fuera del repo. Instalá esa dependencia sin enlazarla.',
   app_closing: 'La app se está cerrando.',
   // El repo de la sala, en Ajustes: la carpeta que se asocia, quién la edita y qué conectados por su cuenta la leen.
   repo_path_not_absolute: 'Escribí la ruta completa de la carpeta.',
@@ -211,6 +226,26 @@ export const errors = {
   reader_is_editor: 'Está editando el repo. Primero elegí a otro editor.',
   // El vocero es el agente que propone textos para la mesa.
   spokesperson_not_agent: 'El vocero tiene que ser un agente de esta sala.',
+  // Al listar los archivos del repo, para un agente o para armar la copia donde corre un comando.
+  repo_unreadable: 'No se pudo leer el repo. Puede que la carpeta ya no exista o que sea demasiado grande.',
+  // Lo que lee el agente que edita el repo cuando un cambio suyo no entra en su copia. old_text es un parámetro; repo_read y repo_edit, herramientas.
+  edit_not_utf8: 'No se guardó: el archivo no está en UTF-8 y editarlo podría arruinar sus caracteres.',
+  edit_text_invalid: 'No se guardó: el texto tiene caracteres que no son válidos.',
+  edit_too_large: 'No se guardó: el archivo superaría 1 MB.',
+  edit_mixed_line_endings: 'No se guardó: el archivo mezcla finales de línea de Windows y de Unix.',
+  edit_old_text_missing: 'No se guardó: old_text no está en el archivo. Copialo tal cual de repo_read.',
+  edit_old_text_repeated: 'No se guardó: old_text aparece más de una vez. Incluí más líneas de alrededor para que sea único.',
+  edit_unchanged: 'No se guardó: el texto nuevo es igual al anterior.',
+  edit_path_invalid: 'No se guardó: la ruta tiene que ser relativa al repo y tener nombres válidos en Windows.',
+  edit_path_excluded: 'No se guardó: ese archivo está excluido de la sala, como las claves y los .env.',
+  edit_path_too_long: 'No se guardó: la ruta es demasiado larga.',
+  edit_folder_invalid: 'No se guardó: esa carpeta es un archivo, un enlace o no está dentro del repo.',
+  edit_file_exists: 'No se guardó: ese archivo ya existe. Leelo con repo_read y cambialo con repo_edit.',
+  edit_path_clash: 'No se guardó: esa ruta choca con otro archivo creado en la sala.',
+  edit_git_ignored: 'No se guardó: Git ignora esa ruta.',
+  edit_git_rejects_path: 'No se guardó: Git no acepta esa ruta.',
+  edit_file_changed: 'No se guardó: el archivo cambió desde que lo leíste. Leelo de nuevo con repo_read.',
+  edit_is_link: 'No se guardó: es un enlace simbólico.',
   // Por qué un cambio pendiente no entra en la carpeta de la persona. Van en minúscula y sin punto: siguen a «Conflicto: » o al nombre del archivo.
   conflict_folder: 'la carpeta cambió o es un enlace',
   conflict_exists: 'ya existe en tu carpeta',
@@ -224,6 +259,7 @@ export const errors = {
 
 // Un hueco que no figura acá recibe un texto.
 export const holes = {
+  ask_too_long: { length: 'number', max: 'number' },
   image_side_too_long: { width: 'number', height: 'number' },
   metasala_join_failed: { reason: 'problem' },
   metasala_join_unreachable: { reason: 'problem' },
