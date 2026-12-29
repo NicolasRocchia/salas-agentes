@@ -17,10 +17,13 @@ import { dirname, join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import type { PendingChanges } from '../src/shared/types.ts';
 import { diffLines } from '../src/shared/diff.ts';
+import { texts } from '../src/shared/texts/index.ts';
 import { Changes } from '../src/server/changes.ts';
 import { cleanUp, hash, missingFolders, publish, rollBack } from '../src/server/publish.ts';
 import { onEnd, tempDir, until } from './helpers.ts';
 import { setUp as setUpRoom, type FakeTurn, type Json } from './moderator-setup.ts';
+
+const CONFIG = ['-c', 'user.name=Persona', '-c', 'user.email=persona@example.com', '-c', 'commit.gpgsign=false'];
 
 function write(root: string, path: string, content: string | Uint8Array): void {
   mkdirSync(dirname(join(root, path)), { recursive: true });
@@ -123,27 +126,38 @@ test('los agentes comparten una copia y nada llega a la carpeta hasta aplicarlo'
 });
 
 test('una edición exige haber leído lo último y un texto único', async (t) => {
-  const { inTurn, read, edit, create, remove, pending } = await setUp(t, {
+  const { root, inTurn, read, edit, create, remove, pending } = await setUp(t, {
     'a.ts': 'x\nx\nuno\n',
     'mixto.txt': 'a\r\nb\nc',
     'latino.txt': Buffer.from('a\xf1o', 'latin1'),
+    'casi.txt': `inicio\n${'x'.repeat(999_990)}`,
+    'enlace': 'a.ts',
   });
+  const blob = execFileSync('git', ['-C', root, 'hash-object', '-w', '--stdin'], { input: 'a.ts', encoding: 'utf8' }).trim();
+  execFileSync('git', ['-C', root, 'update-index', '--add', '--cacheinfo', `120000,${blob},enlace`]);
   let stale = '';
   await inTurn(async (turn) => {
     stale = (await read(turn, 'a.ts')).revision;
-    assert.match((await edit(turn, 'a.ts', 'x', 'y')).error, /más de una vez/);
-    assert.match((await edit(turn, 'a.ts', 'nada', 'y')).error, /no está en el archivo/);
-    assert.match((await edit(turn, 'a.ts', 'uno', 'uno')).error, /igual al anterior/);
-    assert.match((await edit(turn, 'a.ts', 'uno', 'u\0')).error, /no son válidos/);
-    assert.match((await edit(turn, 'mixto.txt', 'a', 'b')).error, /mezcla finales de línea/);
-    assert.match((await edit(turn, 'latino.txt', 'a', 'b')).error, /UTF-8/);
-    assert.match((await remove(turn, 'latino.txt')).error, /UTF-8/);
-    assert.match((await create(turn, 'A.ts')).error, /ya existe/);
+    const refused = [
+      [() => edit(turn, 'a.ts', 'x', 'y'), 'edit_old_text_repeated'],
+      [() => edit(turn, 'a.ts', 'nada', 'y'), 'edit_old_text_missing'],
+      [() => edit(turn, 'a.ts', 'uno', 'uno'), 'edit_unchanged'],
+      [() => edit(turn, 'a.ts', 'uno', 'u\0'), 'edit_text_invalid'],
+      [() => edit(turn, 'mixto.txt', 'a', 'b'), 'edit_mixed_line_endings'],
+      [() => edit(turn, 'latino.txt', 'a', 'b'), 'edit_not_utf8'],
+      [() => remove(turn, 'latino.txt'), 'edit_not_utf8'],
+      [() => edit(turn, 'casi.txt', 'inicio', 'inicio y algo más'), 'edit_too_large'],
+      [() => edit(turn, 'enlace', 'a.ts', 'b.ts'), 'edit_is_link'],
+      [() => remove(turn, 'enlace'), 'edit_is_link'],
+      [() => create(turn, 'A.ts'), 'edit_file_exists'],
+      [() => turn.call('repo_changes', { path: 'a.ts' }), 'change_not_pending'],
+    ] as const;
+    for (const [attempt, code] of refused) assert.equal((await attempt()).error, texts().errors[code], code);
   });
   await inTurn((turn) => edit(turn, 'a.ts', 'uno', 'dos'), 'Beto');
   await inTurn(async (turn) => {
     const change = { path: 'a.ts', revision: stale, old_text: 'dos', new_text: 'tres', reason: 'prueba' };
-    assert.match((await turn.call('repo_edit', change)).error, /cambió desde que lo leíste/);
+    assert.equal((await turn.call('repo_edit', change)).error, texts().errors.edit_file_changed);
     assert.equal(pending(), 1);
     assert.ok((await edit(turn, 'a.ts', 'dos', 'uno')).revision);
   });
@@ -161,44 +175,49 @@ test('no se puede crear nada afuera, excluido, ignorado ni con nombres que Windo
   mkdirSync(outside);
   symlinkSync(outside, join(root, 'junction'), 'junction');
   symlinkSync(join(root, 'src'), join(root, 'interna'), 'junction');
-  const paths = [
-    '../fuera/x.ts',
-    'src/../../fuera/x.ts',
-    join(outside, 'x.ts'),
-    '/x.ts',
-    '//localhost/c$/x.ts',
-    'junction/x.ts',
-    'interna/x.ts',
-    'archivo/x.ts',
-    'archivo::$DATA',
-    'a.ts:oculto',
-    '.git/hooks/pre-commit',
-    '.GIT/config',
-    'GIT~1/hooks/pre-commit',
-    '.git./config',
-    '.git /config',
-    '.env',
-    'sub/.env.local',
-    'clave.pem',
-    'salas-data/x.ts',
-    'ignorado/x.ts',
-    'privado/x.ts',
-    'NUL',
-    'src/con.txt',
-    'com1 .txt',
-    'punto.',
-    'espacio ',
-    'a//b.ts',
-    'src',
-    'x.ts.salas-12345678.old',
-    'x'.repeat(260),
-  ];
+  execFileSync('git', ['init', '-q', join(root, 'ajeno')]);
+  execFileSync('git', ['-C', join(root, 'ajeno'), ...CONFIG, 'commit', '-q', '--allow-empty', '-m', 'inicial']);
+  execFileSync('git', ['-C', root, 'add', 'ajeno'], { stdio: 'ignore' });
+  const refused = [
+    ['../fuera/x.ts', 'edit_path_invalid'],
+    ['src/../../fuera/x.ts', 'edit_path_invalid'],
+    [join(outside, 'x.ts'), 'edit_path_invalid'],
+    ['/x.ts', 'edit_path_invalid'],
+    ['//localhost/c$/x.ts', 'edit_path_invalid'],
+    ['junction/x.ts', 'edit_folder_invalid'],
+    ['interna/x.ts', 'edit_folder_invalid'],
+    ['archivo/x.ts', 'edit_folder_invalid'],
+    ['archivo::$DATA', 'edit_path_invalid'],
+    ['a.ts:oculto', 'edit_path_invalid'],
+    ['.git/hooks/pre-commit', 'edit_path_excluded'],
+    ['.GIT/config', 'edit_path_excluded'],
+    ['.git./config', 'edit_path_invalid'],
+    ['.git /config', 'edit_path_invalid'],
+    ['.env', 'edit_path_excluded'],
+    ['sub/.env.local', 'edit_path_excluded'],
+    ['clave.pem', 'edit_path_excluded'],
+    ['salas-data/x.ts', 'edit_path_excluded'],
+    ['ignorado/x.ts', 'edit_git_ignored'],
+    ['privado/x.ts', 'edit_git_ignored'],
+    ['ajeno/x.ts', 'edit_git_rejects_path'],
+    ['NUL', 'edit_path_invalid'],
+    ['src/con.txt', 'edit_path_invalid'],
+    ['com1 .txt', 'edit_path_invalid'],
+    ['punto.', 'edit_path_invalid'],
+    ['espacio ', 'edit_path_invalid'],
+    ['a//b.ts', 'edit_path_invalid'],
+    ['src', 'edit_file_exists'],
+    ['x.ts.salas-12345678.old', 'edit_path_excluded'],
+    ['x'.repeat(260), 'edit_path_too_long'],
+  ] as const;
   await inTurn(async (turn) => {
-    for (const path of paths) assert.ok((await create(turn, path)).error, path);
+    for (const [path, code] of refused) assert.equal((await create(turn, path)).error, texts().errors[code], path);
+    // Qué lo frena depende de que el disco tenga nombres cortos.
+    assert.ok((await create(turn, 'GIT~1/hooks/pre-commit')).error);
     for (const path of ['--all', '[ab].ts', 'ñandú.ts', '.env.example']) {
       assert.equal((await create(turn, path)).path, path);
     }
-    assert.match((await create(turn, '--all/x.ts')).error, /choca/);
+    assert.equal((await create(turn, '--all/x.ts')).error, texts().errors.edit_path_clash);
   });
   assert.equal(pending(), 4);
   assert.deepEqual(readdirSync(outside), []);
@@ -208,7 +227,7 @@ test('el agente no puede cambiar las reglas de lo ignorado para crear algo ignor
   const { inTurn, edit, create } = await setUp(t, { '.gitignore': 'privado/\n' });
   await inTurn(async (turn) => {
     assert.ok((await edit(turn, '.gitignore', 'privado/', '# nada')).revision);
-    assert.match((await create(turn, 'privado/x.ts')).error, /ignora/);
+    assert.equal((await create(turn, 'privado/x.ts')).error, texts().errors.edit_git_ignored);
   });
 });
 

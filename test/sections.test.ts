@@ -46,11 +46,15 @@ test('reemplaza una sección sin tocar las demás, o la crea al final', () => {
 
 test('rechaza títulos y contenidos que alterarían otras secciones', () => {
   for (const title of ['A\n## B', '   ', 'A ##', 'x'.repeat(121)]) {
-    assert.throws(() => replaceSection('', title, 'a'), /título/, JSON.stringify(title));
+    assert.throws(() => replaceSection('', title, 'a'), { statusCode: 400, code: 'section_title_invalid', values: { count: 120 } }, JSON.stringify(title));
   }
-  for (const body of ['a\n## Otra\nb', '## Otra\nb', '```\nabierto', '  \n', '## Uno\n']) {
-    assert.throws(() => replaceSection('', 'Uno', body), /sección|sin cerrar/, JSON.stringify(body));
-  }
+  const refused = [
+    ['a\n## Otra\nb', 'section_content_many'],
+    ['## Otra\nb', 'section_content_many'],
+    ['  \n', 'section_content_many'],
+    ['## Uno\n', 'section_would_be_empty'],
+  ] as const;
+  for (const [body, code] of refused) assert.throws(() => replaceSection('', 'Uno', body), { statusCode: 400, code }, JSON.stringify(body));
   assert.throws(() => replaceSection('', 'Uno', '```\nabierto'), { statusCode: 400, code: 'document_fence_open', message: 'Hay un bloque de código sin cerrar.' });
   assert.equal(replaceSection('', 'Uno', '```\n## ejemplo\n```'), '## Uno\n\n```\n## ejemplo\n```\n');
 });

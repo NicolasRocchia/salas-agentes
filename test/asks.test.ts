@@ -64,9 +64,12 @@ test('el pedido queda en una línea, con un largo máximo', () => {
   assert.equal(normalizeAsk('  Elegí\n\n A,\tB\u0007 o C  '), 'Elegí A, B o C');
   assert.equal(normalizeAsk('x'.repeat(140)).length, 140);
   assert.equal([...normalizeAsk('🙂'.repeat(140))].length, 140);
-  assert.throws(() => normalizeAsk('x'.repeat(141)), /141 caracteres y el máximo es 140/);
+  assert.throws(() => normalizeAsk('x'.repeat(141)), { statusCode: 400, code: 'ask_too_long', values: { length: 141, max: 140 } });
+  assert.throws(() => normalizeAsk('x'.repeat(10_000)), { message: /^El pedido tiene 10000 caracteres y el máximo es 140:/ });
   assert.equal(normalizeAsk('Abrir \u202efdp.exe\u202c y \u2066ya\u2069'), 'Abrir fdp.exe y ya');
-  for (const empty of ['', ' \n ', '\u200b', '\u0000', '\u202e', '\u034f', '\u3164']) assert.throws(() => normalizeAsk(empty), /vacío/);
+  for (const empty of ['', ' \n ', '\u200b', '\u0000', '\u202e', '\u034f', '\u3164']) {
+    assert.throws(() => normalizeAsk(empty), { statusCode: 400, code: 'ask_empty' }, JSON.stringify(empty));
+  }
 });
 
 test('un externo pide algo, lo recibe como recordatorio y lo retira sin publicar ni estar convocado', async (t) => {

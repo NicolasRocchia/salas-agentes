@@ -4,6 +4,7 @@ import { Agents } from '../src/server/agents.ts';
 import { openDatabase } from '../src/server/db.ts';
 import { startServer } from '../src/server/server.ts';
 import { EndedWaits, OpenWaits } from '../src/server/wait-tasks.ts';
+import { texts } from '../src/shared/texts/index.ts';
 import { callWithTasks, freePort, onEnd, tempDir, until, type TaskCaller } from './helpers.ts';
 
 type Json = Record<string, any>;
@@ -190,7 +191,7 @@ test('salir de la sala termina la espera, y volver a entrar no la revive', async
   assert.match((await check(seen.taskId)).error, /Ya no estás en esa sala/);
   await ana.call('room_join');
   assert.match((await check(seen.taskId)).error, /Ya no estás en esa sala/);
-  assert.match((await check(unseen.taskId)).error, /volviste a entrar/);
+  assert.equal((await check(unseen.taskId)).error, texts().errors.wait_rejoined);
   const { taskId: another } = await ana.call('wait');
   assert.deepEqual(await check(another), { status: 'working' });
 });

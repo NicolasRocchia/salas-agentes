@@ -8,6 +8,7 @@ import { buildEnv, runCommand } from '../src/server/command.ts';
 import type { RequestError } from '../src/server/errors.ts';
 import { Runs } from '../src/server/runs.ts';
 import { startServer } from '../src/server/server.ts';
+import { texts } from '../src/shared/texts/index.ts';
 import { onEnd, openRooms, tempDir, until } from './helpers.ts';
 import { setUp as setUpRoom, type FakeTurn, type Json } from './moderator-setup.ts';
 
@@ -567,7 +568,7 @@ test('una corrida no escribe fuera de la copia ni ejecuta lo que se borró', asy
   await start();
   await finished();
   assert.equal(run().state, 'broken');
-  assert.match(await output(), /fuera del repo/);
+  assert.equal(await output(), texts().errors.run_link_outside({ from: join(root, 'node_modules/externo'), target: outside }));
   assert.deepEqual(readdirSync(outside), []);
 });
 

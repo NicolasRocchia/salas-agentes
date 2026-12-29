@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import type { Detection } from '../src/server/adapters/adapter.ts';
 import { refusal, RequestError } from '../src/server/errors.ts';
+import { createFirstRoom } from '../src/server/first-room.ts';
 import { connect, startApp, until } from './helpers.ts';
 import { FakeAdapter, type Json } from './moderator-setup.ts';
 
@@ -118,9 +119,28 @@ test('la misma clave con otros datos se rechaza', async (t) => {
   const same = attempt();
   await post(same);
 
-  const other = await post({ ...same, name: 'Otra' });
-  assert.equal(other.status, 409);
+  assert.deepEqual(await post({ ...same, name: 'Otra' }), {
+    status: 409,
+    body: { message: 'Ese intento corresponde a otra sala.', code: 'first_room_attempt_other' },
+  });
   assert.equal(rooms.list().length, 1);
+});
+
+test('con 256 intentos sin terminar no acepta otro, y vuelve a aceptar cuando terminan', async (t) => {
+  const { agents, rooms, moderator, probe } = await setup(t);
+  const create = createFirstRoom(agents, rooms, moderator);
+  const tryOnce = () => create(randomUUID(), 'Primera sala', 'claude-code');
+  let open!: () => void;
+  probe.gate = new Promise((resolve) => (open = resolve));
+  probe.found = false;
+  const unfinished = Array.from({ length: 256 }, () => tryOnce().catch((error: unknown) => error));
+
+  const oneMore = tryOnce();
+  open();
+  await assert.rejects(oneMore, { statusCode: 429, code: 'first_room_attempts_full' });
+  assert.deepEqual([...new Set(await Promise.all(unfinished))], [probe.problem]);
+  probe.found = true;
+  assert.equal((await tryOnce()).room.name, 'Primera sala');
 });
 
 test('si el agente no está listo no queda nada, y la misma clave puede reintentar', async (t) => {

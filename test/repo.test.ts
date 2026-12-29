@@ -6,6 +6,7 @@ import { test, type TestContext } from 'node:test';
 import { listFiles } from '../src/server/git.ts';
 import { isExcluded } from '../src/server/repo.ts';
 import { MAX_RESPONSE_BYTES, sizeOf } from '../src/server/response.ts';
+import { texts } from '../src/shared/texts/index.ts';
 import { tempDir, until } from './helpers.ts';
 import { setUp as setUpRoom, type FakeTurn, type Json } from './moderator-setup.ts';
 
@@ -265,5 +266,5 @@ test('solo acepta carpetas de Git, y avisa si después desaparece', async (t) =>
   assert.equal((await setRepo(`"${join(root, 'src')}"`)).json().repo, join(root, 'src'));
   await inTurn(async (turn) => assert.deepEqual((await turn.call('repo_list', {})).files, ['a.ts']));
   rmSync(root, { recursive: true, force: true });
-  await inTurn(async (turn) => assert.match((await turn.call('repo_list', {})).error, /No se pudo leer el repo/));
+  await inTurn(async (turn) => assert.equal((await turn.call('repo_list', {})).error, texts().errors.repo_unreadable));
 });
