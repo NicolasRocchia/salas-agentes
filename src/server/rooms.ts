@@ -225,8 +225,10 @@ const WOKEN = `EXISTS (SELECT 1 FROM json_each(e.meta, '$.wakes') WHERE value = 
 // Lo que se dice durante una ronda a ciegas lo avisa su final.
 const WAKES = `(${WOKEN} OR (${CALLS_AGENTS} AND json_extract(e.meta, '$.duringBlind') IS NULL
   AND EXISTS (SELECT 1 FROM json_each(${CALLED}) WHERE value = :agent)))`;
-// Sin cambiar el texto: al abrir la app se busca en el registro para saber si una ronda terminó.
+// Sin cambiar el texto: por él se reconocen los avisos de fin guardados antes de llevar su dato.
 const BLIND_END = 'Fin de la ronda a ciegas';
+// Un aviso de fin dice qué pregunta termina. El que no lo dice es anterior a ese dato y se reconoce por su frase: el registro no se corrige.
+const ENDS_BLIND = `COALESCE(json_extract(e.meta, '$.blindEnd') = q.seq, e.body LIKE '${BLIND_END}%')`;
 
 interface Held {
   round: number;
@@ -652,7 +654,7 @@ export class Rooms {
       type: 'notice',
       author: SYSTEM_ID,
       body: `${BLIND_END}. ${describeAnswered(answered)}${missing}`,
-      details: { wakes: this.#wokenByBlindEnd(id, question, startsAnother) },
+      details: { blindEnd: question, wakes: this.#wokenByBlindEnd(id, question, startsAnother) },
     });
   }
 
@@ -957,7 +959,7 @@ export class Rooms {
          WHERE q.type = 'message' AND q.author = :human AND json_extract(q.meta, '$.blind') AND NOT EXISTS (
            SELECT 1 FROM events e WHERE e.room_id = q.room_id AND e.seq > q.seq AND (
              e.type = 'stop'
-             OR (e.type = 'notice' AND e.body LIKE '${BLIND_END}%')
+             OR (e.type = 'notice' AND ${ENDS_BLIND})
              -- Las versiones anteriores no anotaban este cierre: si la persona siguió la charla, ya quedó atrás.
              OR (e.type = 'message' AND e.author = :human AND json_extract(e.meta, '$.duringBlind') IS NULL)
            )
@@ -976,7 +978,7 @@ export class Rooms {
           type: 'notice',
           author: SYSTEM_ID,
           body: `${BLIND_END} porque la app se cerró. ${describeAnswered(answered)}`,
-          details: { wakes: this.#wokenByBlindEnd(roomId, question) },
+          details: { blindEnd: question, wakes: this.#wokenByBlindEnd(roomId, question) },
         });
       }
     });

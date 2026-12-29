@@ -489,6 +489,9 @@ function openWithBlind(t: TestContext) {
         opened.rooms.finishTurn(turn, { markRead: true, details: {} });
       }
     },
+    fail(agent: string) {
+      opened.rooms.finishTurn(opened.rooms.startTurn(id, agent), { error: 'sin conexión', markRead: false, details: {} });
+    },
     reopen() {
       opened.db.close();
       opened = openRooms(dir);
@@ -496,6 +499,16 @@ function openWithBlind(t: TestContext) {
       opened.rooms.closeLostBlindRounds();
     },
     endings: () => opened.rooms.eventsSince(id, 0).flatMap(({ type, body }) => (type === 'notice' && body!.startsWith('Fin de la ronda') ? [body] : [])),
+    ended: () =>
+      opened.db
+        .prepare(`SELECT json_extract(meta, '$.blindEnd') AS question FROM events WHERE room_id = ? AND type = 'notice' ORDER BY seq`)
+        .all(id)
+        .map(({ question }) => question),
+    record(type: 'notice' | 'message', body: string, meta: Json | null) {
+      opened.db
+        .prepare('INSERT INTO events (room_id, type, author, body, meta, created_at) VALUES (?, ?, ?, ?, ?, ?)')
+        .run(id, type, type === 'notice' ? 'system' : agents[0]!, body, meta && JSON.stringify(meta), new Date().toISOString());
+    },
   };
 }
 
@@ -507,6 +520,58 @@ test('si la app se cierra en plena ronda a ciegas, al abrirla queda anotado que 
   opened.reopen();
   opened.reopen();
   assert.deepEqual(opened.endings(), ['Fin de la ronda a ciegas porque la app se cerró. Respondió Ana.']);
+});
+
+test('cada aviso de fin guarda qué pregunta termina, también el que la app anota al abrir', (t) => {
+  const opened = openWithBlind(t);
+  const first = opened.say('¿Qué opinan?', true).seq;
+  opened.answer();
+  opened.rooms.settleBlindRound(opened.id);
+  const second = opened.say('¿Y de esto?', true).seq;
+  opened.reopen();
+  assert.deepEqual(opened.ended(), [first, second]);
+});
+
+test('con un mensaje en el medio, el aviso de fin sigue diciendo que termina la pregunta, y al abrir la app no se anota otro', (t) => {
+  const opened = openWithBlind(t);
+  const question = opened.say('¿Qué opinan?', true).seq;
+  opened.answer(opened.agents.slice(0, 1));
+  opened.say('una cosa más');
+  opened.answer(opened.agents.slice(1));
+  opened.rooms.settleBlindRound(opened.id);
+  opened.reopen();
+  opened.reopen();
+  assert.deepEqual(opened.ended(), [question]);
+});
+
+test('si otra pregunta a ciegas reemplaza a una ronda que falló, cada aviso de fin dice cuál termina', (t) => {
+  const opened = openWithBlind(t);
+  const first = opened.say('¿Qué opinan?', true).seq;
+  opened.answer(opened.agents.slice(0, 1));
+  opened.fail(opened.agents[1]!);
+  const second = opened.say('¿Y de esto?', true).seq;
+  opened.reopen();
+  opened.reopen();
+  assert.deepEqual(opened.ended(), [first, second]);
+});
+
+test('al abrir la app, un aviso de fin vale por la pregunta que dice terminar, y uno anterior a ese dato, por su frase', (t) => {
+  const before = 'Fin de la ronda a ciegas. Respondió Ana.';
+  const lost = 'Fin de la ronda a ciegas porque la app se cerró.';
+  const cases: [type: 'notice' | 'message', body: string, meta: (question: number) => Json | null, kept: string[]][] = [
+    ['notice', 'Blind round over. Ana replied.', (question) => ({ blindEnd: question }), []],
+    ['notice', before, () => null, [before]],
+    ['notice', before, (question) => ({ blindEnd: question - 1 }), [before, `${lost} No respondió nadie.`]],
+    ['notice', 'Sala lista.', () => null, [`${lost} No respondió nadie.`]],
+    ['message', before, (question) => ({ blind: question }), [`${lost} Respondió Ana.`]],
+  ];
+  for (const [type, body, meta, kept] of cases) {
+    const opened = openWithBlind(t);
+    const { seq } = opened.say('¿Qué opinan?', true);
+    opened.record(type, body, meta(seq));
+    opened.reopen();
+    assert.deepEqual(opened.endings(), kept, `${type}: ${body} ${JSON.stringify(meta(seq))}`);
+  }
 });
 
 test('una ronda a ciegas que terminó, se detuvo o quedó atrás no se vuelve a cerrar al abrir la app', (t) => {
