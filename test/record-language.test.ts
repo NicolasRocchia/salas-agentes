@@ -174,6 +174,143 @@ test('la invitación todavía no llega al catálogo: es para un agente y va en e
   assert.deepEqual(fromCatalog(reached([join(ROOT, 'src/web/invitationText.ts')]).files), []);
 });
 
+// Lo que escribe con el idioma en curso. Si corre mientras se carga un módulo, deja fijo el idioma de ese momento, que es anterior al de la instalación.
+const FOLLOW_LANGUAGE = ['refusal', 'texts', 'currentLanguage', 'documentLanguage', 'displayFormats'];
+// Llaman en el acto a la función que reciben.
+const RUNS_ITS_ARGUMENT = ['map', 'flatMap', 'filter', 'forEach', 'reduce', 'reduceRight', 'some', 'every', 'find', 'findIndex', 'findLast', 'findLastIndex', 'sort', 'toSorted', 'from', 'replace', 'replaceAll'];
+// Puntos de entrada: resuelven el idioma antes de escribir. Ese orden se mira a mano.
+const ADOPT_FIRST = ['src/desktop/main.ts: openDesktop', 'src/server/agente.ts: Agents', 'src/server/main.ts: startServer'];
+const WRAPS = /^(ParenthesizedExpression|TSAsExpression|TSSatisfiesExpression|TSNonNullExpression|ChainExpression)$/;
+
+interface Unit {
+  follows: string[];
+  calls: { key: string; as: string }[];
+}
+
+const isFunction = (node: any): boolean => /^(FunctionDeclaration|FunctionExpression|ArrowFunctionExpression)$/.test(node?.type);
+const bare = (node: any): any => (WRAPS.test(node?.type) ? bare(node.expression) : node);
+const partsOf = (node: any): [string, any][] =>
+  Object.entries(node).flatMap(([field, value]) => [value].flat().filter((each: any) => typeof each?.type === 'string').map((each): [string, any] => [field, each]));
+const calleeOf = (node: any): any => bare(node.type === 'TaggedTemplateExpression' ? node.tag : /^(Call|New)Expression$/.test(node.type) ? node.callee : undefined);
+
+// Cada declaración de un módulo es una unidad, y cuenta todo lo que tiene adentro, corra o no al usarla. Lo que corre al cargar el módulo es otra, sin lo que queda para después.
+function unitsOf(file: string, source: string) {
+  const { program, errors } = parseSync(file, source);
+  assert.deepEqual(errors, [], file);
+  const imported = new Map<string, { name: string; file: string | null }>();
+  const declared = new Map<string, any>();
+  const byHand: string[] = [];
+  for (const statement of program.body as any[]) {
+    const from = statement.source?.value;
+    const ownCode = typeof from === 'string' && from.startsWith('.') && isCode(from);
+    const real = (statement.importKind ?? statement.exportKind) !== 'type';
+    if (statement.type === 'ImportDeclaration' && real) {
+      for (const each of statement.specifiers.filter((one: any) => one.importKind !== 'type')) {
+        if (each.type === 'ImportSpecifier') imported.set(each.local.name, { name: nameOf(each), file: ownCode ? join(dirname(file), from) : null });
+        else if (ownCode) byHand.push(`${named(file)}: importa entero ${from}`);
+      }
+    } else if (ownCode && real) byHand.push(`${named(file)}: reexporta ${from}`);
+    if (statement.type === 'ExportDefaultDeclaration') byHand.push(`${named(file)}: exporta sin nombre`);
+    const made = statement.type === 'ExportNamedDeclaration' ? statement.declaration : statement;
+    if (/^(Function|Class)Declaration$/.test(made?.type)) declared.set(made.id.name, made);
+    if (made?.type === 'VariableDeclaration') for (const { id, init } of made.declarations) if (id.type === 'Identifier' && init) declared.set(id.name, init);
+  }
+  const note = (unit: Unit, callee: any): void => {
+    if (callee?.type === 'MemberExpression' && !callee.computed && FOLLOW_LANGUAGE.includes(callee.property.name)) return void unit.follows.push(callee.property.name);
+    let base = callee;
+    while (base?.type === 'MemberExpression') base = bare(base.object);
+    if (base?.type !== 'Identifier') return;
+    const source = imported.get(base.name);
+    const name = source?.name ?? base.name;
+    if (base === callee && FOLLOW_LANGUAGE.includes(name)) unit.follows.push(name);
+    else if (source?.file) unit.calls.push({ key: `${source.file}#${name}`, as: base.name });
+    else if (!source && declared.has(name)) unit.calls.push({ key: `${file}#${name}`, as: name });
+  };
+  const whole = (node: any, unit: Unit): Unit => {
+    note(unit, calleeOf(node) ?? bare(node.superClass));
+    for (const [, part] of partsOf(node)) whole(part, unit);
+    return unit;
+  };
+  const load: Unit = { follows: [], calls: [] };
+  const visit = (node: any, later: boolean, atOnce: boolean): void => {
+    if (WRAPS.test(node.type)) return visit(node.expression, later, atOnce);
+    const waits = later || (isFunction(node) && !atOnce);
+    const callee = calleeOf(node);
+    if (!waits) note(load, callee);
+    const runsArguments = (callee?.type === 'MemberExpression' && !callee.computed && RUNS_ITS_ARGUMENT.includes(callee.property.name)) || (node.type === 'NewExpression' && callee?.name === 'Promise');
+    for (const [field, part] of partsOf(node)) {
+      const ownValue = /^(PropertyDefinition|AccessorProperty)$/.test(node.type) && !node.static && field === 'value';
+      visit(part, waits || ownValue, isFunction(bare(part)) && (field === 'callee' || (field === 'arguments' && runsArguments)));
+    }
+  };
+  visit(program, false, false);
+  return { load, byHand, units: [...declared].map(([name, node]): [string, Unit] => [`${file}#${name}`, whole(node, { follows: [], calls: [] })]) };
+}
+
+function writtenOnLoad(sources: Record<string, string>): string[] {
+  const modules = Object.entries(sources).map(([file, source]) => ({ file, ...unitsOf(file, source) }));
+  const units = new Map(modules.flatMap((each) => each.units));
+  const reaches = (key: string, seen = new Set<string>()): string | undefined => {
+    if (seen.has(key)) return undefined;
+    seen.add(key);
+    const unit = units.get(key);
+    return unit && (unit.follows[0] ?? unit.calls.map((call) => reaches(call.key, seen)).find(Boolean));
+  };
+  return modules.flatMap(({ file, load, byHand }) => {
+    const through = load.calls.flatMap(({ key, as }) => [reaches(key)].flatMap((found) => (found ? [`${as} → ${found}`] : [])));
+    return [...byHand, ...[...load.follows, ...through].map((found) => `${named(file)}: ${found}`)];
+  });
+}
+
+test('ningún módulo pide el idioma en curso mientras se carga, tampoco por una función o una clase del proyecto que use en ese momento', () => {
+  const at = (name: string) => join(ROOT, 'src/server', name);
+  const found = writtenOnLoad({
+    [at('caso.ts')]: `
+      import { texts as said, textsOf } from '../shared/texts/index.ts';
+      import { Held, KINDS, label, late } from './otro.ts';
+      const fixed = refusal(409, 'room_stopped');
+      const renamed = said().errors;
+      const member = catalog.currentLanguage();
+      const atOnce = (() => documentLanguage())();
+      const each = KINDS.map((kind) => displayFormats().number(kind));
+      const made = label();
+      const held = new Child();
+      class Child extends Held {}
+      class Own { static now = texts(); then = currentLanguage(); [documentLanguage()] = 1; said() { return displayFormats(); } }
+      const waits = [late, () => texts(), function () { return texts(); }];
+      export const built = refusals(errors, () => texts().errors);
+      export const english = textsOf('en');
+    `,
+    [at('otro.ts')]: `
+      export const KINDS = [1];
+      export const late = () => texts();
+      const pick = () => texts().errors;
+      export function label(value = pick()) { return value; }
+      export class Held { problem = refusal(409, 'room_stopped'); }
+    `,
+    [at('formas.ts')]: `
+      import whole from './otro.ts';
+      import * as all from './otro.ts';
+      import data from '../../package.json';
+      import type { Held } from './otro.ts';
+      export { late } from './otro.ts';
+      export * from './otro.ts';
+      export default 1;
+    `,
+  });
+  assert.deepEqual(found, [
+    ...['refusal', 'texts', 'currentLanguage', 'documentLanguage', 'displayFormats', 'texts', 'documentLanguage', 'label → texts', 'Child → refusal'].map((each) => `src/server/caso.ts: ${each}`),
+    ...['importa entero ./otro.ts', 'importa entero ./otro.ts', 'reexporta ./otro.ts', 'reexporta ./otro.ts', 'exporta sin nombre'].map((each) => `src/server/formas.ts: ${each}`),
+  ]);
+  const sources = ['src/server', 'src/desktop', 'src/shared', 'src/web'].flatMap(sourcesIn);
+  assert.ok(sources.length > 150);
+  assert.deepEqual(
+    writtenOnLoad(Object.fromEntries(sources.map((file) => [file, readFileSync(file, 'utf8')]))).map((each) => each.replace(/ → .*/, '')).sort(),
+    ADOPT_FIRST,
+    'Un punto de entrada que resuelve el idioma antes de escribir se suma a la lista. Si es una forma de importar o exportar que la guardiana no sigue, usá nombres o enseñale a seguirla.',
+  );
+});
+
 const VARIABLE = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z|127\.0\.0\.1:\d+/g;
 
 async function played(t: TestContext, language: Language): Promise<{ kept: Json; announced: string[][] }> {
