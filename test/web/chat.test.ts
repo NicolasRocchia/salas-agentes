@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
 import { act, createElement, useState } from 'react';
-import { refusal, RequestError } from '../../src/server/errors.ts';
+import { refusal, relayed } from '../../src/server/errors.ts';
 import { passNote } from '../../src/shared/passes.ts';
 import type { EventType, MetasalaStatus, Participant, Room, RoomEvent } from '../../src/shared/types.ts';
 import { following, mount, readable, settled, typeInto, web } from './mount.ts';
@@ -395,9 +395,9 @@ test('el cartel de la mesa dice su problema en el idioma de la pantalla, y lo qu
     cartel("No connection to the table. Messages from the table are waiting. The room is paused: the message wasn't posted. You can keep reading."),
   ]);
   const said = 'Esa sala no recibe a nadie más.';
-  assert.deepEqual(await offlineFor(new RequestError(502, said).problem), [cartel(`Sin conexión con la mesa. ${said}`), cartel(`No connection to the table. ${said}`)]);
+  assert.deepEqual(await offlineFor(relayed(502, said).problem), [cartel(`Sin conexión con la mesa. ${said}`), cartel(`No connection to the table. ${said}`)]);
   const waiting = `Lo que baja está esperando: ${said}`;
-  assert.deepEqual(await offlineFor(refusal(409, 'metasala_lower_waiting', { reason: new RequestError(409, said) }).problem), [
+  assert.deepEqual(await offlineFor(refusal(409, 'metasala_lower_waiting', { reason: relayed(409, said) }).problem), [
     cartel(`Sin conexión con la mesa. ${waiting}`),
     cartel(`No connection to the table. ${waiting}`),
   ]);

@@ -13,7 +13,7 @@ import { createServer, type RequestListener } from 'node:http';
 import { once } from 'node:events';
 import { isDeepStrictEqual } from 'node:util';
 import { Bridge, RemoteUp, type Up, type UpMessage } from '../src/server/bridge.ts';
-import { refusal, RequestError } from '../src/server/errors.ts';
+import { refusal, relayed, RequestError } from '../src/server/errors.ts';
 import { Door } from '../src/server/door.ts';
 import { Metasalas } from '../src/server/metasalas.ts';
 import { MAX_MESSAGE_CHARS } from '../src/shared/types.ts';
@@ -502,7 +502,7 @@ test('un rechazo sin código no pasa por una entrega repetida, aunque traiga las
   const { rooms, bridge, lowered, saved } = setUpLowering(t, [{ seq: 5, voice: 'Otra-sala', own: true, body: 'Algo', direct: true }]);
   const refused = 'Ese client_id ya se usó con otro mensaje. Eso no es algo que esta sala haya mandado a la mesa y esté esperando volver.';
   t.mock.method(rooms, 'postMessage', () => {
-    throw new RequestError(409, refused);
+    throw relayed(409, refused);
   });
 
   const running = bridge();

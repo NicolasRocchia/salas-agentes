@@ -4,14 +4,14 @@ import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import type { Detection } from '../src/server/adapters/adapter.ts';
-import { refusal, RequestError } from '../src/server/errors.ts';
+import { refusal, relayed } from '../src/server/errors.ts';
 import { createFirstRoom } from '../src/server/first-room.ts';
 import { connect, startApp, until } from './helpers.ts';
 import { FakeAdapter, type Json } from './moderator-setup.ts';
 
 class Probe extends FakeAdapter {
   found = true;
-  problem = new RequestError(409, 'No está.');
+  problem = relayed(409, 'No está.');
   session: boolean | null = true;
   gate: Promise<void> | null = null;
   detections = 0;

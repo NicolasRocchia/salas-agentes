@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { refusal, refusals, RequestError } from '../src/server/errors.ts';
+import { refusal, refusals, relayed, RequestError } from '../src/server/errors.ts';
 import { isModelName } from '../src/shared/adapters.ts';
 import { formatsFor } from '../src/shared/formats.ts';
 import { errors as englishErrors } from '../src/shared/texts/errors/en.ts';
@@ -68,7 +68,9 @@ test('el servidor escribe el error desde la frase original y guarda código y va
   });
   assert.equal(refuse(409, 'raised', { from: 6, to: 12 }).message, 'El tope pasó de 6 a 12.');
   assert.deepEqual(refuse(409, 'odd_hole', { ['__proto__']: 'Plan' }).problem, { message: 'Hueco raro: Plan.', code: 'odd_hole', values: { ['__proto__']: 'Plan' } });
-  assert.deepEqual(new RequestError(409, 'Escrito a mano.').problem, { message: 'Escrito a mano.' });
+  const told = relayed(502, 'Esa sala no recibe a nadie más.');
+  assert.ok(told instanceof RequestError);
+  assert.deepEqual([told.statusCode, told.code, told.values, told.problem], [502, undefined, undefined, { message: 'Esa sala no recibe a nadie más.' }]);
   const code = 'not_own';
   assert.equal(refusal(409, code).code, 'not_own');
   const anyOf = (which: 'internal' | 'not_own') => refusal(409, which);
@@ -390,7 +392,7 @@ test('cada error de Salas se escribe en el idioma de la pantalla, también en el
   );
   const unreachable = refusal(502, 'metasala_unreachable');
   const expired = refusal(502, 'metasala_invitation_expired');
-  const said = new RequestError(502, 'Esa sala no recibe a nadie más.');
+  const said = relayed(502, 'Esa sala no recibe a nadie más.');
   assert.equal(onScreen(unreachable.problem), "Couldn't reach the PC that hosts the table. It may be turned off, or its address may have changed.");
   assert.equal(onScreen(expired.problem), 'The invitation is no longer valid. Ask whoever created the table for a new one.');
   assert.equal(
@@ -1184,35 +1186,29 @@ test('un nombre de modelo lleva solo lo que dice su explicación, y hasta el lar
   assert.deepEqual([0, 1, 79, 80, 81].filter((length) => isModelName('x'.repeat(length))), [1, 79, 80]);
 });
 
-// Los archivos del servidor que todavía arman errores a mano. Cada tanda saca los suyos.
-const BY_HAND = [
-  'src/server/bridge.ts',
-  'src/server/metasalas.ts',
-];
-const HAND_MADE = /new\s+RequestError\s*\(|extends\s+RequestError\b|\.send\(\s*\{\s*message\b/;
-// Con otro nombre, la búsqueda de arriba no lo encontraría.
-const RENAMED = /\bRequestError\s+as\b|import\s*\*\s*as\s+\w+\s+from\s+['"][^'"]*\/errors\.ts['"]/;
+// Que un rechazo no se arme a mano lo impide el compilador. Estas búsquedas miran lo que no ve, y solo en sus formas más comunes: una respuesta o un estado puestos a mano, y un catálogo aparte.
+const SENT_BY_HAND = /\.send\(\s*\{[^}]*\bmessage\b/;
+const STATUS_BY_HAND = /\bstatusCode\s*[:=](?!=)/;
+const OWN_CATALOG = /\brefusals\s*[<(]/;
+const RELAYS = ['src/server/bridge.ts', 'src/server/metasalas.ts'];
 const root = join(import.meta.dirname, '..');
 const source = (path: string) => readFileSync(join(root, path), 'utf8');
 
-test('el servidor no arma errores a mano fuera de los archivos que todavía no pasaron al catálogo', () => {
-  const files = readdirSync(join(root, 'src/server'), { recursive: true, encoding: 'utf8' })
-    .filter((name) => name.endsWith('.ts'))
-    .map((name) => `src/server/${name.replaceAll('\\', '/')}`)
+test('el servidor no responde un error escrito a mano, y un texto ajeno entra solo donde se habla con otra PC', () => {
+  const files = readdirSync(join(root, 'src'), { recursive: true, encoding: 'utf8' })
+    .filter((name) => /\.tsx?$/.test(name))
+    .map((name) => `src/${name.replaceAll('\\', '/')}`)
+    .filter((path) => path !== 'src/server/errors.ts')
     .sort();
-  assert.deepEqual(files.filter((path) => path !== 'src/server/errors.ts' && HAND_MADE.test(source(path))), BY_HAND);
-  assert.deepEqual(files.filter((path) => RENAMED.test(source(path))), []);
-  const byHand = [
-    "throw new RequestError(409, 'Ya terminaste este turno.');",
-    'throw new RequestError (409, problem);',
-    'class QuotaError extends RequestError {',
-    "reply.code(403).send({ message: 'Origen no permitido.' })",
-    'reply.code(429).send({ message: BUSY })',
-  ];
-  for (const sample of byHand) assert.match(sample, HAND_MADE);
-  assert.doesNotMatch('reply.code(error.statusCode).send(error instanceof RequestError ? error.problem : { message: error.message })', HAND_MADE);
-  assert.match("import { RequestError as Refused } from './errors.ts';", RENAMED);
-  assert.match("import * as errors from '../errors.ts';", RENAMED);
+  const having = (sought: RegExp) => files.filter((path) => sought.test(source(path)));
+  assert.deepEqual([having(SENT_BY_HAND), having(STATUS_BY_HAND), having(OWN_CATALOG)], [[], [], []]);
+  assert.deepEqual(having(/\brelayed\b/), RELAYS);
+  for (const sample of ["reply.code(403).send({ message: 'Origen no permitido.' })", "reply.code(429).send({ code: 'propio', message: BUSY })"]) assert.match(sample, SENT_BY_HAND);
+  assert.doesNotMatch('reply.code(error.statusCode).send(error instanceof RequestError ? error.problem : { message: error.message })', SENT_BY_HAND);
+  for (const sample of ["Object.assign(new Error('Ocupado.'), { statusCode: 409 })", 'error.statusCode = 409']) assert.match(sample, STATUS_BY_HAND);
+  for (const sample of ['(error: Error & { statusCode?: number })', 'error.statusCode === 409', 'refusal(error.statusCode, code)']) assert.doesNotMatch(sample, STATUS_BY_HAND);
+  for (const sample of ["const own = refusals({ busy: 'Ocupado.' } as const, () => phrases);", 'const own = refusals<typeof phrases, typeof kinds>(phrases, () => phrases);']) assert.match(sample, OWN_CATALOG);
+  assert.doesNotMatch("import type { errors as refusals } from '../shared/texts/errors/es.ts';", OWN_CATALOG);
 });
 
 export function wrongUses(): void {
@@ -1261,8 +1257,10 @@ export function wrongUses(): void {
     // @ts-expect-error los valores de un código no sirven para otro
     refuse(409, code, { room: 'Plan' });
   mixed('busy');
-  // @ts-expect-error un código no se pone a mano: sale de su frase
-  new RequestError(409, 'Otra frase.', 'gone');
+  // @ts-expect-error un rechazo no se arma a mano: sale de una frase del catálogo o de relayed()
+  new RequestError(409, 'Otra frase.', 'gone', undefined);
+  // @ts-expect-error tampoco con una clase propia
+  void class extends RequestError {};
   // @ts-expect-error una lista no se declara en una frase fija
   ({ busy: { room: 'list' } }) satisfies HoleKinds<typeof phrases>;
   // @ts-expect-error tampoco al armar los rechazos

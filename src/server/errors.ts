@@ -6,14 +6,23 @@ import { holesOf, type Written } from '../shared/texts/write.ts';
 // El texto de un error puede cambiar o traducirse: lo que el programa decida según el error, que lo decida por el código.
 export type ErrorCode = keyof typeof errors;
 
+let make: (statusCode: number, message: string, code?: string, values?: Problem['values']) => RequestError;
+
 export class RequestError extends Error {
   readonly statusCode: number;
   readonly code: string | undefined;
   readonly values: Problem['values'];
 
-  constructor(statusCode: number, message: string) {
+  // Privado, y por eso tampoco se hereda: un rechazo sale de una frase del catálogo, con su código, o de relayed().
+  private constructor(statusCode: number, message: string, code: string | undefined, values: Problem['values']) {
     super(message);
     this.statusCode = statusCode;
+    this.code = code;
+    this.values = values;
+  }
+
+  static {
+    make = (statusCode, message, code, values) => new RequestError(statusCode, message, code, values);
   }
 
   get problem(): Problem {
@@ -21,17 +30,8 @@ export class RequestError extends Error {
   }
 }
 
-// No se exporta, para que un código no se ponga a mano al construir un error: sale de su frase.
-class Coded extends RequestError {
-  override readonly code: string;
-  override readonly values: Problem['values'];
-
-  constructor(statusCode: number, message: string, code: string, values?: Problem['values']) {
-    super(statusCode, message);
-    this.code = code;
-    this.values = values;
-  }
-}
+// Para un texto que no escribió Salas: lo que explica otra PC o lo que informa el sistema. Va sin código, así que la pantalla lo muestra como llegó.
+export const relayed = (statusCode: number, message: string): RequestError => make(statusCode, message);
 
 type Given<C extends Phrases, K, Code extends keyof C> = Asked<C, K, Code, RequestError>;
 // El código y sus valores se piden juntos: con el código sin estrechar no se sabría qué valores pide.
@@ -54,10 +54,10 @@ export function refusals<C extends Phrases, K extends HoleKinds<C>>(phrases: C &
   return (statusCode: number, ...call: Call<C, K>): RequestError => {
     const [code, given] = call as readonly [string, { readonly [hole: string]: unknown }?];
     const phrase = (said() as { readonly [code: string]: string | ((values: object) => string) })[code]!;
-    if (typeof phrase === 'string') return new Coded(statusCode, phrase, code);
+    if (typeof phrase === 'string') return make(statusCode, phrase, code);
     const held = holesOf(originals[code]!).map((name) => [name, given![name]] as const);
     const message = phrase(Object.fromEntries(held.map(([name, value]) => [name, saidIn(value)])));
-    return new Coded(statusCode, message, code, Object.fromEntries(held.map(([name, value]) => [name, sentIn(value)])));
+    return make(statusCode, message, code, Object.fromEntries(held.map(([name, value]) => [name, sentIn(value)])));
   };
 }
 

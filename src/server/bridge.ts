@@ -2,7 +2,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { MESA_PROTOCOL } from '../shared/network.ts';
 import type { Problem } from '../shared/texts/errors/kinds.ts';
 import { MAX_NAME_CHARS } from './agents.ts';
-import { refusal, RequestError, type ErrorCode } from './errors.ts';
+import { refusal, relayed, RequestError, type ErrorCode } from './errors.ts';
 import { withinLimit, type Rooms } from './rooms.ts';
 
 export interface UpMessage {
@@ -192,7 +192,7 @@ export class RemoteUp implements Up {
       throw unreadable();
     }
     // Lo que explica la otra PC llega escrito y sin código: se muestra como vino.
-    if (failed) throw out ? new RequestError(502, out.slice(0, 300)) : refusal(502, 'metasala_refused');
+    if (failed) throw out ? relayed(502, out.slice(0, 300)) : refusal(502, 'metasala_refused');
     try {
       return JSON.parse(out) as T;
     } catch {

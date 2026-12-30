@@ -4,7 +4,7 @@ import type { MetasalaStatus } from '../shared/types.ts';
 import { MAX_NAME_CHARS, type Agents } from './agents.ts';
 import { Bridge, LocalUp, RemoteUp } from './bridge.ts';
 import { HUMAN_ID } from './db.ts';
-import { refusal, RequestError, type ErrorCode } from './errors.ts';
+import { refusal, relayed, RequestError, type ErrorCode } from './errors.ts';
 import { MCP_PATH } from './mcp-route.ts';
 import type { Rooms } from './rooms.ts';
 import type { Outlet } from './tunnel.ts';
@@ -174,7 +174,7 @@ export class Metasalas {
     try {
       await new RemoteUp(url, room, token, voice).join(AbortSignal.timeout(JOIN_TIMEOUT_MS));
     } catch (error) {
-      const reason = error instanceof RequestError ? error : new RequestError(502, (error as Error).message);
+      const reason = error instanceof RequestError ? error : relayed(502, (error as Error).message);
       // Una dirección recién creada tarda en aparecer en algunos DNS: en la prueba con túnel real fue cerca de un minuto.
       const unreachable = reason.code === ('metasala_unreachable' satisfies ErrorCode);
       throw refusal(409, unreachable ? 'metasala_join_unreachable' : 'metasala_join_failed', { reason });

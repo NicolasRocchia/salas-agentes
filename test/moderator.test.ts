@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import type { Detection } from '../src/server/adapters/adapter.ts';
-import { refusal, RequestError } from '../src/server/errors.ts';
+import { refusal, relayed } from '../src/server/errors.ts';
 import { Moderator } from '../src/server/moderator.ts';
 import { texts } from '../src/shared/texts/index.ts';
 import { connect, onEnd, openRooms, refusalOf, startApp, tempDir, until } from './helpers.ts';
@@ -806,7 +806,7 @@ test('la comprobación de un agente no pregunta de más', async (t) => {
     found = true;
     override async detect(): Promise<Detection> {
       asked.push('detect');
-      return this.found ? { ok: true, version: '1' } : { ok: false, reason: 'missing', problem: new RequestError(409, 'No está.') };
+      return this.found ? { ok: true, version: '1' } : { ok: false, reason: 'missing', problem: relayed(409, 'No está.') };
     }
     async models() {
       asked.push('models');
@@ -835,7 +835,7 @@ test('la comprobación de un agente no pregunta de más', async (t) => {
 test('un programa que no sirve llega a la pantalla con su problema entero y rechaza al agente con el mismo', async (t) => {
   const path = 'C:\\Programas\\claude "x"\n{y} $&';
   class Gone extends FakeAdapter {
-    problem = new RequestError(409, 'No está.');
+    problem = relayed(409, 'No está.');
     override async detect(): Promise<Detection> {
       return { ok: false, reason: 'broken', problem: this.problem };
     }
@@ -860,7 +860,7 @@ test('un programa que no sirve llega a la pantalla con su problema entero y rech
   const unavailable = { message: 'Ese tipo de agente no está disponible.', code: 'agent_kind_unavailable' };
 
   for (const query of ['', '?sin_modelos']) {
-    gone.problem = new RequestError(409, 'No está.');
+    gone.problem = relayed(409, 'No está.');
     assert.deepEqual(await states(query), {
       'claude-code': { ok: false, reason: 'broken', problem: { message: 'No está.' } },
       codex: { ok: false, reason: 'missing', problem: unavailable },
@@ -875,7 +875,7 @@ test('un programa que no sirve llega a la pantalla con su problema entero y rech
   assert.equal((await add({ name: 'Claude', adapter: 'claude-code', model: 'con espacio' }))[0], 400, 'antes que el programa, se mira el pedido');
   const [status, missing] = await add({ name: 'Claude', adapter: 'claude-code', model: null }, 'no-existe');
   assert.deepEqual([status, missing.code], [404, 'room_not_found'], 'antes que el programa, se mira la sala');
-  gone.problem = new RequestError(409, 'No está.');
+  gone.problem = relayed(409, 'No está.');
   assert.deepEqual(await add({ name: 'Claude', adapter: 'claude-code', model: null }), [409, { message: 'No está.' }]);
   assert.equal(rooms.find(room.id).participants.length, 1);
 });
