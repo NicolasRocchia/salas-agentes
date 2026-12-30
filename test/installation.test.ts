@@ -273,6 +273,7 @@ function leftovers(dataDir: string) {
   const ana = agents.ensureManaged('Ana', 'claude-code', 'haiku');
   rooms.join(room.id, ana);
   db.prepare("UPDATE room_agents SET state = 'thinking' WHERE agent_id = ?").run(ana);
+  db.prepare("INSERT INTO repo_runs (id, room_id, command, state, requested_by, repo_version, created_at) VALUES ('abierta', ?, 'npm test', 'running', ?, 1, ?)").run(room.id, ana, '2020-01-01T00:00:00.000Z');
   db.prepare('INSERT INTO attachments (id, room_id, uploaded_by, mime, bytes, sha256, data, created_at) VALUES (?, ?, ?, ?, 1, ?, ?, ?)').run('vieja', room.id, 'human', 'image/png', 'x', new Uint8Array([0]), '2020-01-01T00:00:00.000Z');
   db.close();
 }
@@ -283,6 +284,8 @@ function stateOf(dataDir: string) {
     return {
       language: keptIn(db),
       events: db.prepare('SELECT type FROM events ORDER BY seq').all().map(({ type }) => type),
+      written: db.prepare('SELECT body FROM events WHERE body IS NOT NULL ORDER BY seq').all().map(({ body }) => body),
+      running: db.prepare("SELECT COUNT(*) AS count FROM repo_runs WHERE state = 'running'").get()?.count,
       images: db.prepare('SELECT id FROM attachments').all().map(({ id }) => id),
       thinking: db.prepare("SELECT COUNT(*) AS count FROM room_agents WHERE state = 'thinking'").get()?.count,
     };
@@ -320,14 +323,14 @@ test('sin idioma el servidor no arranca: no escucha, no crea nada más y deja la
 
   leftovers(dataDir);
   const before = stateOf(dataDir);
-  assert.deepEqual(before, { language: [], events: before.events, images: ['vieja'], thinking: 1 });
+  assert.deepEqual(before, { language: [], events: before.events, written: before.written, images: ['vieja'], thinking: 1, running: 1 });
   await doesNotStart(t, { dataDir, port, remotePort, offeredLanguages: BOTH, chooseLanguage: () => null });
   assert.deepEqual(stateOf(dataDir), before);
   await refuses(port);
   assert.equal(currentLanguage(), 'es');
 });
 
-test('mientras espera la respuesta no escucha ni toca la base, y con ella abre en ese idioma', async (t) => {
+test('mientras espera la respuesta no escucha ni toca la base, y con ella abre en ese idioma y cierra en él lo que había quedado abierto', async (t) => {
   t.after(() => setLanguage('es'));
   const dataDir = join(tempDir(t), 'datos');
   leftovers(dataDir);
@@ -354,8 +357,9 @@ test('mientras espera la respuesta no escucha ni toca la base, y con ella abre e
   assert.deepEqual([await reply.json(), reply.headers.get('cache-control')], [{ language: 'en' }, 'no-store']);
   assert.equal(currentLanguage(), 'en');
   const after = stateOf(dataDir);
-  assert.deepEqual([after.language, after.images, after.thinking], [['en'], [], 0]);
-  assert.deepEqual(after.events.slice(before.events.length), ['turn_end']);
+  assert.deepEqual([after.language, after.images, after.thinking, after.running], [['en'], [], 0, 0]);
+  assert.deepEqual(after.events.slice(before.events.length), ['turn_end', 'run_end']);
+  assert.deepEqual(after.written.slice(before.written.length), ["Ana's turn was interrupted because the app closed.", '“npm test” was interrupted because the app closed.']);
 });
 
 test('con el idioma ya guardado arranca en ese sin preguntar, aunque ya no se ofrezca', async (t) => {
