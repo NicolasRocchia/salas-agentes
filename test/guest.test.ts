@@ -242,7 +242,7 @@ test('repetir un envío del invitado con el mismo client_id no lo duplica', asyn
 
 test('el token de un invitado se renueva solo como remoto', async (t) => {
   const { agents, room, ana, remote, caller } = await setUpGuest(t);
-  assert.throws(() => agents.renewToken('Ana'), /es un invitado/);
+  assert.throws(() => agents.renewToken('ana'), { statusCode: 400, code: 'guest_token_needs_remote', values: { name: 'Ana' } });
   const { token } = agents.renewToken('Ana', true);
 
   assert.equal((await ana('rooms_list')).status, 401);
@@ -511,6 +511,18 @@ test('una mesa no figura para los agentes y solo entran invitados', async (t) =>
   const team = caller(remote, agents.createGuest('Equipo', above.id).token);
   assert.equal((await team('room_join', { room: above.id })).error, undefined);
   assert.deepEqual(rooms.find(above.id).participants.map(({ name }) => name).sort(), ['Equipo', 'Nico']);
+});
+
+test('un invitado se crea para una sala que existe y es una sola, y solo a un invitado se le renueva la credencial', async (t) => {
+  const { rooms, agents, guest } = await setUpGuest(t);
+  assert.throws(() => agents.createGuest('Beto', 'no-existe'), { statusCode: 404, code: 'guest_room_missing' });
+  for (let twin = 0; twin < 2; twin++) rooms.create('Gemela');
+  assert.throws(() => agents.createGuest('Beto', 'gemela'), { statusCode: 404, code: 'guest_room_shared' });
+  assert.equal(agents.idByName('Beto'), undefined);
+
+  assert.equal(agents.renewGuest(guest.id).name, 'Ana');
+  const local = agents.idByToken(agents.create('Local').token)!;
+  for (const id of ['nadie', local]) assert.throws(() => agents.renewGuest(id), { statusCode: 404, code: 'guest_missing' });
 });
 
 test('una sala pertenece a una sola metasala', async (t) => {

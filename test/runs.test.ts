@@ -243,12 +243,15 @@ test('el OK vale para una sola corrida y para esa versión de los cambios', asyn
 });
 
 test('el editor propone cualquier comando legible, y Probar ofrece solo los que la persona aceptó', async (t) => {
-  const { inTurn, run, answer, start, finished, ended, rooms, room } = await setUp(t, { 'prueba.cjs': '' });
+  const { inTurn, run, answer, start, finished, ended, rooms, room, runs, moderator } = await setUp(t, { 'prueba.cjs': '' });
   const commands = () => rooms.find(room.id).commands;
+  const invalid = 'El comando tiene que ir en una sola línea, sin caracteres invisibles ni espacios especiales, y con hasta 300 caracteres.';
   await inTurn(async (turn) => {
-    for (const command of ['npm test\r\ndel x', 'npm test\u2028del x', 'npm\u202E tset', 'npm\u200B test', 'node a\u034F.cjs', 'npm\u00A0test', 'npm\u2800test', '  ', 'x'.repeat(301)]) {
-      assert.ok((await ask(turn, command)).error, JSON.stringify(command));
+    for (const command of ['npm test\r\ndel x', 'npm test\u2028del x', 'npm\u202E tset', 'npm\u200B test', 'node a\u034F.cjs', 'npm\u00A0test', 'npm\u2800test', '  ']) {
+      assert.equal((await ask(turn, command)).error, invalid, JSON.stringify(command));
     }
+    assert.ok((await ask(turn, 'x'.repeat(301))).error);
+    assert.throws(() => runs.request(moderator.turnByToken(turn.request.token)!, 'x'.repeat(301), 'r'), { statusCode: 409, code: 'run_command_invalid', values: { max: 300 } });
     assert.equal(run(), null);
     assert.match((await ask(turn, '  echo "año" & echo b  ')).next, /Pedido hecho/);
   });
@@ -295,6 +298,41 @@ test('cortar termina con todo lo que lanzó la corrida, no despierta a nadie y d
   await finished();
   assert.equal(run().state, 'cut');
   await until(() => !second.some(isAlive));
+});
+
+test('el editor no pide una corrida si ya terminó su turno ni si hay otra en curso', async (t) => {
+  const { inTurn, answer, pids, finished, moderator, runs } = await setUp(t, { 'prueba.cjs': '' });
+  const real = (turn: FakeTurn) => moderator.turnByToken(turn.request.token)!;
+  const over = { statusCode: 409, code: 'run_request_turn_over' };
+  await inTurn(async (turn) => {
+    await turn.say('listo');
+    assert.equal((await ask(turn)).error, texts().errors.run_request_turn_over);
+    assert.throws(() => runs.request(real(turn), TEST, 'r'), over);
+  });
+  await inTurn(async (turn) => {
+    await turn.call('pass', {});
+    assert.throws(() => runs.request(real(turn), TEST, 'r'), over);
+  });
+
+  await inTurn((turn) => ask(turn, SLOW));
+  assert.equal((await answer('approve')).body.run.state, 'running');
+  const running = await pids();
+  await inTurn(async (turn) => {
+    assert.equal((await ask(turn)).error, texts().errors.run_request_running);
+    assert.throws(() => runs.request(real(turn), TEST, 'r'), { statusCode: 409, code: 'run_request_running' });
+  });
+  await answer('cut');
+  await finished();
+  await until(() => !running.some(isAlive));
+});
+
+test('aunque su turno siga abierto, quien dejó de ser el editor no pide una corrida', async (t) => {
+  const { inTurn, moderator, rooms, runs, room, agents } = await setUp(t, { 'prueba.cjs': '' });
+  await inTurn(async (turn) => {
+    // Desde la pantalla, cambiar el editor corta antes su turno: acá se cambia por debajo para llegar a esta defensa.
+    rooms.setEditor(room.id, agents.Beto);
+    assert.throws(() => runs.request(moderator.turnByToken(turn.request.token)!, TEST, 'r'), { statusCode: 409, code: 'run_request_not_editor' });
+  });
 });
 
 test('quitar al editor corta su corrida, y el resultado tardío no lo convoca aunque vuelva a editar', async (t) => {

@@ -92,7 +92,7 @@ test('un nombre ocupado se rechaza con una alternativa libre', async (t) => {
   await enter('Revisor-2');
   await enter('x'.repeat(32));
   const before = agentCount();
-  assert.match((await call('room_join', { name: 'revisor' })).error, /"revisor-3"/);
+  assert.equal((await call('room_join', { name: 'revisor' })).error, 'Ya existe "Revisor". Elegí otro nombre, por ejemplo "revisor-3".');
   assert.match((await call('room_join', { name: 'x'.repeat(32) })).error, new RegExp(`"${'x'.repeat(30)}-2"`));
   for (const name of ['claude', 'Nico', 'sistema']) {
     assert.match((await call('room_join', { name })).error, /Ya existe/);

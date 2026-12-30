@@ -4,7 +4,8 @@ import { test } from 'node:test';
 import type { Detection } from '../src/server/adapters/adapter.ts';
 import { refusal, RequestError } from '../src/server/errors.ts';
 import { Moderator } from '../src/server/moderator.ts';
-import { connect, onEnd, openRooms, startApp, tempDir, until } from './helpers.ts';
+import { texts } from '../src/shared/texts/index.ts';
+import { connect, onEnd, openRooms, refusalOf, startApp, tempDir, until } from './helpers.ts';
 import { FakeAdapter, setUp, type Json } from './moderator-setup.ts';
 
 test('una mención despierta al agente, que responde y retoma su sesión', async (t) => {
@@ -536,19 +537,22 @@ test('la base de una versión anterior conserva sus salas', (t) => {
 });
 
 test('un agente puede pasar: no publica nada, no gasta la ronda y no vuelve a recibir lo mismo', async (t) => {
-  const { rooms, room, adapter, addAgent, say, events, replies, ended } = await setUp(t);
+  const { rooms, room, adapter, addAgent, say, events, replies, ended, documents, moderator } = await setUp(t);
   addAgent('Claude');
   const results: Json[] = [];
+  let direct: unknown;
   adapter.scripts.push(async (turn) => {
     results.push(await turn.call('pass', {}), await turn.call('pass', {}), await turn.say('me arrepentí'));
     results.push(await turn.call('doc_patch', { section: 'A', content: 'a', reason: 'r' }));
+    direct = refusalOf(() => documents.patchInTurn(moderator.turnByToken(turn.request.token)!, { section: 'A', content: 'a', reason: 'r' }));
     return { ok: false, error: 'se cayó', exitCode: 1 };
   });
   say('@Claude primera');
   await ended(1);
   assert.match(results[1]!.next, /Pasaste/);
   assert.match(results[2]!.error, /Ya pasaste/);
-  assert.match(results[3]!.error, /Ya pasaste/);
+  assert.equal(results[3]!.error, texts().errors.doc_turn_passed);
+  assert.deepEqual(direct, [409, 'doc_turn_passed']);
   assert.deepEqual(replies(), []);
   assert.deepEqual(events('error'), []);
   assert.equal(events('turn_end')[0]!.body, 'Claude pasó: no tiene nada que agregar.');

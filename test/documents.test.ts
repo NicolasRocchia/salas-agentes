@@ -17,7 +17,8 @@ import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { Documents } from '../src/server/documents.ts';
 import { MAX_RESPONSE_BYTES, sizeOf } from '../src/server/response.ts';
-import { onEnd, openRooms, tempDir, until } from './helpers.ts';
+import { texts } from '../src/shared/texts/index.ts';
+import { onEnd, openRooms, refusalOf, tempDir, until } from './helpers.ts';
 import { setUp as setUpRoom, type Json } from './moderator-setup.ts';
 
 async function setUp(t: TestContext) {
@@ -51,9 +52,10 @@ function openDocuments(t: TestContext) {
 }
 
 test('un agente lee, edita y responde en el mismo turno', async (t) => {
-  const { adapter, addAgent, say, ended, events, view, save, file, replies } = await setUp(t);
+  const { adapter, addAgent, say, ended, events, view, save, file, replies, documents, moderator } = await setUp(t);
   addAgent('Ana');
   save('# Plan\n\n## Riesgos\n\nninguno\n');
+  let late: unknown[] = [];
   adapter.scripts.push(async (turn) => {
     const read = await turn.call('doc_read', { section: 'riesgos' });
     assert.equal(read.content, 'ninguno');
@@ -62,10 +64,12 @@ test('un agente lee, edita y responde en el mismo turno', async (t) => {
     assert.equal(saved.version, 2);
     await turn.call('doc_patch', { ...first, content: 'hay dos', revision: saved.revision });
     await turn.say('listo');
-    assert.match((await turn.call('doc_patch', { ...first, content: 'tarde' })).error, /Ya respondiste/);
+    const tardy = { ...first, content: 'tarde' };
+    late = [(await turn.call('doc_patch', tardy)).error, refusalOf(() => documents.patchInTurn(moderator.turnByToken(turn.request.token)!, tardy))];
   });
   say('@Ana sumá un riesgo');
   await ended(1);
+  assert.deepEqual(late, [texts().errors.doc_turn_answered, [409, 'doc_turn_answered']]);
   assert.deepEqual(replies(), ['listo']);
   assert.equal(view().version, 3);
   assert.equal(file(), '# Plan\n\n## Riesgos\n\nhay dos\n');
@@ -82,13 +86,14 @@ test('rechaza una edición sin la marca actual y acepta si cambió otra sección
   say('@Externo editá');
   save('## A\n\na\n\n## B\n\nb\n');
   const seen = revision('A');
-  assert.throws(() => patch('A', 'sin leer'), /no la leíste/);
+  const changed = { statusCode: 409, code: 'section_changed' };
+  assert.throws(() => patch('A', 'sin leer'), changed);
   save('## A\n\na\n\n## B\n\nb2\n');
   patch('A', 'a2', seen);
   assert.equal(view().content, '## A\n\na2\n\n## B\n\nb2\n');
-  assert.throws(() => patch('A', 'a3', seen), /cambió/);
+  assert.throws(() => patch('A', 'a3', seen), changed);
   patch('C', 'c');
-  assert.throws(() => patch('C', 'otra c'), /ya existe/);
+  assert.throws(() => patch('C', 'otra c'), changed);
 });
 
 test('un reintento no repite una edición deshecha ni crea versiones de más', async (t) => {
@@ -100,9 +105,9 @@ test('un reintento no repite una edición deshecha ni crea versiones de más', a
   assert.equal(patch('A', 'b', seen).saved, false);
   assert.equal(view().version, 2);
   documents.restore(room.id, 1, 2);
-  assert.throws(() => patch('A', 'b', seen), /cambió/);
+  assert.throws(() => patch('A', 'b', seen), { statusCode: 409, code: 'section_changed' });
   save('## Z\n\nz\n');
-  assert.throws(() => patch('A', 'b', seen), /ya no existe/);
+  assert.throws(() => patch('A', 'b', seen), { statusCode: 409, code: 'section_gone' });
 });
 
 test('lo editado en un turno cortado queda, se avisa y el próximo turno lo sabe', async (t) => {
@@ -123,17 +128,20 @@ test('lo editado en un turno cortado queda, se avisa y el próximo turno lo sabe
 });
 
 test('un turno que edita sin responder no se avisa como vacío, y tiene un máximo', async (t) => {
-  const { adapter, addAgent, say, ended, events, view } = await setUp(t);
+  const { adapter, addAgent, say, ended, events, view, documents, moderator } = await setUp(t);
   addAgent('Ana');
   let last: Json = {};
+  let direct: unknown;
   adapter.scripts.push(async (turn) => {
     for (let index = 0; index <= 10; index++) {
       last = await turn.call('doc_patch', { section: `S${index}`, content: 'a', reason: 'r' });
     }
+    direct = refusalOf(() => documents.patchInTurn(moderator.turnByToken(turn.request.token)!, { section: 'S11', content: 'a', reason: 'r' }));
   });
   say('@Ana editá');
   await ended(1);
-  assert.match(last.error, /10 ediciones/);
+  assert.equal(last.error, 'Llegaste a 10 ediciones en este turno. Respondé con send.');
+  assert.deepEqual(direct, [409, 'doc_edits_full']);
   assert.equal(view().version, 10);
   assert.equal(events('turn_end')[0]!.body, null);
 });
@@ -176,7 +184,7 @@ test('un documento largo se lee por secciones y lo que no entra no se puede edit
   assert.deepEqual([long.truncated, long.revision], [true, undefined]);
   assert.ok(sizeOf(long) <= MAX_RESPONSE_BYTES && long.content.length > 30_000);
   assert.ok((documents.read(room.id, 'B') as Json).revision);
-  assert.throws(() => documents.read(room.id, 'X'), /No existe esa sección/);
+  assert.throws(() => documents.read(room.id, 'X'), { statusCode: 404, code: 'section_missing', values: { sections: '["A","B"]' } });
 });
 
 test('un agente no puede reemplazar una sección que Codex vería recortada, ni crear una así', async (t) => {
@@ -189,8 +197,8 @@ test('un agente no puede reemplazar una sección que Codex vería recortada, ni 
   assert.deepEqual([long.truncated, long.revision], [true, undefined]);
   assert.ok(sizeOf(long) <= MAX_RESPONSE_BYTES);
   assert.equal((documents.read(room.id) as Json).content, undefined);
-  assert.throws(() => patch('A', 'corta'), /no la leíste/);
-  assert.throws(() => patch('B', dense), /Dividila en varias/);
+  assert.throws(() => patch('A', 'corta'), { statusCode: 409, code: 'section_changed' });
+  assert.throws(() => patch('B', dense), { statusCode: 400, code: 'section_too_long' });
 
   patch('B', 'x'.repeat(30_000));
   const readable = documents.read(room.id, 'B') as Json;
