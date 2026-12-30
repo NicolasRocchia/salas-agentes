@@ -24,4 +24,20 @@ export const record = {
     // {message} es el mensaje de commit que propone el agente. Puede tener varios renglones.
     requested: '{name} propuso commitear los cambios con este mensaje:\n\n{message}',
   },
+  // Una corrida es un comando que el agente que edita el repo pide correr en una copia, y que la persona acepta o rechaza. {command} es ese comando.
+  run: {
+    // {reason} es lo que el agente explicó al pedirla.
+    requested: '{name} pidió correr “{command}”: {reason}',
+    rejected: 'Rechazaste correr “{command}”.',
+    started: 'Empezó a correr “{command}”.',
+    // {duration} es lo que tardó, como «12 segundos». {code} es el código de salida del comando.
+    passed: '“{command}” terminó sin error en {duration} (código 0).',
+    failed: '“{command}” terminó con error en {duration} (código {code}).',
+    // {limit} es un plazo, como «10 minutos».
+    timeout: 'Corté “{command}”: pasó {limit} sin terminar.',
+    // Quien la cortó es la persona.
+    cut: 'Cortaste “{command}”.',
+    lost: '“{command}” se interrumpió porque la app se cerró.',
+    broken: 'No se pudo preparar la copia del repo para correr “{command}”.',
+  },
 } as const;

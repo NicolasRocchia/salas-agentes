@@ -17,4 +17,15 @@ export const record: Shape<typeof original> = {
   commit: {
     requested: '{name} proposed committing the changes with this message:\n\n{message}',
   },
+  run: {
+    requested: '{name} asked to run “{command}”: {reason}',
+    rejected: 'You rejected running “{command}”.',
+    started: '“{command}” started running.',
+    passed: '“{command}” finished without an error in {duration} (exit code 0).',
+    failed: '“{command}” finished with an error in {duration} (exit code {code}).',
+    timeout: '“{command}” was stopped: it ran for {limit} without finishing.',
+    cut: 'You stopped “{command}”.',
+    lost: '“{command}” was interrupted because the app closed.',
+    broken: "The copy of the repo for running “{command}” couldn't be prepared.",
+  },
 };

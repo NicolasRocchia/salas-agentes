@@ -2,7 +2,6 @@ import { randomUUID } from 'node:crypto';
 import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
-import { recordFormats } from '../shared/formats.ts';
 import { isUnambiguous } from '../shared/unambiguous.ts';
 import { MAX_COMMAND_CHARS, type Room, type Run, type RunState } from '../shared/types.ts';
 import { awakeTimer } from './awake-timer.ts';
@@ -10,6 +9,7 @@ import type { Changes, Entry } from './changes.ts';
 import { runCommand } from './command.ts';
 import { HUMAN_ID, SYSTEM_ID } from './db.ts';
 import { refusal } from './errors.ts';
+import { formats, record } from './recordText.ts';
 import { requireNotBlind, requireOpen, SELECT_RUN, type Rooms, type RepoAccess } from './rooms.ts';
 import { copyRepo } from './workspace.ts';
 
@@ -89,7 +89,7 @@ export class Runs {
       return {
         type: 'run_request',
         author: turn.agentId,
-        body: `${turn.agentName} pidió correr “${command}”: ${reason}`,
+        body: record().run.requested({ name: turn.agentName, command, reason }),
         details: { turnId: turn.id, command },
       };
     });
@@ -112,7 +112,7 @@ export class Runs {
     this.#rooms.change(roomId, (room) => {
       const { command } = this.#requirePending(room, runId);
       this.#db.prepare(`UPDATE repo_runs SET state = 'rejected' WHERE id = ?`).run(runId);
-      return { type: 'run_reject', author: HUMAN_ID, body: `Rechazaste correr “${command}”.` };
+      return { type: 'run_reject', author: HUMAN_ID, body: record().run.rejected({ command }) };
     });
   }
 
@@ -187,7 +187,7 @@ export class Runs {
     try {
       this.#rooms.change(room.id, () => {
         active.id = save();
-        return { type: 'run_start', author: HUMAN_ID, body: `Empezó a correr “${command}”.` };
+        return { type: 'run_start', author: HUMAN_ID, body: record().run.started({ command }) };
       });
     } catch (error) {
       this.#active = null;
@@ -247,13 +247,14 @@ export class Runs {
   }
 
   #describe(command: string, state: RunState, exitCode: number | null, seconds: number): string {
-    const duration = recordFormats.seconds(Math.max(1, seconds));
-    if (state === 'passed') return `“${command}” terminó sin error en ${duration} (código 0).`;
-    if (state === 'failed') return `“${command}” terminó con error en ${duration} (código ${exitCode}).`;
-    if (state === 'timeout') return `Corté “${command}”: pasó ${recordFormats.minutes(this.#timeoutMs / 60_000)} sin terminar.`;
-    if (state === 'cut') return `Cortaste “${command}”.`;
-    if (state === 'lost') return `“${command}” se interrumpió porque la app se cerró.`;
-    return `No se pudo preparar la copia del repo para correr “${command}”.`;
+    const told = record().run;
+    const duration = formats().seconds(Math.max(1, seconds));
+    if (state === 'passed') return told.passed({ command, duration });
+    if (state === 'failed') return told.failed({ command, duration, code: String(exitCode) });
+    if (state === 'timeout') return told.timeout({ command, limit: formats().minutes(this.#timeoutMs / 60_000) });
+    if (state === 'cut') return told.cut({ command });
+    if (state === 'lost') return told.lost({ command });
+    return told.broken({ command });
   }
 
   // Lo que no se pueda borrar ahora se borra al reabrir la app.

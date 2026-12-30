@@ -8,7 +8,7 @@ import { buildEnv, runCommand } from '../src/server/command.ts';
 import type { RequestError } from '../src/server/errors.ts';
 import { Runs } from '../src/server/runs.ts';
 import { startServer } from '../src/server/server.ts';
-import { texts } from '../src/shared/texts/index.ts';
+import { setLanguage, texts } from '../src/shared/texts/index.ts';
 import { onEnd, openRooms, tempDir, until } from './helpers.ts';
 import { setUp as setUpRoom, type FakeTurn, type Json } from './moderator-setup.ts';
 
@@ -728,4 +728,84 @@ test('actualizar retira los pedidos y no ofrece comandos aceptados quién sabe e
   onEnd(t, () => reopened.db.close());
   const { commands, run } = reopened.rooms.find(id);
   assert.deepEqual([commands, run!.state], [[], 'withdrawn']);
+});
+
+const FAILS = script('falla.cjs');
+
+// Lo que tarda una corrida depende del equipo: queda la unidad, que sale del idioma.
+async function notes(t: TestContext, duration: RegExp): Promise<string[]> {
+  const { db, rooms, changes, room, dir, root, write, inTurn, answer, start, finished, accepted, pids, token } = await setUp(t, {
+    'prueba.cjs': 'console.log("ok")',
+    'falla.cjs': 'process.exit(3)',
+    'node_modules/propio/a.js': 'a\n',
+  });
+  t.mock.method(console, 'error', () => {});
+  const elsewhere = () => new Runs({ db, rooms, changes, dir: join(realpathSync.native(dir), 'otras'), timeoutMs: 1_500 });
+  const state = () => rooms.find(room.id).run!.state;
+  await inTurn((turn) => ask(turn));
+  await answer('reject');
+  accepted(TEST, FAILS, SLOW);
+  await start();
+  await finished();
+  await start(FAILS);
+  await finished();
+  await start(SLOW);
+  await pids();
+  await answer('cut');
+  await finished();
+  elsewhere().startOwn(room.id, SLOW, token());
+  await pids();
+  await until(() => state() === 'timeout');
+  const closing = elsewhere();
+  closing.startOwn(room.id, SLOW, token());
+  await pids();
+  await closing.close();
+  write('.gitignore', '');
+  symlinkSync(tempDir(t), join(root, 'node_modules/externo'), 'junction');
+  await start();
+  await finished();
+  return rooms
+    .eventsSince(room.id, 0)
+    .filter(({ type }) => ['run_request', 'run_reject', 'run_start', 'run_end'].includes(type))
+    .map(({ body }) => body!.replace(duration, '…'));
+}
+
+test('cada paso de una corrida deja su aviso entero', async (t) => {
+  assert.deepEqual(await notes(t, /\d+ segundos?/), [
+    `Ana pidió correr “${TEST}”: ver si anda`,
+    `Rechazaste correr “${TEST}”.`,
+    `Empezó a correr “${TEST}”.`,
+    `“${TEST}” terminó sin error en … (código 0).`,
+    `Empezó a correr “${FAILS}”.`,
+    `“${FAILS}” terminó con error en … (código 3).`,
+    `Empezó a correr “${SLOW}”.`,
+    `Cortaste “${SLOW}”.`,
+    `Empezó a correr “${SLOW}”.`,
+    `Corté “${SLOW}”: pasó 0 minutos sin terminar.`,
+    `Empezó a correr “${SLOW}”.`,
+    `“${SLOW}” se interrumpió porque la app se cerró.`,
+    `Empezó a correr “${TEST}”.`,
+    `No se pudo preparar la copia del repo para correr “${TEST}”.`,
+  ]);
+});
+
+test('con la instalación en inglés, cada paso de una corrida queda escrito en inglés', async (t) => {
+  t.after(() => setLanguage('es'));
+  setLanguage('en');
+  assert.deepEqual(await notes(t, /\d+ seconds?/), [
+    `Ana asked to run “${TEST}”: ver si anda`,
+    `You rejected running “${TEST}”.`,
+    `“${TEST}” started running.`,
+    `“${TEST}” finished without an error in … (exit code 0).`,
+    `“${FAILS}” started running.`,
+    `“${FAILS}” finished with an error in … (exit code 3).`,
+    `“${SLOW}” started running.`,
+    `You stopped “${SLOW}”.`,
+    `“${SLOW}” started running.`,
+    `“${SLOW}” was stopped: it ran for 0 minutes without finishing.`,
+    `“${SLOW}” started running.`,
+    `“${SLOW}” was interrupted because the app closed.`,
+    `“${TEST}” started running.`,
+    `The copy of the repo for running “${TEST}” couldn't be prepared.`,
+  ]);
 });

@@ -11,7 +11,8 @@ const phrasesIn = (node: Message | Catalog, path = ''): string[] =>
   typeof node === 'string' || isForms(node) ? [path] : Object.entries(node).flatMap(([key, child]) => phrasesIn(child, path ? `${path}.${key}` : key));
 
 function written(language: InstallLanguage): Record<string, string | string[]> {
-  const { turn, commit } = textsOf(language).record;
+  const { turn, commit, run } = textsOf(language).record;
+  const command = 'npm test';
   return {
     'turn.muted': [turn.muted({ names: ['Ana'], count: 1 }), turn.muted({ names: ['Ana', 'Beto', 'Caro'], count: 3 })],
     'turn.passed': turn.passed({ name: 'Ana' }),
@@ -24,6 +25,15 @@ function written(language: InstallLanguage): Record<string, string | string[]> {
     'turn.kept': turn.kept,
     'turn.internal': turn.internal({ name: 'Ana' }),
     'commit.requested': commit.requested({ name: 'Ana', message: 'fix: un título\n\nY un cuerpo.' }),
+    'run.requested': run.requested({ name: 'Ana', command, reason: 'ver si anda' }),
+    'run.rejected': run.rejected({ command }),
+    'run.started': run.started({ command }),
+    'run.passed': run.passed({ command, duration: '12 s' }),
+    'run.failed': run.failed({ command, duration: '12 s', code: 3 }),
+    'run.timeout': run.timeout({ command, limit: '10 min' }),
+    'run.cut': run.cut({ command }),
+    'run.lost': run.lost({ command }),
+    'run.broken': run.broken({ command }),
   };
 }
 
@@ -41,6 +51,15 @@ test('cada frase del registro queda fija, entera, en español y en inglés', () 
     'turn.kept': 'Lo que ya había editado quedó guardado.',
     'turn.internal': 'No se pudo completar el turno de Ana por un error interno.',
     'commit.requested': 'Ana propuso commitear los cambios con este mensaje:\n\nfix: un título\n\nY un cuerpo.',
+    'run.requested': 'Ana pidió correr “npm test”: ver si anda',
+    'run.rejected': 'Rechazaste correr “npm test”.',
+    'run.started': 'Empezó a correr “npm test”.',
+    'run.passed': '“npm test” terminó sin error en 12 s (código 0).',
+    'run.failed': '“npm test” terminó con error en 12 s (código 3).',
+    'run.timeout': 'Corté “npm test”: pasó 10 min sin terminar.',
+    'run.cut': 'Cortaste “npm test”.',
+    'run.lost': '“npm test” se interrumpió porque la app se cerró.',
+    'run.broken': 'No se pudo preparar la copia del repo para correr “npm test”.',
   });
   assert.deepEqual(written('en'), {
     'turn.muted': ["Ana is muted: it won't answer.", "Ana, Beto, and Caro are muted: they won't answer."],
@@ -54,6 +73,15 @@ test('cada frase del registro queda fija, entera, en español y en inglés', () 
     'turn.kept': 'The edits already made in this turn were saved.',
     'turn.internal': "Ana's turn couldn't be completed because of an internal error.",
     'commit.requested': 'Ana proposed committing the changes with this message:\n\nfix: un título\n\nY un cuerpo.',
+    'run.requested': 'Ana asked to run “npm test”: ver si anda',
+    'run.rejected': 'You rejected running “npm test”.',
+    'run.started': '“npm test” started running.',
+    'run.passed': '“npm test” finished without an error in 12 s (exit code 0).',
+    'run.failed': '“npm test” finished with an error in 12 s (exit code 3).',
+    'run.timeout': '“npm test” was stopped: it ran for 10 min without finishing.',
+    'run.cut': 'You stopped “npm test”.',
+    'run.lost': '“npm test” was interrupted because the app closed.',
+    'run.broken': "The copy of the repo for running “npm test” couldn't be prepared.",
   });
 });
 
