@@ -2,6 +2,7 @@ import Fastify, { type FastifyInstance } from 'fastify';
 import { isRemoteToken, type Agents } from './agents.ts';
 import type { Changes } from './changes.ts';
 import type { Documents } from './documents.ts';
+import { refusal } from './errors.ts';
 import { Invitations } from './invitations.ts';
 import { createMcpEndpoint } from './mcp.ts';
 import { bearerToken, routeMcp } from './mcp-route.ts';
@@ -24,7 +25,6 @@ export interface RemoteOptions {
   bodyLimit?: number;
 }
 
-const BUSY = 'La entrada está recibiendo demasiados pedidos. Probá de nuevo en un rato.';
 // Cuánto puede tardar en llegar un pedido entero: quien lo manda de a gotas no se queda con un lugar.
 const REQUEST_TIMEOUT_MS = 30_000;
 
@@ -41,9 +41,7 @@ export function createRemoteApp(options: RemoteOptions): FastifyInstance {
   app.addHook('onRequest', async (request, reply) => {
     const { host, origin } = request.headers;
     // Los agentes no mandan Origin: si viene, el pedido sale de una página web.
-    if (!host || !hosts.has(host) || origin !== undefined) {
-      return reply.code(403).send({ message: 'Origen no permitido.' });
-    }
+    if (!host || !hosts.has(host) || origin !== undefined) return reply.code(403).send(refusal(403, 'origin_not_allowed').problem);
   });
 
   const repos = new Repos(rooms, changes);
@@ -64,10 +62,10 @@ export function createRemoteApp(options: RemoteOptions): FastifyInstance {
     let recent: number[] = [];
     let open = 0;
     app.addHook('preParsing', async (request, reply) => {
-      if (!request.caller) return reply.code(404).send({ message: 'No existe.' });
+      if (!request.caller) return reply.code(404).send(refusal(404, 'entrance_not_found').problem);
       const now = Date.now();
       recent = recent.filter((at) => now - at < 60_000);
-      if (recent.length >= limits.perMinute || open >= limits.atOnce) return reply.code(429).header('Retry-After', '10').send({ message: BUSY });
+      if (recent.length >= limits.perMinute || open >= limits.atOnce) return reply.code(429).header('Retry-After', '10').send(refusal(429, 'entrance_busy').problem);
       recent.push(now);
       open++;
       reply.raw.once('close', () => open--);

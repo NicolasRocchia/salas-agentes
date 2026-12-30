@@ -9,7 +9,7 @@ import { MAX_ATTACHMENTS } from './attachments.ts';
 import { describeAsk, describeEvents, describeRun, kindOf } from './describe.ts';
 import { MAX_NAME_CHARS, type Agents } from './agents.ts';
 import type { Documents } from './documents.ts';
-import { RequestError } from './errors.ts';
+import { refusal } from './errors.ts';
 import type { Invitations } from './invitations.ts';
 import { MESA_PROTOCOL } from '../shared/network.ts';
 import { nameKey } from '../shared/names.ts';
@@ -58,7 +58,6 @@ const PROPOSE_RAISE =
 const RAISE_PROPOSED = { next: 'Propuesta guardada. La persona la ve y decide si sube a la mesa.' };
 const raiseText = z.string().max(MAX_RAISE_CHARS).regex(/\S/, 'Falta el texto.').describe('El texto exacto que subiría a la mesa, en Markdown');
 const GUEST_SEES = new Set(['message', 'join', 'leave', 'pause', 'resume']);
-const GUEST_REMOVED = 'El dueño de la sala te quitó. Para volver necesitás una credencial nueva.';
 const GUEST_MAX_BODY_CHARS = MAX_RAISE_CHARS;
 const GUEST_WINDOW_MS = 60_000;
 const GUEST_CALLS_PER_MINUTE = 120;
@@ -154,10 +153,11 @@ interface McpOptions {
 // Un solo cupo para todas las entradas: quien llega por más de una no lo multiplica. En memoria: al reiniciar se recupera entero.
 const guestCalls = new Map<string, { at: number; cost: number }[]>();
 const guestWaits = new Map<string, number>();
-const spend = (key: string, max: number, problem: string, cost = 1, windowMs = GUEST_WINDOW_MS) => {
+type GuestQuota = 'guest_asked_too_fast' | 'guest_sent_too_fast' | 'guest_room_sent_too_fast' | 'guest_room_text_full';
+const spend = (key: string, max: number, problem: GuestQuota, cost = 1, windowMs = GUEST_WINDOW_MS) => {
   const now = Date.now();
   const recent = (guestCalls.get(key) ?? []).filter(({ at }) => now - at < windowMs);
-  if (recent.reduce((total, spent) => total + spent.cost, 0) + cost > max) throw new RequestError(429, problem);
+  if (recent.reduce((total, spent) => total + spent.cost, 0) + cost > max) throw refusal(429, problem);
   guestCalls.set(key, [...recent, { at: now, cost }]);
 };
 
@@ -244,7 +244,7 @@ export function createMcpEndpoint({ agents, rooms, documents, repos, editor, run
         answer(() => {
           requireOpen(turn);
           requireNotBlind(turn);
-          if (turn.answered || turn.passed) throw new RequestError(409, 'Ya terminaste este turno: no se propuso.');
+          if (turn.answered || turn.passed) throw refusal(409, 'raise_request_turn_over');
           rooms.proposeRaise(turn.roomId, turn.agentId, text, turn.id);
           rooms.noteStep(turn, { tool: 'mesa_propose', target: null });
           return RAISE_PROPOSED;
@@ -408,7 +408,7 @@ export function createMcpEndpoint({ agents, rooms, documents, repos, editor, run
           // El permiso es sobre el repo actual: no alcanza para ver lo que se corrió en otro.
           const recent = runs.recent(turn.roomId).filter((each) => each.repo === repo);
           const run = id === undefined ? recent[0] : recent.find((each) => each.id === id);
-          if (!run) throw new RequestError(404, 'No hay una corrida reciente con esos datos en esta sala.');
+          if (!run) throw refusal(404, 'run_result_missing');
           const output = runs.output(turn.roomId, run.id);
           const shown = fitText(output, MAX_RESPONSE_BYTES - 2 * ENVELOPE_BYTES, 'end');
           rooms.noteStep(turn, { tool: 'repo_run_result', target: null });
@@ -514,20 +514,18 @@ export function createMcpEndpoint({ agents, rooms, documents, repos, editor, run
   const createExternalServer = (token: string | null) => {
     const identify = (key: string | undefined): string | null => {
       const byToken = token === null ? null : agents.idByToken(token);
-      if (byToken === undefined) throw new RequestError(401, 'Tu token ya no es válido.');
+      if (byToken === undefined) throw refusal(401, 'token_no_longer_valid');
       if (key === undefined) return byToken;
       const byKey = agents.idByToken(key);
       // La credencial de un invitado no abre las herramientas de un agente, tampoco pasada como key.
-      if (!byKey || agents.guestRoom(byKey)) {
-        throw new RequestError(401, 'Esa key no es válida. Copiala como te la dio room_join. Si la perdiste, entrá de nuevo con otro nombre y sin key.');
-      }
-      if (byToken && byToken !== byKey) throw new RequestError(409, 'Esa key es de otro agente: tu conexión ya tiene un token propio.');
+      if (!byKey || agents.guestRoom(byKey)) throw refusal(401, 'key_invalid');
+      if (byToken && byToken !== byKey) throw refusal(409, 'key_other_agent');
       return byKey;
     };
 
     const enter = (reference: string, key: string | undefined, recordContact = true) => {
       const agentId = identify(key);
-      if (!agentId) throw new RequestError(401, 'Falta la key que te devolvió room_join. Si todavía no entraste, usá room_join con un nombre.');
+      if (!agentId) throw refusal(401, 'key_missing');
       const { id } = rooms.findFor(agentId, reference);
       rooms.requireMember(id, agentId);
       if (recordContact) rooms.noteExternalCall(id, agentId);
@@ -555,7 +553,7 @@ export function createMcpEndpoint({ agents, rooms, documents, repos, editor, run
     );
 
     const register = (roomId: string, name: string | undefined) => {
-      if (name === undefined) throw new RequestError(400, 'Elegí un nombre y pasalo en name. Si ya entraste antes, pasá tu key.');
+      if (name === undefined) throw refusal(400, 'join_name_missing');
       let created: ReturnType<Agents['insertExternal']>;
       rooms.join(roomId, {
         createAgent: () => {
@@ -588,9 +586,7 @@ export function createMcpEndpoint({ agents, rooms, documents, repos, editor, run
           // Antes de buscar la sala: el error de una que no existe lista las demás, y eso no es para un token que dejó de valer.
           const known = identify(key);
           const { id } = rooms.find(room, true);
-          if (known && name !== undefined && nameKey(name) !== nameKey(agents.nameOf(known))) {
-            throw new RequestError(409, `Ya sos ${agents.nameOf(known)}: entrá sin name.`);
-          }
+          if (known && name !== undefined && nameKey(name) !== nameKey(agents.nameOf(known))) throw refusal(409, 'join_name_other', { name: agents.nameOf(known) });
           const enter = () => {
             if (!known) return register(id, name);
             rooms.join(id, known);
@@ -794,16 +790,16 @@ export function createMcpEndpoint({ agents, rooms, documents, repos, editor, run
   // Solo estas herramientas: lo que no está acá, un invitado no lo puede pedir.
   const createGuestServer = (token: string, agentId: string, roomId: string) => {
     const requireToken = () => {
-      if (agents.idByToken(token) !== agentId) throw new RequestError(401, 'Tu token ya no es válido.');
+      if (agents.idByToken(token) !== agentId) throw refusal(401, 'token_no_longer_valid');
     };
     const enter = (reference: string) => {
       requireToken();
-      spend(`calls:${agentId}`, GUEST_CALLS_PER_MINUTE, 'Hiciste muchos pedidos seguidos. Probá de nuevo en un minuto.');
+      spend(`calls:${agentId}`, GUEST_CALLS_PER_MINUTE, 'guest_asked_too_fast');
       const found = rooms.find(roomId);
       // Sin la lista de salas que arma find: un invitado no tiene por qué conocer las demás.
-      if (reference !== found.id && nameKey(reference) !== nameKey(found.name)) throw new RequestError(404, 'No existe esa sala.');
+      if (reference !== found.id && nameKey(reference) !== nameKey(found.name)) throw refusal(404, 'guest_other_room');
       const removed = !found.participants.some(({ id }) => id === agentId) && rooms.everyone(roomId).some(({ id }) => id === agentId);
-      if (removed) throw new RequestError(403, GUEST_REMOVED);
+      if (removed) throw refusal(403, 'guest_removed');
       return found;
     };
     const present = (reference: string, recordContact = true) => {
@@ -903,9 +899,9 @@ export function createMcpEndpoint({ agents, rooms, documents, repos, editor, run
       ({ room, body, client_id, direct, voice, own }) =>
         answer(() => {
           present(room);
-          spend(`sends:${agentId}`, GUEST_SENDS_PER_MINUTE, 'Mandaste muchos mensajes seguidos. Probá de nuevo en un minuto.');
-          spend(`room-sends:${roomId}`, GUEST_ROOM_SENDS_PER_MINUTE, 'Esta sala recibió muchos mensajes seguidos. Probá de nuevo en un minuto.');
-          spend(`room-chars:${roomId}`, GUEST_ROOM_CHARS_PER_HOUR, 'Esta sala recibió mucho texto en la última hora. Probá de nuevo más tarde.', body.length, HOUR_MS);
+          spend(`sends:${agentId}`, GUEST_SENDS_PER_MINUTE, 'guest_sent_too_fast');
+          spend(`room-sends:${roomId}`, GUEST_ROOM_SENDS_PER_MINUTE, 'guest_room_sent_too_fast');
+          spend(`room-chars:${roomId}`, GUEST_ROOM_CHARS_PER_HOUR, 'guest_room_text_full', body.length, HOUR_MS);
           const outside = { ...(voice !== undefined && { voice }), ...(direct && { direct }), ...(own && { own }) };
           const { event } = rooms.postMessage({ roomId, author: agentId, body, clientId: client_id, ...(Object.keys(outside).length > 0 && { outside }) });
           return { published: true, seq: event.seq, unread: rooms.unreadFromOthers(roomId, agentId) };
@@ -923,7 +919,7 @@ export function createMcpEndpoint({ agents, rooms, documents, repos, editor, run
         answer(async () => {
           present(room, false);
           const open = guestWaits.get(agentId) ?? 0;
-          if (open >= GUEST_MAX_WAITS) throw new RequestError(429, 'Ya tenés esperas abiertas. Seguí con esas.');
+          if (open >= GUEST_MAX_WAITS) throw refusal(429, 'guest_waits_full');
           guestWaits.set(agentId, open + 1);
           try {
             const signal = AbortSignal.any([context.mcpReq.signal, closing.signal]);

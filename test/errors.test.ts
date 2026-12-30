@@ -1067,6 +1067,63 @@ test('cada error de Salas se escribe en el idioma de la pantalla, también en el
     "A guest from another room can't access the repo.",
     "You aren't allowed to read the repo. Ask the person for permission with send.",
   ]);
+  const tools = [
+    refusal(401, 'token_invalid'),
+    refusal(404, 'entrance_not_found'),
+    refusal(429, 'entrance_busy'),
+    refusal(401, 'token_no_longer_valid'),
+    refusal(401, 'key_missing'),
+    refusal(401, 'key_invalid'),
+    refusal(409, 'key_other_agent'),
+    refusal(400, 'join_name_missing'),
+    refusal(409, 'join_name_other', { name: 'Ana' }),
+    refusal(409, 'raise_request_turn_over'),
+    refusal(404, 'run_result_missing'),
+    refusal(403, 'guest_removed'),
+    refusal(429, 'guest_asked_too_fast'),
+    refusal(429, 'guest_sent_too_fast'),
+    refusal(429, 'guest_room_sent_too_fast'),
+    refusal(429, 'guest_room_text_full'),
+    refusal(429, 'guest_waits_full'),
+  ];
+  assert.deepEqual(tools.map(({ message }) => message), [
+    'Token no válido.',
+    'No existe.',
+    'La entrada está recibiendo demasiados pedidos. Probá de nuevo en un rato.',
+    'Tu token ya no es válido.',
+    'Falta la key que te devolvió room_join. Si todavía no entraste, usá room_join con un nombre.',
+    'Esa key no es válida. Copiala como te la dio room_join. Si la perdiste, entrá de nuevo con otro nombre y sin key.',
+    'Esa key es de otro agente: tu conexión ya tiene un token propio.',
+    'Elegí un nombre y pasalo en name. Si ya entraste antes, pasá tu key.',
+    'Ya sos Ana: entrá sin name.',
+    'Ya terminaste este turno: no se propuso.',
+    'No hay una corrida reciente con esos datos en esta sala.',
+    'El dueño de la sala te quitó. Para volver necesitás una credencial nueva.',
+    'Hiciste muchos pedidos seguidos. Probá de nuevo en un minuto.',
+    'Mandaste muchos mensajes seguidos. Probá de nuevo en un minuto.',
+    'Esta sala recibió muchos mensajes seguidos. Probá de nuevo en un minuto.',
+    'Esta sala recibió mucho texto en la última hora. Probá de nuevo más tarde.',
+    'Ya tenés esperas abiertas. Seguí con esas.',
+  ]);
+  assert.deepEqual(tools.map(({ problem }) => onScreen(problem)), [
+    'Invalid token.',
+    'Not found.',
+    'The entrance is getting too many requests. Try again in a while.',
+    'Your token is no longer valid.',
+    "The key that room_join gave you is missing. If you haven't joined yet, use room_join with a name.",
+    "That key isn't valid. Copy it exactly as room_join gave it to you. If you lost it, join again with another name and without a key.",
+    'That key belongs to another agent: your connection already has its own token.',
+    'Choose a name and pass it in name. If you joined before, pass your key.',
+    "You're already Ana: join without name.",
+    'You already finished this turn: nothing was proposed.',
+    "There's no recent run with those details in this room.",
+    "The room's owner removed you. To come back you need a new credential.",
+    'You made too many requests in a row. Try again in a minute.',
+    'You sent too many messages in a row. Try again in a minute.',
+    'This room received too many messages in a row. Try again in a minute.',
+    'This room received too much text in the last hour. Try again later.',
+    'You already have open waits. Keep waiting on those.',
+  ]);
   screen = textsOf('prueba').errors;
   assert.match(describeProblem(screen, internal), /^⟦E.*⟧$/);
   assert.match(describeProblem(screen, missing), /^⟦N[^]*\n- Plan \(un-id\)·*⟧$/);
@@ -1088,10 +1145,7 @@ test('un nombre de modelo lleva solo lo que dice su explicación, y hasta el lar
 const BY_HAND = [
   'src/server/bridge.ts',
   'src/server/external-quotas.ts',
-  'src/server/mcp-route.ts',
-  'src/server/mcp.ts',
   'src/server/metasalas.ts',
-  'src/server/remote.ts',
 ];
 const HAND_MADE = /new\s+RequestError\s*\(|extends\s+RequestError\b|\.send\(\s*\{\s*message\b/;
 // Con otro nombre, la búsqueda de arriba no lo encontraría.

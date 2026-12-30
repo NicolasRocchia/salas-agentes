@@ -1,4 +1,5 @@
 import type { FastifyInstance } from 'fastify';
+import { refusal } from './errors.ts';
 import type { Caller, createMcpEndpoint } from './mcp.ts';
 
 declare module 'fastify' {
@@ -24,7 +25,7 @@ export function routeMcp(
     url: MCP_PATH,
     onRequest: async (request, reply) => {
       request.caller = identify(request.headers.authorization);
-      if (!request.caller) return reply.code(401).send({ message: 'Token no válido.' });
+      if (!request.caller) return reply.code(401).send(refusal(401, 'token_invalid').problem);
     },
     handler: async (request, reply) => {
       reply.hijack();

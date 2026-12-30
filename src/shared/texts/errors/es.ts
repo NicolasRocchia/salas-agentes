@@ -3,6 +3,11 @@ import type { HoleKinds } from './kinds.ts';
 export const errors = {
   internal: 'Error interno del servidor.',
   origin_not_allowed: 'Origen no permitido.',
+  // Lo que responde la entrada de los agentes a quien llega sin un token que valga.
+  token_invalid: 'Token no válido.',
+  // Lo que responde la entrada para otras salas, la que una mesa publica en internet, a lo que no atiende o cuando recibe demasiado.
+  entrance_not_found: 'No existe.',
+  entrance_busy: 'La entrada está recibiendo demasiados pedidos. Probá de nuevo en un rato.',
   client_id_reused: 'Ese client_id ya se usó con otro mensaje.',
   not_own: 'Eso no es algo que esta sala haya mandado a la mesa y esté esperando volver.',
   // Lo recibe un invitado de otra sala que dice de qué sala viene su mensaje sin ser quien representa a la mesa.
@@ -15,6 +20,14 @@ export const errors = {
   room_name_was_shared: 'Ese nombre es o fue de varias salas en las que entraste: usá el id.{rooms}',
   room_left: 'Ya no estás en esa sala. Dejá de escuchar y avisale a la persona. Volvé a entrar solo si te lo pide.',
   room_not_joined: 'Todavía no entraste a esa sala. Usá room_join primero.',
+  // La credencial de un agente conectado por su cuenta: el token de su conexión, o la key que le devuelve room_join y pasa en cada llamada. room_join es una herramienta y name, su parámetro para el nombre. La primera también la lee un invitado de otra sala.
+  token_no_longer_valid: 'Tu token ya no es válido.',
+  key_missing: 'Falta la key que te devolvió room_join. Si todavía no entraste, usá room_join con un nombre.',
+  key_invalid: 'Esa key no es válida. Copiala como te la dio room_join. Si la perdiste, entrá de nuevo con otro nombre y sin key.',
+  key_other_agent: 'Esa key es de otro agente: tu conexión ya tiene un token propio.',
+  join_name_missing: 'Elegí un nombre y pasalo en name. Si ya entraste antes, pasá tu key.',
+  // {name} es el nombre con el que ese agente ya entró.
+  join_name_other: 'Ya sos {name}: entrá sin name.',
   // Al quitar de la sala a un participante, cuando es la propia persona.
   person_cannot_leave: 'No podés quitarte de la sala.',
   agent_not_in_room: 'Ese agente no está en la sala.',
@@ -167,6 +180,7 @@ export const errors = {
   raise_request_invalid: 'Una propuesta lleva texto, de hasta {max} caracteres.',
   raise_request_not_spokesperson: 'No sos el vocero de esta sala: la persona no te eligió para proponer textos para la mesa. No se propuso.',
   raise_requests_full: { other: 'Ya propusiste {count} textos para la mesa desde el último mensaje de la persona: no se propuso.' },
+  raise_request_turn_over: 'Ya terminaste este turno: no se propuso.',
   // Después de los dos puntos va lo de login de ese programa, de agentSetup.programs.
   claude_code_logged_out: 'Falta iniciar sesión en Claude Code: abrí una terminal, corré "claude" y usá /login.',
   codex_logged_out: 'Falta iniciar sesión en Codex: abrí una terminal y corré "codex login".',
@@ -193,9 +207,16 @@ export const errors = {
   guest_token_needs_remote: '"{name}" es un invitado: su token se renueva con --remoto.',
   // Al volver a invitar a una mesa a una sala que ya tenía credencial. No debería verse: la pantalla elige entre los invitados que hay.
   guest_missing: 'Ese invitado no existe.',
-  // Lo que lee un invitado, cuya credencial vale para una sola sala. Cuando nombra otra, no se le dice cuáles hay.
+  // Lo que lee un invitado, cuya credencial vale para una sola sala. Cuando nombra otra, no se le dice cuáles hay. Estas y las de sus cupos también pueden llegar a una persona: cuando el invitado es la Salas de otra PC, que entra por una mesa, esa PC le muestra el rechazo como llegó.
   guest_other_room: 'No existe esa sala.',
   guest_cannot_return: 'Un invitado que salió de la sala no vuelve con la misma credencial.',
+  guest_removed: 'El dueño de la sala te quitó. Para volver necesitás una credencial nueva.',
+  // Los cupos de un invitado: lo que pide, lo que publica y las esperas que deja abiertas. Las dos que empiezan con «Esta sala» cuentan lo de todos los invitados de la sala.
+  guest_asked_too_fast: 'Hiciste muchos pedidos seguidos. Probá de nuevo en un minuto.',
+  guest_sent_too_fast: 'Mandaste muchos mensajes seguidos. Probá de nuevo en un minuto.',
+  guest_room_sent_too_fast: 'Esta sala recibió muchos mensajes seguidos. Probá de nuevo en un minuto.',
+  guest_room_text_full: 'Esta sala recibió mucho texto en la última hora. Probá de nuevo más tarde.',
+  guest_waits_full: 'Ya tenés esperas abiertas. Seguí con esas.',
   model_invalid: { other: 'Ese nombre de modelo no vale: lleva hasta {count} letras de la a a la z, números o los signos . _ : / [ ] -, y empieza con una letra o un número.' },
   // Al abrir un chat nuevo en otra ventana. Un intento es cada vez que la persona lo pide.
   chat_id_invalid: 'Identificador inválido.',
@@ -309,6 +330,8 @@ export const errors = {
   run_request_not_editor: 'Solo quien edita el repo puede pedir una corrida.',
   run_command_invalid: 'El comando tiene que ir en una sola línea, sin caracteres invisibles ni espacios especiales, y con hasta {max} caracteres.',
   run_request_running: 'Ya hay una corrida en curso. Esperá su resultado.',
+  // Al pedir con repo_run_result, una herramienta, cómo terminó una corrida: no hay ninguna reciente, o ninguna con ese id.
+  run_result_missing: 'No hay una corrida reciente con esos datos en esta sala.',
   // Al armar la copia del repo donde corre el comando. {from} y {target} son rutas de esta PC.
   run_link_outside: '{from} es un enlace a {target}, fuera del repo. Instalá esa dependencia sin enlazarla.',
   app_closing: 'La app se está cerrando.',
