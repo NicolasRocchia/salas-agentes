@@ -192,28 +192,31 @@ test('un externo se frena en pausa, en silencio y en el tope, y puede seguir ley
   post('cuarto');
 });
 
-test('cada motivo que frena a un externo llega con su código y con el texto de ese motivo', async (t) => {
-  const { rooms, room, external, post, say, act, setRule } = await setUp(t);
-  const refused = (code: string) => {
-    const reason = rooms.blockedReason(rooms.find(room.id), external);
-    assert.throws(() => post('no sale'), { statusCode: 409, code, message: `${reason}: no se publicó. Podés seguir leyendo.` });
-    return reason;
+test('cada motivo que frena a un externo llega con su código al publicar, al guardar en el documento y al proponer para la mesa', async (t) => {
+  const { rooms, documents, room, external, post, say, act, setRule } = await setUp(t);
+  const patch = { roomId: room.id, section: 'Idea', content: 'x', reason: 'prueba' };
+  const refused = (motive: string) => {
+    assert.throws(() => post('no sale'), { statusCode: 409, code: `post_${motive}` });
+    assert.throws(() => documents.patchAsExternal(external, patch), { statusCode: 409, code: `save_${motive}` });
+    const proposal = rooms.raiseRequestRefused(rooms.find(room.id), external);
+    assert.deepEqual([proposal?.statusCode, proposal?.code], [409, `raise_request_${motive}`]);
   };
 
-  assert.equal(refused('post_not_called'), 'Nadie te convocó desde el último mensaje de la persona. Esperá a que te mencionen');
+  refused('not_called');
   say('@Externo hola');
+  assert.equal(rooms.raiseRequestRefused(rooms.find(room.id), external), null);
   await act('POST', 'pause');
-  assert.equal(refused('post_paused'), 'La sala está en pausa');
+  refused('paused');
   await act('POST', 'resume');
   await act('PATCH', `agents/${external}`, { muted: true });
-  assert.equal(refused('post_muted'), 'Estás en silencio en esta sala');
+  refused('muted');
   await act('PATCH', `agents/${external}`, { muted: false });
   await act('POST', 'stop');
-  assert.equal(refused('post_stopped'), 'La sala está detenida hasta que escriba la persona');
+  refused('stopped');
   say('@Externo seguí');
   setRule('maxAgentMessagesPerRound', 1);
   post('entra');
-  assert.equal(refused('post_limit'), 'Los agentes llegaron al tope de la ronda y la sala espera a la persona');
+  refused('limit');
 });
 
 test('el agente que está pensando tiene reservado el último lugar de la ronda', async (t) => {

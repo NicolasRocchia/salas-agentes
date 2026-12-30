@@ -144,7 +144,6 @@ test('durante la ronda nadie edita ni pide corridas, y no se cambia el repo', as
   const results: Json[] = [];
   let repoStatus = 0;
   let outside: unknown[] = [];
-  let refused: RequestError | undefined;
   adapter.scripts.push(async (turn: FakeTurn) => {
     const reason = 'prueba';
     const { revision } = await turn.call('repo_read', { path: 'a.txt' });
@@ -160,14 +159,18 @@ test('durante la ronda nadie edita ni pide corridas, y no se cambia el repo', as
     const attempts = [
       () => rooms.postMessage({ roomId: room.id, author: external, body: 'Ana dijo tal cosa' }),
       () => documents.patchAsExternal(external, { roomId: room.id, section: 'Idea', content: 'x', reason }),
+      () => {
+        const refused = rooms.raiseRequestRefused(rooms.find(room.id), external);
+        if (refused) throw refused;
+      },
     ];
     outside = attempts.map((attempt) => {
       try {
         attempt();
         return 'permitido';
       } catch (error) {
-        refused ??= error as RequestError;
-        return (error as Error).message;
+        const { statusCode, code } = error as RequestError;
+        return [statusCode, code];
       }
     });
     await turn.say('listo');
@@ -177,11 +180,7 @@ test('durante la ronda nadie edita ni pide corridas, y no se cambia el repo', as
   assert.equal(results.length, 5);
   for (const { error } of results) assert.match(error, /En una ronda a ciegas no se edita/);
   assert.equal(repoStatus, 409);
-  assert.deepEqual(outside, [
-    'Hay una ronda a ciegas en curso: no se publicó. Podés seguir leyendo.',
-    'Hay una ronda a ciegas en curso: no se guardó. Podés seguir leyendo.',
-  ]);
-  assert.deepEqual([refused?.statusCode, refused?.code], [409, 'post_blind']);
+  assert.deepEqual(outside, [[409, 'post_blind'], [409, 'save_blind'], [409, 'raise_request_blind']]);
   rooms.postMessage({ roomId: room.id, author: 'human', body: '@Externo ¿y vos?' });
   rooms.postMessage({ roomId: room.id, author: external, body: 'ahora sí' });
 });

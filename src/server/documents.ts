@@ -283,8 +283,7 @@ export class Documents {
     const authorize = () => {
       requireOpen(turn);
       requireNotBlind(turn);
-      const outside = this.#rooms.outsideTextReason(turn.roomId);
-      if (outside) throw new RequestError(409, `${outside}: no se guardó.`);
+      if (this.#rooms.hasOutsideText(turn.roomId)) throw refusal(409, 'turn_save_outside');
       if (turn.answered) throw new RequestError(409, 'Ya respondiste en este turno: no se guardó. Terminá sin agregar nada.');
       if (turn.passed) throw new RequestError(409, 'Ya pasaste en este turno: no se guardó. Terminá sin agregar nada.');
       if (turn.edits >= MAX_EDITS) {
@@ -299,8 +298,8 @@ export class Documents {
   patchAsExternal(agentId: string, patch: Patch) {
     this.#rooms.noteLimit(patch.roomId, agentId);
     return this.#patch(patch, agentId, () => {
-      const blocked = this.#rooms.blockedReason(this.#rooms.find(patch.roomId), agentId) ?? this.#rooms.outsideTextReason(patch.roomId);
-      if (blocked) throw new RequestError(409, `${blocked}: no se guardó. Podés seguir leyendo.`);
+      const refused = this.#rooms.saveRefused(this.#rooms.find(patch.roomId), agentId);
+      if (refused) throw refused;
     }, undefined, () => this.#rooms.prepareExternalCharge(patch.roomId, agentId, 'doc_edit', 1));
   }
 

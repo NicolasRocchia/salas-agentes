@@ -4,6 +4,7 @@ import { mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { requireOpen } from '../src/server/rooms.ts';
+import { texts } from '../src/shared/texts/index.ts';
 import { tempDir, until } from './helpers.ts';
 import { setUp as setUpRoom, type Json } from './moderator-setup.ts';
 
@@ -163,13 +164,15 @@ test('un externo edita la copia, con los mismos frenos que al escribir', async (
   await request('PUT', 'repo/editor', { agentId: ana.id });
   const { revision } = await ana.call('repo_read', { path: 'a.txt' });
   const edit = { path: 'a.txt', revision, old_text: 'hola', new_text: 'chau', reason };
-  assert.match((await ana.call('repo_edit', edit)).error, /Nadie te convocó/);
+  assert.equal((await ana.call('repo_edit', edit)).error, texts().errors.save_not_called);
   say('@Ana editá');
   rooms.setPaused(room.id, true);
-  assert.match((await ana.call('repo_edit', edit)).error, /en pausa/);
+  for (const [tool, args] of [['repo_edit', edit], ['repo_commit', { message: 'cambios' }], ['repo_run', { command: 'npm test', reason }]] as const) {
+    assert.equal((await ana.call(tool, args)).error, texts().errors.save_paused, tool);
+  }
   rooms.setPaused(room.id, false);
   rooms.setMuted(room.id, ana.id, true);
-  assert.match((await ana.call('repo_create', { path: 'b.txt', content: 'b', reason })).error, /en silencio/);
+  assert.equal((await ana.call('repo_create', { path: 'b.txt', content: 'b', reason })).error, texts().errors.save_muted);
   rooms.setMuted(room.id, ana.id, false);
   say('@Ana y @Beto, sigan');
   const edited = await ana.call('repo_edit', edit);
@@ -374,7 +377,7 @@ test('el tope que llega mientras se prepara una edición también queda registra
   const before = rooms.repoAccess(room.id, ana.id, 'edit');
   rooms.setRules(room.id, { maxAgentMessagesPerRound: 1 });
   assert.equal(rooms.find(room.id).status, 'idle');
-  assert.throws(() => changes.record(before, newFile(root)), /tope/);
+  assert.throws(() => changes.record(before, newFile(root)), { statusCode: 409, code: 'save_limit' });
   assert.equal(rooms.find(room.id).status, 'limit');
 });
 

@@ -15,6 +15,7 @@ import { Changes } from '../src/server/changes.ts';
 import type { Connections } from '../src/server/connections.ts';
 import { openDatabase } from '../src/server/db.ts';
 import { Documents } from '../src/server/documents.ts';
+import { RequestError } from '../src/server/errors.ts';
 import { Moderator } from '../src/server/moderator.ts';
 import { Rooms } from '../src/server/rooms.ts';
 import { Runs } from '../src/server/runs.ts';
@@ -47,6 +48,15 @@ export function onEnd(t: TestContext, cleanup: () => unknown): void {
 
 export function plain<T>(value: T): T {
   return JSON.parse(JSON.stringify(value));
+}
+
+export function refusalOf(act: () => unknown): unknown {
+  try {
+    act();
+  } catch (error) {
+    return error instanceof RequestError ? [error.statusCode, error.code] : error;
+  }
+  return null;
 }
 
 export function tempDir(t: TestContext): string {

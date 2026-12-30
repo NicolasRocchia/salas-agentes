@@ -356,7 +356,7 @@ test('cada error de Salas se escribe en el idioma de la pantalla, también en el
   assert.equal(onScreen(refusal(409, 'post_blind').problem), "A blind round is in progress: the message wasn't posted. You can keep reading.");
   assert.equal(
     onScreen(refusal(409, 'post_not_called').problem),
-    "No one has given you the floor since the person last wrote. Wait until you're mentioned: the message wasn't posted. You can keep reading.",
+    "The message wasn't posted: no one has given you the floor since the person last wrote. Wait until you're mentioned. You can keep reading.",
   );
   assert.equal(
     onScreen(refusal(409, 'post_limit').problem),
@@ -764,6 +764,46 @@ test('cada error de Salas se escribe en el idioma de la pantalla, también en el
     "Nothing was saved: Git doesn't accept that path.",
     'Nothing was saved: the file changed since you read it. Read it again with repo_read.',
     "Nothing was saved: it's a symbolic link.",
+  ]);
+  const held = [
+    'save_paused', 'save_muted', 'save_stopped', 'save_blind', 'save_not_called', 'save_limit', 'save_outside', 'turn_save_outside', 'commit_request_outside', 'run_request_outside',
+    'raise_request_paused', 'raise_request_muted', 'raise_request_stopped', 'raise_request_blind', 'raise_request_not_called', 'raise_request_limit',
+  ] as const;
+  assert.deepEqual(held.map((code) => refusal(409, code).problem.message), [
+    'La sala está en pausa: no se guardó. Podés seguir leyendo.',
+    'Estás en silencio en esta sala: no se guardó. Podés seguir leyendo.',
+    'La sala está detenida hasta que escriba la persona: no se guardó. Podés seguir leyendo.',
+    'Hay una ronda a ciegas en curso: no se guardó. Podés seguir leyendo.',
+    'Nadie te convocó desde el último mensaje de la persona. Esperá a que te mencionen: no se guardó. Podés seguir leyendo.',
+    'Los agentes llegaron al tope de la ronda y la sala espera a la persona: no se guardó. Podés seguir leyendo.',
+    'Llegó un mensaje de otra sala después del último de la persona. Podés opinar; para modificar algo, esperá a que ella escriba: no se guardó. Podés seguir leyendo.',
+    'Llegó un mensaje de otra sala después del último de la persona. Podés opinar; para modificar algo, esperá a que ella escriba: no se guardó.',
+    'Llegó un mensaje de otra sala después del último de la persona. Podés opinar; para modificar algo, esperá a que ella escriba: no se propuso.',
+    'Llegó un mensaje de otra sala después del último de la persona. Podés opinar; para modificar algo, esperá a que ella escriba: no se pidió.',
+    'La sala está en pausa: no se propuso.',
+    'Estás en silencio en esta sala: no se propuso.',
+    'La sala está detenida hasta que escriba la persona: no se propuso.',
+    'Hay una ronda a ciegas en curso: no se propuso.',
+    'Nadie te convocó desde el último mensaje de la persona. Esperá a que te mencionen: no se propuso.',
+    'Los agentes llegaron al tope de la ronda y la sala espera a la persona: no se propuso.',
+  ]);
+  assert.deepEqual(held.map((code) => onScreen(refusal(409, code).problem)), [
+    'The room is paused: nothing was saved. You can keep reading.',
+    "You're muted in this room: nothing was saved. You can keep reading.",
+    'The room is stopped until the person writes: nothing was saved. You can keep reading.',
+    'A blind round is in progress: nothing was saved. You can keep reading.',
+    "Nothing was saved: no one has given you the floor since the person last wrote. Wait until you're mentioned. You can keep reading.",
+    "The agents reached the round's cap and the room is waiting for the person: nothing was saved. You can keep reading.",
+    "Nothing was saved: a message from another room arrived after the person's last one. You can give your opinion; to change anything, wait until the person writes. You can keep reading.",
+    "Nothing was saved: a message from another room arrived after the person's last one. You can give your opinion; to change anything, wait until the person writes.",
+    "Nothing was proposed: a message from another room arrived after the person's last one. You can give your opinion; to change anything, wait until the person writes.",
+    "Nothing was requested: a message from another room arrived after the person's last one. You can give your opinion; to change anything, wait until the person writes.",
+    'The room is paused: nothing was proposed.',
+    "You're muted in this room: nothing was proposed.",
+    'The room is stopped until the person writes: nothing was proposed.',
+    'A blind round is in progress: nothing was proposed.',
+    "Nothing was proposed: no one has given you the floor since the person last wrote. Wait until you're mentioned.",
+    "The agents reached the round's cap and the room is waiting for the person: nothing was proposed.",
   ]);
   screen = textsOf('prueba').errors;
   assert.match(describeProblem(screen, internal), /^⟦E.*⟧$/);

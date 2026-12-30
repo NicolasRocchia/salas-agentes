@@ -39,7 +39,7 @@ export interface RepoAccess {
   readonly agentName: string;
   readonly blind: BlindRound | null;
   readonly open: boolean;
-  readonly problem?: () => string | null;
+  readonly problem?: () => RequestError | null;
   readonly answered: boolean;
   readonly passed: boolean;
   repoBytes: number;
@@ -163,15 +163,7 @@ const SELECT_EVENT = `
 
 // Cada turno ya trae el resumen de los cambios pendientes: los eventos uno por uno taparían la charla.
 const FOR_AGENTS = `e.type NOT IN ('turn_start', 'turn_end', 'error', 'repo_edit', 'run_start')`;
-const BLOCKED = {
-  paused: 'La sala está en pausa',
-  muted: 'Estás en silencio en esta sala',
-  stopped: 'La sala está detenida hasta que escriba la persona',
-  blind: 'Hay una ronda a ciegas en curso',
-  not_called: 'Nadie te convocó desde el último mensaje de la persona. Esperá a que te mencionen',
-  limit: 'Los agentes llegaron al tope de la ronda y la sala espera a la persona',
-} as const;
-type Blocked = keyof typeof BLOCKED;
+type Blocked = 'paused' | 'muted' | 'stopped' | 'blind' | 'not_called' | 'limit';
 const POST_BLOCKED = {
   paused: 'post_paused',
   muted: 'post_muted',
@@ -180,10 +172,26 @@ const POST_BLOCKED = {
   not_called: 'post_not_called',
   limit: 'post_limit',
 } as const satisfies Record<Blocked, ErrorCode>;
+const SAVE_BLOCKED = {
+  paused: 'save_paused',
+  muted: 'save_muted',
+  stopped: 'save_stopped',
+  blind: 'save_blind',
+  not_called: 'save_not_called',
+  limit: 'save_limit',
+  outside: 'save_outside',
+} as const satisfies Record<Blocked | 'outside', ErrorCode>;
+const RAISE_REQUEST_BLOCKED = {
+  paused: 'raise_request_paused',
+  muted: 'raise_request_muted',
+  stopped: 'raise_request_stopped',
+  blind: 'raise_request_blind',
+  not_called: 'raise_request_not_called',
+  limit: 'raise_request_limit',
+} as const satisfies Record<Blocked, ErrorCode>;
 const NOT_SPOKESPERSON = 'No sos el vocero de esta sala: la persona no te eligió para proponer textos para la mesa. No se propuso.';
 const RAISE_REQUESTS_PER_ROUND = 3;
 export const MAX_RAISE_CHARS = 20_000;
-const OUTSIDE_TEXT = 'Llegó un mensaje de otra sala después del último de la persona. Podés opinar; para modificar algo, esperá a que ella escriba';
 // Pasar no gasta lugares de la ronda: sin este cupo, otra sala podría lanzar turnos sin fin.
 const GUEST_CALLS_PER_ROUND = 3;
 // Una pausa o un cambio de regla no justifican que un agente externo gaste un turno en leerlos.
@@ -290,7 +298,7 @@ function describeRules(before: RoomRules, after: RoomRules): string {
 
 export function requireOpen(turn: RepoAccess): void {
   const problem = turn.problem?.();
-  if (problem) throw new RequestError(409, problem);
+  if (problem) throw problem;
   if (!turn.open) throw new RequestError(409, 'Tu turno ya terminó.');
 }
 
@@ -711,9 +719,14 @@ export class Rooms {
     return blocked === 'limit' && room.status !== 'limit' ? this.#enterLimit(room) : null;
   }
 
-  blockedReason(room: Room, agentId: string): string | null {
+  saveRefused(room: Room, agentId: string): RequestError | null {
+    const blocked = this.#blocked(room, agentId) ?? (this.hasOutsideText(room.id) ? 'outside' : null);
+    return blocked && refusal(409, SAVE_BLOCKED[blocked]);
+  }
+
+  raiseRequestRefused(room: Room, agentId: string): RequestError | null {
     const blocked = this.#blocked(room, agentId);
-    return blocked && BLOCKED[blocked];
+    return blocked && refusal(409, RAISE_REQUEST_BLOCKED[blocked]);
   }
 
   #blocked(room: Room, agentId: string, inBlind = this.#blindRounds.has(room.id)): Blocked | null {
@@ -1197,28 +1210,29 @@ export class Rooms {
     const problem = () => {
       requireAccess();
       // Cada ronda tiene su tope: una edición que quedó a medias no puede gastar el de la anterior.
-      if (use === 'edit' && this.#roundStart(roomId) !== round) return 'La persona escribió mientras tanto: no se guardó. Leé lo nuevo y volvé a intentarlo';
+      if (use === 'edit' && this.#roundStart(roomId) !== round) {
+        return new RequestError(409, 'La persona escribió mientras tanto: no se guardó. Leé lo nuevo y volvé a intentarlo');
+      }
       return this.#repoProblem(roomId, agentId, use);
     };
     // Un Proxy y no una copia: las lecturas y las ediciones suman en los mismos topes.
     return new Proxy(access, { get: (target, name) => (name === 'problem' ? problem : Reflect.get(target, name)) });
   }
 
-  #repoProblem(roomId: string, agentId: string, use: 'read' | 'edit'): string | null {
+  #repoProblem(roomId: string, agentId: string, use: 'read' | 'edit'): RequestError | null {
     const room = this.#requireRoom(roomId);
     const agent = room.participants.find(({ id }) => id === agentId);
-    if (!agent) return 'Ya no estás en esa sala.';
-    if (agent.guest) return 'Un invitado de otra sala no accede al repo.';
-    if (!room.repo) return 'Esta sala no tiene un repo asociado.';
-    if (!agent.readsRepo) return 'No tenés habilitada la lectura del repo. Pedísela a la persona con send.';
+    if (!agent) return new RequestError(409, 'Ya no estás en esa sala.');
+    if (agent.guest) return new RequestError(409, 'Un invitado de otra sala no accede al repo.');
+    if (!room.repo) return new RequestError(409, 'Esta sala no tiene un repo asociado.');
+    if (!agent.readsRepo) return new RequestError(409, 'No tenés habilitada la lectura del repo. Pedísela a la persona con send.');
     if (use === 'read') return null;
-    if (room.editor !== agentId) return 'No podés editar el repo: la persona no te eligió para eso.';
-    const blocked = this.blockedReason(room, agentId) ?? this.outsideTextReason(roomId);
-    return blocked && `${blocked}: no se guardó. Podés seguir leyendo.`;
+    if (room.editor !== agentId) return new RequestError(409, 'No podés editar el repo: la persona no te eligió para eso.');
+    return this.saveRefused(room, agentId);
   }
 
   // Con texto de un tercero en la ronda, los agentes opinan pero no modifican nada hasta que escriba la persona.
-  outsideTextReason(roomId: string): string | null {
+  hasOutsideText(roomId: string): boolean {
     const found = this.#db
       .prepare(
         `SELECT 1 FROM events e JOIN agents a ON a.id = e.author
@@ -1226,7 +1240,7 @@ export class Rooms {
            AND json_extract(e.meta, '$.outside.echoOf') IS NULL LIMIT 1`,
       )
       .get(roomId, this.#roundStart(roomId));
-    return found ? OUTSIDE_TEXT : null;
+    return found !== undefined;
   }
 
   #guestCallsInRound(roomId: string): number {
@@ -1587,7 +1601,7 @@ export class Rooms {
     const { roomId, author, clientId, body, ask = null } = message;
     if (clientId !== undefined && this.#findByClientId(message, clientId)) return null;
     // Si está frenado, lo rechaza postMessage, que además registra el tope.
-    if (this.blockedReason(this.#requireRoom(roomId), author)) return null;
+    if (this.#blocked(this.#requireRoom(roomId), author)) return null;
 
     const cursor = this.cursor(roomId, author);
     if (!this.#hasMessagesAfter(roomId, author, cursor)) return null;

@@ -21,6 +21,18 @@ export const errors = {
   post_blind: 'Hay una ronda a ciegas en curso: no se publicó. Podés seguir leyendo.',
   post_not_called: 'Nadie te convocó desde el último mensaje de la persona. Esperá a que te mencionen: no se publicó. Podés seguir leyendo.',
   post_limit: 'Los agentes llegaron al tope de la ronda y la sala espera a la persona: no se publicó. Podés seguir leyendo.',
+  // Lo que recibe un agente conectado por su cuenta cuando la sala no le deja cambiar el documento ni el repo, y también cuando quiere proponer un commit o pedir una corrida. Los motivos son los de publicar, más el del mensaje que llegó de otra sala.
+  save_paused: 'La sala está en pausa: no se guardó. Podés seguir leyendo.',
+  save_muted: 'Estás en silencio en esta sala: no se guardó. Podés seguir leyendo.',
+  save_stopped: 'La sala está detenida hasta que escriba la persona: no se guardó. Podés seguir leyendo.',
+  save_blind: 'Hay una ronda a ciegas en curso: no se guardó. Podés seguir leyendo.',
+  save_not_called: 'Nadie te convocó desde el último mensaje de la persona. Esperá a que te mencionen: no se guardó. Podés seguir leyendo.',
+  save_limit: 'Los agentes llegaron al tope de la ronda y la sala espera a la persona: no se guardó. Podés seguir leyendo.',
+  save_outside: 'Llegó un mensaje de otra sala después del último de la persona. Podés opinar; para modificar algo, esperá a que ella escriba: no se guardó. Podés seguir leyendo.',
+  // Ese último motivo, para un agente que lanza la app, en su turno: al guardar, al proponer un commit y al pedir una corrida.
+  turn_save_outside: 'Llegó un mensaje de otra sala después del último de la persona. Podés opinar; para modificar algo, esperá a que ella escriba: no se guardó.',
+  commit_request_outside: 'Llegó un mensaje de otra sala después del último de la persona. Podés opinar; para modificar algo, esperá a que ella escriba: no se propuso.',
+  run_request_outside: 'Llegó un mensaje de otra sala después del último de la persona. Podés opinar; para modificar algo, esperá a que ella escriba: no se pidió.',
   room_at_limit: 'La sala llegó al tope. Escribí algo, o subí o quitá el tope en las reglas.',
   blind_round_over: 'La ronda a ciegas ya terminó. Mencioná a {name} para que responda viendo las demás respuestas.',
   empty_message: 'Escribí algo o adjuntá una imagen.',
@@ -94,6 +106,13 @@ export const errors = {
   raise_not_open: 'Esa propuesta ya no está pendiente: se mandó o se descartó.',
   raise_empty: 'Escribí algo para mandar a la mesa.',
   raise_too_long: { other: 'A la mesa van hasta {count} caracteres por mensaje.' },
+  // Lo que recibe un agente conectado por su cuenta cuando quiere proponer un texto para la mesa y la sala no lo deja, sea o no el vocero. Los motivos son los de publicar.
+  raise_request_paused: 'La sala está en pausa: no se propuso.',
+  raise_request_muted: 'Estás en silencio en esta sala: no se propuso.',
+  raise_request_stopped: 'La sala está detenida hasta que escriba la persona: no se propuso.',
+  raise_request_blind: 'Hay una ronda a ciegas en curso: no se propuso.',
+  raise_request_not_called: 'Nadie te convocó desde el último mensaje de la persona. Esperá a que te mencionen: no se propuso.',
+  raise_request_limit: 'Los agentes llegaron al tope de la ronda y la sala espera a la persona: no se propuso.',
   // Después de los dos puntos va lo de login de ese programa, de agentSetup.programs.
   claude_code_logged_out: 'Falta iniciar sesión en Claude Code: abrí una terminal, corré "claude" y usá /login.',
   codex_logged_out: 'Falta iniciar sesión en Codex: abrí una terminal y corré "codex login".',

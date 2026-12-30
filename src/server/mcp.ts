@@ -712,8 +712,8 @@ export function createMcpEndpoint({ agents, rooms, documents, repos, editor, run
       ({ room, key, text }) =>
         answer(() => {
           const { id, agentId } = enter(room, key);
-          const blocked = rooms.blockedReason(rooms.find(id), agentId);
-          if (blocked) throw new RequestError(409, `${blocked}: no se propuso.`);
+          const refused = rooms.raiseRequestRefused(rooms.find(id), agentId);
+          if (refused) throw refused;
           rooms.proposeRaise(id, agentId, text);
           return RAISE_PROPOSED;
         }),

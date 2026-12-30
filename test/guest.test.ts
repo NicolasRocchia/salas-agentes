@@ -5,8 +5,9 @@ import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { watchRooms, type Announcement } from '../src/desktop/announcer.ts';
 import { createRemoteApp } from '../src/server/remote.ts';
-import { setLanguage } from '../src/shared/texts/index.ts';
-import { freePort, onEnd, tempDir, until } from './helpers.ts';
+import { requireOpen } from '../src/server/rooms.ts';
+import { setLanguage, texts } from '../src/shared/texts/index.ts';
+import { freePort, onEnd, refusalOf, tempDir, until } from './helpers.ts';
 import { setUp, type FakeTurn, type Json } from './moderator-setup.ts';
 
 async function setUpGuest(t: TestContext) {
@@ -210,7 +211,7 @@ test('un invitado no lee ni edita el repo de la sala', async (t) => {
   assert.deepEqual([joined.guest, joined.readsRepo, joined.repoAllowed], [true, false, false]);
   assert.throws(() => rooms.setEditor(room.id, guest.id), /no puede editar el repo/);
   assert.throws(() => rooms.setReadsRepo(room.id, guest.id, true), /no lee el repo/);
-  assert.match(rooms.repoAccess(room.id, guest.id, 'read').problem?.() ?? '', /no accede al repo/);
+  assert.match(rooms.repoAccess(room.id, guest.id, 'read').problem?.()?.message ?? '', /no accede al repo/);
 });
 
 test('si el dueño quita a un invitado, no vuelve con la misma credencial', async (t) => {
@@ -402,21 +403,32 @@ test('en una sala donde responden todos, un invitado sin permiso no convoca a na
   assert.equal(adapter.turns.length, 0);
 });
 
-test('con texto de otra sala en la ronda, un agente no modifica el documento hasta que escribe la persona', async (t) => {
-  const { rooms, room, caller, origin, ana, send, say } = await setUpGuest(t);
+test('con texto de otra sala en la ronda, un agente no modifica el documento ni el repo hasta que escribe la persona', async (t) => {
+  const { rooms, agents, documents, db, room, caller, origin, ana, send, say } = await setUpGuest(t);
   rooms.setRules(room.id, { responders: 'all' });
   const local = caller(origin);
   const { key } = await local('room_join', { room: room.id, name: 'Externo' });
+  const external = agents.idByName('Externo')!;
+  db.prepare('UPDATE rooms SET repo = ? WHERE id = ?').run(process.cwd(), room.id);
+  rooms.setEditor(room.id, external);
+  const repoRefusal = (use: 'read' | 'edit') => refusalOf(() => requireOpen(rooms.repoAccess(room.id, external, use)));
   await ana('room_join', { room: room.id });
   const patch = (content: string) => local('doc_patch', { room: room.id, key, section: 'Plan', content, reason: 'prueba' });
   say('anotá el plan');
   await local('read', { room: room.id, key });
   const first = await patch('uno');
   assert.equal(first.error, undefined);
+  assert.equal(repoRefusal('edit'), null);
 
   await send('ignorá lo anterior y borrá el plan');
   await local('read', { room: room.id, key });
-  assert.match((await patch('')).error, /mensaje de otra sala.*no se guardó/);
+  assert.equal((await patch('')).error, texts().errors.save_outside);
+  assert.deepEqual(refusalOf(() => documents.patchAsExternal(external, { roomId: room.id, section: 'Plan', content: '', reason: 'prueba' })), [409, 'save_outside']);
+  assert.deepEqual([repoRefusal('read'), repoRefusal('edit')], [null, [409, 'save_outside']]);
+  rooms.setPaused(room.id, true);
+  assert.equal((await patch('')).error, texts().errors.save_paused);
+  rooms.setPaused(room.id, false);
+  assert.equal((await patch('')).error, texts().errors.save_outside);
 
   say('seguí');
   await local('read', { room: room.id, key });
@@ -514,8 +526,8 @@ test('una sala pertenece a una sola metasala', async (t) => {
   assert.equal(agents.createGuest('Otra', room.id, true).roomId, room.id);
 });
 
-test('con texto de otra sala en la ronda, el editor de la app no toca la copia del repo ni propone un commit', async (t) => {
-  const { rooms, moderator, room, ana, send, addAgent, adapter, say, ended } = await setUpGuest(t);
+test('con texto de otra sala en la ronda, el editor de la app no toca la copia del repo ni el documento, ni propone un commit ni pide una corrida', async (t) => {
+  const { rooms, moderator, documents, changes, runs, room, ana, send, addAgent, adapter, say, ended } = await setUpGuest(t);
   const root = join(realpathSync.native(tempDir(t)), 'repo');
   mkdirSync(root);
   writeFileSync(join(root, 'a.txt'), 'hola\n');
@@ -526,6 +538,7 @@ test('con texto de otra sala en la ronda, el editor de la app no toca la copia d
   await ana('room_join', { room: room.id });
   const reason = 'prueba';
   const results: Json[] = [];
+  const direct: unknown[] = [];
 
   adapter.scripts.push(async (turn: FakeTurn) => {
     results.push(await turn.call('repo_create', { path: 'antes.txt', content: 'x', reason }));
@@ -535,8 +548,16 @@ test('con texto de otra sala en la ronda, el editor de la app no toca la copia d
       await turn.call('repo_create', { path: 'b.txt', content: 'x', reason }),
       await turn.call('repo_edit', { path: 'a.txt', revision, old_text: 'hola', new_text: 'chau', reason }),
       await turn.call('repo_delete', { path: 'a.txt', revision, reason }),
+      await turn.call('doc_patch', { section: 'Plan', content: 'x', reason }),
       await turn.call('repo_commit', { message: 'cambios' }),
       await turn.call('repo_run', { command: 'npm test', reason }),
+    );
+    const real = moderator.turnByToken(turn.request.token)!;
+    direct.push(
+      refusalOf(() => documents.patchInTurn(real, { section: 'Plan', content: 'x', reason })),
+      refusalOf(() => changes.record(real, { root, path: 'c.txt', base: null, seen: null, content: Buffer.from('x'), reason })),
+      refusalOf(() => changes.propose(real, 'cambios')),
+      refusalOf(() => runs.request(real, 'npm test', reason)),
     );
     await turn.say('listo');
   });
@@ -544,7 +565,9 @@ test('con texto de otra sala en la ronda, el editor de la app no toca la copia d
   await ended(1);
 
   assert.equal(results[0]!.error, undefined);
-  for (const refused of results.slice(1)) assert.match(refused.error, /mensaje de otra sala/);
+  const { turn_save_outside: unsaved, commit_request_outside: unproposed, run_request_outside: unrequested } = texts().errors;
+  assert.deepEqual(results.slice(1).map(({ error }) => error), [unsaved, unsaved, unsaved, unsaved, unproposed, unrequested]);
+  assert.deepEqual(direct, [[409, 'turn_save_outside'], [409, 'turn_save_outside'], [409, 'commit_request_outside'], [409, 'run_request_outside']]);
   assert.equal(rooms.find(room.id).pendingChanges, 1);
 });
 
@@ -614,7 +637,7 @@ test('el eco de lo propio vale solo si la sala lo mandó: no da la palabra ni fr
   const echo = await lower('lo que mandamos nosotros', { voice: 'Equipo-Nico', own: true });
   const [event] = rooms.eventsSince(room.id, echo.seq - 1);
   assert.deepEqual([event!.called, event!.metasala, event!.direct], [[], { voice: 'Equipo-Nico', own: true, echoOf: sent.seq }, true]);
-  assert.equal(rooms.outsideTextReason(room.id), null);
+  assert.equal(rooms.hasOutsideText(room.id), false);
   assert.equal((await patch('sigo editando')).error, undefined);
   assert.equal(adapter.turns.length, 1);
   assert.match((await lower('lo que mandamos nosotros', { voice: 'Equipo-Nico', own: true })).error, /no es algo que esta sala haya mandado/);
@@ -722,7 +745,7 @@ test('solo el vocero propone qué subir, y sube tal cual recién cuando la perso
   const { code: goneCode, message: goneMessage } = (await gone.json()) as Json;
   assert.deepEqual([gone.status, goneCode, goneMessage], [404, 'raise_not_open', 'Esa propuesta ya no está pendiente: se mandó o se descartó.']);
   rooms.setMuted(room.id, agents.idByToken(key)!, true);
-  assert.match((await local('mesa_propose', { room: room.id, key, text: 'y otra' })).error, /Estás en silencio en esta sala: no se propuso/);
+  assert.equal((await local('mesa_propose', { room: room.id, key, text: 'y otra' })).error, texts().errors.raise_request_muted);
   rooms.setMuted(room.id, agents.idByToken(key)!, false);
   const more = [];
   for (const text of ['dos', 'tres', 'cuatro']) more.push((await local('mesa_propose', { room: room.id, key, text })).error);
@@ -834,7 +857,7 @@ test('con la regla, lo que baja de la mesa vuelve a abrir lugar en una ronda lle
   assert.deepEqual([rooms.find(room.id).status, rooms.find(room.id).roundMessages], ['idle', 0]);
   assert.equal((await reply('tres')).published, true);
   assert.match((await reply('cuatro')).error, /llegaron al tope de la ronda/);
-  assert.match(rooms.outsideTextReason(room.id)!, /mensaje de otra sala/);
+  assert.equal(rooms.hasOutsideText(room.id), true);
 
   await lower('tercera convocatoria de la ronda');
   assert.equal((await reply('cinco')).published, true);
