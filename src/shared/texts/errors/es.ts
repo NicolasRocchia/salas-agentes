@@ -279,7 +279,7 @@ export const errors = {
   repo_file_too_large: 'El archivo es demasiado grande: supera 1 MB.',
   repo_file_not_text: 'El archivo no es de texto.',
   // Cuando pide leer desde una línea que el archivo no tiene.
-  repo_file_lines: { other: 'El archivo tiene {count} líneas.' },
+  repo_file_lines: { one: 'El archivo tiene {count} línea.', other: 'El archivo tiene {count} líneas.' },
   repo_path_empty: 'No hay archivos que se puedan leer en esa ruta.',
   // El cursor es el texto que devuelve una búsqueda incompleta para pedir lo que falta.
   repo_cursor_invalid: 'Ese cursor no es válido.',

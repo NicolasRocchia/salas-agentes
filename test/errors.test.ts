@@ -893,7 +893,7 @@ test('cada error de Salas se escribe en el idioma de la pantalla, también en el
     'Ese archivo no existe o no se puede leer desde la sala. Usá repo_list para ver cuáles hay.',
     'El archivo es demasiado grande: supera 1 MB.',
     'El archivo no es de texto.',
-    'El archivo tiene 1 líneas.',
+    'El archivo tiene 1 línea.',
     'El archivo tiene 3 líneas.',
     'No hay archivos que se puedan leer en esa ruta.',
     'Ese cursor no es válido.',
