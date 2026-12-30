@@ -265,7 +265,7 @@ test('quien arranca desde el código elige con una variable, solo entre lo que s
   assert.equal(await settleLanguage(db, languageFromEnvironment, BOTH), 'en');
 });
 
-// Lo que el servidor hace apenas arranca: borrar las imágenes que nadie mandó y cerrar el turno que quedó abierto.
+// Lo que el servidor hace apenas arranca: borrar las imágenes que nadie mandó y cerrar el turno, la corrida y la ronda a ciegas que quedaron abiertos.
 function leftovers(dataDir: string) {
   mkdirSync(dataDir, { recursive: true });
   const { db, agents, rooms } = openRooms(dataDir);
@@ -275,6 +275,9 @@ function leftovers(dataDir: string) {
   db.prepare("UPDATE room_agents SET state = 'thinking' WHERE agent_id = ?").run(ana);
   db.prepare("INSERT INTO repo_runs (id, room_id, command, state, requested_by, repo_version, created_at) VALUES ('abierta', ?, 'npm test', 'running', ?, 1, ?)").run(room.id, ana, '2020-01-01T00:00:00.000Z');
   db.prepare('INSERT INTO attachments (id, room_id, uploaded_by, mime, bytes, sha256, data, created_at) VALUES (?, ?, ?, ?, 1, ?, ?, ?)').run('vieja', room.id, 'human', 'image/png', 'x', new Uint8Array([0]), '2020-01-01T00:00:00.000Z');
+  const asked = rooms.create('A ciegas');
+  for (const agent of [ana, agents.ensureManaged('Beto', 'claude-code', 'haiku')]) rooms.join(asked.id, agent);
+  rooms.postMessage({ roomId: asked.id, author: 'human', body: '¿Qué opinan?', clientId: 'a-ciegas', blind: true });
   db.close();
 }
 
@@ -286,6 +289,8 @@ function stateOf(dataDir: string) {
       events: db.prepare('SELECT type FROM events ORDER BY seq').all().map(({ type }) => type),
       written: db.prepare('SELECT body FROM events WHERE body IS NOT NULL ORDER BY seq').all().map(({ body }) => body),
       running: db.prepare("SELECT COUNT(*) AS count FROM repo_runs WHERE state = 'running'").get()?.count,
+      asked: db.prepare("SELECT seq FROM events WHERE type = 'message' AND author = 'human' AND json_extract(meta, '$.blind') ORDER BY seq").all().map(({ seq }) => seq),
+      ended: db.prepare("SELECT json_extract(meta, '$.blindEnd') AS question FROM events WHERE type = 'notice' ORDER BY seq").all().map(({ question }) => question),
       images: db.prepare('SELECT id FROM attachments').all().map(({ id }) => id),
       thinking: db.prepare("SELECT COUNT(*) AS count FROM room_agents WHERE state = 'thinking'").get()?.count,
     };
@@ -323,7 +328,7 @@ test('sin idioma el servidor no arranca: no escucha, no crea nada más y deja la
 
   leftovers(dataDir);
   const before = stateOf(dataDir);
-  assert.deepEqual(before, { language: [], events: before.events, written: before.written, images: ['vieja'], thinking: 1, running: 1 });
+  assert.deepEqual(before, { language: [], events: before.events, written: before.written, images: ['vieja'], thinking: 1, running: 1, asked: before.asked, ended: [] });
   await doesNotStart(t, { dataDir, port, remotePort, offeredLanguages: BOTH, chooseLanguage: () => null });
   assert.deepEqual(stateOf(dataDir), before);
   await refuses(port);
@@ -358,8 +363,13 @@ test('mientras espera la respuesta no escucha ni toca la base, y con ella abre e
   assert.equal(currentLanguage(), 'en');
   const after = stateOf(dataDir);
   assert.deepEqual([after.language, after.images, after.thinking, after.running], [['en'], [], 0, 0]);
-  assert.deepEqual(after.events.slice(before.events.length), ['turn_end', 'run_end']);
-  assert.deepEqual(after.written.slice(before.written.length), ["Ana's turn was interrupted because the app closed.", '“npm test” was interrupted because the app closed.']);
+  assert.deepEqual(after.events.slice(before.events.length), ['turn_end', 'notice', 'run_end']);
+  assert.deepEqual(after.written.slice(before.written.length), [
+    "Ana's turn was interrupted because the app closed.",
+    'The blind round ended because the app closed. No one answered.',
+    '“npm test” was interrupted because the app closed.',
+  ]);
+  assert.deepEqual([before.asked.length, before.ended, after.ended], [1, [], before.asked]);
 });
 
 test('con el idioma ya guardado arranca en ese sin preguntar, aunque ya no se ofrezca', async (t) => {
