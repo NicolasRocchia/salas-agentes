@@ -191,7 +191,7 @@ export class Changes {
       requireNotBlind(turn);
       if (turn.answered || turn.passed) throw refusal(409, 'commit_request_turn_over');
       if (room.editor !== turn.agentId) throw refusal(409, 'commit_request_not_editor');
-      if (this.#rooms.hasOutsideText(room.id)) throw refusal(409, 'commit_request_outside');
+      if (this.#rooms.hasOutsideText(room.id)) throw refusal(409, 'turn_commit_request_outside');
       if (room.pendingChanges === 0) throw refusal(409, 'commit_request_no_changes');
       this.#db
         .prepare('UPDATE rooms SET commit_message = ?, commit_by = ?, commit_version = repo_version WHERE id = ?')

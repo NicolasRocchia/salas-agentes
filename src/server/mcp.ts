@@ -17,7 +17,7 @@ import type { RepoEditor } from './repo-edit.ts';
 import { asRepoPath, MAX_FILE_BYTES, type Repos } from './repo.ts';
 import { ENVELOPE_BYTES, fitText, MAX_RESPONSE_BYTES } from './response.ts';
 import { MAX_DOCUMENT_CHARS } from './sections.ts';
-import { MAX_RAISE_CHARS, requireNotBlind, requireOpen, type Page, type RepoAccess, type Rooms, type Turn } from './rooms.ts';
+import { MAX_RAISE_CHARS, requireNotBlind, requireOpen, type Page, type RepoAccess, type RepoUse, type Rooms, type Turn } from './rooms.ts';
 import type { Runs } from './runs.ts';
 import { answer, answerImage } from './tool-result.ts';
 import { dueNotice, WaitTasks, type Entrance } from './wait-tasks.ts';
@@ -133,7 +133,7 @@ const repoCursor = z.string().max(1_100).optional().describe('El next_cursor de 
 
 // Un externo dice en cada llamada en qué sala está y quién es; un turno ya lo sabe.
 type Who = { room: typeof room; key: typeof key };
-type AccessOf = (from: { room: string; key?: string | undefined }, use: 'read' | 'edit') => RepoAccess;
+type AccessOf = (from: { room: string; key?: string | undefined }, use: RepoUse) => RepoAccess;
 
 export type Caller = { token: string | null } | { turn: Turn };
 const attachmentId = z.string().min(1).max(64).describe('El id que figura en attachments del mensaje');
@@ -431,7 +431,7 @@ export function createMcpEndpoint({ agents, rooms, documents, repos, editor, run
       },
       ({ command, reason, ...from }) =>
         answer(() => {
-          const turn = accessOf(from, 'edit');
+          const turn = accessOf(from, 'run');
           runs.request(turn, command, reason);
           rooms.noteStep(turn, { tool: 'repo_run', target: null });
           return {
@@ -454,7 +454,7 @@ export function createMcpEndpoint({ agents, rooms, documents, repos, editor, run
       },
       ({ message, ...from }) =>
         answer(() => {
-          const access = accessOf(from, 'edit');
+          const access = accessOf(from, 'commit');
           editor.propose(access, message);
           rooms.noteStep(access, { tool: 'repo_commit', target: null });
           return { next: 'Propuesta guardada. Contá con send qué hiciste: la persona decide si aplica y commitea.' };

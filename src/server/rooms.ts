@@ -181,6 +181,32 @@ const SAVE_BLOCKED = {
   limit: 'save_limit',
   outside: 'save_outside',
 } as const satisfies Record<Blocked | 'outside', ErrorCode>;
+const COMMIT_REQUEST_BLOCKED = {
+  paused: 'commit_request_paused',
+  muted: 'commit_request_muted',
+  stopped: 'commit_request_stopped',
+  blind: 'commit_request_blind',
+  not_called: 'commit_request_not_called',
+  limit: 'commit_request_limit',
+  outside: 'commit_request_outside',
+} as const satisfies Record<Blocked | 'outside', ErrorCode>;
+const RUN_REQUEST_BLOCKED = {
+  paused: 'run_request_paused',
+  muted: 'run_request_muted',
+  stopped: 'run_request_stopped',
+  blind: 'run_request_blind',
+  not_called: 'run_request_not_called',
+  limit: 'run_request_limit',
+  outside: 'run_request_outside',
+} as const satisfies Record<Blocked | 'outside', ErrorCode>;
+const USE_BLOCKED = { edit: SAVE_BLOCKED, commit: COMMIT_REQUEST_BLOCKED, run: RUN_REQUEST_BLOCKED };
+type HeldUse = keyof typeof USE_BLOCKED;
+const ROUND_OVER = {
+  edit: 'save_round_over',
+  commit: 'commit_request_round_over',
+  run: 'run_request_round_over',
+} as const satisfies Record<HeldUse, ErrorCode>;
+export type RepoUse = 'read' | HeldUse;
 const RAISE_REQUEST_BLOCKED = {
   paused: 'raise_request_paused',
   muted: 'raise_request_muted',
@@ -695,8 +721,12 @@ export class Rooms {
   }
 
   saveRefused(room: Room, agentId: string): RequestError | null {
+    return this.#useRefused(room, agentId, 'edit');
+  }
+
+  #useRefused(room: Room, agentId: string, use: HeldUse): RequestError | null {
     const blocked = this.#blocked(room, agentId) ?? (this.hasOutsideText(room.id) ? 'outside' : null);
-    return blocked && refusal(409, SAVE_BLOCKED[blocked]);
+    return blocked && refusal(409, USE_BLOCKED[use][blocked]);
   }
 
   raiseRequestRefused(room: Room, agentId: string): RequestError | null {
@@ -1159,8 +1189,8 @@ export class Rooms {
   }
 
   // Los permisos se miran en cada uso: la persona puede quitarlos en cualquier momento.
-  repoAccess(roomId: string, agentId: string, use: 'read' | 'edit', requireAccess: () => void = () => {}): RepoAccess {
-    if (use === 'edit') this.noteRepoLimit(roomId, agentId, requireAccess);
+  repoAccess(roomId: string, agentId: string, use: RepoUse, requireAccess: () => void = () => {}): RepoAccess {
+    if (use !== 'read') this.noteRepoLimit(roomId, agentId, requireAccess);
     const key = `${roomId}:${agentId}`;
     const round = this.#roundStart(roomId);
     if (this.#repoUse.get(key)?.round !== round) {
@@ -1185,14 +1215,14 @@ export class Rooms {
     const problem = () => {
       requireAccess();
       // Cada ronda tiene su tope: una edición que quedó a medias no puede gastar el de la anterior.
-      if (use === 'edit' && this.#roundStart(roomId) !== round) return refusal(409, 'save_round_over');
+      if (use !== 'read' && this.#roundStart(roomId) !== round) return refusal(409, ROUND_OVER[use]);
       return this.#repoProblem(roomId, agentId, use);
     };
     // Un Proxy y no una copia: las lecturas y las ediciones suman en los mismos topes.
     return new Proxy(access, { get: (target, name) => (name === 'problem' ? problem : Reflect.get(target, name)) });
   }
 
-  #repoProblem(roomId: string, agentId: string, use: 'read' | 'edit'): RequestError | null {
+  #repoProblem(roomId: string, agentId: string, use: RepoUse): RequestError | null {
     const room = this.#requireRoom(roomId);
     const agent = room.participants.find(({ id }) => id === agentId);
     if (!agent) return refusal(409, 'repo_left_room');
@@ -1201,7 +1231,7 @@ export class Rooms {
     if (!agent.readsRepo) return refusal(409, 'repo_read_disabled');
     if (use === 'read') return null;
     if (room.editor !== agentId) return refusal(409, 'repo_not_editor');
-    return this.saveRefused(room, agentId);
+    return this.#useRefused(room, agentId, use);
   }
 
   // Con texto de un tercero en la ronda, los agentes opinan pero no modifican nada hasta que escriba la persona.

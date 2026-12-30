@@ -81,7 +81,7 @@ export class Runs {
       requireNotBlind(turn);
       if (turn.answered || turn.passed) throw refusal(409, 'run_request_turn_over');
       if (room.editor !== turn.agentId) throw refusal(409, 'run_request_not_editor');
-      if (this.#rooms.hasOutsideText(room.id)) throw refusal(409, 'run_request_outside');
+      if (this.#rooms.hasOutsideText(room.id)) throw refusal(409, 'turn_run_request_outside');
       if (!command || command.length > MAX_COMMAND_CHARS || !isUnambiguous(command)) throw refusal(409, 'run_command_invalid', { max: MAX_COMMAND_CHARS });
       if (room.run?.state === 'running') throw refusal(409, 'run_request_running');
       this.#db.prepare(`UPDATE repo_runs SET state = 'withdrawn' WHERE room_id = ? AND state = 'pending'`).run(room.id);

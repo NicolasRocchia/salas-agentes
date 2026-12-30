@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { watchRooms, type Announcement } from '../src/desktop/announcer.ts';
 import { createRemoteApp } from '../src/server/remote.ts';
-import { MAX_RAISE_CHARS, requireOpen } from '../src/server/rooms.ts';
+import { MAX_RAISE_CHARS, requireOpen, type RepoUse } from '../src/server/rooms.ts';
 import { setLanguage, texts } from '../src/shared/texts/index.ts';
 import { freePort, onEnd, refusalOf, tempDir, until } from './helpers.ts';
 import { setUp, type FakeTurn, type Json } from './moderator-setup.ts';
@@ -414,7 +414,7 @@ test('con texto de otra sala en la ronda, un agente no modifica el documento ni 
   const external = agents.idByName('Externo')!;
   db.prepare('UPDATE rooms SET repo = ? WHERE id = ?').run(process.cwd(), room.id);
   rooms.setEditor(room.id, external);
-  const repoRefusal = (use: 'read' | 'edit') => refusalOf(() => requireOpen(rooms.repoAccess(room.id, external, use)));
+  const repoRefusal = (use: RepoUse) => refusalOf(() => requireOpen(rooms.repoAccess(room.id, external, use)));
   await ana('room_join', { room: room.id });
   const patch = (content: string) => local('doc_patch', { room: room.id, key, section: 'Plan', content, reason: 'prueba' });
   say('anotá el plan');
@@ -427,7 +427,13 @@ test('con texto de otra sala en la ronda, un agente no modifica el documento ni 
   await local('read', { room: room.id, key });
   assert.equal((await patch('')).error, texts().errors.save_outside);
   assert.deepEqual(refusalOf(() => documents.patchAsExternal(external, { roomId: room.id, section: 'Plan', content: '', reason: 'prueba' })), [409, 'save_outside']);
-  assert.deepEqual([repoRefusal('read'), repoRefusal('edit')], [null, [409, 'save_outside']]);
+  assert.deepEqual(
+    [repoRefusal('read'), repoRefusal('edit'), repoRefusal('commit'), repoRefusal('run')],
+    [null, [409, 'save_outside'], [409, 'commit_request_outside'], [409, 'run_request_outside']],
+  );
+  assert.equal((await local('repo_create', { room: room.id, key, path: 'nuevo.txt', content: 'x', reason: 'prueba' })).error, texts().errors.save_outside);
+  assert.equal((await local('repo_commit', { room: room.id, key, message: 'cambios' })).error, texts().errors.commit_request_outside);
+  assert.equal((await local('repo_run', { room: room.id, key, command: 'npm test', reason: 'prueba' })).error, texts().errors.run_request_outside);
   rooms.setPaused(room.id, true);
   assert.equal((await patch('')).error, texts().errors.save_paused);
   rooms.setPaused(room.id, false);
@@ -580,9 +586,9 @@ test('con texto de otra sala en la ronda, el editor de la app no toca la copia d
   await ended(1);
 
   assert.equal(results[0]!.error, undefined);
-  const { turn_save_outside: unsaved, commit_request_outside: unproposed, run_request_outside: unrequested } = texts().errors;
+  const { turn_save_outside: unsaved, turn_commit_request_outside: unproposed, turn_run_request_outside: unrequested } = texts().errors;
   assert.deepEqual(results.slice(1).map(({ error }) => error), [unsaved, unsaved, unsaved, unsaved, unproposed, unrequested]);
-  assert.deepEqual(direct, [[409, 'turn_save_outside'], [409, 'turn_save_outside'], [409, 'commit_request_outside'], [409, 'run_request_outside']]);
+  assert.deepEqual(direct, [[409, 'turn_save_outside'], [409, 'turn_save_outside'], [409, 'turn_commit_request_outside'], [409, 'turn_run_request_outside']]);
   assert.equal(rooms.find(room.id).pendingChanges, 1);
 });
 

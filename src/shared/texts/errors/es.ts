@@ -34,7 +34,7 @@ export const errors = {
   // Al publicar un mensaje con imágenes del repo, por lo que pasó mientras se leían.
   post_repo_changed: 'El repo de la sala cambió mientras leías las imágenes: no se publicó.',
   post_left_room: 'Ya no estás en esa sala: no se publicó.',
-  // Lo que recibe un agente conectado por su cuenta cuando la sala no le deja cambiar el documento ni el repo, y también cuando quiere proponer un commit o pedir una corrida. Los motivos son los de publicar, más el del mensaje que llegó de otra sala.
+  // Lo que recibe un agente conectado por su cuenta cuando la sala no le deja cambiar el documento ni el repo. Los motivos son los de publicar, más el del mensaje que llegó de otra sala.
   save_paused: 'La sala está en pausa: no se guardó. Podés seguir leyendo.',
   save_muted: 'Estás en silencio en esta sala: no se guardó. Podés seguir leyendo.',
   save_stopped: 'La sala está detenida hasta que escriba la persona: no se guardó. Podés seguir leyendo.',
@@ -44,10 +44,28 @@ export const errors = {
   save_outside: 'Llegó un mensaje de otra sala después del último de la persona. Podés opinar; para modificar algo, esperá a que ella escriba: no se guardó. Podés seguir leyendo.',
   // Cuando la persona escribió después de que el agente empezó a preparar el cambio.
   save_round_over: 'La persona escribió mientras tanto: no se guardó. Leé lo nuevo y volvé a intentarlo.',
-  // Ese último motivo, para un agente que lanza la app, en su turno: al guardar, al proponer un commit y al pedir una corrida.
+  // Los mismos motivos, cuando ese agente quiere proponer un commit.
+  commit_request_paused: 'La sala está en pausa: no se propuso. Podés seguir leyendo.',
+  commit_request_muted: 'Estás en silencio en esta sala: no se propuso. Podés seguir leyendo.',
+  commit_request_stopped: 'La sala está detenida hasta que escriba la persona: no se propuso. Podés seguir leyendo.',
+  commit_request_blind: 'Hay una ronda a ciegas en curso: no se propuso. Podés seguir leyendo.',
+  commit_request_not_called: 'Nadie te convocó desde el último mensaje de la persona. Esperá a que te mencionen: no se propuso. Podés seguir leyendo.',
+  commit_request_limit: 'Los agentes llegaron al tope de la ronda y la sala espera a la persona: no se propuso. Podés seguir leyendo.',
+  commit_request_outside: 'Llegó un mensaje de otra sala después del último de la persona. Podés opinar; para modificar algo, esperá a que ella escriba: no se propuso. Podés seguir leyendo.',
+  commit_request_round_over: 'La persona escribió mientras tanto: no se propuso. Leé lo nuevo y volvé a intentarlo.',
+  // Y cuando quiere pedir una corrida.
+  run_request_paused: 'La sala está en pausa: no se pidió. Podés seguir leyendo.',
+  run_request_muted: 'Estás en silencio en esta sala: no se pidió. Podés seguir leyendo.',
+  run_request_stopped: 'La sala está detenida hasta que escriba la persona: no se pidió. Podés seguir leyendo.',
+  run_request_blind: 'Hay una ronda a ciegas en curso: no se pidió. Podés seguir leyendo.',
+  run_request_not_called: 'Nadie te convocó desde el último mensaje de la persona. Esperá a que te mencionen: no se pidió. Podés seguir leyendo.',
+  run_request_limit: 'Los agentes llegaron al tope de la ronda y la sala espera a la persona: no se pidió. Podés seguir leyendo.',
+  run_request_outside: 'Llegó un mensaje de otra sala después del último de la persona. Podés opinar; para modificar algo, esperá a que ella escriba: no se pidió. Podés seguir leyendo.',
+  run_request_round_over: 'La persona escribió mientras tanto: no se pidió. Leé lo nuevo y volvé a intentarlo.',
+  // El motivo del mensaje que llegó de otra sala, para un agente que lanza la app, en su turno: al guardar, al proponer un commit y al pedir una corrida.
   turn_save_outside: 'Llegó un mensaje de otra sala después del último de la persona. Podés opinar; para modificar algo, esperá a que ella escriba: no se guardó.',
-  commit_request_outside: 'Llegó un mensaje de otra sala después del último de la persona. Podés opinar; para modificar algo, esperá a que ella escriba: no se propuso.',
-  run_request_outside: 'Llegó un mensaje de otra sala después del último de la persona. Podés opinar; para modificar algo, esperá a que ella escriba: no se pidió.',
+  turn_commit_request_outside: 'Llegó un mensaje de otra sala después del último de la persona. Podés opinar; para modificar algo, esperá a que ella escriba: no se propuso.',
+  turn_run_request_outside: 'Llegó un mensaje de otra sala después del último de la persona. Podés opinar; para modificar algo, esperá a que ella escriba: no se pidió.',
   // Lo que lee un agente que lanza la app cuando su turno ya no le deja hacer algo. send es una herramienta.
   turn_over: 'Tu turno ya terminó.',
   turn_answered: 'Ya respondiste en este turno. Terminá sin agregar nada.',

@@ -766,7 +766,7 @@ test('cada error de Salas se escribe en el idioma de la pantalla, también en el
     "Nothing was saved: it's a symbolic link.",
   ]);
   const held = [
-    'save_paused', 'save_muted', 'save_stopped', 'save_blind', 'save_not_called', 'save_limit', 'save_outside', 'turn_save_outside', 'commit_request_outside', 'run_request_outside',
+    'save_paused', 'save_muted', 'save_stopped', 'save_blind', 'save_not_called', 'save_limit', 'save_outside', 'turn_save_outside', 'turn_commit_request_outside', 'turn_run_request_outside',
     'raise_request_paused', 'raise_request_muted', 'raise_request_stopped', 'raise_request_blind', 'raise_request_not_called', 'raise_request_limit',
   ] as const;
   assert.deepEqual(held.map((code) => refusal(409, code).problem.message), [
@@ -804,6 +804,46 @@ test('cada error de Salas se escribe en el idioma de la pantalla, también en el
     'A blind round is in progress: nothing was proposed.',
     "Nothing was proposed: no one has given you the floor since the person last wrote. Wait until you're mentioned.",
     "The agents reached the round's cap and the room is waiting for the person: nothing was proposed.",
+  ]);
+  const unrequested = [
+    'commit_request_paused', 'commit_request_muted', 'commit_request_stopped', 'commit_request_blind', 'commit_request_not_called', 'commit_request_limit', 'commit_request_outside', 'commit_request_round_over',
+    'run_request_paused', 'run_request_muted', 'run_request_stopped', 'run_request_blind', 'run_request_not_called', 'run_request_limit', 'run_request_outside', 'run_request_round_over',
+  ] as const;
+  assert.deepEqual(unrequested.map((code) => refusal(409, code).problem.message), [
+    'La sala está en pausa: no se propuso. Podés seguir leyendo.',
+    'Estás en silencio en esta sala: no se propuso. Podés seguir leyendo.',
+    'La sala está detenida hasta que escriba la persona: no se propuso. Podés seguir leyendo.',
+    'Hay una ronda a ciegas en curso: no se propuso. Podés seguir leyendo.',
+    'Nadie te convocó desde el último mensaje de la persona. Esperá a que te mencionen: no se propuso. Podés seguir leyendo.',
+    'Los agentes llegaron al tope de la ronda y la sala espera a la persona: no se propuso. Podés seguir leyendo.',
+    'Llegó un mensaje de otra sala después del último de la persona. Podés opinar; para modificar algo, esperá a que ella escriba: no se propuso. Podés seguir leyendo.',
+    'La persona escribió mientras tanto: no se propuso. Leé lo nuevo y volvé a intentarlo.',
+    'La sala está en pausa: no se pidió. Podés seguir leyendo.',
+    'Estás en silencio en esta sala: no se pidió. Podés seguir leyendo.',
+    'La sala está detenida hasta que escriba la persona: no se pidió. Podés seguir leyendo.',
+    'Hay una ronda a ciegas en curso: no se pidió. Podés seguir leyendo.',
+    'Nadie te convocó desde el último mensaje de la persona. Esperá a que te mencionen: no se pidió. Podés seguir leyendo.',
+    'Los agentes llegaron al tope de la ronda y la sala espera a la persona: no se pidió. Podés seguir leyendo.',
+    'Llegó un mensaje de otra sala después del último de la persona. Podés opinar; para modificar algo, esperá a que ella escriba: no se pidió. Podés seguir leyendo.',
+    'La persona escribió mientras tanto: no se pidió. Leé lo nuevo y volvé a intentarlo.',
+  ]);
+  assert.deepEqual(unrequested.map((code) => onScreen(refusal(409, code).problem)), [
+    'The room is paused: nothing was proposed. You can keep reading.',
+    "You're muted in this room: nothing was proposed. You can keep reading.",
+    'The room is stopped until the person writes: nothing was proposed. You can keep reading.',
+    'A blind round is in progress: nothing was proposed. You can keep reading.',
+    "Nothing was proposed: no one has given you the floor since the person last wrote. Wait until you're mentioned. You can keep reading.",
+    "The agents reached the round's cap and the room is waiting for the person: nothing was proposed. You can keep reading.",
+    "Nothing was proposed: a message from another room arrived after the person's last one. You can give your opinion; to change anything, wait until the person writes. You can keep reading.",
+    "The person wrote in the meantime: nothing was proposed. Read what's new and try again.",
+    'The room is paused: nothing was requested. You can keep reading.',
+    "You're muted in this room: nothing was requested. You can keep reading.",
+    'The room is stopped until the person writes: nothing was requested. You can keep reading.',
+    'A blind round is in progress: nothing was requested. You can keep reading.',
+    "Nothing was requested: no one has given you the floor since the person last wrote. Wait until you're mentioned. You can keep reading.",
+    "The agents reached the round's cap and the room is waiting for the person: nothing was requested. You can keep reading.",
+    "Nothing was requested: a message from another room arrived after the person's last one. You can give your opinion; to change anything, wait until the person writes. You can keep reading.",
+    "The person wrote in the meantime: nothing was requested. Read what's new and try again.",
   ]);
   const simple = [
     refusal(409, 'agent_name_taken', { name: 'Ana', free: 'ana-2' }),

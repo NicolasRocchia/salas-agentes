@@ -3,9 +3,9 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
-import { requireOpen, type RepoAccess } from '../src/server/rooms.ts';
+import { requireOpen, type RepoAccess, type RepoUse } from '../src/server/rooms.ts';
 import { texts } from '../src/shared/texts/index.ts';
-import { tempDir, until } from './helpers.ts';
+import { refusalOf, tempDir, until } from './helpers.ts';
 import { setUp as setUpRoom, type Json } from './moderator-setup.ts';
 
 async function setUp(t: TestContext) {
@@ -185,9 +185,7 @@ test('un externo edita la copia, con los mismos frenos que al escribir', async (
   assert.equal((await ana.call('repo_edit', edit)).error, texts().errors.save_not_called);
   say('@Ana editá');
   rooms.setPaused(room.id, true);
-  for (const [tool, args] of [['repo_edit', edit], ['repo_commit', { message: 'cambios' }], ['repo_run', { command: 'npm test', reason }]] as const) {
-    assert.equal((await ana.call(tool, args)).error, texts().errors.save_paused, tool);
-  }
+  assert.equal((await ana.call('repo_edit', edit)).error, texts().errors.save_paused);
   rooms.setPaused(room.id, false);
   rooms.setMuted(room.id, ana.id, true);
   assert.equal((await ana.call('repo_create', { path: 'b.txt', content: 'b', reason })).error, texts().errors.save_muted);
@@ -375,14 +373,81 @@ test('el permiso sobre un repo no muestra lo que se corrió en otro', async (t) 
 });
 
 const newFile = (root: string) => ({ root, path: 'b.txt', base: null, seen: null, content: Buffer.from('b'), reason });
+const USES = [
+  ['edit', 'save', 'repo_create', { path: 'b.txt', content: 'b', reason }],
+  ['commit', 'commit_request', 'repo_commit', { message: 'cambios' }],
+  ['run', 'run_request', 'repo_run', { command: 'npm test', reason }],
+] as const;
 
-test('una edición que empezó antes de que la persona escribiera no se guarda', async (t) => {
-  const { ana, request, rooms, room, say, changes, root } = await setUp(t);
+test('lo que frena a quien edita el repo le dice qué no se hizo: guardar, proponer un commit o pedir una corrida', async (t) => {
+  const { ana, request, rooms, room, say, setRule, addAgent, adapter, ended } = await setUp(t);
+  await request('PUT', 'repo/editor', { agentId: ana.id });
+  const refused = async (motive: 'not_called' | 'paused' | 'muted' | 'stopped' | 'blind' | 'limit') => {
+    for (const [use, family, tool, args] of USES) {
+      const code = `${family}_${motive}` as const;
+      assert.deepEqual(refusalOf(() => requireOpen(rooms.repoAccess(room.id, ana.id, use))), [409, code]);
+      assert.equal((await ana.call(tool, args)).error, texts().errors[code], code);
+    }
+  };
+
+  await refused('not_called');
+  say('@Ana editá');
+  rooms.setPaused(room.id, true);
+  await refused('paused');
+  rooms.setPaused(room.id, false);
+  rooms.setMuted(room.id, ana.id, true);
+  await refused('muted');
+  rooms.setMuted(room.id, ana.id, false);
+  rooms.stop(room.id);
+  await refused('stopped');
+
+  addAgent('Uno');
+  addAgent('Dos');
+  let inRound = Promise.resolve();
+  adapter.scripts.push(async (turn) => {
+    inRound = refused('blind');
+    await inRound.catch(() => {});
+    await turn.say('listo');
+  });
+  assert.equal((await request('POST', 'messages', { body: 'opinen', clientId: 'ciega', blind: true })).status, 201);
+  await ended(2);
+  await inRound;
+
+  say('@Ana seguí');
+  setRule('maxAgentMessagesPerRound', 1);
+  await ana.call('read');
+  assert.equal((await ana.call('send', { body: 'entra', client_id: 'a' })).published, true);
+  await refused('limit');
+  assert.equal(rooms.find(room.id).pendingChanges, 0);
+  assert.equal(rooms.find(room.id).run, null);
+});
+
+test('el tope queda registrado cuando quien edita el repo quiere guardar, proponer un commit o pedir una corrida, y no cuando lee', async (t) => {
+  const { ana, request, rooms, room, say, setRule } = await setUp(t);
+  await request('PUT', 'repo/editor', { agentId: ana.id });
+  setRule('maxAgentMessagesPerRound', 1);
+  for (const [use] of USES) {
+    say('@Ana seguí');
+    await ana.call('read');
+    assert.equal((await ana.call('send', { body: 'entra', client_id: use })).published, true);
+    rooms.repoAccess(room.id, ana.id, 'read');
+    assert.equal(rooms.find(room.id).status, 'idle', use);
+    rooms.repoAccess(room.id, ana.id, use);
+    assert.equal(rooms.find(room.id).status, 'limit', use);
+  }
+});
+
+test('lo que empezó antes de que la persona escribiera no se guarda, no se propone ni se pide', async (t) => {
+  const { ana, request, rooms, room, say, changes, runs, root } = await setUp(t);
   await request('PUT', 'repo/editor', { agentId: ana.id });
   say('@Ana editá');
-  const before = rooms.repoAccess(room.id, ana.id, 'edit');
+  const before = (use: RepoUse) => rooms.repoAccess(room.id, ana.id, use);
+  const [edit, commit, run, read] = [before('edit'), before('commit'), before('run'), before('read')];
   say('@Ana mejor otra cosa');
-  assert.throws(() => changes.record(before, newFile(root)), { statusCode: 409, code: 'save_round_over' });
+  assert.throws(() => changes.record(edit, newFile(root)), { statusCode: 409, code: 'save_round_over' });
+  assert.throws(() => changes.propose(commit, 'cambios'), { statusCode: 409, code: 'commit_request_round_over' });
+  assert.throws(() => runs.request(run, 'npm test', reason), { statusCode: 409, code: 'run_request_round_over' });
+  assert.equal(refusalOf(() => requireOpen(read)), null);
 });
 
 test('el tope que llega mientras se prepara una edición también queda registrado', async (t) => {
