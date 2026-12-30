@@ -336,8 +336,8 @@ async function played(t: TestContext, language: Language): Promise<{ kept: Json;
   const read: Json = {};
   adapter.scripts.push(async (turn) => {
     read.page = await turn.call('read', { since: 0 });
-    read.refused = await turn.call('doc_read', { section: 'No existe' });
     read.coded = [
+      await turn.call('doc_read', { section: 'No existe' }),
       await turn.call('attachment_get', { id: 'no-existe' }),
       await turn.call('send', { body: 'Leído.', ask: ' ' }),
       await turn.call('doc_patch', { section: 'Idea', content: '## Uno\n\na\n\n## Dos\n\nb', reason: 'Dos títulos' }),
@@ -376,12 +376,14 @@ test('con la instalación en otro idioma, salen en ese los rechazos con código 
   assert.deepEqual([failures(inSpanish), failures(inEnglish)], [[`Ana no pudo responder. ${notFound.es}`], [`Ana no pudo responder. ${notFound.en}`]]);
   assert.deepEqual(rest(inSpanish, notFound.es).record.slice(-4).map(({ type, body }: Json) => [type, body]), [['retry', 'Reintento del turno de Ana.'], ['turn_start', null], ['message', 'listo'], ['turn_end', null]]);
   assert.deepEqual(withCode(inSpanish), [
+    { error: 'No existe esa sección. Hay: [].' },
     { error: 'Esa imagen no existe en esta sala.' },
     { error: 'El pedido está vacío: no se publicó nada. Escribí en ask qué necesitás de la persona, o no lo mandes.' },
     { error: 'content lleva una sola sección, sin otros títulos ##. Para subtítulos usá ###.' },
     { message: 'Ese client_id ya se usó con otro mensaje.', code: 'client_id_reused' },
   ]);
   assert.deepEqual(withCode(inEnglish), [
+    { error: "That section doesn't exist. Existing sections: []." },
     { error: "That image doesn't exist in this room." },
     { error: "The request is empty: nothing was posted. Write in ask what you need from the person, or leave ask out." },
     { error: 'content must hold a single section, with no other ## headings. For subheadings, use ###.' },
@@ -395,5 +397,4 @@ test('con la instalación en otro idioma, salen en ese los rechazos con código 
   assert.match(JSON.stringify(inSpanish.record), /Beto pasó/);
   const notices = inSpanish.read.page.events.filter((event: Json) => event.type === 'notice').map((event: Json) => event.body);
   assert.deepEqual(notices, ['Fin de la ronda a ciegas. Respondieron Ana y Beto.']);
-  assert.equal(inSpanish.read.refused.error, 'No existe esa sección. Hay: [].');
 });

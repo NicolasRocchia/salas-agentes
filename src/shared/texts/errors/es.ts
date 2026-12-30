@@ -129,6 +129,16 @@ export const errors = {
   name_invalid: { other: 'El nombre lleva hasta {count} letras, números o guiones, sin espacios.' },
   agent_name_other_kind: '"{name}" ya existe y es de otro tipo. Elegí otro nombre.',
   name_taken: 'Ya hay un participante llamado "{name}". Elegí otro nombre.',
+  // Al crear un agente conectado por su cuenta. Lo lee quien usa «npm run agente» en una terminal, o el agente que entra a una sala con un nombre ya tomado. {free} es un nombre que está libre.
+  agent_name_taken: 'Ya existe "{name}". Elegí otro nombre, por ejemplo "{free}".',
+  // Al crear un invitado para una sala, que se indica por su nombre o por su id. Lo lee quien usa «npm run agente» en una terminal. Una mesa también crea invitados, pero para una sala que existe: ahí no deberían verse.
+  guest_room_shared: 'Hay varias salas con ese nombre: usá el id.',
+  guest_room_missing: 'No existe esa sala.',
+  // Al renovar un token con «npm run agente»: lo lee quien usa ese comando en una terminal. --remoto es una de sus opciones.
+  external_agent_missing: 'No hay un agente externo llamado "{name}".',
+  guest_token_needs_remote: '"{name}" es un invitado: su token se renueva con --remoto.',
+  // Al volver a invitar a una mesa a una sala que ya tenía credencial. No debería verse: la pantalla elige entre los invitados que hay.
+  guest_missing: 'Ese invitado no existe.',
   model_invalid: { other: 'Ese nombre de modelo no vale: lleva hasta {count} letras de la a a la z, números o los signos . _ : / [ ] -, y empieza con una letra o un número.' },
   // Al abrir un chat nuevo en otra ventana. Un intento es cada vez que la persona lo pide.
   chat_id_invalid: 'Identificador inválido.',
@@ -175,10 +185,19 @@ export const errors = {
   document_not_text: 'El documento no es texto.',
   document_fence_open: 'Hay un bloque de código sin cerrar.',
   document_section_repeated: 'Hay dos secciones llamadas "{title}".',
-  // Lo que lee un agente cuando cambia una sección del documento. content es el parámetro donde va el texto de la sección; {count}, el máximo de caracteres del título.
+  // Lo que lee un agente cuando cambia una sección del documento. content es el parámetro donde va el texto de la sección y doc_read, la herramienta que la lee; {count}, el máximo de caracteres del título.
   section_title_invalid: { other: 'El título va en una sola línea, sin ## y con hasta {count} caracteres.' },
   section_content_many: 'content lleva una sola sección, sin otros títulos ##. Para subtítulos usá ###.',
   section_would_be_empty: 'La sección quedaría vacía. Solo la persona puede borrar secciones.',
+  section_too_long: 'No se guardó: la sección es tan larga que después no se podría leer entera. Dividila en varias.',
+  section_changed: 'No se guardó: la sección ya existe y cambió, o no la leíste. Leela con doc_read y rehacé tu cambio sobre ese texto.',
+  section_gone: 'No se guardó: esa sección ya no existe. Leé el documento con doc_read antes de seguir.',
+  // En un turno, cuando el agente ya respondió, ya pasó o llegó al máximo de cambios al documento. send es una herramienta.
+  doc_turn_answered: 'Ya respondiste en este turno: no se guardó. Terminá sin agregar nada.',
+  doc_turn_passed: 'Ya pasaste en este turno: no se guardó. Terminá sin agregar nada.',
+  doc_edits_full: { other: 'Llegaste a {count} ediciones en este turno. Respondé con send.' },
+  // Al leer una sección que no está. {sections} son los títulos que hay, como los manda el servidor: ["Plan","Pendiente"].
+  section_missing: 'No existe esa sección. Hay: {sections}.',
   // El archivo donde Salas guarda el documento, cuando alguien lo cambió con otro programa.
   document_file_changed: 'El archivo volvió a cambiar. Revisá la diferencia de nuevo.',
   document_file_too_large: 'El archivo es demasiado grande.',
@@ -228,6 +247,11 @@ export const errors = {
   // {room} es el nombre de la sala donde está corriendo.
   run_busy: 'Ya hay una corrida en curso en la sala {room}.',
   run_missing: 'Esa corrida no existe.',
+  // Lo que lee un agente cuando pide una corrida y no se puede. {max} es el máximo de caracteres del comando: un número, como 300.
+  run_request_turn_over: 'Ya terminaste este turno: no se pidió.',
+  run_request_not_editor: 'Solo quien edita el repo puede pedir una corrida.',
+  run_command_invalid: 'El comando tiene que ir en una sola línea, sin caracteres invisibles ni espacios especiales, y con hasta {max} caracteres.',
+  run_request_running: 'Ya hay una corrida en curso. Esperá su resultado.',
   // Al armar la copia del repo donde corre el comando. {from} y {target} son rutas de esta PC.
   run_link_outside: '{from} es un enlace a {target}, fuera del repo. Instalá esa dependencia sin enlazarla.',
   app_closing: 'La app se está cerrando.',
@@ -288,4 +312,5 @@ export const holes = {
   apply_conflicts: { files: 'problems' },
   conflict_in_file: { reason: 'problem' },
   commit_message_invalid: { max: 'number' },
+  run_command_invalid: { max: 'number' },
 } as const satisfies HoleKinds<typeof errors>;

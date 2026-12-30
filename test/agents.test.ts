@@ -28,7 +28,7 @@ test('un token nuevo conserva la identidad e invalida el anterior', (t) => {
   const second = agents.renewToken('claude');
   assert.equal(agents.idByToken(second.token), id);
   assert.equal(agents.idByToken(first.token), undefined);
-  assert.throws(() => agents.renewToken('Nico'), /No hay un agente externo/);
+  assert.throws(() => agents.renewToken('nico'), { statusCode: 404, code: 'external_agent_missing', values: { name: 'nico' } });
 });
 
 test('rechaza nombres no válidos, repetidos o que imitan a otros', (t) => {
@@ -38,11 +38,11 @@ test('rechaza nombres no válidos, repetidos o que imitan a otros', (t) => {
     assert.throws(() => agents.create(name), /sin espacios/);
   }
   for (const name of ['jose', 'JOSÉ', 'José'.normalize('NFD'), 'nico', 'SISTEMA']) {
-    assert.throws(() => agents.create(name), /Ya existe/);
+    assert.throws(() => agents.create(name), { statusCode: 409, code: 'agent_name_taken' });
   }
 });
 
-test('los rechazos de nombres llevan su código y nombran al participante como está guardado', (t) => {
+test('los rechazos de nombres llevan su código y nombran al participante como está guardado, o como se lo pidió si no existe', (t) => {
   const { agents } = setUp(t);
   const refused = (act: () => unknown) => {
     try {
@@ -71,7 +71,14 @@ test('los rechazos de nombres llevan su código y nombran al participante como e
     409,
     { message: 'Ya hay un participante llamado "José". Elegí otro nombre.', code: 'name_taken', values: { name: 'José' } },
   ]);
-  assert.deepEqual(refused(() => agents.create('ñandú')), [409, { message: 'Ya existe "Ñandú". Elegí otro nombre, por ejemplo "ñandú-2".' }]);
+  assert.deepEqual(refused(() => agents.renewToken(' BeTo ')), [
+    404,
+    { message: 'No hay un agente externo llamado " BeTo ".', code: 'external_agent_missing', values: { name: ' BeTo ' } },
+  ]);
+  assert.deepEqual(refused(() => agents.create(' ñandú '.normalize('NFD'))), [
+    409,
+    { message: 'Ya existe "Ñandú". Elegí otro nombre, por ejemplo "ñandú-2".', code: 'agent_name_taken', values: { name: 'Ñandú', free: 'ñandú-2' } },
+  ]);
 });
 
 test('la persona elige su nombre, sin repetir el de un agente ni el del sistema', (t) => {
@@ -82,7 +89,7 @@ test('la persona elige su nombre, sin repetir el de un agente ni el del sistema'
   assert.equal(agents.renameHuman('Ana'), null, 'el mismo nombre no cambia nada');
   for (const name of ['claude', 'Sistema']) assert.throws(() => agents.renameHuman(name), /Ya hay un participante/);
   assert.throws(() => agents.renameHuman('Ana María'), /sin espacios/);
-  assert.throws(() => agents.create('ana'), /Ya existe/, 'un agente nuevo tampoco puede llamarse como la persona');
+  assert.throws(() => agents.create('ana'), { statusCode: 409, code: 'agent_name_taken', values: { name: 'Ana', free: 'ana-2' } }, 'un agente nuevo tampoco puede llamarse como la persona');
   assert.equal(agents.nameOf('human'), 'Ana');
 });
 

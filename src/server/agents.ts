@@ -2,7 +2,7 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import { COLORS } from './colors.ts';
 import { HUMAN_ID, transaction } from './db.ts';
-import { refusal, RequestError } from './errors.ts';
+import { refusal } from './errors.ts';
 import { nameKey } from '../shared/names.ts';
 
 export const MAX_NAME_CHARS = 32;
@@ -51,7 +51,7 @@ export class Agents {
     const name = validName(rawName);
     const taken = this.#byName(name);
     if (taken) {
-      throw new RequestError(409, `Ya existe "${taken.name}". Elegí otro nombre, por ejemplo "${this.#freeName(name)}".`);
+      throw refusal(409, 'agent_name_taken', { name: taken.name, free: this.#freeName(name) });
     }
     const token = newToken(remote);
     const id = this.#insert({ name, adapter: 'external', tokenHash: hashToken(token), model: null });
@@ -64,7 +64,7 @@ export class Agents {
       const rooms = this.#db.prepare('SELECT id, name FROM rooms').all() as { id: string; name: string }[];
       const found = rooms.filter(({ id, name }) => id === roomReference || nameKey(name) === nameKey(roomReference));
       if (found.length !== 1) {
-        throw new RequestError(404, found.length > 1 ? 'Hay varias salas con ese nombre: usá el id.' : 'No existe esa sala.');
+        throw refusal(404, found.length > 1 ? 'guest_room_shared' : 'guest_room_missing');
       }
       const linked = this.#db
         .prepare(
@@ -98,7 +98,7 @@ export class Agents {
   renewGuest(id: string): { name: string; token: string } {
     const token = newToken(true);
     const { changes } = this.#db.prepare('UPDATE agents SET token_hash = ? WHERE id = ? AND guest_room IS NOT NULL').run(hashToken(token), id);
-    if (changes === 0) throw new RequestError(404, 'Ese invitado no existe.');
+    if (changes === 0) throw refusal(404, 'guest_missing');
     return { name: this.nameOf(id), token };
   }
 
@@ -141,10 +141,10 @@ export class Agents {
     const name = transaction(this.#db, () => {
       const agent = this.#byName(rawName);
       if (agent?.adapter !== 'external') {
-        throw new RequestError(404, `No hay un agente externo llamado "${rawName}".`);
+        throw refusal(404, 'external_agent_missing', { name: rawName });
       }
       if (!remote && this.guestRoom(agent.id)) {
-        throw new RequestError(400, `"${agent.name}" es un invitado: su token se renueva con --remoto.`);
+        throw refusal(400, 'guest_token_needs_remote', { name: agent.name });
       }
       this.#db.prepare('UPDATE agents SET token_hash = ? WHERE id = ?').run(hashToken(token), agent.id);
       return agent.name;

@@ -261,7 +261,7 @@ export class Documents {
       const section = findSection(sections, title);
       const mark = findSection(marks, title);
       if (!section || !mark) {
-        throw new RequestError(404, `No existe esa sección. Hay: ${JSON.stringify(this.summary(roomId).sections)}.`);
+        throw refusal(404, 'section_missing', { sections: JSON.stringify(this.summary(roomId).sections) });
       }
       const body = bodyOf(section);
       const shown = fitText(body, MAX_SECTION_BYTES);
@@ -284,11 +284,9 @@ export class Documents {
       requireOpen(turn);
       requireNotBlind(turn);
       if (this.#rooms.hasOutsideText(turn.roomId)) throw refusal(409, 'turn_save_outside');
-      if (turn.answered) throw new RequestError(409, 'Ya respondiste en este turno: no se guardó. Terminá sin agregar nada.');
-      if (turn.passed) throw new RequestError(409, 'Ya pasaste en este turno: no se guardó. Terminá sin agregar nada.');
-      if (turn.edits >= MAX_EDITS) {
-        throw new RequestError(409, `Llegaste a ${MAX_EDITS} ediciones en este turno. Respondé con send.`);
-      }
+      if (turn.answered) throw refusal(409, 'doc_turn_answered');
+      if (turn.passed) throw refusal(409, 'doc_turn_passed');
+      if (turn.edits >= MAX_EDITS) throw refusal(409, 'doc_edits_full', { count: MAX_EDITS });
     };
     const result = this.#patch({ ...patch, roomId: turn.roomId }, turn.agentId, authorize, { turnId: turn.id });
     if (result.saved) turn.edits++;
@@ -340,21 +338,12 @@ export class Documents {
     const { roomId, section, content, revision, reason } = patch;
     const { snapshot, saved } = this.#commit({ roomId, author, reason, ...(details && { details }) }, (current) => {
       authorize();
-      if (sizeOf(content) > MAX_SECTION_BYTES) {
-        throw new RequestError(400, 'No se guardó: la sección es tan larga que después no se podría leer entera. Dividila en varias.');
-      }
+      if (sizeOf(content) > MAX_SECTION_BYTES) throw refusal(400, 'section_too_long');
       const updated = replaceSection(current.content, section, content);
       if (updated === current.content) return updated;
       const mark = findSection(current.marks, section);
-      if (mark && revision !== revisionOf(roomId, mark)) {
-        throw new RequestError(
-          409,
-          'No se guardó: la sección ya existe y cambió, o no la leíste. Leela con doc_read y rehacé tu cambio sobre ese texto.',
-        );
-      }
-      if (!mark && revision !== undefined) {
-        throw new RequestError(409, 'No se guardó: esa sección ya no existe. Leé el documento con doc_read antes de seguir.');
-      }
+      if (mark && revision !== revisionOf(roomId, mark)) throw refusal(409, 'section_changed');
+      if (!mark && revision !== undefined) throw refusal(409, 'section_gone');
       return updated;
     }, prepare);
     return { version: snapshot.version, revision: revisionOf(roomId, findSection(snapshot.marks, section)!), saved };

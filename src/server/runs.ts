@@ -9,7 +9,7 @@ import { awakeTimer } from './awake-timer.ts';
 import type { Changes, Entry } from './changes.ts';
 import { runCommand } from './command.ts';
 import { HUMAN_ID, SYSTEM_ID } from './db.ts';
-import { refusal, RequestError } from './errors.ts';
+import { refusal } from './errors.ts';
 import { requireNotBlind, requireOpen, SELECT_RUN, type Rooms, type RepoAccess } from './rooms.ts';
 import { copyRepo } from './workspace.ts';
 
@@ -79,13 +79,11 @@ export class Runs {
     this.#rooms.change(turn.roomId, (room) => {
       requireOpen(turn);
       requireNotBlind(turn);
-      if (turn.answered || turn.passed) throw new RequestError(409, 'Ya terminaste este turno: no se pidió.');
-      if (room.editor !== turn.agentId) throw new RequestError(409, 'Solo quien edita el repo puede pedir una corrida.');
+      if (turn.answered || turn.passed) throw refusal(409, 'run_request_turn_over');
+      if (room.editor !== turn.agentId) throw refusal(409, 'run_request_not_editor');
       if (this.#rooms.hasOutsideText(room.id)) throw refusal(409, 'run_request_outside');
-      if (!command || command.length > MAX_COMMAND_CHARS || !isUnambiguous(command)) {
-        throw new RequestError(409, `El comando tiene que ir en una sola línea, sin caracteres invisibles ni espacios especiales, y con hasta ${MAX_COMMAND_CHARS} caracteres.`);
-      }
-      if (room.run?.state === 'running') throw new RequestError(409, 'Ya hay una corrida en curso. Esperá su resultado.');
+      if (!command || command.length > MAX_COMMAND_CHARS || !isUnambiguous(command)) throw refusal(409, 'run_command_invalid', { max: MAX_COMMAND_CHARS });
+      if (room.run?.state === 'running') throw refusal(409, 'run_request_running');
       this.#db.prepare(`UPDATE repo_runs SET state = 'withdrawn' WHERE room_id = ? AND state = 'pending'`).run(room.id);
       this.#insert(room, command, 'pending', turn.agentId, reason);
       return {

@@ -805,6 +805,63 @@ test('cada error de Salas se escribe en el idioma de la pantalla, también en el
     "Nothing was proposed: no one has given you the floor since the person last wrote. Wait until you're mentioned.",
     "The agents reached the round's cap and the room is waiting for the person: nothing was proposed.",
   ]);
+  const simple = [
+    refusal(409, 'agent_name_taken', { name: 'Ana', free: 'ana-2' }),
+    refusal(404, 'guest_room_shared'),
+    refusal(404, 'guest_room_missing'),
+    refusal(404, 'guest_missing'),
+    refusal(404, 'external_agent_missing', { name: 'Ana' }),
+    refusal(400, 'guest_token_needs_remote', { name: 'Ana' }),
+    refusal(400, 'section_too_long'),
+    refusal(409, 'section_changed'),
+    refusal(409, 'section_gone'),
+    refusal(409, 'doc_turn_answered'),
+    refusal(409, 'doc_turn_passed'),
+    refusal(409, 'doc_edits_full', { count: 10 }),
+    refusal(404, 'section_missing', { sections: '["Plan","Pendiente"]' }),
+    refusal(409, 'run_request_turn_over'),
+    refusal(409, 'run_request_not_editor'),
+    refusal(409, 'run_command_invalid', { max: 300 }),
+    refusal(409, 'run_request_running'),
+  ];
+  assert.deepEqual(simple.map(({ message }) => message), [
+    'Ya existe "Ana". Elegí otro nombre, por ejemplo "ana-2".',
+    'Hay varias salas con ese nombre: usá el id.',
+    'No existe esa sala.',
+    'Ese invitado no existe.',
+    'No hay un agente externo llamado "Ana".',
+    '"Ana" es un invitado: su token se renueva con --remoto.',
+    'No se guardó: la sección es tan larga que después no se podría leer entera. Dividila en varias.',
+    'No se guardó: la sección ya existe y cambió, o no la leíste. Leela con doc_read y rehacé tu cambio sobre ese texto.',
+    'No se guardó: esa sección ya no existe. Leé el documento con doc_read antes de seguir.',
+    'Ya respondiste en este turno: no se guardó. Terminá sin agregar nada.',
+    'Ya pasaste en este turno: no se guardó. Terminá sin agregar nada.',
+    'Llegaste a 10 ediciones en este turno. Respondé con send.',
+    'No existe esa sección. Hay: ["Plan","Pendiente"].',
+    'Ya terminaste este turno: no se pidió.',
+    'Solo quien edita el repo puede pedir una corrida.',
+    'El comando tiene que ir en una sola línea, sin caracteres invisibles ni espacios especiales, y con hasta 300 caracteres.',
+    'Ya hay una corrida en curso. Esperá su resultado.',
+  ]);
+  assert.deepEqual(simple.map(({ problem }) => onScreen(problem)), [
+    '"Ana" already exists. Choose another name, such as "ana-2".',
+    'Several rooms have that name: use the ID.',
+    "That room doesn't exist.",
+    "That guest doesn't exist.",
+    'No agent connected on its own is named "Ana".',
+    '"Ana" is a guest: renew its token with --remoto.',
+    "Nothing was saved: the section is so long that it couldn't be read in full afterwards. Split it into several sections.",
+    "Nothing was saved: the section already exists and has changed, or you haven't read it. Read it with doc_read and redo your change on that text.",
+    'Nothing was saved: that section no longer exists. Read the document with doc_read before continuing.',
+    'You already replied in this turn: nothing was saved. Finish without adding anything.',
+    'You already passed in this turn: nothing was saved. Finish without adding anything.',
+    'You reached 10 edits in this turn. Reply with send.',
+    'That section doesn\'t exist. Existing sections: ["Plan","Pendiente"].',
+    'You already finished this turn: nothing was requested.',
+    'Only the repo editor can request a run.',
+    'The command must be on a single line, at most 300 characters long, and contain no invisible characters or special spaces.',
+    'A run is already in progress. Wait for its result.',
+  ]);
   screen = textsOf('prueba').errors;
   assert.match(describeProblem(screen, internal), /^⟦E.*⟧$/);
   assert.match(describeProblem(screen, missing), /^⟦N[^]*\n- Plan \(un-id\)·*⟧$/);
@@ -824,10 +881,8 @@ test('un nombre de modelo lleva solo lo que dice su explicación, y hasta el lar
 
 // Los archivos del servidor que todavía arman errores a mano. Cada tanda saca los suyos.
 const BY_HAND = [
-  'src/server/agents.ts',
   'src/server/bridge.ts',
   'src/server/changes.ts',
-  'src/server/documents.ts',
   'src/server/external-quotas.ts',
   'src/server/mcp-route.ts',
   'src/server/mcp.ts',
@@ -835,7 +890,6 @@ const BY_HAND = [
   'src/server/remote.ts',
   'src/server/repo.ts',
   'src/server/rooms.ts',
-  'src/server/runs.ts',
 ];
 const HAND_MADE = /new\s+RequestError\s*\(|extends\s+RequestError\b|\.send\(\s*\{\s*message\b/;
 // Con otro nombre, la búsqueda de arriba no lo encontraría.
