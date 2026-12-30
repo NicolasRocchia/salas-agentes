@@ -35,7 +35,7 @@ export const errors: Shape<typeof original> = {
   save_not_called: "Nothing was saved: no one has given you the floor since the person last wrote. Wait until you're mentioned. You can keep reading.",
   save_limit: "The agents reached the round's cap and the room is waiting for the person: nothing was saved. You can keep reading.",
   save_outside: "Nothing was saved: a message from another room arrived after the person's last one. You can give your opinion; to change anything, wait until the person writes. You can keep reading.",
-  save_round_over: "The person wrote in the meantime: nothing was saved. Read what's new and try again",
+  save_round_over: "The person wrote in the meantime: nothing was saved. Read what's new and try again.",
   turn_save_outside: "Nothing was saved: a message from another room arrived after the person's last one. You can give your opinion; to change anything, wait until the person writes.",
   commit_request_outside: "Nothing was proposed: a message from another room arrived after the person's last one. You can give your opinion; to change anything, wait until the person writes.",
   run_request_outside: "Nothing was requested: a message from another room arrived after the person's last one. You can give your opinion; to change anything, wait until the person writes.",

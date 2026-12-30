@@ -43,7 +43,7 @@ export const errors = {
   save_limit: 'Los agentes llegaron al tope de la ronda y la sala espera a la persona: no se guardó. Podés seguir leyendo.',
   save_outside: 'Llegó un mensaje de otra sala después del último de la persona. Podés opinar; para modificar algo, esperá a que ella escriba: no se guardó. Podés seguir leyendo.',
   // Cuando la persona escribió después de que el agente empezó a preparar el cambio.
-  save_round_over: 'La persona escribió mientras tanto: no se guardó. Leé lo nuevo y volvé a intentarlo',
+  save_round_over: 'La persona escribió mientras tanto: no se guardó. Leé lo nuevo y volvé a intentarlo.',
   // Ese último motivo, para un agente que lanza la app, en su turno: al guardar, al proponer un commit y al pedir una corrida.
   turn_save_outside: 'Llegó un mensaje de otra sala después del último de la persona. Podés opinar; para modificar algo, esperá a que ella escriba: no se guardó.',
   commit_request_outside: 'Llegó un mensaje de otra sala después del último de la persona. Podés opinar; para modificar algo, esperá a que ella escriba: no se propuso.',
