@@ -99,7 +99,7 @@ test('un nombre ocupado se rechaza con una alternativa libre', async (t) => {
     assert.match((await call('room_join', { name })).error, /Ya existe/);
   }
   assert.match((await call('room_join', { name: 'Ana María' })).error, /sin espacios/);
-  assert.match((await call('room_join')).error, /Elegí un nombre/);
+  assert.equal((await call('room_join')).error, texts().errors.join_name_missing);
   assert.equal(agentCount(), before);
 });
 
@@ -128,11 +128,11 @@ test('sin una key válida no se lee ni se publica', async (t) => {
     ['room_leave', {}],
   ];
   for (const [tool, args] of tools) {
-    assert.match((await call(tool, args)).error, /Falta la key/, tool);
-    assert.match((await call(tool, { ...args, key: `${ana.key}x` })).error, /no es válida/, tool);
+    assert.equal((await call(tool, args)).error, texts().errors.key_missing, tool);
+    assert.equal((await call(tool, { ...args, key: `${ana.key}x` })).error, texts().errors.key_invalid, tool);
   }
   const { token } = agents.create('Terminal');
-  assert.match((await call('read', { key: ana.key }, token)).error, /es de otro agente/);
+  assert.equal((await call('read', { key: ana.key }, token)).error, texts().errors.key_other_agent);
 });
 
 test('un agente con token propio sigue entrando sin key y conserva su nombre', async (t) => {
@@ -150,7 +150,7 @@ test('con la misma key entra a otra sala sin cambiar de nombre', async (t) => {
   const { rooms, enter } = await setUp(t);
   const other = rooms.create('Otra');
   const ana = await enter('Ana');
-  assert.match((await ana.call('room_join', { room: other.id, name: 'Beto' })).error, /Ya sos Ana/);
+  assert.equal((await ana.call('room_join', { room: other.id, name: 'Beto' })).error, 'Ya sos Ana: entrá sin name.');
   const joined = await ana.call('room_join', { room: other.id, name: 'ana' });
   assert.deepEqual([joined.you, joined.key], ['Ana', undefined]);
 });
@@ -189,7 +189,7 @@ test('renovar la credencial de un agente que entró solo deja sin respuesta a su
 
   const { token: key } = agents.renewToken('Ana');
   say('@Ana esto ya no es para esa conexión');
-  assert.match((await waiting).error, /Esa key no es válida/);
+  assert.equal((await waiting).error, texts().errors.key_invalid);
   const { events } = await call('read', { key });
   assert.deepEqual(events.map(({ body }: Json) => body), ['@Ana esto ya no es para esa conexión']);
 });
@@ -203,7 +203,7 @@ test('una espera que vence con la key ya renovada tampoco contesta', async (t) =
   await until(() => spy.mock.callCount() === 1);
 
   agents.renewToken('Ana');
-  assert.match((await waiting).error, /Esa key no es válida/);
+  assert.equal((await waiting).error, texts().errors.key_invalid);
 });
 
 test('volver enseguida no revive la espera anterior ni pierde mensajes', async (t) => {

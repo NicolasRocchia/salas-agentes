@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
 import { createRemoteApp } from '../src/server/remote.ts';
 import { startServer } from '../src/server/server.ts';
+import { texts } from '../src/shared/texts/index.ts';
 import { callWithTasks, freePort, onEnd, tempDir, until, upgradeStatus, type TaskCaller } from './helpers.ts';
 import { setUp } from './moderator-setup.ts';
 
@@ -20,6 +21,11 @@ async function callMcp(origin: string, headers: Record<string, string>, name = '
 }
 
 const bearer = (token: string) => ({ Authorization: `Bearer ${token}` });
+
+function toolError(text: string): unknown {
+  const { result } = JSON.parse(/^data: (\{.*)$/m.exec(text)?.[1] ?? text);
+  return result.isError ? result.content[0].text : null;
+}
 
 async function setUpRemote(t: TestContext) {
   const local = await setUp(t);
@@ -44,12 +50,17 @@ test('la entrada remota exige el token de un agente', async (t) => {
   const { remote, origin, agents } = await setUpRemote(t);
   const { token } = agents.create('Grok', true);
   const status = async (headers: Record<string, string>) => (await callMcp(remote, headers)).status;
+  const refused = async (headers: Record<string, string>) => {
+    const { status, text } = await callMcp(remote, headers);
+    return [status, JSON.parse(text)];
+  };
+  const invalid = [401, { message: 'Token no válido.', code: 'token_invalid' }];
 
-  assert.equal(await status({}), 401);
-  assert.equal(await status({ Authorization: 'Basic abc' }), 401);
-  assert.equal(await status(bearer('otro')), 401);
+  assert.deepEqual(await refused({}), invalid);
+  assert.deepEqual(await refused({ Authorization: 'Basic abc' }), invalid);
+  assert.deepEqual(await refused(bearer('otro')), invalid);
   assert.equal(await status(bearer(token)), 200);
-  assert.equal(await status({ ...bearer(token), Origin: 'http://otra-web.example' }), 403);
+  assert.deepEqual(await refused({ ...bearer(token), Origin: 'http://otra-web.example' }), [403, { message: 'Origen no permitido.', code: 'origin_not_allowed' }]);
   const renewed = agents.renewToken('Grok', true).token;
   assert.equal(await status(bearer(token)), 401);
   assert.equal(await status(bearer(renewed)), 200);
@@ -93,7 +104,7 @@ test('sacarle el acceso a un agente remoto deja sin respuesta a su espera abiert
   agents.renewToken('Grok');
   say('@Grok esto ya no es para esa conexión');
   const { text } = await waiting;
-  assert.match(text, /Tu token ya no es válido/);
+  assert.equal(toolError(text), texts().errors.token_no_longer_valid);
   assert.doesNotMatch(text, /esto ya no es para esa conexión/);
 });
 
@@ -109,7 +120,7 @@ test('renovarle el token a un agente remoto no marca como leído lo que su esper
 
   const { token } = agents.renewToken('Grok', true);
   say('@Grok esto llegó con el token ya renovado');
-  assert.match((await waiting).text, /Tu token ya no es válido/);
+  assert.equal(toolError((await waiting).text), texts().errors.token_no_longer_valid);
   assert.match((await call(token, 'read')).text, /esto llegó con el token ya renovado/);
 });
 

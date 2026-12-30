@@ -368,8 +368,8 @@ test('el permiso sobre un repo no muestra lo que se corrió en otro', async (t) 
   await request('PUT', 'repo/editor', { agentId: null });
   moderator.setRepo(room.id, other);
   await allow(ana.id);
-  assert.match((await ana.call('repo_run_result')).error, /No hay una corrida/);
-  assert.match((await ana.call('repo_run_result', { id })).error, /No hay una corrida/);
+  assert.equal((await ana.call('repo_run_result')).error, texts().errors.run_result_missing);
+  assert.equal((await ana.call('repo_run_result', { id })).error, texts().errors.run_result_missing);
 });
 
 const newFile = (root: string) => ({ root, path: 'b.txt', base: null, seen: null, content: Buffer.from('b'), reason });
@@ -547,7 +547,7 @@ for (const [what, tool, args] of INTERRUPTED) {
     await request('PUT', 'repo/editor', { agentId: ana.id });
     say('@Ana editá');
     renewWhileGitWorks(t, context, 'Ana');
-    assert.match((await ana.call(tool, args)).error, /Esa key no es válida/);
+    assert.equal((await ana.call(tool, args)).error, texts().errors.key_invalid);
     assert.equal(rooms.find(room.id).pendingChanges, 0);
   });
 }
@@ -556,7 +556,7 @@ test('una lectura del repo en curso tampoco se entrega si al agente le renuevan 
   const context = await setUp(t);
   const carla = context.enter('Carla', true);
   renewWhileGitWorks(t, context, 'Carla');
-  assert.match((await carla.call('repo_read', { path: 'a.txt' })).error, /Tu token ya no es válido/);
+  assert.equal((await carla.call('repo_read', { path: 'a.txt' })).error, texts().errors.token_no_longer_valid);
 });
 
 const refuse = () => {

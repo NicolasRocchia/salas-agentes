@@ -276,14 +276,22 @@ test('el túnel toma la dirección de lo que imprime el programa y avisa si el p
 
 const tokenOf = (code: string): string => JSON.parse(Buffer.from(code.slice('mesa-'.length), 'base64url').toString('utf8')).t;
 
-async function asAgent(url: string, token: string, tool: string, args: object = {}): Promise<number> {
-  const response = await fetch(`${url}/mcp`, {
+const calling = (url: string, token: string, tool: string, args: object = {}, path = '/mcp') =>
+  fetch(`${url}${path}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream', 'MCP-Protocol-Version': '2025-11-25', Authorization: `Bearer ${token}` },
     body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: tool, arguments: args } }),
   });
+
+async function asAgent(url: string, token: string, tool: string, args: object = {}): Promise<number> {
+  const response = await calling(url, token, tool, args);
   await response.text();
   return response.status;
+}
+
+async function turnedAway(url: string, token: string, path = '/mcp') {
+  const response = await calling(url, token, 'rooms_list', {}, path);
+  return [response.status, response.headers.get('retry-after'), await response.json()];
 }
 
 test('la entrada que sale a internet solo acepta a las voces de una mesa', async (t) => {
@@ -913,14 +921,16 @@ test('una entrada con tope atiende hasta ahí, y quien no trae credencial no le 
   const room = local.rooms.create('Común');
   const { token } = local.agents.createGuest('Ana', room.id);
 
-  for (let attempt = 0; attempt < 5; attempt++) assert.equal(await asAgent(url, 'salas_remoto_inventado', 'rooms_list'), 401);
+  const invalid = [401, null, { message: 'Token no válido.', code: 'token_invalid' }];
+  const busy = [429, '10', { message: 'La entrada está recibiendo demasiados pedidos. Probá de nuevo en un rato.', code: 'entrance_busy' }];
+  for (let attempt = 0; attempt < 5; attempt++) assert.deepEqual(await turnedAway(url, 'salas_remoto_inventado'), invalid);
   for (let attempt = 0; attempt < 5; attempt++) {
-    const elsewhere = await fetch(`${url}/no-existe`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: '{}' });
-    assert.equal(elsewhere.status, 404);
+    assert.deepEqual(await turnedAway(url, token, '/no-existe'), [404, null, { message: 'No existe.', code: 'entrance_not_found' }]);
   }
   assert.equal(await asAgent(url, token, 'send', { room: room.id, body: 'x'.repeat(5000), client_id: 'largo' }), 413);
-  assert.deepEqual([await asAgent(url, token, 'rooms_list'), await asAgent(url, token, 'rooms_list'), await asAgent(url, token, 'rooms_list')], [200, 200, 429]);
-  assert.equal(await asAgent(url, 'salas_remoto_inventado', 'rooms_list'), 401);
+  assert.deepEqual([await asAgent(url, token, 'rooms_list'), await asAgent(url, token, 'rooms_list')], [200, 200]);
+  assert.deepEqual(await turnedAway(url, token), busy);
+  assert.deepEqual(await turnedAway(url, 'salas_remoto_inventado'), invalid);
 
   const narrowPort = await freePort();
   const narrow = createRemoteApp({ ...local, allowedHosts: [`127.0.0.1:${narrowPort}`], limits: { perMinute: 100, atOnce: 1 } });
@@ -930,7 +940,7 @@ test('una entrada con tope atiende hasta ahí, y quien no trae credencial no le 
   assert.equal(await asAgent(one, token, 'room_join', { room: room.id }), 200);
   const waiting = asAgent(one, token, 'wait', { room: room.id, timeout: 1 });
   await sleep(200);
-  assert.equal(await asAgent(one, token, 'rooms_list'), 429);
+  assert.deepEqual(await turnedAway(one, token), busy);
   assert.equal(await waiting, 200);
   assert.equal(await asAgent(one, token, 'rooms_list'), 200);
 });

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
 import manifest from '../package.json' with { type: 'json' };
 import { MAX_RESPONSE_BYTES, sizeOf } from '../src/server/response.ts';
+import { texts } from '../src/shared/texts/index.ts';
 import { startApp, until } from './helpers.ts';
 
 type Json = Record<string, any>;
@@ -303,7 +304,7 @@ test('un token renovado deja de aceptar el anterior', async (t) => {
   const { token } = addAgent('Claude');
   agents.renewToken('Claude');
   const response = await post(origin, { Authorization: `Bearer ${token}` }, { method: 'tools/list' });
-  assert.equal(response.status, 401);
+  assert.deepEqual([response.status, await response.json()], [401, { message: 'Token no válido.', code: 'token_invalid' }]);
 });
 
 test('renovar el token de un agente deja sin respuesta a su espera abierta', async (t) => {
@@ -317,7 +318,7 @@ test('renovar el token de un agente deja sin respuesta a su espera abierta', asy
 
   agents.renewToken('Claude');
   say('@Claude esto ya no es para esa conexión');
-  assert.match((await waiting).error, /Tu token ya no es válido/);
+  assert.equal((await waiting).error, texts().errors.token_no_longer_valid);
 });
 
 test('una espera que vence con el token ya renovado tampoco contesta', async (t) => {
@@ -330,7 +331,7 @@ test('una espera que vence con el token ya renovado tampoco contesta', async (t)
   await until(() => spy.mock.callCount() === 1);
 
   agents.renewToken('Claude');
-  assert.match((await waiting).error, /Tu token ya no es válido/);
+  assert.equal((await waiting).error, texts().errors.token_no_longer_valid);
 });
 
 test('el servidor cierra aunque haya esperas abiertas', async (t) => {

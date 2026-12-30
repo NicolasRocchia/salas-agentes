@@ -51,10 +51,8 @@ test('la credencial de un invitado muestra y abre una sola sala', async (t) => {
   assert.deepEqual(refusalOf(() => rooms.join(other.id, guest.id)), [404, 'guest_other_room']);
 
   assert.deepEqual((await ana('rooms_list')).rooms.map(({ name }: Json) => name), ['Pruebas']);
-  const refused = await ana('room_join', { room: other.id });
-  assert.match(refused.error, /No existe esa sala/);
-  assert.doesNotMatch(refused.error, /Privada/);
-  assert.match((await ana('read', { room: 'Privada' })).error, /No existe esa sala/);
+  assert.equal((await ana('room_join', { room: other.id })).error, texts().errors.guest_other_room);
+  assert.equal((await ana('read', { room: 'Privada' })).error, texts().errors.guest_other_room);
 
   const joined = await ana('room_join', { room: room.id });
   assert.equal(joined.you, 'Ana');
@@ -76,7 +74,7 @@ test('un invitado no tiene herramientas de repo ni de documento, tampoco pasando
   }
   const asAgent = caller(origin);
   for (const tool of ['read', 'doc_read', 'repo_list']) {
-    assert.match((await asAgent(tool, { room: room.id, key: guest.token })).error, /Esa key no es válida/, tool);
+    assert.equal((await asAgent(tool, { room: room.id, key: guest.token })).error, texts().errors.key_invalid, tool);
   }
 });
 
@@ -223,7 +221,7 @@ test('si el dueño quita a un invitado, no vuelve con la misma credencial', asyn
   assert.deepEqual(refusalOf(() => rooms.join(room.id, guest.id)), [403, 'guest_cannot_return']);
 
   for (const refused of [await send('sigo acá'), await ana('room_join', { room: room.id }), await ana('rooms_list'), await ana('read', { room: room.id, since: 0 })]) {
-    assert.match(refused.error, /El dueño de la sala te quitó/);
+    assert.equal(refused.error, texts().errors.guest_removed);
   }
   assert.equal(rooms.find(room.id).participants.some(({ id }) => id === guest.id), false);
 });
@@ -284,7 +282,7 @@ test('un invitado tiene un cupo de mensajes por minuto y de esperas abiertas', a
   await ana('room_join', { room: room.id });
 
   for (let sent = 1; sent <= 20; sent++) assert.equal((await send(`mensaje ${sent}`)).published, true, String(sent));
-  assert.match((await send('uno más')).error, /muchos mensajes seguidos/);
+  assert.equal((await send('uno más')).error, texts().errors.guest_sent_too_fast);
   assert.match((await ana('send', { room: room.id, body: 'x'.repeat(20_001), client_id: 'largo' })).error, /Too big|too_big|20000/);
   assert.equal(rooms.eventsSince(room.id, 0).filter(({ author, type }) => author === guest.id && type === 'message').length, 20);
 
@@ -293,7 +291,7 @@ test('un invitado tiene un cupo de mensajes por minuto y de esperas abiertas', a
   await listening();
   let third: Json = {};
   for (let attempt = 0; attempt < 50 && !third.error; attempt++) third = await ana('wait', { room: room.id, timeout: 0 });
-  assert.match(third.error, /esperas abiertas/);
+  assert.equal(third.error, texts().errors.guest_waits_full);
   say('listo');
   for (const result of await Promise.all(open)) assert.equal(result.error, undefined);
   assert.deepEqual((await ana('wait', { room: room.id, timeout: 0 })).events, []);
@@ -303,7 +301,38 @@ test('un invitado tiene un cupo de mensajes por minuto y de esperas abiertas', a
   const fromBeto = [];
   for (let sent = 1; sent <= 11; sent++) fromBeto.push(await second('send', { room: room.id, body: `otro ${sent}`, client_id: crypto.randomUUID() }));
   assert.deepEqual(fromBeto.map(({ published }) => published === true), [...Array(10).fill(true), false]);
-  assert.match(fromBeto[10]!.error, /Esta sala recibió muchos mensajes seguidos/);
+  assert.equal(fromBeto[10]!.error, texts().errors.guest_room_sent_too_fast);
+});
+
+test('un invitado tiene un cupo de pedidos por minuto', async (t) => {
+  const { ana } = await setUpGuest(t);
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
+  for (let asked = 1; asked <= 120; asked++) assert.equal((await ana('rooms_list')).error, undefined, String(asked));
+  assert.equal((await ana('rooms_list')).error, texts().errors.guest_asked_too_fast);
+  t.mock.timers.tick(59_999);
+  assert.equal((await ana('rooms_list')).error, texts().errors.guest_asked_too_fast);
+  t.mock.timers.tick(1);
+  assert.equal((await ana('rooms_list')).error, undefined);
+});
+
+test('la sala recibe de sus invitados hasta un tope de texto por hora', async (t) => {
+  const { agents, room, ana, send, caller, remote } = await setUpGuest(t);
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
+  await ana('room_join', { room: room.id });
+  const beto = caller(remote, agents.createGuest('Beto', room.id).token);
+  await beto('room_join', { room: room.id });
+  const longest = 'x'.repeat(MAX_RAISE_CHARS);
+  const sent = [];
+  for (let count = 0; count < 20; count++) sent.push(await send(longest));
+  for (let count = 0; count < 10; count++) sent.push(await beto('send', { room: room.id, body: longest, client_id: crypto.randomUUID() }));
+  assert.deepEqual(sent.map(({ published }) => published), Array(30).fill(true));
+
+  t.mock.timers.tick(60_000);
+  assert.equal((await send('x')).error, texts().errors.guest_room_text_full);
+  t.mock.timers.tick(59 * 60_000 - 1);
+  assert.equal((await send('x')).error, texts().errors.guest_room_text_full);
+  t.mock.timers.tick(1);
+  assert.equal((await send('x')).published, true);
 });
 
 test('renovar el token deja sin respuesta a una espera que ya estaba abierta, y la lee quien tiene el nuevo', async (t) => {
@@ -315,7 +344,7 @@ test('renovar el token deja sin respuesta a una espera que ya estaba abierta, y 
   await listening();
   const { token } = agents.renewToken('Ana', true);
   say('esto ya no es para esa conexión');
-  assert.match((await waiting).error, /Tu token ya no es válido/);
+  assert.equal((await waiting).error, texts().errors.token_no_longer_valid);
   const { events } = await caller(remote, token)('read', { room: room.id });
   assert.deepEqual(events.map(({ body }: Json) => body), ['esto ya no es para esa conexión']);
 });
@@ -328,7 +357,7 @@ test('la espera de un invitado que vence con el token ya renovado tampoco contes
   const waiting = ana('wait', { room: room.id, timeout: 1 });
   await listening();
   agents.renewToken('Ana', true);
-  assert.match((await waiting).error, /Tu token ya no es válido/);
+  assert.equal((await waiting).error, texts().errors.token_no_longer_valid);
 });
 
 test('un invitado con permiso les da la palabra a los agentes, sin abrir una ronda nueva', async (t) => {
@@ -826,6 +855,28 @@ test('solo el vocero propone qué subir, y sube tal cual recién cuando la perso
   const { linkedSince, raises } = rooms.find(room.id);
   assert.ok(linkedSince! > before);
   assert.deepEqual(raises, []);
+});
+
+test('el vocero no propone para la mesa cuando ya terminó su turno', async (t) => {
+  const { rooms, room, addAgent, adapter, say, ended } = await setUpLinked(t);
+  rooms.setSpokesperson(room.id, addAgent('Claude'));
+  const late: Json[] = [];
+  adapter.scripts.push(
+    async (turn: FakeTurn) => {
+      await turn.say('listo');
+      late.push(await turn.call('mesa_propose', { text: 'Después de contestar.' }));
+    },
+    async (turn: FakeTurn) => {
+      await turn.call('pass', {});
+      late.push(await turn.call('mesa_propose', { text: 'Después de pasar.' }));
+    },
+  );
+  say('@Claude contestá');
+  await ended(1);
+  say('@Claude ahora pasá');
+  await ended(2);
+  assert.deepEqual(late.map(({ error }) => error), [texts().errors.raise_request_turn_over, texts().errors.raise_request_turn_over]);
+  assert.deepEqual(rooms.find(room.id).raises, []);
 });
 
 test('sin metasala no hay nada que subir, y en la sala oculta no escribe ni su dueño', async (t) => {
