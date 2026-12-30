@@ -2,7 +2,7 @@ import { open, realpath, stat } from 'node:fs/promises';
 import { join, relative, sep } from 'node:path';
 import { MAX_IMAGE_BYTES, prepareImage, type PreparedImage } from './attachments.ts';
 import { keyOf, revisionOf, type Changes, type Entry } from './changes.ts';
-import { RequestError } from './errors.ts';
+import { refusal, RequestError } from './errors.ts';
 import { listFiles } from './git.ts';
 import { LEFTOVER } from './publish.ts';
 import { ENVELOPE_BYTES, fitText, MAX_RESPONSE_BYTES, sizeOf } from './response.ts';
@@ -22,9 +22,7 @@ const ENV_EXAMPLE = /^\.env\.(example|sample|template)$/i;
 const SECRET_FILE =
   /\.(pem|key|pfx|p12|jks|keystore|kdbx|ppk)$|^id_(rsa|dsa|ecdsa|ed25519)|^(\.npmrc|\.netrc|_netrc|\.pypirc|\.git-credentials|credentials|credentials\.json|secrets\.json)$/i;
 
-const NOT_READABLE = 'Ese archivo no existe o no se puede leer desde la sala. Usá repo_list para ver cuáles hay.';
-
-type FileReading = { bytes: Uint8Array } | { problem: string };
+type FileReading = { bytes: Uint8Array } | { problem: 'repo_file_missing' | 'repo_file_too_large' | 'repo_file_not_text' };
 type Entries = Map<string, Entry>;
 
 interface Range {
@@ -95,14 +93,14 @@ async function isReadable(root: string, path: string): Promise<boolean> {
 
 async function readListed(root: string, path: string): Promise<FileReading> {
   const opened = await openListed(root, path).catch(() => null);
-  if (!opened) return { problem: NOT_READABLE };
+  if (!opened) return { problem: 'repo_file_missing' };
   try {
-    if (opened.size > MAX_FILE_BYTES) return { problem: 'El archivo es demasiado grande: supera 1 MB.' };
+    if (opened.size > MAX_FILE_BYTES) return { problem: 'repo_file_too_large' };
     const bytes = await opened.file.readFile();
-    if (bytes.includes(0)) return { problem: 'El archivo no es de texto.' };
+    if (bytes.includes(0)) return { problem: 'repo_file_not_text' };
     return { bytes };
   } catch {
-    return { problem: NOT_READABLE };
+    return { problem: 'repo_file_missing' };
   } finally {
     await opened.file.close();
   }
@@ -111,9 +109,9 @@ async function readListed(root: string, path: string): Promise<FileReading> {
 // El tamaño se mira con el archivo ya abierto, y se lee con tope: si cambió después de verlo, no entra entero.
 async function readImageFile(root: string, path: string, afford: (size: number) => void): Promise<Uint8Array> {
   const opened = await openListed(root, path).catch(() => null);
-  if (!opened) throw new RequestError(404, NOT_READABLE);
+  if (!opened) throw refusal(404, 'repo_file_missing');
   try {
-    if (opened.size > MAX_IMAGE_BYTES) throw new RequestError(413, `${path} pasa de 5 MB.`);
+    if (opened.size > MAX_IMAGE_BYTES) throw refusal(413, 'repo_image_too_large', { path });
     afford(opened.size);
     const buffer = Buffer.alloc(MAX_IMAGE_BYTES + 1);
     let filled = 0;
@@ -122,7 +120,7 @@ async function readImageFile(root: string, path: string, afford: (size: number) 
       if (bytesRead === 0) break;
       filled += bytesRead;
     }
-    if (filled > MAX_IMAGE_BYTES) throw new RequestError(413, `${path} pasa de 5 MB.`);
+    if (filled > MAX_IMAGE_BYTES) throw refusal(413, 'repo_image_too_large', { path });
     return Uint8Array.prototype.slice.call(buffer, 0, filled);
   } finally {
     await opened.file.close();
@@ -146,7 +144,7 @@ function within(paths: string[], folder: string | undefined): string[] {
   const prefix = asRepoPath(folder ?? '').toLowerCase();
   if (prefix === '' || prefix === '.') return paths;
   const found = paths.filter((path) => `${path.toLowerCase()}/`.startsWith(`${prefix}/`));
-  if (found.length === 0) throw new RequestError(404, 'No hay archivos que se puedan leer en esa ruta.');
+  if (found.length === 0) throw refusal(404, 'repo_path_empty');
   return found;
 }
 
@@ -159,7 +157,7 @@ function excerpt(line: string, index: number): string {
 function parseSearchCursor(cursor: string | undefined): { path: string; line: number } | null {
   if (cursor === undefined) return null;
   const parts = /^(\d+):(.+)$/s.exec(cursor);
-  if (!parts) throw new RequestError(400, 'Ese cursor no es válido.');
+  if (!parts) throw refusal(400, 'repo_cursor_invalid');
   return { line: Number(parts[1]), path: parts[2]! };
 }
 
@@ -176,22 +174,22 @@ export class Repos {
     requireOpen(turn);
     requireNotBlind(turn);
     const { repo, editor } = this.#rooms.find(turn.roomId);
-    if (!repo || editor !== turn.agentId) throw new RequestError(409, 'No podés editar el repo: la persona no te eligió para eso.');
+    if (!repo || editor !== turn.agentId) throw refusal(409, 'repo_not_editor');
     return repo;
   }
 
   requireReadable(turn: RepoAccess): void {
     requireOpen(turn);
-    if (!this.#rooms.find(turn.roomId).repo) throw new RequestError(409, 'Esta sala no tiene un repo asociado.');
+    if (!this.#rooms.find(turn.roomId).repo) throw refusal(409, 'room_without_repo');
   }
 
   async open(turn: RepoAccess, root: string, requested: string) {
     const entries = this.#changes.entries(turn.roomId);
     const wanted = keyOf(asRepoPath(requested));
     const path = (await this.#paths(root, entries)).find((listed) => keyOf(listed) === wanted);
-    if (!path) throw new RequestError(404, NOT_READABLE);
+    if (!path) throw refusal(404, 'repo_file_missing');
     const reading = await readCurrent(root, path, entries);
-    if ('problem' in reading) throw new RequestError(409, reading.problem);
+    if ('problem' in reading) throw refusal(409, reading.problem);
     return { path, bytes: reading.bytes, entry: entries.get(wanted) };
   }
 
@@ -200,16 +198,16 @@ export class Repos {
   async images(turn: RepoAccess, requested: string[], afford: (bytes: number) => void): Promise<{ repo: string; images: PreparedImage[] }> {
     requireOpen(turn);
     const { repo } = this.#rooms.find(turn.roomId);
-    if (!repo) throw new RequestError(409, 'Esta sala no tiene un repo asociado: no podés adjuntar imágenes.');
+    if (!repo) throw refusal(409, 'room_without_repo_images');
     const wanted = requested.map((path) => keyOf(asRepoPath(path)));
-    if (new Set(wanted).size !== wanted.length) throw new RequestError(400, 'Una imagen está repetida.');
+    if (new Set(wanted).size !== wanted.length) throw refusal(400, 'image_repeated');
     const entries = this.#changes.entries(turn.roomId);
     const paths = await this.#paths(repo, entries);
     const images: PreparedImage[] = [];
     let total = 0;
     for (const key of wanted) {
       const path = paths.find((listed) => keyOf(listed) === key);
-      if (!path) throw new RequestError(404, NOT_READABLE);
+      if (!path) throw refusal(404, 'repo_file_missing');
       const pending = entries.get(key)?.content;
       if (pending) afford(total + pending.length);
       const data = pending ?? (await readImageFile(repo, path, (size) => afford(total + size)));
@@ -217,7 +215,7 @@ export class Repos {
       try {
         images.push(prepareImage(data));
       } catch (error) {
-        if (error instanceof RequestError) throw new RequestError(error.statusCode, `${path}: ${error.message}`);
+        if (error instanceof RequestError) throw refusal(error.statusCode, 'repo_image_problem', { path, problem: error });
         throw error;
       }
       if (turn.id) turn.repoFiles.add(path);
@@ -253,7 +251,7 @@ export class Repos {
       const { path, bytes } = await this.open(turn, root, requested);
       const { editor } = this.#rooms.find(turn.roomId);
       const lines = decode(bytes).split(/\r?\n/);
-      if (from > lines.length) throw new RequestError(400, `El archivo tiene ${lines.length} líneas.`);
+      if (from > lines.length) throw refusal(400, 'repo_file_lines', { count: lines.length });
       const taken: string[] = [];
       let free = MAX_RESPONSE_BYTES - ENVELOPE_BYTES - sizeOf(path);
       let cut = false;
@@ -341,10 +339,8 @@ export class Repos {
   #authorize(turn: RepoAccess): string {
     requireOpen(turn);
     const { repo } = this.#rooms.find(turn.roomId);
-    if (!repo) throw new RequestError(409, 'Esta sala no tiene un repo asociado.');
-    if (turn.id && turn.repoBytes >= MAX_TURN_BYTES) {
-      throw new RequestError(409, `Llegaste al máximo de lectura del repo en ${turn.id ? 'este turno' : 'esta ronda'}. Respondé con lo que ya leíste.`);
-    }
+    if (!repo) throw refusal(409, 'room_without_repo');
+    if (turn.id && turn.repoBytes >= MAX_TURN_BYTES) throw refusal(409, 'repo_read_full');
     return repo;
   }
 
@@ -353,7 +349,7 @@ export class Repos {
     const root = this.#authorize(turn);
     if (!turn.id) this.#rooms.beforeExternalRead(turn.roomId, turn.agentId);
     const check = () => {
-      if (this.#authorize(turn) !== root) throw new RequestError(409, 'El repo de la sala cambió.');
+      if (this.#authorize(turn) !== root) throw refusal(409, 'repo_changed_meanwhile');
     };
     const result = await work(root, check);
     check();

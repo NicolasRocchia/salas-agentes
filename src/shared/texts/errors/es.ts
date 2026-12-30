@@ -271,6 +271,24 @@ export const errors = {
   spokesperson_not_agent: 'El vocero tiene que ser un agente de esta sala.',
   // Al listar los archivos del repo, para un agente o para armar la copia donde corre un comando.
   repo_unreadable: 'No se pudo leer el repo. Puede que la carpeta ya no exista o que sea demasiado grande.',
+  // Lo que lee un agente cuando lee el repo de la sala y no se puede. repo_list es una herramienta.
+  room_without_repo: 'Esta sala no tiene un repo asociado.',
+  repo_read_full: 'Llegaste al máximo de lectura del repo en este turno. Respondé con lo que ya leíste.',
+  repo_changed_meanwhile: 'El repo de la sala cambió.',
+  repo_file_missing: 'Ese archivo no existe o no se puede leer desde la sala. Usá repo_list para ver cuáles hay.',
+  repo_file_too_large: 'El archivo es demasiado grande: supera 1 MB.',
+  repo_file_not_text: 'El archivo no es de texto.',
+  // Cuando pide leer desde una línea que el archivo no tiene.
+  repo_file_lines: { other: 'El archivo tiene {count} líneas.' },
+  repo_path_empty: 'No hay archivos que se puedan leer en esa ruta.',
+  // El cursor es el texto que devuelve una búsqueda incompleta para pedir lo que falta.
+  repo_cursor_invalid: 'Ese cursor no es válido.',
+  // Al adjuntar a un mensaje una imagen que está en el repo. {path} es la ruta de la imagen; {problem}, lo que tiene: una de las frases de más arriba que empiezan con image_ o animation_.
+  room_without_repo_images: 'Esta sala no tiene un repo asociado: no podés adjuntar imágenes.',
+  repo_image_too_large: '{path} pasa de 5 MB.',
+  repo_image_problem: '{path}: {problem}',
+  // Lo que lee un agente que quiere cambiar la copia del repo y no es el editor.
+  repo_not_editor: 'No podés editar el repo: la persona no te eligió para eso.',
   // Lo que lee el agente que edita el repo cuando un cambio suyo no entra en su copia. old_text es un parámetro; repo_read y repo_edit, herramientas.
   edit_not_utf8: 'No se guardó: el archivo no está en UTF-8 y editarlo podría arruinar sus caracteres.',
   edit_text_invalid: 'No se guardó: el texto tiene caracteres que no son válidos.',
@@ -289,6 +307,16 @@ export const errors = {
   edit_git_rejects_path: 'No se guardó: Git no acepta esa ruta.',
   edit_file_changed: 'No se guardó: el archivo cambió desde que lo leíste. Leelo de nuevo con repo_read.',
   edit_is_link: 'No se guardó: es un enlace simbólico.',
+  // Lo que lee el agente que edita el repo cuando su cambio no se anota: terminó su turno, cambió el acceso o el archivo, o llegó a un máximo. send es una herramienta.
+  edit_turn_over: 'Ya terminaste este turno: no se guardó. Terminá sin agregar nada.',
+  edit_access_changed: 'La persona cambió el acceso al repo: no se guardó.',
+  edit_turn_full: { other: 'Llegaste a {count} ediciones en este turno. Respondé con send.' },
+  edit_pending_changed: 'No se guardó: el archivo cambió. Leelo de nuevo con repo_read.',
+  edit_too_many_pending: 'No se guardó: hay demasiados cambios pendientes. Pedile a la persona que los aplique.',
+  // Lo que lee el agente que edita el repo cuando propone un mensaje de commit y no se puede.
+  commit_request_turn_over: 'Ya terminaste este turno: no se propuso.',
+  commit_request_not_editor: 'Solo quien edita el repo puede proponer un commit.',
+  commit_request_no_changes: 'No hay cambios pendientes para commitear.',
   // Por qué un cambio pendiente no entra en la carpeta de la persona. Van en minúscula y sin punto: siguen a «Conflicto: » o al nombre del archivo.
   conflict_folder: 'la carpeta cambió o es un enlace',
   conflict_exists: 'ya existe en tu carpeta',
@@ -311,6 +339,7 @@ export const holes = {
   document_changed: { version: 'number' },
   apply_conflicts: { files: 'problems' },
   conflict_in_file: { reason: 'problem' },
+  repo_image_problem: { problem: 'problem' },
   commit_message_invalid: { max: 'number' },
   run_command_invalid: { max: 'number' },
 } as const satisfies HoleKinds<typeof errors>;

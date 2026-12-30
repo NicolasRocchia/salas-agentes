@@ -4,7 +4,7 @@ import { calledByApplying } from '../shared/recipients.ts';
 import { MAX_COMMIT_CHARS, type ChangeKind, type PendingChange, type PendingChanges, type Room } from '../shared/types.ts';
 import { isUnambiguous } from '../shared/unambiguous.ts';
 import { HUMAN_ID, SYSTEM_ID } from './db.ts';
-import { refusal, RequestError } from './errors.ts';
+import { refusal, type RequestError } from './errors.ts';
 import { commitFiles, commitOutcome, headOf, requireCommittable, uncommitted, type CommitResult } from './git.ts';
 import { cleanUp, hash, inspect, missingFolders, publish, rollBack, type Publication, type Step } from './publish.ts';
 import { requireNotBlind, requireOpen, type Rooms, type RepoAccess } from './rooms.ts';
@@ -143,26 +143,18 @@ export class Changes {
     let charge = () => {};
     this.#rooms.change(turn.roomId, (room) => {
       requireOpen(turn);
-      if (turn.answered || turn.passed) {
-        throw new RequestError(409, 'Ya terminaste este turno: no se guardó. Terminá sin agregar nada.');
-      }
-      if (room.repo !== edit.root || room.editor !== turn.agentId) {
-        throw new RequestError(409, 'La persona cambió el acceso al repo: no se guardó.');
-      }
+      if (turn.answered || turn.passed) throw refusal(409, 'edit_turn_over');
+      if (room.repo !== edit.root || room.editor !== turn.agentId) throw refusal(409, 'edit_access_changed');
       if (this.#rooms.hasOutsideText(room.id)) throw refusal(409, 'turn_save_outside');
-      if (turn.id && turn.repoEdits >= MAX_EDITS) {
-        throw new RequestError(409, `Llegaste a ${MAX_EDITS} ediciones en ${turn.id ? 'este turno' : 'esta ronda'}. Respondé con send.`);
-      }
+      if (turn.id && turn.repoEdits >= MAX_EDITS) throw refusal(409, 'edit_turn_full', { count: MAX_EDITS });
       const rows = this.#rows(turn.roomId);
       const previous = rows.find(({ path }) => keyOf(path) === keyOf(edit.path));
-      if (stateOf(previous) !== edit.seen) {
-        throw new RequestError(409, 'No se guardó: el archivo cambió. Leelo de nuevo con repo_read.');
-      }
+      if (stateOf(previous) !== edit.seen) throw refusal(409, 'edit_pending_changed');
       const base = previous ? previous.base : edit.base;
       const others = rows.filter((row) => row !== previous);
       const size = others.reduce((total, row) => total + (row.base?.length ?? 0) + (row.content?.length ?? 0), 0);
       if (others.length >= MAX_FILES || size + (base?.length ?? 0) + (edit.content?.length ?? 0) > MAX_PENDING_BYTES) {
-        throw new RequestError(409, 'No se guardó: hay demasiados cambios pendientes. Pedile a la persona que los aplique.');
+        throw refusal(409, 'edit_too_many_pending');
       }
       if (!turn.id) charge = this.#rooms.prepareExternalCharge(turn.roomId, turn.agentId, 'repo_edit', 1);
       const kind = kindOf({ ...edit, base });
@@ -197,10 +189,10 @@ export class Changes {
     this.#rooms.change(turn.roomId, (room) => {
       requireOpen(turn);
       requireNotBlind(turn);
-      if (turn.answered || turn.passed) throw new RequestError(409, 'Ya terminaste este turno: no se propuso.');
-      if (room.editor !== turn.agentId) throw new RequestError(409, 'Solo quien edita el repo puede proponer un commit.');
+      if (turn.answered || turn.passed) throw refusal(409, 'commit_request_turn_over');
+      if (room.editor !== turn.agentId) throw refusal(409, 'commit_request_not_editor');
       if (this.#rooms.hasOutsideText(room.id)) throw refusal(409, 'commit_request_outside');
-      if (room.pendingChanges === 0) throw new RequestError(409, 'No hay cambios pendientes para commitear.');
+      if (room.pendingChanges === 0) throw refusal(409, 'commit_request_no_changes');
       this.#db
         .prepare('UPDATE rooms SET commit_message = ?, commit_by = ?, commit_version = repo_version WHERE id = ?')
         .run(message, turn.agentId, room.id);
