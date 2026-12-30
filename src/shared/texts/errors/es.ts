@@ -5,10 +5,18 @@ export const errors = {
   origin_not_allowed: 'Origen no permitido.',
   client_id_reused: 'Ese client_id ya se usó con otro mensaje.',
   not_own: 'Eso no es algo que esta sala haya mandado a la mesa y esté esperando volver.',
+  // Lo recibe un invitado de otra sala que dice de qué sala viene su mensaje sin ser quien representa a la mesa.
+  outside_only_convener: 'Solo el participante que representa a la mesa puede decir de qué sala viene un mensaje.',
   // Cada sala llega en su renglón, con el salto de línea adelante: sin salas, el título queda solo.
   room_not_found: 'No existe esa sala.\nSalas disponibles:{rooms}',
   room_name_shared: 'Hay varias salas con ese nombre: usá el id.\nSalas disponibles:{rooms}',
   room_missing: 'La sala no existe.',
+  // Lo que lee un agente conectado por su cuenta cuando nombra una sala o usa una donde no está. La última también la lee un invitado de otra sala antes de entrar. Cada sala llega en su renglón, con el salto de línea adelante. room_join es una herramienta.
+  room_name_was_shared: 'Ese nombre es o fue de varias salas en las que entraste: usá el id.{rooms}',
+  room_left: 'Ya no estás en esa sala. Dejá de escuchar y avisale a la persona. Volvé a entrar solo si te lo pide.',
+  room_not_joined: 'Todavía no entraste a esa sala. Usá room_join primero.',
+  // Al quitar de la sala a un participante, cuando es la propia persona.
+  person_cannot_leave: 'No podés quitarte de la sala.',
   agent_not_in_room: 'Ese agente no está en la sala.',
   room_externals_full: { other: 'La sala ya tiene {count} agentes conectados por su cuenta. La persona puede quitar alguno.' },
   turn_not_retryable: 'Ese turno no se puede reintentar.',
@@ -21,6 +29,11 @@ export const errors = {
   post_blind: 'Hay una ronda a ciegas en curso: no se publicó. Podés seguir leyendo.',
   post_not_called: 'Nadie te convocó desde el último mensaje de la persona. Esperá a que te mencionen: no se publicó. Podés seguir leyendo.',
   post_limit: 'Los agentes llegaron al tope de la ronda y la sala espera a la persona: no se publicó. Podés seguir leyendo.',
+  // {name} es el agente que está respondiendo en su turno.
+  post_last_slot_taken: 'El último lugar de la ronda es de {name}, que está pensando: no se publicó.',
+  // Al publicar un mensaje con imágenes del repo, por lo que pasó mientras se leían.
+  post_repo_changed: 'El repo de la sala cambió mientras leías las imágenes: no se publicó.',
+  post_left_room: 'Ya no estás en esa sala: no se publicó.',
   // Lo que recibe un agente conectado por su cuenta cuando la sala no le deja cambiar el documento ni el repo, y también cuando quiere proponer un commit o pedir una corrida. Los motivos son los de publicar, más el del mensaje que llegó de otra sala.
   save_paused: 'La sala está en pausa: no se guardó. Podés seguir leyendo.',
   save_muted: 'Estás en silencio en esta sala: no se guardó. Podés seguir leyendo.',
@@ -29,16 +42,35 @@ export const errors = {
   save_not_called: 'Nadie te convocó desde el último mensaje de la persona. Esperá a que te mencionen: no se guardó. Podés seguir leyendo.',
   save_limit: 'Los agentes llegaron al tope de la ronda y la sala espera a la persona: no se guardó. Podés seguir leyendo.',
   save_outside: 'Llegó un mensaje de otra sala después del último de la persona. Podés opinar; para modificar algo, esperá a que ella escriba: no se guardó. Podés seguir leyendo.',
+  // Cuando la persona escribió después de que el agente empezó a preparar el cambio.
+  save_round_over: 'La persona escribió mientras tanto: no se guardó. Leé lo nuevo y volvé a intentarlo',
   // Ese último motivo, para un agente que lanza la app, en su turno: al guardar, al proponer un commit y al pedir una corrida.
   turn_save_outside: 'Llegó un mensaje de otra sala después del último de la persona. Podés opinar; para modificar algo, esperá a que ella escriba: no se guardó.',
   commit_request_outside: 'Llegó un mensaje de otra sala después del último de la persona. Podés opinar; para modificar algo, esperá a que ella escriba: no se propuso.',
   run_request_outside: 'Llegó un mensaje de otra sala después del último de la persona. Podés opinar; para modificar algo, esperá a que ella escriba: no se pidió.',
+  // Lo que lee un agente que lanza la app cuando su turno ya no le deja hacer algo. send es una herramienta.
+  turn_over: 'Tu turno ya terminó.',
+  turn_answered: 'Ya respondiste en este turno. Terminá sin agregar nada.',
+  turn_passed: 'Ya pasaste en este turno. Terminá sin agregar nada.',
+  blind_no_changes: 'En una ronda a ciegas no se edita ni se piden corridas. Respondé con send.',
   room_at_limit: 'La sala llegó al tope. Escribí algo, o subí o quitá el tope en las reglas.',
   blind_round_over: 'La ronda a ciegas ya terminó. Mencioná a {name} para que responda viendo las demás respuestas.',
+  // Lo que ve la persona cuando pide una ronda a ciegas y no puede empezar. {limit} es el tope de mensajes por ronda de la sala: un número.
+  blind_round_already: 'Ya hay una ronda a ciegas en curso.',
+  blind_round_turns_running: 'Para empezar una ronda a ciegas, esperá a que terminen los turnos o detené la sala.',
+  blind_round_run_running: 'Para empezar una ronda a ciegas, esperá a que termine la corrida.',
+  blind_round_too_few: 'Una ronda a ciegas necesita al menos dos agentes que lance la app y no estén en silencio. Mencionalos, o no menciones a nadie para convocar a todos.',
+  blind_round_over_limit: { other: 'El tope por ronda es {limit} y convocaste a {count} agentes. Subilo en las reglas de la sala.' },
+  // Al publicar. {name} es el nombre mencionado, como se escribió; {names}, los participantes, separados por comas.
+  mention_not_in_room: '"{name}" no está en la sala. Participantes: {names}.',
+  // Lo ve la persona cuando menciona a alguien que estuvo en la sala y ya no está.
+  mention_gone: '{name} ya no está en la sala. Si querés escribir su nombre, sacale el @.',
   empty_message: 'Escribí algo o adjuntá una imagen.',
   // Lo que lee un agente cuando manda un mensaje con un pedido para la persona. ask es el parámetro donde va el pedido; {length} y {max}, cantidades de caracteres.
   ask_empty: 'El pedido está vacío: no se publicó nada. Escribí en ask qué necesitás de la persona, o no lo mandes.',
   ask_too_long: 'El pedido tiene {length} caracteres y el máximo es {max}: no se publicó nada. Acortalo y dejá el detalle en el mensaje.',
+  // Al retirar un pedido con ask_done. seq es el número del mensaje que lo abrió; open_ask, el campo donde figura el pedido abierto.
+  ask_not_yours: 'Ese seq no es de un pedido tuyo en esta sala. Tu pedido abierto, si tenés uno, figura en open_ask.',
   // wait es la herramienta con la que un agente espera novedades de la sala.
   wait_rejoined: 'Saliste de la sala y volviste a entrar, así que esta espera terminó. Si seguís escuchando, llamá otra vez a wait.',
   window_only: 'Eso se hace desde la ventana de Salas.',
@@ -113,6 +145,10 @@ export const errors = {
   raise_request_blind: 'Hay una ronda a ciegas en curso: no se propuso.',
   raise_request_not_called: 'Nadie te convocó desde el último mensaje de la persona. Esperá a que te mencionen: no se propuso.',
   raise_request_limit: 'Los agentes llegaron al tope de la ronda y la sala espera a la persona: no se propuso.',
+  // Lo que lee un agente cuando propone un texto para la mesa y no se puede. {max} es el máximo de caracteres: un número, como 20000.
+  raise_request_invalid: 'Una propuesta lleva texto, de hasta {max} caracteres.',
+  raise_request_not_spokesperson: 'No sos el vocero de esta sala: la persona no te eligió para proponer textos para la mesa. No se propuso.',
+  raise_requests_full: { other: 'Ya propusiste {count} textos para la mesa desde el último mensaje de la persona: no se propuso.' },
   // Después de los dos puntos va lo de login de ese programa, de agentSetup.programs.
   claude_code_logged_out: 'Falta iniciar sesión en Claude Code: abrí una terminal, corré "claude" y usá /login.',
   codex_logged_out: 'Falta iniciar sesión en Codex: abrí una terminal y corré "codex login".',
@@ -139,6 +175,9 @@ export const errors = {
   guest_token_needs_remote: '"{name}" es un invitado: su token se renueva con --remoto.',
   // Al volver a invitar a una mesa a una sala que ya tenía credencial. No debería verse: la pantalla elige entre los invitados que hay.
   guest_missing: 'Ese invitado no existe.',
+  // Lo que lee un invitado, cuya credencial vale para una sola sala. Cuando nombra otra, no se le dice cuáles hay.
+  guest_other_room: 'No existe esa sala.',
+  guest_cannot_return: 'Un invitado que salió de la sala no vuelve con la misma credencial.',
   model_invalid: { other: 'Ese nombre de modelo no vale: lleva hasta {count} letras de la a a la z, números o los signos . _ : / [ ] -, y empieza con una letra o un número.' },
   // Al abrir un chat nuevo en otra ventana. Un intento es cada vez que la persona lo pide.
   chat_id_invalid: 'Identificador inválido.',
@@ -287,8 +326,12 @@ export const errors = {
   room_without_repo_images: 'Esta sala no tiene un repo asociado: no podés adjuntar imágenes.',
   repo_image_too_large: '{path} pasa de 5 MB.',
   repo_image_problem: '{path}: {problem}',
-  // Lo que lee un agente que quiere cambiar la copia del repo y no es el editor.
+  // Lo que lee un agente que no es el editor del repo cuando quiere cambiar la copia; si se conectó por su cuenta, también cuando quiere proponer un commit o pedir una corrida.
   repo_not_editor: 'No podés editar el repo: la persona no te eligió para eso.',
+  // Lo que lee un agente conectado por su cuenta cuando no puede usar el repo de la sala. send es una herramienta.
+  repo_left_room: 'Ya no estás en esa sala.',
+  repo_guest: 'Un invitado de otra sala no accede al repo.',
+  repo_read_disabled: 'No tenés habilitada la lectura del repo. Pedísela a la persona con send.',
   // Lo que lee el agente que edita el repo cuando un cambio suyo no entra en su copia. old_text es un parámetro; repo_read y repo_edit, herramientas.
   edit_not_utf8: 'No se guardó: el archivo no está en UTF-8 y editarlo podría arruinar sus caracteres.',
   edit_text_invalid: 'No se guardó: el texto tiene caracteres que no son válidos.',
@@ -342,4 +385,6 @@ export const holes = {
   repo_image_problem: { problem: 'problem' },
   commit_message_invalid: { max: 'number' },
   run_command_invalid: { max: 'number' },
+  blind_round_over_limit: { limit: 'number' },
+  raise_request_invalid: { max: 'number' },
 } as const satisfies HoleKinds<typeof errors>;

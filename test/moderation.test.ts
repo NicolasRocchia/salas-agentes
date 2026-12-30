@@ -231,7 +231,12 @@ test('el agente que está pensando tiene reservado el último lugar de la ronda'
   say('@Ana y @Externo hola');
   await until(() => adapter.turns.length === 1);
   post('uno');
-  assert.throws(() => post('dos'), { statusCode: 409, code: undefined, message: 'El último lugar de la ronda es de Ana, que está pensando: no se publicó.' });
+  assert.throws(() => post('dos'), {
+    statusCode: 409,
+    code: 'post_last_slot_taken',
+    values: { name: 'Ana' },
+    message: 'El último lugar de la ronda es de Ana, que está pensando: no se publicó.',
+  });
   assert.equal(current().status, 'running');
   finish();
   await ended(1);

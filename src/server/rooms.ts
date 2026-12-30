@@ -10,7 +10,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { recordFormats } from '../shared/formats.ts';
 import { MAX_MESSAGE_CHARS, type Ask, type BlindState, type EventType, type Participant, type Person, type RaiseRequest, type Room, type RoomEvent, type RoomRules, type RoomStatus, type Run, type TurnStep, type Via } from '../shared/types.ts';
 import { HUMAN_ID, SYSTEM_ID, transaction } from './db.ts';
-import { refusal, RequestError, type ErrorCode } from './errors.ts';
+import { refusal, type ErrorCode, type RequestError } from './errors.ts';
 import { mentionedKeys, nameKey } from '../shared/names.ts';
 import { blindAgents, calledBy, roundIsFull } from '../shared/recipients.ts';
 import { asRecordNotice, type RecordNotice } from '../shared/recordNotice.ts';
@@ -189,7 +189,6 @@ const RAISE_REQUEST_BLOCKED = {
   not_called: 'raise_request_not_called',
   limit: 'raise_request_limit',
 } as const satisfies Record<Blocked, ErrorCode>;
-const NOT_SPOKESPERSON = 'No sos el vocero de esta sala: la persona no te eligió para proponer textos para la mesa. No se propuso.';
 const RAISE_REQUESTS_PER_ROUND = 3;
 export const MAX_RAISE_CHARS = 20_000;
 // Pasar no gasta lugares de la ronda: sin este cupo, otra sala podría lanzar turnos sin fin.
@@ -299,13 +298,11 @@ function describeRules(before: RoomRules, after: RoomRules): string {
 export function requireOpen(turn: RepoAccess): void {
   const problem = turn.problem?.();
   if (problem) throw problem;
-  if (!turn.open) throw new RequestError(409, 'Tu turno ya terminó.');
+  if (!turn.open) throw refusal(409, 'turn_over');
 }
 
 export function requireNotBlind(turn: RepoAccess): void {
-  if (turn.blind) {
-    throw new RequestError(409, 'En una ronda a ciegas no se edita ni se piden corridas. Respondé con send.');
-  }
+  if (turn.blind) throw refusal(409, 'blind_no_changes');
 }
 
 const describeAnswered = (names: string[]) =>
@@ -366,8 +363,8 @@ export class Rooms {
       this.everyone(id).some((person) => person.id === agentId) && [name, ...this.#formerNames(id)].some((known) => nameKey(known) === key));
     if (named.length === 1) return named[0]!;
     if (named.length > 1) {
-      const options = named.map(({ name, id }) => `- ${name} (${id})`);
-      throw new RequestError(409, ['Ese nombre es o fue de varias salas en las que entraste: usá el id.', ...options].join('\n'));
+      const options = named.map(({ name, id }) => `\n- ${name} (${id})`);
+      throw refusal(409, 'room_name_was_shared', { rooms: options.join('') });
     }
     return this.find(reference, true);
   }
@@ -432,7 +429,7 @@ export class Rooms {
     const save = ({ participants }: Room): Omit<NewEvent, 'roomId'> => {
       const agent = participants.find(({ id }) => id === agentId);
       if (!agent) throw refusal(404, 'agent_not_in_room');
-      if (agent.adapter === 'human') throw new RequestError(409, 'No podés quitarte de la sala.');
+      if (agent.adapter === 'human') throw refusal(409, 'person_cannot_leave');
       this.#db
         .prepare('UPDATE room_agents SET present = 0, session_id = NULL WHERE room_id = ? AND agent_id = ?')
         .run(roomId, agentId);
@@ -468,9 +465,7 @@ export class Rooms {
   }
 
   withdrawAsk(roomId: string, agentId: string, seq: number): void {
-    if (!this.#asks.wasOpenedBy(roomId, agentId, seq)) {
-      throw new RequestError(404, 'Ese seq no es de un pedido tuyo en esta sala. Tu pedido abierto, si tenés uno, figura en open_ask.');
-    }
+    if (!this.#asks.wasOpenedBy(roomId, agentId, seq)) throw refusal(404, 'ask_not_yours');
     this.change(roomId, ({ asks, participants }) => {
       if (!asks.some((ask) => ask.seq === seq)) return null;
       const { name } = participants.find(({ id }) => id === agentId)!;
@@ -508,12 +503,7 @@ export class Rooms {
   requireMember(roomId: string, agentId: string): void {
     if (this.#isMember(roomId, agentId)) return;
     const left = this.everyone(roomId).some(({ id }) => id === agentId);
-    throw new RequestError(
-      403,
-      left
-        ? 'Ya no estás en esa sala. Dejá de escuchar y avisale a la persona. Volvé a entrar solo si te lo pide.'
-        : 'Todavía no entraste a esa sala. Usá room_join primero.',
-    );
+    throw refusal(403, left ? 'room_left' : 'room_not_joined');
   }
 
   // En memoria: al reiniciar, a lo sumo se repite un aviso.
@@ -552,7 +542,7 @@ export class Rooms {
       const fromGuest = sender?.guest === true;
       const claimed = fromGuest ? message.outside : undefined;
       if ((claimed?.voice !== undefined || claimed?.own || claimed?.quiet) && !sender?.convenes) {
-        throw new RequestError(409, 'Solo el participante que representa a la mesa puede decir de qué sala viene un mensaje.');
+        throw refusal(409, 'outside_only_convener');
       }
       // Que algo es el eco de lo propio no se le cree al que lo dice: tiene que ser, palabra por palabra, algo que esta sala mandó y todavía no volvió.
       const echoed = claimed?.own ? this.#pendingRaise(room, message.body) : undefined;
@@ -625,25 +615,13 @@ export class Rooms {
 
   #convene({ id, turn, queue, run, rules, participants }: Room, mentions: string[]): string[] {
     const round = this.#blindRounds.get(id);
-    if (round && isBusy(round)) throw new RequestError(409, 'Ya hay una ronda a ciegas en curso.');
-    if (turn || queue.length > 0) {
-      throw new RequestError(409, 'Para empezar una ronda a ciegas, esperá a que terminen los turnos o detené la sala.');
-    }
-    if (run?.state === 'running') {
-      throw new RequestError(409, 'Para empezar una ronda a ciegas, esperá a que termine la corrida.');
-    }
+    if (round && isBusy(round)) throw refusal(409, 'blind_round_already');
+    if (turn || queue.length > 0) throw refusal(409, 'blind_round_turns_running');
+    if (run?.state === 'running') throw refusal(409, 'blind_round_run_running');
     const convened = blindAgents(participants, mentions);
-    if (convened.length < 2) {
-      throw new RequestError(
-        409,
-        'Una ronda a ciegas necesita al menos dos agentes que lance la app y no estén en silencio. Mencionalos, o no menciones a nadie para convocar a todos.',
-      );
-    }
+    if (convened.length < 2) throw refusal(409, 'blind_round_too_few');
     if (!rules.unlimited && convened.length > rules.maxAgentMessagesPerRound) {
-      throw new RequestError(
-        409,
-        `El tope por ronda es ${rules.maxAgentMessagesPerRound} y convocaste a ${convened.length} agentes. Subilo en las reglas de la sala.`,
-      );
+      throw refusal(409, 'blind_round_over_limit', { limit: rules.maxAgentMessagesPerRound, count: convened.length });
     }
     return convened;
   }
@@ -692,10 +670,7 @@ export class Rooms {
     if (room.participants.some(({ id, guest }) => id === agentId && guest)) return null;
     const turn = this.#turns.get(room.id);
     if (free === 1 && turn?.open && !turn.answered && !turn.passed) {
-      return {
-        rejected: new RequestError(409, `El último lugar de la ronda es de ${turn.agentName}, que está pensando: no se publicó.`),
-        limitEvent: null,
-      };
+      return { rejected: refusal(409, 'post_last_slot_taken', { name: turn.agentName }), limitEvent: null };
     }
     return null;
   }
@@ -831,14 +806,14 @@ export class Rooms {
         const hashes = this.attachments.hashesOf(previous.attachments.map(({ id }) => id));
         const sameImages = String(hashes) === String(images.map(({ sha256 }) => sha256));
         if (previous.body === body && previous.ask === (reply.ask ?? null) && sameImages) return { event: previous, created: false };
-        throw new RequestError(409, 'Ya respondiste en este turno. Terminá sin agregar nada.');
+        throw refusal(409, 'turn_answered');
       }
-      if (turn.passed) throw new RequestError(409, 'Ya pasaste en este turno. Terminá sin agregar nada.');
+      if (turn.passed) throw refusal(409, 'turn_passed');
       const room = this.#requireRoom(turn.roomId);
       // Las imágenes se leyeron antes, con esperas: la persona pudo cambiar el repo o quitar al agente mientras tanto.
       if (reply.images) {
-        if (room.repo !== reply.images.repo) throw new RequestError(409, 'El repo de la sala cambió mientras leías las imágenes: no se publicó.');
-        if (!this.#isMember(room.id, turn.agentId)) throw new RequestError(409, 'Ya no estás en esa sala: no se publicó.');
+        if (room.repo !== reply.images.repo) throw refusal(409, 'post_repo_changed');
+        if (!this.#isMember(room.id, turn.agentId)) throw refusal(409, 'post_left_room');
       }
       // Con el texto entero: las menciones que quedan después del corte también dan la palabra.
       const mentions = this.#resolveMentions(room.participants, message);
@@ -906,7 +881,7 @@ export class Rooms {
 
   passTurn(turn: Turn): void {
     requireOpen(turn);
-    if (turn.answered) throw new RequestError(409, 'Ya respondiste en este turno. Terminá sin agregar nada.');
+    if (turn.answered) throw refusal(409, 'turn_answered');
     this.#markRead(turn);
     turn.passed = true;
   }
@@ -1210,9 +1185,7 @@ export class Rooms {
     const problem = () => {
       requireAccess();
       // Cada ronda tiene su tope: una edición que quedó a medias no puede gastar el de la anterior.
-      if (use === 'edit' && this.#roundStart(roomId) !== round) {
-        return new RequestError(409, 'La persona escribió mientras tanto: no se guardó. Leé lo nuevo y volvé a intentarlo');
-      }
+      if (use === 'edit' && this.#roundStart(roomId) !== round) return refusal(409, 'save_round_over');
       return this.#repoProblem(roomId, agentId, use);
     };
     // Un Proxy y no una copia: las lecturas y las ediciones suman en los mismos topes.
@@ -1222,12 +1195,12 @@ export class Rooms {
   #repoProblem(roomId: string, agentId: string, use: 'read' | 'edit'): RequestError | null {
     const room = this.#requireRoom(roomId);
     const agent = room.participants.find(({ id }) => id === agentId);
-    if (!agent) return new RequestError(409, 'Ya no estás en esa sala.');
-    if (agent.guest) return new RequestError(409, 'Un invitado de otra sala no accede al repo.');
-    if (!room.repo) return new RequestError(409, 'Esta sala no tiene un repo asociado.');
-    if (!agent.readsRepo) return new RequestError(409, 'No tenés habilitada la lectura del repo. Pedísela a la persona con send.');
+    if (!agent) return refusal(409, 'repo_left_room');
+    if (agent.guest) return refusal(409, 'repo_guest');
+    if (!room.repo) return refusal(409, 'room_without_repo');
+    if (!agent.readsRepo) return refusal(409, 'repo_read_disabled');
     if (use === 'read') return null;
-    if (room.editor !== agentId) return new RequestError(409, 'No podés editar el repo: la persona no te eligió para eso.');
+    if (room.editor !== agentId) return refusal(409, 'repo_not_editor');
     return this.saveRefused(room, agentId);
   }
 
@@ -1321,16 +1294,14 @@ export class Rooms {
 
   proposeRaise(roomId: string, agentId: string, text: string, turnId?: string): RoomEvent {
     const body = text.trim();
-    if (!body || body.length > MAX_RAISE_CHARS) throw new RequestError(400, `Una propuesta lleva texto, de hasta ${MAX_RAISE_CHARS} caracteres.`);
+    if (!body || body.length > MAX_RAISE_CHARS) throw refusal(400, 'raise_request_invalid', { max: MAX_RAISE_CHARS });
     return this.change(roomId, (room) => {
       this.#requireLink(room);
-      if (room.spokesperson !== agentId) throw new RequestError(409, NOT_SPOKESPERSON);
+      if (room.spokesperson !== agentId) throw refusal(409, 'raise_request_not_spokesperson');
       const made = this.#db
         .prepare(`SELECT COUNT(*) AS total FROM events WHERE room_id = ? AND type = 'raise_request' AND author = ? AND seq > ?`)
         .get(room.id, agentId, this.#roundStart(room.id))!.total as number;
-      if (made >= RAISE_REQUESTS_PER_ROUND) {
-        throw new RequestError(409, `Ya propusiste ${RAISE_REQUESTS_PER_ROUND} textos para la mesa desde el último mensaje de la persona: no se propuso.`);
-      }
+      if (made >= RAISE_REQUESTS_PER_ROUND) throw refusal(409, 'raise_requests_full', { count: RAISE_REQUESTS_PER_ROUND });
       return { type: 'raise_request', author: agentId, body, details: { ...(turnId && { turnId }) } };
     })!;
   }
@@ -1892,11 +1863,9 @@ export class Rooms {
     const agent = this.#db.prepare('SELECT adapter, guest_room AS guestRoom FROM agents WHERE id = ?').get(agentId);
     if (metasala && agent?.guestRoom == null) throw refusal(409, 'metasala_entry');
     if (agent && agent.guestRoom !== null) {
-      if (agent.guestRoom !== id) throw new RequestError(404, 'No existe esa sala.');
+      if (agent.guestRoom !== id) throw refusal(404, 'guest_other_room');
       // Quitarlo es definitivo: si pudiera volver con la misma credencial, sacarlo no serviría de nada.
-      if (this.everyone(id).some((person) => person.id === agentId)) {
-        throw new RequestError(403, 'Un invitado que salió de la sala no vuelve con la misma credencial.');
-      }
+      if (this.everyone(id).some((person) => person.id === agentId)) throw refusal(403, 'guest_cannot_return');
     }
     const externals = participants.filter(({ adapter }) => adapter === 'external').length;
     if (agent?.adapter === 'external' && externals >= MAX_EXTERNALS) {
@@ -1934,7 +1903,7 @@ export class Rooms {
       const id = byKey.get(nameKey(name.replace(/^@/, '')));
       if (id) return id;
       const names = participants.map((participant) => participant.name).join(', ');
-      throw new RequestError(400, `"${name}" no está en la sala. Participantes: ${names}.`);
+      throw refusal(400, 'mention_not_in_room', { name, names });
     });
     const written = mentionedKeys(message.body);
     if (message.author === HUMAN_ID) this.#requirePresent(message, byKey);
@@ -1946,9 +1915,7 @@ export class Rooms {
   #requirePresent({ roomId, body }: NewMessage, present: Map<string, string>): void {
     const called = mentionedKeys(body).filter((key) => !present.has(key));
     const gone = called.length > 0 && this.everyone(roomId).find(({ name }) => called.includes(nameKey(name)));
-    if (gone) {
-      throw new RequestError(409, `${gone.name} ya no está en la sala. Si querés escribir su nombre, sacale el @.`);
-    }
+    if (gone) throw refusal(409, 'mention_gone', { name: gone.name });
   }
 
   #insertEvent(event: NewEvent): RoomEvent {
