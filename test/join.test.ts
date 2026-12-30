@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
+import { texts } from '../src/shared/texts/index.ts';
 import { connect, startApp, until } from './helpers.ts';
 import { setUp as setUpTurns } from './moderator-setup.ts';
 
@@ -163,9 +164,11 @@ test('quitar a un agente termina su espera, y puede volver donde estaba', async 
   await until(() => spy.mock.callCount() === 1);
   const response = await remove(ana.id);
   assert.equal(response.statusCode, 200);
-  assert.match((await waiting).error, /Ya no estás en esa sala/);
+  const own = await remove('human');
+  assert.deepEqual([own.statusCode, own.json()], [409, { message: texts().errors.person_cannot_leave, code: 'person_cannot_leave' }]);
+  assert.equal((await waiting).error, texts().errors.room_left);
   assert.deepEqual(names(), ['Nico']);
-  assert.match((await ana.call('send', { body: 'x' })).error, /Ya no estás en esa sala/);
+  assert.equal((await ana.call('send', { body: 'x' })).error, texts().errors.room_left);
   const { type, author, body } = rooms.eventsSince(room.id, 0).at(-1)!;
   assert.deepEqual([type, author, body], ['leave', 'human', 'Ana queda fuera de la sala.']);
 
@@ -213,7 +216,7 @@ test('volver enseguida no revive la espera anterior ni pierde mensajes', async (
   rooms.leave(room.id, ana.id, 'human');
   rooms.join(room.id, ana.id);
   say('@Ana para la espera nueva');
-  assert.match((await old).error, /Ya no estás en esa sala/);
+  assert.equal((await old).error, texts().errors.room_left);
   const { events } = await ana.call('wait', { timeout: 5 });
   assert.deepEqual(events.map(({ type }: Json) => type), ['leave', 'join', 'message']);
 });
@@ -248,8 +251,9 @@ test('mencionar a quien ya salió no convoca a los demás', async (t) => {
   rooms.leave(room.id, id, 'human');
   const before = rooms.eventsSince(room.id, 0).length;
   const blind = { roomId: room.id, author: 'human', body: '@Ana ¿qué opinás?', blind: true };
-  assert.throws(() => say('@ana revisá esto'), /Ana ya no está en la sala/);
-  assert.throws(() => rooms.postMessage(blind), /Ana ya no está en la sala/);
+  const gone = { statusCode: 409, code: 'mention_gone', values: { name: 'Ana' }, message: 'Ana ya no está en la sala. Si querés escribir su nombre, sacale el @.' };
+  assert.throws(() => say('@ana revisá esto'), gone);
+  assert.throws(() => rooms.postMessage(blind), gone);
   await new Promise((resolve) => setTimeout(resolve, 50));
   assert.equal(rooms.eventsSince(room.id, 0).length, before);
   assert.deepEqual([adapter.turns.length, rooms.find(room.id).blind], [0, null]);

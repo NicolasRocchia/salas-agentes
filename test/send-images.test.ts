@@ -7,7 +7,7 @@ import { crc32 } from 'node:zlib';
 import { MAX_UPLOAD_BYTES } from '../src/server/attachments.ts';
 import { openHooks, openListed, Repos } from '../src/server/repo.ts';
 import { texts } from '../src/shared/texts/index.ts';
-import { tempDir } from './helpers.ts';
+import { refusalOf, tempDir } from './helpers.ts';
 import { setUp as setUpRoom, type FakeTurn, type Json } from './moderator-setup.ts';
 
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
@@ -65,8 +65,10 @@ test('un agente de la app adjunta imágenes del repo, que se publican con su men
     turn.call('send', { body, attachments: paths.map((path) => ({ path })) });
   linkSync(join(base, 'fuera.png'), join(root, 'dura.png'));
   const repos = new Repos(rooms, changes);
-  // Desde la pantalla, cambiar el repo corta antes el turno: acá se cambia por debajo para llegar a esta defensa.
+  // Desde la pantalla, cambiar el repo o quitar al agente corta antes el turno: acá se cambian por debajo para llegar a esas defensas.
   const setRepo = (path: string | null) => void db.prepare('UPDATE rooms SET repo = ? WHERE id = ?').run(path, room.id);
+  const setPresent = (agentId: string, present: 0 | 1) =>
+    void db.prepare('UPDATE room_agents SET present = ? WHERE room_id = ? AND agent_id = ?').run(present, room.id, agentId);
   t.after(() => {
     openHooks.afterOpen = () => {};
   });
@@ -101,6 +103,17 @@ test('un agente de la app adjunta imágenes del repo, que se publican con su men
     assert.equal((await send(turn, ['logo.gif'])).error, texts().errors.room_without_repo_images);
     await refuses(['logo.gif'], 409, 'room_without_repo_images');
     setRepo(root);
+    const other = join(base, 'otro');
+    openHooks.afterOpen = () => setRepo(other);
+    assert.equal((await send(turn, ['capturas/inicio.png'])).error, texts().errors.post_repo_changed);
+    openHooks.afterOpen = () => {};
+    assert.deepEqual(refusalOf(() => rooms.answerTurn(real, { body: 'x', images: { repo: root, images: [] } })), [409, 'post_repo_changed']);
+    setRepo(root);
+    openHooks.afterOpen = () => setPresent(real.agentId, 0);
+    assert.equal((await send(turn, ['capturas/inicio.png'])).error, texts().errors.post_left_room);
+    openHooks.afterOpen = () => {};
+    assert.deepEqual(refusalOf(() => rooms.answerTurn(real, { body: 'x', images: { repo: root, images: [] } })), [409, 'post_left_room']);
+    setPresent(real.agentId, 1);
     const mixed = await turn.call('send', { body: 'x', attachments: [{ path: 'logo.gif', data: 'AAAA' }] }).then(
       (result) => result.error,
       () => 'rechazado',
@@ -111,7 +124,7 @@ test('un agente de la app adjunta imágenes del repo, que se publican con su men
     first = await send(turn, ['capturas/inicio.png', 'logo.gif']);
     assert.ok(first.seq);
     assert.equal((await send(turn, ['capturas/inicio.png', 'logo.gif'])).seq, first.seq);
-    assert.match((await send(turn, ['logo.gif', 'capturas/inicio.png'])).error, /Ya respondiste/);
+    assert.equal((await send(turn, ['logo.gif', 'capturas/inicio.png'])).error, texts().errors.turn_answered);
   });
 
   const message = events('message').find(({ seq }) => seq === first.seq)!;

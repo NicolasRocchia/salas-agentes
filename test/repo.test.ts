@@ -5,6 +5,7 @@ import { dirname, join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { listFiles } from '../src/server/git.ts';
 import { isExcluded, openHooks, Repos } from '../src/server/repo.ts';
+import type { Turn } from '../src/server/rooms.ts';
 import { MAX_RESPONSE_BYTES, sizeOf } from '../src/server/response.ts';
 import { texts } from '../src/shared/texts/index.ts';
 import { tempDir, until } from './helpers.ts';
@@ -216,10 +217,12 @@ test('cada rechazo de leer el repo lleva su código y su estado', async (t) => {
   t.after(() => {
     openHooks.afterOpen = () => {};
   });
+  const refuses = (act: () => unknown, statusCode: number, code: string, values?: object) =>
+    assert.rejects(async () => act(), { statusCode, code, ...(values && { values }) }, code);
+  let finished: Turn | undefined;
   await inTurn(async (turn) => {
     const real = moderator.turnByToken(turn.request.token)!;
-    const refuses = (act: () => unknown, statusCode: number, code: string, values?: object) =>
-      assert.rejects(async () => act(), { statusCode, code, ...(values && { values }) }, code);
+    finished = real;
     const told = async (tool: string, args: Json) => (await turn.call(tool, args)).error;
 
     assert.equal(await told('repo_list', { path: 'nada' }), texts().errors.repo_path_empty);
@@ -247,6 +250,7 @@ test('cada rechazo de leer el repo lleva su código y su estado', async (t) => {
     await refuses(() => repos.requireEditable(real), 409, 'repo_not_editor');
     setRepo(root);
   });
+  await refuses(() => repos.read(finished!, { path: 'uno.txt' }), 409, 'turn_over');
 });
 
 test('cambiar el repo corta el turno y no deja que vuelva la sesión anterior', async (t) => {
@@ -296,7 +300,7 @@ test('sin repo no hay tools, y quitarlo durante una lectura impide entregarla', 
   say('@Ana leé');
   await until(() => adapter.turns.length === 1);
   await ended(1);
-  assert.match((await outcome!).error, /Tu turno ya terminó/);
+  assert.equal((await outcome!).error, texts().errors.turn_over);
   t.mock.restoreAll();
 
   await inTurn(async (turn) => {

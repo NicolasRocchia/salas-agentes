@@ -5,8 +5,9 @@ import { normalizeAsk, openAsks, type AskChange } from '../src/server/asks.ts';
 import { openDatabase, transaction } from '../src/server/db.ts';
 import { MAX_RESPONSE_BYTES, sizeOf } from '../src/server/response.ts';
 import { Rooms } from '../src/server/rooms.ts';
-import { setLanguage } from '../src/shared/texts/index.ts';
+import { setLanguage, texts } from '../src/shared/texts/index.ts';
 import { announce, isAskOpen, pendingKeys, rowSummary, summarize, yourTurnOf } from '../src/web/yourTurn.ts';
+import { refusalOf } from './helpers.ts';
 import { setUp as setUpRoom, type Json } from './moderator-setup.ts';
 
 async function setUp(t: TestContext) {
@@ -84,7 +85,8 @@ test('un externo pide algo, lo recibe como recordatorio y lo retira sin publicar
   const seen = await beto.call('read');
   assert.equal(seen.open_ask, undefined);
   assert.equal(seen.events.at(-1).ask, 'Elegir A, B o C');
-  assert.match((await beto.call('ask_done', { seq })).error, /no es de un pedido tuyo/);
+  assert.equal((await beto.call('ask_done', { seq })).error, texts().errors.ask_not_yours);
+  assert.deepEqual(refusalOf(() => rooms.withdrawAsk(room.id, beto.id, seq)), [404, 'ask_not_yours']);
 
   rooms.setPaused(room.id, true);
   rooms.setMuted(room.id, ana.id, true);

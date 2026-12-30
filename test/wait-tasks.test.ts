@@ -188,9 +188,9 @@ test('salir de la sala termina la espera, y volver a entrar no la revive', async
   const seen = await ana.call('wait');
   const unseen = await ana.call('wait');
   await ana.call('room_leave');
-  assert.match((await check(seen.taskId)).error, /Ya no estás en esa sala/);
+  assert.equal((await check(seen.taskId)).error, texts().errors.room_left);
   await ana.call('room_join');
-  assert.match((await check(seen.taskId)).error, /Ya no estás en esa sala/);
+  assert.equal((await check(seen.taskId)).error, texts().errors.room_left);
   assert.equal((await check(unseen.taskId)).error, texts().errors.wait_rejoined);
   const { taskId: another } = await ana.call('wait');
   assert.deepEqual(await check(another), { status: 'working' });

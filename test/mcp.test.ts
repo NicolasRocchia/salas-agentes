@@ -290,7 +290,12 @@ test('las menciones se resuelven igual desde la web y desde MCP', async (t) => {
   await jose.call('read');
   await jose.call('send', { body: 'soy @José', mentions: ['@gpt'] });
   assert.deepEqual(rooms.eventsSince(room.id, 0).at(-1)!.mentions, [gpt.id]);
-  assert.match((await jose.call('send', { body: 'x', mentions: ['Grok'] })).error, /Participantes: Nico, José, GPT/);
+  assert.equal((await jose.call('send', { body: 'x', mentions: ['Grok'] })).error, '"Grok" no está en la sala. Participantes: Nico, José, GPT.');
+  assert.throws(() => rooms.postMessage({ roomId: room.id, author: jose.id, body: 'x', mentions: ['Grok'] }), {
+    statusCode: 400,
+    code: 'mention_not_in_room',
+    values: { name: 'Grok', names: 'Nico, José, GPT' },
+  });
 });
 
 test('un token renovado deja de aceptar el anterior', async (t) => {

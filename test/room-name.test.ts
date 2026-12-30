@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { connect, onEnd, openRooms, plain, startApp, tempDir, until } from './helpers.ts';
+import { connect, onEnd, openRooms, plain, refusalOf, startApp, tempDir, until } from './helpers.ts';
 
 test('renombrar conserva la sala y avisa a dos ventanas sin repetir el historial al reintentar', async (t) => {
   const { app, rooms, host, origin } = await startApp(t);
@@ -91,15 +91,21 @@ test('un agente que usa el nombre anterior sigue en su sala, y nunca pasa a otra
   assert.equal(rooms.find('Revisión').id, second.id);
   assert.equal(rooms.findFor(agent, 'Revisión').id, first.id);
   rooms.join(second.id, agent);
-  assert.throws(() => rooms.findFor(agent, 'Revisión'), new RegExp(`usá el id[^]*${first.id}[^]*${second.id}`));
+  const options = `\n- Cierre final (${first.id})\n- Revisión (${second.id})`;
+  assert.throws(() => rooms.findFor(agent, 'Revisión'), {
+    statusCode: 409,
+    code: 'room_name_was_shared',
+    values: { rooms: options },
+    message: `Ese nombre es o fue de varias salas en las que entraste: usá el id.${options}`,
+  });
   assert.equal(rooms.findFor(agent, second.id).id, second.id);
 
   const named = rooms.create(first.id);
   rooms.join(named.id, agent);
   assert.equal(rooms.findFor(agent, first.id).id, first.id);
   rooms.leave(first.id, agent, 'human');
-  assert.throws(() => rooms.findFor(agent, 'Revisión'), /usá el id/);
+  assert.deepEqual(refusalOf(() => rooms.findFor(agent, 'Revisión')), [409, 'room_name_was_shared']);
   assert.equal(rooms.findFor(agent, 'Cierre').id, first.id);
-  assert.throws(() => rooms.requireMember(first.id, agent), /Ya no estás en esa sala/);
+  assert.deepEqual(refusalOf(() => rooms.requireMember(first.id, agent)), [403, 'room_left']);
   assert.equal(rooms.findFor(agent, second.id).id, second.id);
 });

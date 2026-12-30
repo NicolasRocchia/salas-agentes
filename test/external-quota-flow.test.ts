@@ -179,7 +179,7 @@ test('revocar lectura durante el I/O rechaza sin consumir el saldo', async (t) =
     await opened.promise;
     rooms.setReadsRepo(room.id, agent, false);
   } finally { release.resolve(); }
-  await assert.rejects(pending, /No tenés habilitada la lectura/);
+  await assert.rejects(pending, { statusCode: 409, code: 'repo_read_disabled' });
   rooms.setReadsRepo(room.id, agent, true);
   charge('repo_read', 200_000);
 });

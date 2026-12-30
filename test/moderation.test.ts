@@ -671,7 +671,7 @@ test('si la ronda a ciegas se rechaza en el tope, la cola sigue esperando', asyn
   const { rooms, room, beto, current } = await reachLimitWithQueue(t);
   const ask = () =>
     rooms.postMessage({ roomId: room.id, author: 'human', body: '¿Qué opinan?', clientId: crypto.randomUUID(), blind: true });
-  assert.throws(ask, /El tope por ronda es 1/);
+  assert.throws(ask, { statusCode: 409, code: 'blind_round_over_limit', values: { limit: 1, count: 2 } });
   assert.deepEqual(current().queue, [beto]);
   assert.equal(current().status, 'limit');
 });
@@ -847,7 +847,7 @@ test('sin tope, la ronda a ciegas no exige que el número alcance para todos', a
   await act('PATCH', 'rules', { maxAgentMessagesPerRound: 1 });
   const ask = () =>
     rooms.postMessage({ roomId: room.id, author: 'human', body: '¿Qué opinan?', clientId: crypto.randomUUID(), blind: true });
-  assert.throws(ask, /El tope por ronda es 1/);
+  assert.throws(ask, { statusCode: 409, code: 'blind_round_over_limit', values: { limit: 1, count: 2 } });
   await act('PATCH', 'rules', { unlimited: true });
   ask();
   await until(() => events('notice').some(({ body }) => body?.startsWith('Fin de la ronda a ciegas.') ?? false));

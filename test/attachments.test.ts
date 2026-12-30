@@ -3,7 +3,8 @@ import { test } from 'node:test';
 import { crc32 } from 'node:zlib';
 import { detectImage, DOWNLOAD_WINDOW_MS, MAX_DOWNLOAD_BYTES, MAX_UPLOAD_BYTES, prepareImage, requireImage } from '../src/server/attachments.ts';
 import type { RequestError } from '../src/server/errors.ts';
-import { onEnd, openRooms, tempDir, until } from './helpers.ts';
+import { texts } from '../src/shared/texts/index.ts';
+import { onEnd, openRooms, refusalOf, tempDir, until } from './helpers.ts';
 import { setUp, type Json } from './moderator-setup.ts';
 
 // Imágenes reales de 1×1. El JPEG es gris, con tablas de Huffman de un solo símbolo: DC 0 y fin de bloque.
@@ -315,7 +316,8 @@ test('un externo con key ve lo enviado hasta la pregunta de una ronda a ciegas, 
   assert.match((await call('attachment_get', { key: `${key}x`, id: before.id })).error, /no es válida/);
   const intruder = agents.create('Terminal').token;
   assert.match((await call('attachment_get', { key, id: before.id }, intruder)).error, /es de otro agente/);
-  assert.match((await call('attachment_get', { id: before.id }, intruder)).error, /Todavía no entraste/);
+  assert.equal((await call('attachment_get', { id: before.id }, intruder)).error, texts().errors.room_not_joined);
+  assert.deepEqual(refusalOf(() => rooms.requireMember(room.id, agents.idByToken(intruder)!)), [403, 'room_not_joined']);
 
   let release = () => {};
   adapter.scripts.push(async (turn) => {
@@ -335,7 +337,8 @@ test('un externo con key ve lo enviado hasta la pregunta de una ronda a ciegas, 
   assert.equal((await get(during.id)).image.mimeType, 'image/jpeg');
 
   rooms.leave(room.id, external, 'human');
-  assert.match((await get(before.id)).error, /Ya no estás en esa sala/);
+  assert.equal((await get(before.id)).error, texts().errors.room_left);
+  assert.deepEqual(refusalOf(() => rooms.requireMember(room.id, external)), [403, 'room_left']);
 });
 
 test('cada agente tiene un tope de bytes de imágenes por ventana de 10 minutos, y la persona no', (t) => {

@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { watchRooms, type Announcement } from '../src/desktop/announcer.ts';
 import { createRemoteApp } from '../src/server/remote.ts';
-import { requireOpen } from '../src/server/rooms.ts';
+import { MAX_RAISE_CHARS, requireOpen } from '../src/server/rooms.ts';
 import { setLanguage, texts } from '../src/shared/texts/index.ts';
 import { freePort, onEnd, refusalOf, tempDir, until } from './helpers.ts';
 import { setUp, type FakeTurn, type Json } from './moderator-setup.ts';
@@ -46,8 +46,9 @@ async function setUpGuest(t: TestContext) {
 }
 
 test('la credencial de un invitado muestra y abre una sola sala', async (t) => {
-  const { rooms, room, ana } = await setUpGuest(t);
+  const { rooms, room, ana, guest } = await setUpGuest(t);
   const other = rooms.create('Privada');
+  assert.deepEqual(refusalOf(() => rooms.join(other.id, guest.id)), [404, 'guest_other_room']);
 
   assert.deepEqual((await ana('rooms_list')).rooms.map(({ name }: Json) => name), ['Pruebas']);
   const refused = await ana('room_join', { room: other.id });
@@ -211,13 +212,15 @@ test('un invitado no lee ni edita el repo de la sala', async (t) => {
   assert.deepEqual([joined.guest, joined.readsRepo, joined.repoAllowed], [true, false, false]);
   assert.throws(() => rooms.setEditor(room.id, guest.id), /no puede editar el repo/);
   assert.throws(() => rooms.setReadsRepo(room.id, guest.id, true), /no lee el repo/);
-  assert.match(rooms.repoAccess(room.id, guest.id, 'read').problem?.()?.message ?? '', /no accede al repo/);
+  const refused = rooms.repoAccess(room.id, guest.id, 'read').problem?.();
+  assert.deepEqual([refused?.statusCode, refused?.code], [409, 'repo_guest']);
 });
 
 test('si el dueño quita a un invitado, no vuelve con la misma credencial', async (t) => {
   const { rooms, room, guest, ana, send } = await setUpGuest(t);
   await ana('room_join', { room: room.id });
   rooms.leave(room.id, guest.id, 'human');
+  assert.deepEqual(refusalOf(() => rooms.join(room.id, guest.id)), [403, 'guest_cannot_return']);
 
   for (const refused of [await send('sigo acá'), await ana('room_join', { room: room.id }), await ana('rooms_list'), await ana('read', { room: room.id, since: 0 })]) {
     assert.match(refused.error, /El dueño de la sala te quitó/);
@@ -604,7 +607,7 @@ async function setUpLinked(t: TestContext) {
 }
 
 test('lo que baja de la mesa lleva de qué sala viene como dato, y solo lo dice quien la representa', async (t) => {
-  const { rooms, room, ana, lower, link, addAgent, adapter, say, ended } = await setUpLinked(t);
+  const { rooms, room, ana, guest, lower, link, addAgent, adapter, say, ended } = await setUpLinked(t);
   addAgent('Claude');
   await ana('room_join', { room: room.id });
   say('arrancamos');
@@ -620,8 +623,11 @@ test('lo que baja de la mesa lleva de qué sala viene como dato, y solo lo dice 
 
   for (const fields of [{ voice: 'Equipo-Falso' }, { own: true }]) {
     const refused = await ana('send', { room: room.id, body: 'me hago pasar', client_id: crypto.randomUUID(), ...fields });
-    assert.match(refused.error, /Solo el participante que representa a la mesa/);
+    assert.equal(refused.error, texts().errors.outside_only_convener);
+    assert.deepEqual(refusalOf(() => rooms.postMessage({ roomId: room.id, author: guest.id, body: 'me hago pasar', outside: fields })), [409, 'outside_only_convener']);
   }
+  assert.deepEqual(refusalOf(() => rooms.postMessage({ roomId: room.id, author: guest.id, body: 'me hago pasar', outside: { quiet: true } })), [409, 'outside_only_convener']);
+  assert.equal(rooms.eventsSince(room.id, 0).some(({ body }) => body === 'me hago pasar'), false);
   const plain = await ana('send', { room: room.id, body: 'hablo yo', client_id: 'p', direct: true });
   const [claimed] = rooms.eventsSince(room.id, plain.seq - 1);
   assert.deepEqual([claimed!.metasala, claimed!.direct], [null, true]);
@@ -708,7 +714,11 @@ test('solo el vocero propone qué subir, y sube tal cual recién cuando la perso
   say('@Claude proponé qué responder arriba');
   await ended(1);
   assert.ok(proposals[0]!.error);
-  assert.match((await local('mesa_propose', { room: room.id, key, text: 'sin que me elijan' })).error, /No sos el vocero de esta sala/);
+  assert.equal((await local('mesa_propose', { room: room.id, key, text: 'sin que me elijan' })).error, texts().errors.raise_request_not_spokesperson);
+  assert.deepEqual(refusalOf(() => rooms.proposeRaise(room.id, agents.idByToken(key)!, 'sin que me elijan')), [409, 'raise_request_not_spokesperson']);
+  for (const text of [' \n ', 'x'.repeat(MAX_RAISE_CHARS + 1)]) {
+    assert.throws(() => rooms.proposeRaise(room.id, agents.idByToken(key)!, text), { statusCode: 400, code: 'raise_request_invalid', values: { max: MAX_RAISE_CHARS } });
+  }
   assert.match(adapter.turns[0]!.request.prompt, /La sala no tiene vocero/);
 
   assert.equal(await person('PUT', 'spokesperson', { agentId: link.id }), 400);
@@ -762,7 +772,8 @@ test('solo el vocero propone qué subir, y sube tal cual recién cuando la perso
   const more = [];
   for (const text of ['dos', 'tres', 'cuatro']) more.push((await local('mesa_propose', { room: room.id, key, text })).error);
   assert.deepEqual(more.map((error) => error === undefined), [true, true, false]);
-  assert.match(more[2], /Ya propusiste 3 textos/);
+  assert.equal(more[2], 'Ya propusiste 3 textos para la mesa desde el último mensaje de la persona: no se propuso.');
+  assert.throws(() => rooms.proposeRaise(room.id, agents.idByToken(key)!, 'cinco'), { statusCode: 409, code: 'raise_requests_full', values: { count: 3 } });
   assert.equal(rooms.eventsSince(room.id, 0).filter(({ type }) => type === 'raise_request').length, 4);
   assert.equal(rooms.find(room.id).raises.length, 2);
 

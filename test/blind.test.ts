@@ -3,9 +3,11 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
-import { onEnd, openRooms, tempDir, until } from './helpers.ts';
+import { onEnd, openRooms, refusalOf, tempDir, until } from './helpers.ts';
 import { setUp as setUpRoom, type FakeTurn, type Json } from './moderator-setup.ts';
 import type { RequestError } from '../src/server/errors.ts';
+import { requireNotBlind } from '../src/server/rooms.ts';
+import { texts } from '../src/shared/texts/index.ts';
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 30));
 const fail = async () => ({ ok: false, error: 'sin conexión', exitCode: 1 });
@@ -80,33 +82,36 @@ test('si hay menciones, solo responden los mencionados', async (t) => {
 
 test('no empieza con trabajo pendiente, con menos de dos agentes ni con un tope que no alcanza', async (t) => {
   const { db, room, adapter, ana, act, ask, say, hold, ended, events, setRule, current, moderator } = await setUp(t);
-  const rejected = async (body: string, reason: RegExp) => {
+  const coded = (code: 'blind_round_too_few' | 'blind_round_turns_running' | 'blind_round_run_running') => ({ message: texts().errors[code], code });
+  const rejected = async (body: string, problem: Json) => {
     const before = events('message').length;
-    const { status, body: answer } = await ask(body);
-    assert.equal(status, 409);
-    assert.match(answer.message, reason);
+    assert.deepEqual(await ask(body), { status: 409, body: problem });
     assert.equal(events('message').length, before);
     assert.equal(current().blind, null);
   };
-  await rejected('@Ana sola', /al menos dos/);
-  await rejected('@Ana y @Externo', /al menos dos/);
+  await rejected('@Ana sola', coded('blind_round_too_few'));
+  await rejected('@Ana y @Externo', coded('blind_round_too_few'));
   await act('PATCH', `agents/${ana}`, { muted: true });
-  await rejected('opinen', /al menos dos/);
+  await rejected('opinen', coded('blind_round_too_few'));
   await act('PATCH', `agents/${ana}`, { muted: false });
   setRule('maxAgentMessagesPerRound', 1);
-  await rejected('opinen', /tope por ronda es 1/);
+  await rejected('opinen', {
+    message: 'El tope por ronda es 1 y convocaste a 2 agentes. Subilo en las reglas de la sala.',
+    code: 'blind_round_over_limit',
+    values: { limit: 1, count: 2 },
+  });
   setRule('maxAgentMessagesPerRound', 2);
 
   const held = hold();
   say('@Ana hola');
   await until(() => adapter.turns.length === 1);
-  await rejected('opinen', /esperá a que terminen los turnos/);
+  await rejected('opinen', coded('blind_round_turns_running'));
   held.release();
   await ended(1);
   await act('POST', 'pause');
   say('@Ana seguí');
   await settle();
-  await rejected('opinen', /esperá a que terminen los turnos/);
+  await rejected('opinen', coded('blind_round_turns_running'));
   moderator.stop(room.id);
   await act('POST', 'resume');
 
@@ -114,7 +119,7 @@ test('no empieza con trabajo pendiente, con menos de dos agentes ni con un tope 
     `INSERT INTO repo_runs (id, room_id, command, state, requested_by, repo_version, created_at)
      VALUES ('r', ?, 'npm test', 'running', ?, 0, '')`,
   ).run(room.id, ana);
-  await rejected('opinen', /termine la corrida/);
+  await rejected('opinen', coded('blind_round_run_running'));
   db.prepare(`UPDATE repo_runs SET state = 'passed'`).run();
   assert.equal((await ask('opinen')).status, 201);
   await ended(3);
@@ -124,7 +129,7 @@ test('repetir el envío no abre otra ronda, y el mismo id no sirve para un mensa
   const { adapter, act, ask, ended, events } = await setUp(t);
   const [first, second] = await Promise.all([ask('opinen', 'a'), ask('opinen', 'a')]);
   assert.deepEqual([first.status, second.status].sort(), [200, 201]);
-  assert.match((await ask('otra', 'b')).body.message, /Ya hay una ronda a ciegas/);
+  assert.deepEqual(await ask('otra', 'b'), { status: 409, body: { message: texts().errors.blind_round_already, code: 'blind_round_already' } });
   assert.equal((await act('POST', 'messages', { body: 'opinen', clientId: 'a' })).status, 409);
   await ended(2);
   await settle();
@@ -144,8 +149,10 @@ test('durante la ronda nadie edita ni pide corridas, y no se cambia el repo', as
   const results: Json[] = [];
   let repoStatus = 0;
   let outside: unknown[] = [];
+  let direct: unknown;
   adapter.scripts.push(async (turn: FakeTurn) => {
     const reason = 'prueba';
+    direct = refusalOf(() => requireNotBlind(moderator.turnByToken(turn.request.token)!));
     const { revision } = await turn.call('repo_read', { path: 'a.txt' });
     assert.ok(revision);
     results.push(
@@ -178,7 +185,8 @@ test('durante la ronda nadie edita ni pide corridas, y no se cambia el repo', as
   await ask('opinen');
   await ended(2);
   assert.equal(results.length, 5);
-  for (const { error } of results) assert.match(error, /En una ronda a ciegas no se edita/);
+  for (const { error } of results) assert.equal(error, texts().errors.blind_no_changes);
+  assert.deepEqual(direct, [409, 'blind_no_changes']);
   assert.equal(repoStatus, 409);
   assert.deepEqual(outside, [[409, 'post_blind'], [409, 'save_blind'], [409, 'raise_request_blind']]);
   rooms.postMessage({ roomId: room.id, author: 'human', body: '@Externo ¿y vos?' });
@@ -300,7 +308,7 @@ test('la ronda sigue abierta mientras el último piensa', async (t) => {
   await until(() => adapter.turns.length === 2);
   assert.equal(current().blind![beto], 'thinking');
   assert.deepEqual(endings(), []);
-  assert.match((await ask('otra')).body.message, /Ya hay una ronda/);
+  assert.deepEqual(await ask('otra'), { status: 409, body: { message: texts().errors.blind_round_already, code: 'blind_round_already' } });
   held.release();
   await ended(2);
   await settle();

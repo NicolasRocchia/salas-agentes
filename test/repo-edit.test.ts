@@ -441,7 +441,7 @@ test('cortar el turno o cambiar el permiso impide que una edición en vuelo se g
   say('@Ana creá');
   await until(() => adapter.turns.length === 1);
   await ended(1);
-  assert.match((await outcome!).error, /Tu turno ya terminó/);
+  assert.equal((await outcome!).error, texts().errors.turn_over);
   assert.equal(pending(), 0);
 });
 

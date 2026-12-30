@@ -49,17 +49,20 @@ test('la interfaz recibe los eventos en orden y ve quién piensa', async (t) => 
 });
 
 test('en un turno se publica una sola vez', async (t) => {
-  const { adapter, addAgent, say, replies, ended } = await setUp(t);
+  const { adapter, addAgent, say, replies, ended, rooms, moderator } = await setUp(t);
   addAgent('Claude');
   const results: Json[] = [];
+  let direct: unknown;
   adapter.scripts.push(async (turn) => {
     for (const body of ['uno', 'uno', 'dos']) results.push(await turn.say(body));
+    direct = refusalOf(() => rooms.answerTurn(moderator.turnByToken(turn.request.token)!, { body: 'dos' }));
   });
   say('@Claude hola');
   await ended(1);
   assert.deepEqual(replies(), ['uno']);
   assert.equal(results[0]!.seq, results[1]!.seq);
-  assert.match(results[2]!.error, /Ya respondiste/);
+  assert.equal(results[2]!.error, texts().errors.turn_answered);
+  assert.deepEqual(direct, [409, 'turn_answered']);
 });
 
 test('el token de un turno no da acceso a otras tools ni sirve al terminar', async (t) => {
@@ -541,8 +544,10 @@ test('un agente puede pasar: no publica nada, no gasta la ronda y no vuelve a re
   addAgent('Claude');
   const results: Json[] = [];
   let direct: unknown;
+  const states: unknown[] = [];
   adapter.scripts.push(async (turn) => {
     results.push(await turn.call('pass', {}), await turn.call('pass', {}), await turn.say('me arrepentí'));
+    states.push(refusalOf(() => rooms.answerTurn(moderator.turnByToken(turn.request.token)!, { body: 'me arrepentí' })));
     results.push(await turn.call('doc_patch', { section: 'A', content: 'a', reason: 'r' }));
     direct = refusalOf(() => documents.patchInTurn(moderator.turnByToken(turn.request.token)!, { section: 'A', content: 'a', reason: 'r' }));
     return { ok: false, error: 'se cayó', exitCode: 1 };
@@ -550,7 +555,7 @@ test('un agente puede pasar: no publica nada, no gasta la ronda y no vuelve a re
   say('@Claude primera');
   await ended(1);
   assert.match(results[1]!.next, /Pasaste/);
-  assert.match(results[2]!.error, /Ya pasaste/);
+  assert.equal(results[2]!.error, texts().errors.turn_passed);
   assert.equal(results[3]!.error, texts().errors.doc_turn_passed);
   assert.deepEqual(direct, [409, 'doc_turn_passed']);
   assert.deepEqual(replies(), []);
@@ -562,11 +567,13 @@ test('un agente puede pasar: no publica nada, no gasta la ronda y no vuelve a re
   adapter.scripts.push(async (turn) => {
     await turn.say('ahora sí');
     results.push(await turn.call('pass', {}));
+    states.push(refusalOf(() => rooms.passTurn(moderator.turnByToken(turn.request.token)!)));
   });
   say('@Claude segunda');
   await ended(2);
   assert.doesNotMatch(adapter.turns[1]!.request.prompt, /primera/);
-  assert.match(results[4]!.error, /Ya respondiste/);
+  assert.equal(results[4]!.error, texts().errors.turn_answered);
+  assert.deepEqual(states, [[409, 'turn_passed'], [409, 'turn_answered']]);
 });
 
 test('pasar sin haber sido mencionado no deja aviso en la sala', async (t) => {
