@@ -3,11 +3,12 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
-import { noReplyNote, passNote } from '../src/shared/passes.ts';
 import { asRecordNotice } from '../src/shared/recordNotice.ts';
+import { setLanguage, type InstallLanguage } from '../src/shared/texts/index.ts';
 import type { EventType } from '../src/shared/types.ts';
 import { onEnd, openRooms, tempDir } from './helpers.ts';
 import { setUp } from './moderator-setup.ts';
+import { noReplyNote, passNote } from './stored-notes.ts';
 
 test('un aviso se reconoce por su código, en su tipo de evento y con todos sus valores', () => {
   assert.deepEqual(asRecordNotice('turn_end', { code: 'turn_passed', name: 'Ana' }), { code: 'turn_passed', name: 'Ana' });
@@ -94,7 +95,9 @@ async function setUpRepo(t: TestContext) {
   return started;
 }
 
-test('el pedido de commit guarda su mensaje ya limpio, su texto sale de ese dato y a los agentes no les llega', async (t) => {
+async function proposes(t: TestContext, language: InstallLanguage, opening: string): Promise<void> {
+  t.after(() => setLanguage('es'));
+  setLanguage(language);
   const { adapter, addAgent, say, events, ended } = await setUpRepo(t);
   addAgent('Beto');
   adapter.scripts.push(async (turn) => {
@@ -108,7 +111,7 @@ test('el pedido de commit guarda su mensaje ya limpio, su texto sale de ese dato
   const message = 'feat: cambia a\n\nCon detalle.';
   const [request] = events('commit_request');
   assert.deepEqual(request!.notice, { code: 'commit_requested', name: 'Ana', message });
-  assert.equal(request!.body, `Ana propuso commitear los cambios con este mensaje:\n\n${message}`);
+  assert.equal(request!.body, `${opening}\n\n${message}`);
 
   let read: Record<string, any> = {};
   adapter.scripts.push(async (turn) => {
@@ -118,11 +121,17 @@ test('el pedido de commit guarda su mensaje ya limpio, su texto sale de ese dato
   say('@Beto mirá');
   await ended(2);
   const forBeto: Record<string, unknown>[] = read.events;
-  assert.match(JSON.stringify(forBeto), /propuso commitear los cambios/);
+  assert.ok(forBeto.some(({ body }) => body === `${opening}\n\n${message}`));
   assert.ok(forBeto.every((one) => !('notice' in one)));
   for (const text of [JSON.stringify(forBeto), adapter.turns[1]!.request.prompt]) assert.doesNotMatch(text, /commit_requested/);
-  assert.match(adapter.turns[1]!.request.prompt, /propuso commitear los cambios/);
-});
+  assert.ok(adapter.turns[1]!.request.prompt.includes(opening));
+}
+
+test('el pedido de commit guarda su mensaje ya limpio, su texto sale de ese dato y a los agentes no les llega', (t) =>
+  proposes(t, 'es', 'Ana propuso commitear los cambios con este mensaje:'));
+
+test('con la instalación en inglés, el pedido de commit queda escrito en inglés y así lo lee otro agente', (t) =>
+  proposes(t, 'en', 'Ana proposed committing the changes with this message:'));
 
 test('el dato de un aviso no cambia cuánto entra en lo que lee un agente', (t) => {
   const { db, agents, rooms } = openRooms(tempDir(t));

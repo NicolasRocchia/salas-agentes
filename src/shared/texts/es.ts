@@ -1,4 +1,5 @@
 import { errors } from './errors/es.ts';
+import { record } from './record/es.ts';
 
 export const es = {
   status: {
@@ -1158,4 +1159,5 @@ export const es = {
     unknown: 'Salas está configurada en un idioma que esta versión no trae. Instalá una versión más nueva.',
   },
   errors,
+  record,
 } as const;

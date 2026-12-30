@@ -1,4 +1,3 @@
-import { recordFormats } from '../shared/formats.ts';
 import { roundIsFull } from '../shared/recipients.ts';
 import type { Participant, RoomEvent, RoomRules, Via } from '../shared/types.ts';
 import type { AdapterState, AgentAdapter, TurnRequest, TurnResult } from './adapters/adapter.ts';
@@ -9,6 +8,7 @@ import { HUMAN_ID } from './db.ts';
 import type { Documents } from './documents.ts';
 import { refusal } from './errors.ts';
 import { buildPrompt, TURN_SYSTEM } from './prompt.ts';
+import { formats, record, sentences } from './recordText.ts';
 import { NEWS_FOR_EDITOR } from './runs.ts';
 import type { Rooms, Turn, TurnEnd } from './rooms.ts';
 import type { Runs } from './runs.ts';
@@ -35,13 +35,6 @@ interface ModeratorOptions {
   runs: Runs;
   adapters: AgentAdapter[];
   mcpUrl: string;
-}
-
-function describeMuted(participants: Participant[]): string {
-  const names = recordFormats.list(participants.map(({ name }) => name));
-  return participants.length === 1
-    ? `${names} está en silencio: no va a responder.`
-    : `${names} están en silencio: no van a responder.`;
 }
 
 export class Moderator {
@@ -215,7 +208,7 @@ export class Moderator {
     queueMicrotask(() => {
       if (this.#closing) return;
       try {
-        if (muted.length > 0) this.#rooms.addNotice(roomId, describeMuted(muted));
+        if (muted.length > 0) this.#rooms.addNotice(roomId, record().turn.muted({ names: muted.map(({ name }) => name), count: muted.length }));
         this.#advance(roomId);
       } catch (error) {
         console.error('No se pudo iniciar un turno:', error);
@@ -278,7 +271,7 @@ export class Moderator {
         active.cut === 'removed'
           ? { markRead: false, details: { outcome: 'removed' } }
           : {
-              error: `No se pudo completar el turno de ${turn.agentName} por un error interno.`,
+              error: record().turn.internal({ name: turn.agentName }),
               markRead: false,
               details: { outcome: 'failed' },
             };
@@ -375,22 +368,16 @@ export class Moderator {
       return this.#rooms.wasMentioned(turn) ? { ...end, notice: { code: 'turn_passed', name } } : end;
     }
     const edited = turn.edits > 0 || turn.repoEdits > 0;
-    const kept = edited ? ' Lo que ya había editado quedó guardado.' : '';
-    if (cut === 'skipped') return { ...end, note: `Cortaste el turno de ${name}.${kept}` };
-    if (cut === 'repo') {
-      return { ...end, note: `El turno de ${name} se cortó porque cambió el acceso al repo. Si lo volvés a mencionar, sigue.${kept}` };
-    }
-    if (cut === 'closing') {
-      return { ...end, note: `El turno de ${name} se interrumpió porque la app se cerró.${kept}` };
-    }
+    const told = record().turn;
+    const kept = edited && told.kept;
+    if (cut === 'skipped') return { ...end, note: sentences(told.skipped({ name }), kept) };
+    if (cut === 'repo') return { ...end, note: sentences(told.repo({ name }), kept) };
+    if (cut === 'closing') return { ...end, note: sentences(told.closing({ name }), kept) };
     if (cut === 'inactive') {
-      const limit = recordFormats.minutes(adapter.inactivityTimeoutMs / 60_000);
-      return {
-        ...end,
-        error: `Corté el turno de ${name}: pasó ${limit} sin dar señales de vida. Si lo volvés a mencionar, retoma la charla.${kept}`,
-      };
+      const limit = formats().minutes(adapter.inactivityTimeoutMs / 60_000);
+      return { ...end, error: sentences(told.inactive({ name, limit }), kept) };
     }
     if (ok) return edited ? end : { ...end, notice: { code: 'turn_unanswered', name } };
-    return { ...end, error: `${name} no pudo responder. ${error}${kept}` };
+    return { ...end, error: sentences(told.failed({ name }), error, kept) };
   }
 }

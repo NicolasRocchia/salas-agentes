@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
 import { mentionedKeys } from '../src/shared/names.ts';
 import { test } from 'node:test';
-import { passNote } from '../src/shared/passes.ts';
 import { setLanguage, texts } from '../src/shared/texts/index.ts';
 import type { EventType, RoomEvent } from '../src/shared/types.ts';
 import { freeName, type Names } from '../src/web/agentNames.ts';
 import { waitingNote } from '../src/web/metasala.ts';
 import { describeNotice, describeReceipt, groupPasses, lastOwnSeq, noticesOf, receiptsOf } from '../src/web/notices.ts';
 import { firstNewSeq, isForYou, lastShownSeq, unreadOf } from '../src/web/unread.ts';
+import { passNote } from './stored-notes.ts';
 
 let seq = 0;
 const event = (type: EventType, authorName: string, fields: Partial<RoomEvent> = {}): RoomEvent => ({

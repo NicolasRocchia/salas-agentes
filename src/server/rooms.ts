@@ -14,7 +14,7 @@ import { refusal, type ErrorCode, type RequestError } from './errors.ts';
 import { mentionedKeys, nameKey } from '../shared/names.ts';
 import { blindAgents, calledBy, roundIsFull } from '../shared/recipients.ts';
 import { asRecordNotice, type RecordNotice } from '../shared/recordNotice.ts';
-import { recordText } from './recordText.ts';
+import { record, recordText } from './recordText.ts';
 import { ENVELOPE_BYTES, MAX_RESPONSE_BYTES, sizeOf } from './response.ts';
 
 export type Notice = { type: 'room'; room: Room } | { type: 'event'; event: RoomEvent };
@@ -961,7 +961,7 @@ export class Rooms {
           roomId,
           type: 'turn_end',
           author: SYSTEM_ID,
-          body: `El turno de ${name} se interrumpió porque la app se cerró.`,
+          body: record().turn.closing({ name }),
           details: { agent: agentId, outcome: 'lost' },
         });
         this.#setAgentState(roomId, agentId, 'waiting');

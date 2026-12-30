@@ -124,35 +124,43 @@ const takesPhrases = (file: string, apart: string[]) => fromCatalog(reached([fil
 // Quien cambia a la vez los textos y los formatos de quien muestra algo.
 const SWITCH = 'src/shared/texts/index.ts';
 
+const read = (file: string) => readFileSync(join(ROOT, file), 'utf8');
+
 function takenFromCatalog(file: string): Record<string, string> {
-  const { taken } = loadsOf(join(ROOT, file), readFileSync(join(ROOT, file), 'utf8'));
+  const { taken } = loadsOf(join(ROOT, file), read(file));
   const each = Object.entries(taken).map(([loaded, names]) => [named(loaded), names.sort().join()] as const);
   return Object.fromEntries(each.filter(([loaded]) => fromCatalog([loaded]).length > 0 && !ORIGINALS.includes(loaded)));
 }
 
-test('en el servidor, solo llegan al catálogo por su cuenta quien le dice el idioma a la pantalla, la migración que anota el original, quien resuelve el idioma de la instalación y quien escribe los rechazos con código', () => {
+test('en el servidor, solo llegan al catálogo por su cuenta quien le dice el idioma a la pantalla, la migración que anota el original, quien resuelve el idioma de la instalación, quien escribe los rechazos con código y quien escribe el registro', () => {
   const server = sourcesIn('src/server');
   const { files, byHand } = reached(server);
   assert.ok(files.includes('src/shared/formats.ts'));
   assert.deepEqual(
     server.filter((file) => takesPhrases(file, server)).map(named),
-    ['src/server/app.ts', 'src/server/db.ts', 'src/server/errors.ts', 'src/server/installation.ts'],
-    'Lo demás del servidor sigue escribiendo en español hasta que pase su zona. Al pasar un archivo se suma acá, y lo que escribe, a la prueba que compara el registro en los dos idiomas.',
+    ['src/server/app.ts', 'src/server/db.ts', 'src/server/errors.ts', 'src/server/installation.ts', 'src/server/recordText.ts'],
+    'Lo demás del servidor no toma frases por su cuenta. Los avisos del registro se los pide a quien lo escribe, y lo que todavía no pasó sigue en español.',
   );
   assert.deepEqual(
-    ['src/server/app.ts', 'src/server/db.ts', 'src/server/errors.ts'].map(takenFromCatalog),
-    [{ [SWITCH]: 'currentLanguage' }, { [SWITCH]: 'ORIGINAL' }, { [SWITCH]: 'texts' }],
-    'De esos cuatro, dos toman un dato cada uno: el idioma en curso y el original. Frases toman quien resuelve el idioma y quien escribe los rechazos.',
+    ['src/server/app.ts', 'src/server/db.ts', 'src/server/errors.ts', 'src/server/recordText.ts'].map(takenFromCatalog),
+    [{ [SWITCH]: 'currentLanguage' }, { [SWITCH]: 'ORIGINAL' }, { [SWITCH]: 'texts' }, { [SWITCH]: 'LANGUAGES,currentLanguage,texts' }],
+    'De esos cinco, dos toman un dato cada uno: el idioma en curso y el original. Frases toman quien resuelve el idioma, quien escribe los rechazos y quien escribe el registro, que además pide el idioma en curso para los formatos.',
   );
   assert.deepEqual(
-    readFileSync(join(ROOT, 'src/server/errors.ts'), 'utf8').match(/\btexts\(\)[.\w]*/g),
-    ['texts().errors'],
-    'Quien escribe los rechazos toma del catálogo solo las frases de los errores.',
+    ['src/server/errors.ts', 'src/server/recordText.ts'].map((file) => read(file).match(/\btexts\(\)[.\w]*/g)),
+    [['texts().errors'], ['texts().record']],
+    'Quien escribe los rechazos toma del catálogo solo las frases de los errores, y quien escribe el registro, solo las suyas.',
+  );
+  const askedFormats = /\b(displayFormats|setDisplayLanguage|formatsFor)\b/;
+  assert.deepEqual(
+    files.filter((file) => ![SWITCH, 'src/shared/formats.ts'].includes(file) && askedFormats.test(read(file))),
+    ['src/server/recordText.ts'],
+    'El servidor y lo que comparte con la pantalla usan recordFormats, o reciben los formatos de quien los llama. Solo quien escribe el registro pide los del idioma de la instalación.',
   );
   assert.deepEqual(
-    files.filter((file) => ![SWITCH, 'src/shared/formats.ts'].includes(file) && /\b(displayFormats|setDisplayLanguage|formatsFor)\b/.test(readFileSync(join(ROOT, file), 'utf8'))),
-    [],
-    'El servidor y lo que comparte con la pantalla usan recordFormats, o reciben los formatos de quien los llama.',
+    read('src/server/recordText.ts').match(new RegExp(`${askedFormats.source}\\(.*`, 'g')),
+    ['formatsFor(LANGUAGES[currentLanguage()].tag, REGION);'],
+    'Los pide con la región aparte, y no por los que sigue la pantalla.',
   );
   assert.deepEqual(byHand, BY_HAND, UNFOLLOWED);
 });
@@ -315,11 +323,12 @@ const VARIABLE = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|\
 
 async function played(t: TestContext, language: Language): Promise<{ kept: Json; announced: string[][] }> {
   setLanguage(language);
-  const { rooms, room, adapter, addAgent, say, ended } = await setUp(t);
+  const { rooms, room, adapter, moderator, addAgent, say, ended } = await setUp(t);
   const announced: string[][] = [];
   onEnd(t, watchRooms(rooms, ({ title, body }) => announced.push([title, body])));
   addAgent('Ana');
   addAgent('Beto');
+  moderator.setMuted(room.id, addAgent('Caro'), true);
   adapter.scripts.push(async (turn) => void (await turn.say('Va mi parte.')));
   adapter.scripts.push(async (turn) => void (await turn.call('pass', {})));
   say('@Ana y @Beto opinen');
@@ -344,7 +353,7 @@ async function played(t: TestContext, language: Language): Promise<{ kept: Json;
     ];
     await turn.call('send', { body: 'Leído.', ask: 'Elegir A o B' });
   });
-  say('@Ana releé la sala');
+  say('@Ana releé la sala; @Caro, vos también');
   await ended(5);
   adapter.scripts.push(async (turn) => void (await turn.call('pass', {})));
   say('@Beto ¿algo más?');
@@ -360,7 +369,7 @@ async function played(t: TestContext, language: Language): Promise<{ kept: Json;
   return { kept: JSON.parse(JSON.stringify({ told, read, reused, record: rooms.eventsSince(room.id, 0) }).replace(VARIABLE, '…')), announced };
 }
 
-test('con la instalación en otro idioma, salen en ese los rechazos con código y los avisos del escritorio; el registro y lo demás que lee un agente, todavía en español', async (t) => {
+test('con la instalación en otro idioma, salen en ese los rechazos con código, los avisos del escritorio y lo que ya pasó del registro; lo demás que queda escrito o lee un agente, todavía en español', async (t) => {
   t.after(() => setLanguage('es'));
   const { kept: inSpanish, announced: announcedInSpanish } = await played(t, 'es');
   const { kept: inEnglish, announced: announcedInEnglish } = await played(t, 'en');
@@ -368,13 +377,21 @@ test('con la instalación en otro idioma, salen en ese los rechazos con código 
     es: 'No encontré Claude Code. Instalalo y comprobá que "claude" funcione en una terminal.',
     en: 'Claude Code was not found. Install it and check that "claude" works in a terminal.',
   };
+  const failed = { es: `Ana no pudo responder. ${notFound.es}`, en: `Ana couldn't answer. ${notFound.en}` };
+  const passed = { es: 'Beto pasó: no tiene nada que agregar.', en: 'Beto passed: nothing to add.' };
+  const muted = { es: 'Caro está en silencio: no va a responder.', en: "Caro is muted: it won't answer." };
   const withCode = ({ read, reused }: Json) => [...read.coded, reused];
-  const rest = (kept: Json, failure: string): Json =>
-    JSON.parse(JSON.stringify({ ...kept, read: { ...kept.read, coded: null }, reused: null }), (_, value) => (typeof value === 'string' ? value.replaceAll(failure, '…') : value));
-  assert.deepEqual(rest(inEnglish, notFound.en), rest(inSpanish, notFound.es));
-  const failures = ({ record }: Json) => record.filter(({ type }: Json) => type === 'error').map(({ body }: Json) => body);
-  assert.deepEqual([failures(inSpanish), failures(inEnglish)], [[`Ana no pudo responder. ${notFound.es}`], [`Ana no pudo responder. ${notFound.en}`]]);
-  assert.deepEqual(rest(inSpanish, notFound.es).record.slice(-4).map(({ type, body }: Json) => [type, body]), [['retry', 'Reintento del turno de Ana.'], ['turn_start', null], ['message', 'listo'], ['turn_end', null]]);
+  const rest = (kept: Json, language: 'es' | 'en'): Json =>
+    JSON.parse(JSON.stringify({ ...kept, read: { ...kept.read, coded: null }, reused: null }), (_, value) =>
+      typeof value === 'string' ? value.replaceAll(failed[language], '…falló').replaceAll(passed[language], '…pasó').replaceAll(muted[language], '…en silencio') : value,
+    );
+  assert.deepEqual(rest(inEnglish, 'en'), rest(inSpanish, 'es'));
+  const bodies = ({ record }: Json, kind: (event: Json) => boolean) => record.filter(kind).map(({ body }: Json) => body);
+  const isFailure = ({ type }: Json) => type === 'error';
+  const isPass = ({ notice }: Json) => notice?.code === 'turn_passed';
+  assert.deepEqual([bodies(inSpanish, isFailure), bodies(inEnglish, isFailure)], [[failed.es], [failed.en]]);
+  assert.deepEqual([bodies(inSpanish, isPass), bodies(inEnglish, isPass)], [[passed.es, passed.es], [passed.en, passed.en]]);
+  assert.deepEqual(rest(inSpanish, 'es').record.slice(-4).map(({ type, body }: Json) => [type, body]), [['retry', 'Reintento del turno de Ana.'], ['turn_start', null], ['message', 'listo'], ['turn_end', null]]);
   assert.deepEqual(withCode(inSpanish), [
     { error: 'No existe esa sección. Hay: [].' },
     { error: 'Esa imagen no existe en esta sala.' },
@@ -390,11 +407,10 @@ test('con la instalación en otro idioma, salen en ese los rechazos con código 
     { message: 'That client_id was already used with another message.', code: 'client_id_reused' },
   ]);
   const fromTheRoom = [['Pruebas', 'Ana: Va mi parte.'], ['Pruebas', 'Beto: listo']];
-  const afterFailing = (failure: string) => [['Pruebas', `Ana no pudo responder. ${failure}`], ['Pruebas', 'Ana: listo']];
-  assert.deepEqual(announcedInSpanish, [...fromTheRoom, ['Ana te pide algo', 'Elegir A o B\nPruebas'], ['Pruebas', 'Los agentes terminaron.'], ...afterFailing(notFound.es)]);
-  assert.deepEqual(announcedInEnglish, [...fromTheRoom, ['Ana asks you for something', 'Elegir A o B\nPruebas'], ['Pruebas', 'The agents have finished.'], ...afterFailing(notFound.en)]);
+  const afterFailing = (failure: string) => [['Pruebas', failure], ['Pruebas', 'Ana: listo']];
+  assert.deepEqual(announcedInSpanish, [...fromTheRoom, ['Ana te pide algo', 'Elegir A o B\nPruebas'], ['Pruebas', 'Los agentes terminaron.'], ...afterFailing(failed.es)]);
+  assert.deepEqual(announcedInEnglish, [...fromTheRoom, ['Ana asks you for something', 'Elegir A o B\nPruebas'], ['Pruebas', 'The agents have finished.'], ...afterFailing(failed.en)]);
   assert.equal(inSpanish.told.length, 8);
-  assert.match(JSON.stringify(inSpanish.record), /Beto pasó/);
-  const notices = inSpanish.read.page.events.filter((event: Json) => event.type === 'notice').map((event: Json) => event.body);
-  assert.deepEqual(notices, ['Fin de la ronda a ciegas. Respondieron Ana y Beto.']);
+  const noticesRead = ({ read }: Json) => read.page.events.filter(({ type }: Json) => type === 'notice').map(({ body }: Json) => body);
+  assert.deepEqual([noticesRead(inSpanish), noticesRead(inEnglish)], [['Fin de la ronda a ciegas. Respondieron Ana y Beto.', muted.es], ['Fin de la ronda a ciegas. Respondieron Ana y Beto.', muted.en]]);
 });

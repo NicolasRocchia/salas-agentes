@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { noReplyNote, passNote } from '../src/shared/passes.ts';
 import { setLanguage } from '../src/shared/texts/index.ts';
 import type { EventType, RoomEvent } from '../src/shared/types.ts';
 import { daysOf } from '../src/web/days.ts';
 import { describeFold, foldsOf, type Fold } from '../src/web/folds.ts';
 import { groupPasses, isAttached, lastOwnSeq, noticesOf } from '../src/web/notices.ts';
+import { noReplyNote, passNote } from './stored-notes.ts';
 
 let seq = 0;
 const event = (type: EventType, author: string, body: string, fields: Partial<RoomEvent> = {}): RoomEvent => ({

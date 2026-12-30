@@ -1,7 +1,7 @@
-// Lo que queda en el registro y lo que leen los agentes va siempre en este idioma, aunque la app se muestre en otro.
+// En este idioma escribe el servidor lo que todavía no pasó al catálogo, con la instalación en cualquiera.
 const RECORD_LOCALE = 'es-AR';
 // Quien usa la app tiene las costumbres de una sola región por ahora, elija el idioma que elija.
-const DISPLAY_REGION = 'es-AR';
+export const REGION = 'es-AR';
 
 // none es el cero exacto en cualquier idioma. No es zero, una categoría que solo algunos idiomas distinguen.
 export type PluralForms = { readonly other: string; readonly none?: string } & { readonly [Category in Intl.LDMLPluralRule]?: string };
@@ -67,4 +67,4 @@ export function setDisplayLanguage(language: string): void {
 }
 
 // La pantalla los pide cada vez que muestra algo: así sigue al idioma elegido sin tocar a quien los usa.
-export const displayFormats = (): Formats => formatsFor(displayLanguage, DISPLAY_REGION);
+export const displayFormats = (): Formats => formatsFor(displayLanguage, REGION);

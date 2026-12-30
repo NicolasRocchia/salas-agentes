@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
 import { act, createElement, useState } from 'react';
 import { refusal, relayed } from '../../src/server/errors.ts';
-import { passNote } from '../../src/shared/passes.ts';
 import type { EventType, MetasalaStatus, Participant, Room, RoomEvent } from '../../src/shared/types.ts';
+import { passNote } from '../stored-notes.ts';
 import { following, mount, readable, settled, typeInto, web } from './mount.ts';
 
 const { Chat } = await web<typeof import('../../src/web/Chat.tsx')>('Chat.tsx');
