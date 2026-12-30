@@ -18,9 +18,9 @@ import { test, type TestContext } from 'node:test';
 import type { PendingChanges } from '../src/shared/types.ts';
 import { diffLines } from '../src/shared/diff.ts';
 import { texts } from '../src/shared/texts/index.ts';
-import { Changes } from '../src/server/changes.ts';
+import { Changes, stateOf } from '../src/server/changes.ts';
 import { cleanUp, hash, missingFolders, publish, rollBack } from '../src/server/publish.ts';
-import { onEnd, tempDir, until } from './helpers.ts';
+import { onEnd, refusalOf, tempDir, until } from './helpers.ts';
 import { setUp as setUpRoom, type FakeTurn, type Json } from './moderator-setup.ts';
 
 const CONFIG = ['-c', 'user.name=Persona', '-c', 'user.email=persona@example.com', '-c', 'commit.gpgsign=false'];
@@ -95,7 +95,7 @@ test('los agentes comparten una copia y nada llega a la carpeta hasta aplicarlo'
     assert.equal((await create(turn, 'SRC/nueva/d.ts', 'uno\r\ndos\r\n')).path, 'src/nueva/d.ts');
     assert.equal((await remove(turn, 'c.txt')).deleted, true);
     assert.deepEqual((await turn.call('repo_list', {})).files, ['src/a.ts', 'src/b.ts', 'src/nueva/d.ts']);
-    assert.match((await read(turn, 'c.txt')).error, /no existe/);
+    assert.equal((await read(turn, 'c.txt')).error, texts().errors.repo_file_missing);
   });
   assert.equal(onDisk('src/a.ts'), '﻿uno\r\ndos\r\ntres');
   assert.ok(existsSync(join(root, 'c.txt')) && !existsSync(join(root, 'src/nueva')));
@@ -443,6 +443,79 @@ test('cortar el turno o cambiar el permiso impide que una edición en vuelo se g
   await ended(1);
   assert.match((await outcome!).error, /Tu turno ya terminó/);
   assert.equal(pending(), 0);
+});
+
+test('cada rechazo de guardar un cambio o de proponer un commit lleva su código y su estado', async (t) => {
+  const { inTurn, create, changes, moderator, rooms, room, agents, pending } = await setUp(t, { 'a.ts': 'a\n' });
+  const root = rooms.find(room.id).repo!;
+  const change = (given: object = {}) => ({ root, path: 'b.ts', base: null, seen: null, content: Buffer.from('x\n'), reason: 'prueba', ...given });
+  await inTurn(async (turn) => {
+    const real = moderator.turnByToken(turn.request.token)!;
+    const record = (given?: object) => refusalOf(() => changes.record(real, change(given)));
+    const propose = () => refusalOf(() => changes.propose(real, 'feat: algo'));
+    assert.equal((await turn.call('repo_commit', { message: 'feat: algo' })).error, texts().errors.commit_request_no_changes);
+    assert.deepEqual(propose(), [409, 'commit_request_no_changes']);
+    assert.deepEqual(record({ root: join(root, 'otra') }), [409, 'edit_access_changed']);
+    assert.deepEqual(record({ seen: 'otra' }), [409, 'edit_pending_changed']);
+
+    real.repoEdits = 100;
+    assert.equal((await create(turn, 'b.ts')).error, 'Llegaste a 100 ediciones en este turno. Respondé con send.');
+    assert.deepEqual(record(), [409, 'edit_turn_full']);
+    real.repoEdits = 0;
+
+    // Desde la pantalla, cambiar el editor corta antes su turno: acá se cambia por debajo para llegar a estas defensas.
+    rooms.setEditor(room.id, agents.Beto);
+    assert.deepEqual([record(), propose()], [[409, 'edit_access_changed'], [409, 'commit_request_not_editor']]);
+    rooms.setEditor(room.id, agents.Ana);
+
+    await turn.say('listo');
+    assert.equal((await create(turn, 'b.ts')).error, texts().errors.edit_turn_over);
+    assert.equal((await turn.call('repo_commit', { message: 'feat: algo' })).error, texts().errors.commit_request_turn_over);
+    assert.deepEqual([record(), propose()], [[409, 'edit_turn_over'], [409, 'commit_request_turn_over']]);
+  });
+  await inTurn(async (turn) => {
+    const real = moderator.turnByToken(turn.request.token)!;
+    await turn.call('pass', {});
+    assert.deepEqual(refusalOf(() => changes.record(real, change())), [409, 'edit_turn_over']);
+    assert.deepEqual(refusalOf(() => changes.propose(real, 'feat: algo')), [409, 'commit_request_turn_over']);
+  });
+  assert.equal(pending(), 0);
+});
+
+test('los cambios pendientes tienen un máximo de peso, que cuenta la versión anterior de cada archivo, y un máximo de archivos', async (t) => {
+  const { inTurn, changes, moderator, rooms, room, request, view, pending } = await setUp(t, { 'a.ts': 'a\n' });
+  const root = rooms.find(room.id).repo!;
+  const recorder = (turn: FakeTurn) => {
+    const real = moderator.turnByToken(turn.request.token)!;
+    return (path: string, given: object = {}) =>
+      refusalOf(() => changes.record(real, { root, path, base: null, seen: null, content: Buffer.from('x\n'), reason: 'prueba', ...given }));
+  };
+  const before = Buffer.alloc(1_000_000, 'a');
+  const after = (bytes: number) => Buffer.alloc(bytes, 'b');
+  await inTurn(async (turn) => {
+    const record = recorder(turn);
+    for (let i = 0; i < 4; i++) assert.equal(record(`grande-${i}.txt`, { base: before, content: after(1_000_000) }), null);
+    assert.equal(record('chico.ts'), null);
+    assert.deepEqual(record('grande-4.txt', { base: before, content: after(999_999) }), [409, 'edit_too_many_pending']);
+    assert.equal(record('grande-4.txt', { base: before, content: after(999_998) }), null);
+    assert.deepEqual(record('otro.ts', { content: Buffer.from('x') }), [409, 'edit_too_many_pending']);
+  });
+  assert.equal(pending(), 6);
+  assert.equal((await request('POST', 'changes/discard', { token: (await view()).token })).status, 200);
+
+  for (const first of [0, 100]) {
+    await inTurn(async (turn) => {
+      const record = recorder(turn);
+      for (let i = first; i < first + 100; i++) assert.equal(record(`chico-${i}.ts`), null);
+    });
+  }
+  await inTurn(async (turn) => {
+    const record = recorder(turn);
+    assert.deepEqual(record('uno-mas.ts'), [409, 'edit_too_many_pending']);
+    const seen = stateOf(changes.entries(room.id).get('chico-0.ts'));
+    assert.equal(record('chico-0.ts', { seen, content: Buffer.from('y\n') }), null);
+  });
+  assert.equal(pending(), 200);
 });
 
 test('el repo no cambia con cambios pendientes, y sin editor no hay tools de edición', async (t) => {

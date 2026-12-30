@@ -4,7 +4,7 @@ import { copyFileSync, linkSync, mkdirSync, realpathSync, rmSync, symlinkSync, w
 import { dirname, join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { listFiles } from '../src/server/git.ts';
-import { isExcluded } from '../src/server/repo.ts';
+import { isExcluded, openHooks, Repos } from '../src/server/repo.ts';
 import { MAX_RESPONSE_BYTES, sizeOf } from '../src/server/response.ts';
 import { texts } from '../src/shared/texts/index.ts';
 import { tempDir, until } from './helpers.ts';
@@ -113,7 +113,7 @@ test('nada de afuera ni excluido se lista, se encuentra o se lee', async (t) => 
       '.git/config',
       'NUL',
     ]) {
-      assert.match((await turn.call('repo_read', { path })).error ?? 'LEÍDO', /no existe o no se puede leer/, path);
+      assert.equal((await turn.call('repo_read', { path })).error, texts().errors.repo_file_missing, path);
     }
   });
 });
@@ -179,15 +179,19 @@ test('lo que no entra se sigue con cursor, sin saltear ni repetir', async (t) =>
 });
 
 test('rechaza binarios y archivos enormes, y frena al llegar al tope del turno', async (t) => {
-  const { inTurn } = await setUp(t, {
+  const { inTurn, moderator, rooms, changes } = await setUp(t, {
     'binario.bin': new Uint8Array([1, 0, 2]),
     'enorme.txt': 'a'.repeat(1_000_001),
     'latino.txt': Buffer.from('a\xf1o', 'latin1'),
     'medio.txt': Array.from({ length: 9000 }, () => 'x'.repeat(50)).join('\n'),
   });
+  const repos = new Repos(rooms, changes);
   await inTurn(async (turn) => {
-    assert.match((await turn.call('repo_read', { path: 'binario.bin' })).error, /no es de texto/);
-    assert.match((await turn.call('repo_read', { path: 'enorme.txt' })).error, /1 MB/);
+    const real = moderator.turnByToken(turn.request.token)!;
+    assert.equal((await turn.call('repo_read', { path: 'binario.bin' })).error, texts().errors.repo_file_not_text);
+    assert.equal((await turn.call('repo_read', { path: 'enorme.txt' })).error, texts().errors.repo_file_too_large);
+    await assert.rejects(repos.read(real, { path: 'binario.bin' }), { statusCode: 409, code: 'repo_file_not_text' });
+    await assert.rejects(repos.read(real, { path: 'enorme.txt' }), { statusCode: 409, code: 'repo_file_too_large' });
     assert.equal((await turn.call('repo_read', { path: 'latino.txt' })).content, 'año');
     assert.equal((await turn.call('repo_search', { query: 'nada' })).skipped_files, 2);
     const errors: string[] = [];
@@ -196,7 +200,52 @@ test('rechaza binarios y archivos enormes, y frena al llegar al tope del turno',
       if (error) errors.push(error);
     }
     assert.ok(errors.length >= 1 && errors.length <= 3, String(errors.length));
-    assert.match(errors[0]!, /máximo de lectura/);
+    assert.equal(errors[0]!, texts().errors.repo_read_full);
+    await assert.rejects(repos.read(real, { path: 'latino.txt' }), { statusCode: 409, code: 'repo_read_full' });
+  });
+});
+
+test('cada rechazo de leer el repo lleva su código y su estado', async (t) => {
+  const { base, root, db, room, rooms, changes, moderator, inTurn } = await setUp(t, { 'uno.txt': 'sola', 'tres.txt': 'a\nb\nc' });
+  write(base, 'fuera.txt', 'x');
+  linkSync(join(base, 'fuera.txt'), join(root, 'duro.txt'));
+  const other = makeRepo(t, { 'b.ts': 'B' });
+  const repos = new Repos(rooms, changes);
+  // Desde la pantalla, cambiar el repo corta antes el turno: acá se cambia por debajo para llegar a estas defensas.
+  const setRepo = (path: string | null) => void db.prepare('UPDATE rooms SET repo = ? WHERE id = ?').run(path, room.id);
+  t.after(() => {
+    openHooks.afterOpen = () => {};
+  });
+  await inTurn(async (turn) => {
+    const real = moderator.turnByToken(turn.request.token)!;
+    const refuses = (act: () => unknown, statusCode: number, code: string, values?: object) =>
+      assert.rejects(async () => act(), { statusCode, code, ...(values && { values }) }, code);
+    const told = async (tool: string, args: Json) => (await turn.call(tool, args)).error;
+
+    assert.equal(await told('repo_list', { path: 'nada' }), texts().errors.repo_path_empty);
+    await refuses(() => repos.list(real, { path: 'nada' }), 404, 'repo_path_empty');
+    await refuses(() => repos.search(real, { query: 'x', path: 'nada' }), 404, 'repo_path_empty');
+    assert.equal(await told('repo_search', { query: 'x', cursor: 'sin número' }), texts().errors.repo_cursor_invalid);
+    await refuses(() => repos.search(real, { query: 'x', cursor: 'sin número' }), 400, 'repo_cursor_invalid');
+
+    assert.equal(await told('repo_read', { path: 'tres.txt', from_line: 4 }), 'El archivo tiene 3 líneas.');
+    assert.equal(await told('repo_read', { path: 'uno.txt', from_line: 2 }), 'El archivo tiene 1 línea.');
+    await refuses(() => repos.read(real, { path: 'tres.txt', from_line: 4 }), 400, 'repo_file_lines', { count: 3 });
+    await refuses(() => repos.read(real, { path: 'no-existe.txt' }), 404, 'repo_file_missing');
+    await refuses(() => repos.read(real, { path: 'duro.txt' }), 409, 'repo_file_missing');
+    await refuses(() => repos.requireEditable(real), 409, 'repo_not_editor');
+
+    openHooks.afterOpen = () => setRepo(other.root);
+    assert.equal(await told('repo_read', { path: 'uno.txt' }), texts().errors.repo_changed_meanwhile);
+    setRepo(root);
+    await refuses(() => repos.read(real, { path: 'uno.txt' }), 409, 'repo_changed_meanwhile');
+    openHooks.afterOpen = () => {};
+
+    setRepo(null);
+    await refuses(() => repos.list(real, {}), 409, 'room_without_repo');
+    await refuses(() => repos.requireReadable(real), 409, 'room_without_repo');
+    await refuses(() => repos.requireEditable(real), 409, 'repo_not_editor');
+    setRepo(root);
   });
 });
 

@@ -1,16 +1,25 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, realpathSync, renameSync, writeFileSync } from 'node:fs';
+import { appendFileSync, linkSync, mkdirSync, realpathSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { crc32 } from 'node:zlib';
 import { MAX_UPLOAD_BYTES } from '../src/server/attachments.ts';
-import { openHooks, openListed } from '../src/server/repo.ts';
+import { openHooks, openListed, Repos } from '../src/server/repo.ts';
+import { texts } from '../src/shared/texts/index.ts';
 import { tempDir } from './helpers.ts';
 import { setUp as setUpRoom, type FakeTurn, type Json } from './moderator-setup.ts';
 
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
 const GIF = Buffer.from('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7', 'base64');
+
+const withSize = (png: Buffer, width: number, height: number) => {
+  const copy = Buffer.from(png);
+  copy.writeUInt32BE(width, 16);
+  copy.writeUInt32BE(height, 20);
+  copy.writeUInt32BE(crc32(copy.subarray(12, 29)), 29);
+  return copy;
+};
 
 async function setUp(t: TestContext, files: Record<string, string | Uint8Array>) {
   const started = await setUpRoom(t);
@@ -37,28 +46,61 @@ async function setUp(t: TestContext, files: Record<string, string | Uint8Array>)
     if (failure) throw failure;
   };
   const stored = () => started.db.prepare('SELECT COUNT(*) AS total FROM attachments').get()!.total;
-  return { ...started, inTurn, stored };
+  return { ...started, base, root, inTurn, stored };
 }
 
 test('un agente de la app adjunta imágenes del repo, que se publican con su mensaje', async (t) => {
-  const { rooms, room, events, inTurn, stored } = await setUp(t, {
+  const { base, root, db, rooms, changes, moderator, room, events, inTurn, stored } = await setUp(t, {
     'capturas/inicio.png': PNG,
+    'Rotas/Crece.png': PNG,
+    'Rotas/Vacia.png': '',
+    'Rotas/Ancha.png': withSize(PNG, 8001, 2),
+    'Rotas/Nota.txt': 'hola',
+    'Rotas/Grande.png': Buffer.concat([PNG, Buffer.alloc(5 * 1024 * 1024)]),
     'logo.gif': GIF,
-    'nota.txt': 'hola',
-    'grande.png': Buffer.concat([PNG, Buffer.alloc(5 * 1024 * 1024)]),
     'ignorada.png': PNG,
     '.gitignore': 'ignorada.png\n',
   });
   const send = (turn: FakeTurn, paths: string[], body = 'mirá') =>
     turn.call('send', { body, attachments: paths.map((path) => ({ path })) });
+  linkSync(join(base, 'fuera.png'), join(root, 'dura.png'));
+  const repos = new Repos(rooms, changes);
+  // Desde la pantalla, cambiar el repo corta antes el turno: acá se cambia por debajo para llegar a esta defensa.
+  const setRepo = (path: string | null) => void db.prepare('UPDATE rooms SET repo = ? WHERE id = ?').run(path, room.id);
+  t.after(() => {
+    openHooks.afterOpen = () => {};
+  });
   let first: Json = {};
   await inTurn(async (turn) => {
-    assert.match((await send(turn, ['nota.txt'])).error, /nota\.txt: Solo se aceptan imágenes/);
-    assert.match((await send(turn, ['grande.png'])).error, /pasa de 5 MB/);
-    for (const path of ['ignorada.png', '../fuera.png', 'no-existe.png']) {
-      assert.match((await send(turn, [path])).error, /no existe o no se puede leer/, path);
+    const real = moderator.turnByToken(turn.request.token)!;
+    const refuses = (paths: string[], statusCode: number, code: string, values?: object) =>
+      assert.rejects(repos.images(real, paths, () => {}), { statusCode, code, ...(values && { values }) }, code);
+    const format = { message: 'Solo se aceptan imágenes PNG, JPEG, WEBP o GIF.', code: 'image_format' };
+    const empty = { message: 'La imagen está vacía.', code: 'image_empty' };
+    const wide = { message: 'La imagen mide 8001×2: el máximo es 8000 píxeles por lado.', code: 'image_side_too_long', values: { width: 8001, height: 2, count: 8000 } };
+    for (const [asked, listed, statusCode, problem] of [
+      ['./ROTAS\\NOTA.TXT', 'Rotas/Nota.txt', 415, format],
+      ['rotas/vacia.png', 'Rotas/Vacia.png', 400, empty],
+      ['rotas/ancha.png', 'Rotas/Ancha.png', 413, wide],
+    ] as const) {
+      assert.equal((await send(turn, [asked])).error, `${listed}: ${problem.message}`);
+      await refuses([asked], statusCode, 'repo_image_problem', { path: listed, problem });
     }
-    assert.match((await send(turn, ['logo.gif', 'LOGO.gif'])).error, /repetida/);
+    assert.equal((await send(turn, ['ROTAS/grande.PNG'])).error, 'Rotas/Grande.png pasa de 5 MB.');
+    await refuses(['ROTAS/grande.PNG'], 413, 'repo_image_too_large', { path: 'Rotas/Grande.png' });
+    openHooks.afterOpen = () => appendFileSync(join(root, 'Rotas/Crece.png'), Buffer.alloc(5 * 1024 * 1024));
+    await refuses(['rotas/crece.png'], 413, 'repo_image_too_large', { path: 'Rotas/Crece.png' });
+    openHooks.afterOpen = () => {};
+    for (const path of ['ignorada.png', '../fuera.png', 'no-existe.png', 'dura.png']) {
+      assert.equal((await send(turn, [path])).error, texts().errors.repo_file_missing, path);
+      await refuses([path], 404, 'repo_file_missing');
+    }
+    assert.equal((await send(turn, ['logo.gif', 'LOGO.gif'])).error, texts().errors.image_repeated);
+    await refuses(['logo.gif', 'LOGO.gif'], 400, 'image_repeated');
+    setRepo(null);
+    assert.equal((await send(turn, ['logo.gif'])).error, texts().errors.room_without_repo_images);
+    await refuses(['logo.gif'], 409, 'room_without_repo_images');
+    setRepo(root);
     const mixed = await turn.call('send', { body: 'x', attachments: [{ path: 'logo.gif', data: 'AAAA' }] }).then(
       (result) => result.error,
       () => 'rechazado',

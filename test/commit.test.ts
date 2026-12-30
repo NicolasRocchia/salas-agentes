@@ -5,6 +5,7 @@ import { dirname, join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import type { PendingChanges } from '../src/shared/types.ts';
 import { Changes } from '../src/server/changes.ts';
+import { texts } from '../src/shared/texts/index.ts';
 import { tempDir } from './helpers.ts';
 import { setUp as setUpRoom, type FakeTurn, type Json } from './moderator-setup.ts';
 
@@ -79,7 +80,7 @@ test('el editor propone el mensaje y la persona commitea solo esos archivos', as
   write('suelto.txt', 'sin seguimiento\n');
 
   await inTurn(async (turn) => {
-    assert.match((await turn.call('repo_commit', { message: 'feat: nada' })).error, /No hay cambios pendientes/);
+    assert.equal((await turn.call('repo_commit', { message: 'feat: nada' })).error, texts().errors.commit_request_no_changes);
     await edit(turn, 'a.ts', 'a', 'A');
     assert.match((await turn.call('repo_commit', { message: 'feat: primera' })).next, /Propuesta guardada/);
     await create(turn, 'nuevo/d.ts', 'd\n');
