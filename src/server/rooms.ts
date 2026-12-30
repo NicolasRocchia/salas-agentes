@@ -7,14 +7,13 @@ import { randomUUID } from 'node:crypto';
 import { mkdirSync, rmdirSync } from 'node:fs';
 import { join } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
-import { recordFormats } from '../shared/formats.ts';
 import { MAX_MESSAGE_CHARS, type Ask, type BlindState, type EventType, type Participant, type Person, type RaiseRequest, type Room, type RoomEvent, type RoomRules, type RoomStatus, type Run, type TurnStep, type Via } from '../shared/types.ts';
 import { HUMAN_ID, SYSTEM_ID, transaction } from './db.ts';
 import { refusal, type ErrorCode, type RequestError } from './errors.ts';
 import { mentionedKeys, nameKey } from '../shared/names.ts';
 import { blindAgents, calledBy, roundIsFull } from '../shared/recipients.ts';
 import { asRecordNotice, type RecordNotice } from '../shared/recordNotice.ts';
-import { record, recordText } from './recordText.ts';
+import { record, recordText, sentences } from './recordText.ts';
 import { ENVELOPE_BYTES, MAX_RESPONSE_BYTES, sizeOf } from './response.ts';
 
 export type Notice = { type: 'room'; room: Room } | { type: 'event'; event: RoomEvent };
@@ -111,12 +110,12 @@ const withAsk = <T extends { ask?: string }>(message: T): T =>
   message.ask === undefined ? message : { ...message, ask: normalizeAsk(message.ask) };
 
 const clientIdReused = () => refusal(409, 'client_id_reused');
-const CUT_NOTE = '\n\n(La app cortó este mensaje: era más largo de lo que entra en uno.)';
 const CUT_MENTION = /@[\p{L}\p{N}_-]*$/u;
-export const withinLimit = (body: string) =>
-  body.length <= MAX_MESSAGE_CHARS
-    ? body
-    : body.slice(0, MAX_MESSAGE_CHARS - CUT_NOTE.length).replace(CUT_MENTION, '') + CUT_NOTE;
+export function withinLimit(body: string): string {
+  if (body.length <= MAX_MESSAGE_CHARS) return body;
+  const note = `\n\n${record().message.cut}`;
+  return body.slice(0, MAX_MESSAGE_CHARS - note.length).replace(CUT_MENTION, '') + note;
+}
 
 type PostResult = { event: RoomEvent; created: boolean };
 type Rejection = { rejected: RequestError; limitEvent: RoomEvent | null };
@@ -258,7 +257,7 @@ const WOKEN = `EXISTS (SELECT 1 FROM json_each(e.meta, '$.wakes') WHERE value = 
 // Lo que se dice durante una ronda a ciegas lo avisa su final.
 const WAKES = `(${WOKEN} OR (${CALLS_AGENTS} AND json_extract(e.meta, '$.duringBlind') IS NULL
   AND EXISTS (SELECT 1 FROM json_each(${CALLED}) WHERE value = :agent)))`;
-// Sin cambiar el texto: por él se reconocen los avisos de fin guardados antes de llevar su dato.
+// Así empiezan los avisos de fin guardados antes de llevar su dato. No sigue a la frase del catálogo: lo guardado no cambia.
 const BLIND_END = 'Fin de la ronda a ciegas';
 // Un aviso de fin dice qué pregunta termina. El que no lo dice es anterior a ese dato y se reconoce por su frase: el registro no se corrige.
 const ENDS_BLIND = `COALESCE(json_extract(e.meta, '$.blindEnd') = q.seq, e.body LIKE '${BLIND_END}%')`;
@@ -331,8 +330,7 @@ export function requireNotBlind(turn: RepoAccess): void {
   if (turn.blind) throw refusal(409, 'blind_no_changes');
 }
 
-const describeAnswered = (names: string[]) =>
-  names.length === 0 ? 'No respondió nadie.' : `${names.length === 1 ? 'Respondió' : 'Respondieron'} ${recordFormats.list(names)}.`;
+const describeAnswered = (names: string[]) => record().blind.answered({ names, count: names.length });
 
 const externalsIn = ({ participants }: Room) => participants.filter(({ adapter }) => adapter === 'external').map(({ id }) => id);
 
@@ -432,7 +430,7 @@ export class Rooms {
       return {
         type: 'notice',
         author: HUMAN_ID,
-        body: `La sala «${room.name}» ahora se llama «${name}».`,
+        body: record().room.renamed({ former: room.name, name }),
         details: { formerName: room.name },
       };
     });
@@ -464,10 +462,11 @@ export class Rooms {
       this.#db
         .prepare(`UPDATE repo_runs SET state = 'withdrawn' WHERE room_id = ? AND requested_by = ? AND state = 'pending'`)
         .run(roomId, agentId);
+      const { left, removed } = record().agent;
       return {
         type: 'leave',
         author: by,
-        body: by === agentId ? `${agent.name} salió de la sala.` : `${agent.name} queda fuera de la sala.`,
+        body: (by === agentId ? left : removed)({ name: agent.name }),
         details: { agent: agentId },
       };
     };
@@ -484,8 +483,8 @@ export class Rooms {
     this.change(roomId, ({ asks, participants }) => {
       const closed = asks.filter(({ seq }) => seqs.includes(seq));
       if (closed.length === 0) return null;
-      const names = recordFormats.list(closed.map(({ agentId }) => participants.find(({ id }) => id === agentId)!.name));
-      const body = closed.length === 1 ? `El pedido de ${names} está listo.` : `Los pedidos de ${names} están listos.`;
+      const names = closed.map(({ agentId }) => participants.find(({ id }) => id === agentId)!.name);
+      const body = record().ask.closed({ names, count: names.length });
       return { type: 'ask_done', author: HUMAN_ID, body, details: { closes: closed.map(({ seq }) => seq) } };
     });
   }
@@ -495,7 +494,7 @@ export class Rooms {
     this.change(roomId, ({ asks, participants }) => {
       if (!asks.some((ask) => ask.seq === seq)) return null;
       const { name } = participants.find(({ id }) => id === agentId)!;
-      return { type: 'ask_done', author: agentId, body: `${name} retiró su pedido.`, details: { closes: [seq] } };
+      return { type: 'ask_done', author: agentId, body: record().ask.withdrawn({ name }), details: { closes: [seq] } };
     });
   }
 
@@ -660,12 +659,13 @@ export class Rooms {
         .map(({ name }) => name);
     const answered = namesOf(true);
     const silent = namesOf(false);
-    const missing = answered.length > 0 && silent.length > 0 ? ` Sin respuesta: ${recordFormats.list(silent)}.` : '';
+    const { ended, unanswered } = record().blind;
+    const missing = answered.length > 0 && silent.length > 0 && unanswered({ names: silent, count: silent.length });
     return this.#insertEvent({
       roomId: id,
       type: 'notice',
       author: SYSTEM_ID,
-      body: `${BLIND_END}. ${describeAnswered(answered)}${missing}`,
+      body: sentences(ended, describeAnswered(answered), missing),
       details: { blindEnd: question, wakes: this.#wokenByBlindEnd(id, question, startsAnother) },
     });
   }
@@ -995,7 +995,7 @@ export class Rooms {
           roomId,
           type: 'notice',
           author: SYSTEM_ID,
-          body: `${BLIND_END} porque la app se cerró. ${describeAnswered(answered)}`,
+          body: sentences(record().blind.lost, describeAnswered(answered)),
           details: { blindEnd: question, wakes: this.#wokenByBlindEnd(roomId, question) },
         });
       }
@@ -1007,8 +1007,8 @@ export class Rooms {
       if (room.paused === paused) return null;
       this.#db.prepare('UPDATE rooms SET paused = ? WHERE id = ?').run(Number(paused), roomId);
       return paused
-        ? { type: 'pause', author: HUMAN_ID, body: 'Sala en pausa.' }
-        : { type: 'resume', author: HUMAN_ID, body: 'Fin de la pausa.', details: { wakes: this.#freed(roomId) } };
+        ? { type: 'pause', author: HUMAN_ID, body: record().room.paused }
+        : { type: 'resume', author: HUMAN_ID, body: record().room.resumed, details: { wakes: this.#freed(roomId) } };
     });
   }
 
@@ -1019,7 +1019,7 @@ export class Rooms {
       if (room.status === 'stopped') return null;
       this.#setStatus(roomId, 'stopped');
       const details = round && { wakes: this.#calledInBlind(room, round.question) };
-      return { type: 'stop', author: HUMAN_ID, body: 'Sala detenida.', details };
+      return { type: 'stop', author: HUMAN_ID, body: record().room.stopped, details };
     });
   }
 
@@ -1046,7 +1046,7 @@ export class Rooms {
       return {
         type: 'retry',
         author: HUMAN_ID,
-        body: `Reintento del turno de ${agent.name}.`,
+        body: record().turn.retried({ name: agent.name }),
         details: { turnId, agent: agent.id, ...(failed.blind && { blind: true }) },
       };
     };
@@ -1078,8 +1078,8 @@ export class Rooms {
         .prepare('UPDATE room_agents SET muted = ? WHERE room_id = ? AND agent_id = ?')
         .run(Number(muted), roomId, agentId);
       return muted
-        ? { type: 'mute', author: HUMAN_ID, body: `${agent.name} queda en silencio.`, details: { agent: agentId } }
-        : { type: 'unmute', author: HUMAN_ID, body: `${agent.name} puede volver a hablar.`, details: { agent: agentId, wakes: this.#freed(roomId).filter((id) => id === agentId) } };
+        ? { type: 'mute', author: HUMAN_ID, body: record().agent.muted({ name: agent.name }), details: { agent: agentId } }
+        : { type: 'unmute', author: HUMAN_ID, body: record().agent.unmuted({ name: agent.name }), details: { agent: agentId, wakes: this.#freed(roomId).filter((id) => id === agentId) } };
     };
     this.change(roomId, save, () => {
       if (muted) this.queue(roomId).delete(agentId);
@@ -1098,7 +1098,7 @@ export class Rooms {
       return {
         type: 'role',
         author: HUMAN_ID,
-        body: role ? `Rol de ${agent.name}: ${role}` : `${agent.name} queda sin rol.`,
+        body: role ? record().agent.role({ name: agent.name, role }) : record().agent.noRole({ name: agent.name }),
       };
     });
   }

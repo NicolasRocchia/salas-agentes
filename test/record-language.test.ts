@@ -380,18 +380,26 @@ test('con la instalación en otro idioma, salen en ese los rechazos con código,
   const failed = { es: `Ana no pudo responder. ${notFound.es}`, en: `Ana couldn't answer. ${notFound.en}` };
   const passed = { es: 'Beto pasó: no tiene nada que agregar.', en: 'Beto passed: nothing to add.' };
   const muted = { es: 'Caro está en silencio: no va a responder.', en: "Caro is muted: it won't answer." };
+  const silenced = { es: 'Caro queda en silencio.', en: 'Caro is now muted.' };
+  const blindOver = { es: 'Fin de la ronda a ciegas. Respondieron Ana y Beto.', en: 'The blind round is over. Ana and Beto answered.' };
+  const retried = { es: 'Reintento del turno de Ana.', en: "Retrying Ana's turn." };
+  const fromCatalog = Object.entries({ failed, passed, muted, silenced, blindOver, retried });
   const withCode = ({ read, reused }: Json) => [...read.coded, reused];
   const rest = (kept: Json, language: 'es' | 'en'): Json =>
     JSON.parse(JSON.stringify({ ...kept, read: { ...kept.read, coded: null }, reused: null }), (_, value) =>
-      typeof value === 'string' ? value.replaceAll(failed[language], '…falló').replaceAll(passed[language], '…pasó').replaceAll(muted[language], '…en silencio') : value,
+      typeof value === 'string' ? fromCatalog.reduce((text, [name, said]) => text.replaceAll(said[language], `…${name}`), value) : value,
     );
   assert.deepEqual(rest(inEnglish, 'en'), rest(inSpanish, 'es'));
   const bodies = ({ record }: Json, kind: (event: Json) => boolean) => record.filter(kind).map(({ body }: Json) => body);
   const isFailure = ({ type }: Json) => type === 'error';
   const isPass = ({ notice }: Json) => notice?.code === 'turn_passed';
+  const isMute = ({ type }: Json) => type === 'mute';
   assert.deepEqual([bodies(inSpanish, isFailure), bodies(inEnglish, isFailure)], [[failed.es], [failed.en]]);
   assert.deepEqual([bodies(inSpanish, isPass), bodies(inEnglish, isPass)], [[passed.es, passed.es], [passed.en, passed.en]]);
-  assert.deepEqual(rest(inSpanish, 'es').record.slice(-4).map(({ type, body }: Json) => [type, body]), [['retry', 'Reintento del turno de Ana.'], ['turn_start', null], ['message', 'listo'], ['turn_end', null]]);
+  assert.deepEqual([bodies(inSpanish, isMute), bodies(inEnglish, isMute)], [[silenced.es], [silenced.en]]);
+  const lastFour = ({ record }: Json) => record.slice(-4).map(({ type, body }: Json) => [type, body]);
+  const afterRetrying = (retry: string) => [['retry', retry], ['turn_start', null], ['message', 'listo'], ['turn_end', null]];
+  assert.deepEqual([lastFour(inSpanish), lastFour(inEnglish)], [afterRetrying(retried.es), afterRetrying(retried.en)]);
   assert.deepEqual(withCode(inSpanish), [
     { error: 'No existe esa sección. Hay: [].' },
     { error: 'Esa imagen no existe en esta sala.' },
@@ -412,5 +420,5 @@ test('con la instalación en otro idioma, salen en ese los rechazos con código,
   assert.deepEqual(announcedInEnglish, [...fromTheRoom, ['Ana asks you for something', 'Elegir A o B\nPruebas'], ['Pruebas', 'The agents have finished.'], ...afterFailing(failed.en)]);
   assert.equal(inSpanish.told.length, 8);
   const noticesRead = ({ read }: Json) => read.page.events.filter(({ type }: Json) => type === 'notice').map(({ body }: Json) => body);
-  assert.deepEqual([noticesRead(inSpanish), noticesRead(inEnglish)], [['Fin de la ronda a ciegas. Respondieron Ana y Beto.', muted.es], ['Fin de la ronda a ciegas. Respondieron Ana y Beto.', muted.en]]);
+  assert.deepEqual([noticesRead(inSpanish), noticesRead(inEnglish)], [[blindOver.es, muted.es], [blindOver.en, muted.en]]);
 });

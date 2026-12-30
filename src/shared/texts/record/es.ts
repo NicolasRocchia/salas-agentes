@@ -1,6 +1,44 @@
 // Lo que Salas deja escrito en el registro de una sala: lo lee la persona en la charla y lo leen los agentes. Se escribe una sola vez y no se rehace.
 // Cada frase es una oración entera. Cuando un aviso lleva más de una, van una detrás de otra.
 export const record = {
+  room: {
+    renamed: 'La sala «{former}» ahora se llama «{name}».',
+    // Las tres que siguen dicen lo que hizo la persona con «Pausar», «Reanudar» y «Detener».
+    paused: 'Sala en pausa.',
+    resumed: 'Fin de la pausa.',
+    stopped: 'Sala detenida.',
+  },
+  agent: {
+    // El agente se fue por su cuenta.
+    left: '{name} salió de la sala.',
+    // Lo quitó la persona.
+    removed: '{name} queda fuera de la sala.',
+    // Lo que hizo la persona con «Silenciar» y con «Dejar hablar».
+    muted: '{name} queda en silencio.',
+    unmuted: '{name} puede volver a hablar.',
+    // {role} es lo que la persona escribió como rol del agente. Va como lo escribió, y por eso la frase no lleva punto final.
+    role: 'Rol de {name}: {role}',
+    noRole: '{name} queda sin rol.',
+  },
+  // Un pedido es algo que un agente necesita de la persona. Queda a la vista hasta que se resuelve.
+  ask: {
+    // Quien los da por listos es la persona.
+    closed: { one: 'El pedido de {names} está listo.', other: 'Los pedidos de {names} están listos.' },
+    withdrawn: '{name} retiró su pedido.',
+  },
+  // En una ronda a ciegas, cada agente responde la misma pregunta sin ver lo que dicen los demás.
+  blind: {
+    // A cualquiera de estas dos le sigue, como otra oración, quiénes respondieron.
+    ended: 'Fin de la ronda a ciegas.',
+    lost: 'Fin de la ronda a ciegas porque la app se cerró.',
+    answered: { none: 'No respondió nadie.', one: 'Respondió {names}.', other: 'Respondieron {names}.' },
+    // Va detrás de quiénes respondieron, cuando unos sí y otros no.
+    unanswered: { other: 'Sin respuesta: {names}.' },
+  },
+  message: {
+    // Va al final de un mensaje que Salas tuvo que cortar, en un párrafo aparte.
+    cut: '(La app cortó este mensaje: era más largo de lo que entra en uno.)',
+  },
   turn: {
     // Agentes que la persona mencionó y no van a responder porque los puso en silencio.
     muted: { one: '{names} está en silencio: no va a responder.', other: '{names} están en silencio: no van a responder.' },
@@ -19,6 +57,8 @@ export const record = {
     // Se suma a cualquiera de las cinco anteriores cuando el agente había editado el documento o el repo antes de que el turno terminara.
     kept: 'Lo que ya había editado quedó guardado.',
     internal: 'No se pudo completar el turno de {name} por un error interno.',
+    // La persona pidió repetir un turno que había fallado.
+    retried: 'Reintento del turno de {name}.',
   },
   commit: {
     // {message} es el mensaje de commit que propone el agente. Puede tener varios renglones.
