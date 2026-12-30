@@ -11,7 +11,7 @@ const phrasesIn = (node: Message | Catalog, path = ''): string[] =>
   typeof node === 'string' || isForms(node) ? [path] : Object.entries(node).flatMap(([key, child]) => phrasesIn(child, path ? `${path}.${key}` : key));
 
 function written(language: InstallLanguage): Record<string, string | string[]> {
-  const { room, agent, ask, blind, message, turn, commit, run } = textsOf(language).record;
+  const { room, person, agent, ask, blind, message, turn, commit, run } = textsOf(language).record;
   const command = 'npm test';
   const several = ['Ana', 'Beto', 'Caro'];
   return {
@@ -19,6 +19,7 @@ function written(language: InstallLanguage): Record<string, string | string[]> {
     'room.paused': room.paused,
     'room.resumed': room.resumed,
     'room.stopped': room.stopped,
+    'person.renamed': person.renamed({ former: 'Ada', name: 'Eva' }),
     'agent.left': agent.left({ name: 'Ana' }),
     'agent.removed': agent.removed({ name: 'Ana' }),
     'agent.muted': agent.muted({ name: 'Ana' }),
@@ -63,6 +64,7 @@ test('cada frase del registro queda fija, entera, en español y en inglés', () 
     'room.paused': 'Sala en pausa.',
     'room.resumed': 'Fin de la pausa.',
     'room.stopped': 'Sala detenida.',
+    'person.renamed': 'Ada ahora se llama Eva.',
     'agent.left': 'Ana salió de la sala.',
     'agent.removed': 'Ana queda fuera de la sala.',
     'agent.muted': 'Ana queda en silencio.',
@@ -103,6 +105,7 @@ test('cada frase del registro queda fija, entera, en español y en inglés', () 
     'room.paused': 'Room paused.',
     'room.resumed': 'Room resumed.',
     'room.stopped': 'Room stopped.',
+    'person.renamed': 'Ada is now called Eva.',
     'agent.left': 'Ana left the room.',
     'agent.removed': 'Ana was removed from the room.',
     'agent.muted': 'Ana is now muted.',

@@ -10,7 +10,7 @@ type Told = [type: string, body: string];
 const KINDS = ['notice', 'leave', 'ask_done', 'pause', 'resume', 'stop', 'retry', 'mute', 'unmute', 'role'];
 
 async function told(t: TestContext): Promise<{ record: Told[]; cut: { length: number; ending: string } }> {
-  const { agents, rooms, room, moderator, adapter, addAgent, say, ended, events } = await setUp(t);
+  const { app, host, origin, agents, rooms, room, moderator, adapter, addAgent, say, ended, events } = await setUp(t);
   const ana = addAgent('Ana');
   addAgent('Beto');
   const caro = addAgent('Caro');
@@ -32,6 +32,7 @@ async function told(t: TestContext): Promise<{ record: Told[]; cut: { length: nu
   };
 
   rooms.rename(room.id, 'Otra');
+  await app.inject({ method: 'PUT', url: '/api/me', headers: { host, origin }, payload: { name: 'Ada' } });
   rooms.leave(room.id, external, external);
   moderator.removeAgent(room.id, caro);
   moderator.setMuted(room.id, ana, true);
@@ -80,6 +81,7 @@ test('cada aviso de lo que pasa en la charla queda entero en el registro', async
   const { record, cut } = await told(t);
   assert.deepEqual(record, [
     ['notice', 'La sala «Pruebas» ahora se llama «Otra».'],
+    ['notice', 'Nico ahora se llama Ada.'],
     ['leave', 'Externo salió de la sala.'],
     ['leave', 'Caro queda fuera de la sala.'],
     ['mute', 'Ana queda en silencio.'],
@@ -106,6 +108,7 @@ test('con la instalación en inglés, cada aviso de lo que pasa en la charla que
   const { record, cut } = await told(t);
   assert.deepEqual(record, [
     ['notice', 'The room “Pruebas” is now called “Otra”.'],
+    ['notice', 'Nico is now called Ada.'],
     ['leave', 'Externo left the room.'],
     ['leave', 'Caro was removed from the room.'],
     ['mute', 'Ana is now muted.'],

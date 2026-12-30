@@ -8,6 +8,9 @@ export const record: Shape<typeof original> = {
     resumed: 'Room resumed.',
     stopped: 'Room stopped.',
   },
+  person: {
+    renamed: '{former} is now called {name}.',
+  },
   agent: {
     left: '{name} left the room.',
     removed: '{name} was removed from the room.',

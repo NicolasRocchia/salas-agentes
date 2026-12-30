@@ -8,6 +8,10 @@ export const record = {
     resumed: 'Fin de la pausa.',
     stopped: 'Sala detenida.',
   },
+  person: {
+    // La persona cambió el nombre con el que figura en sus salas. Queda escrito en cada una.
+    renamed: '{former} ahora se llama {name}.',
+  },
   agent: {
     // El agente se fue por su cuenta.
     left: '{name} salió de la sala.',

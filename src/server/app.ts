@@ -35,6 +35,7 @@ import type { InvitationStatus } from '../shared/invitations.ts';
 import { createMcpEndpoint } from './mcp.ts';
 import type { OpenChat } from './open-chat.ts';
 import { bearerToken, MCP_PATH, routeMcp } from './mcp-route.ts';
+import { record } from './recordText.ts';
 import { requireGitFolder } from './git.ts';
 import type { Moderator } from './moderator.ts';
 import { RepoEditor } from './repo-edit.ts';
@@ -144,7 +145,8 @@ export async function createApp(options: AppOptions): Promise<FastifyInstance> {
     async (request) => {
       const renamed = agents.renameHuman(request.body.name);
       if (renamed) {
-        for (const { id } of rooms.list()) rooms.addNotice(id, `${renamed.before} ahora se llama ${renamed.after}.`);
+        const told = record().person.renamed({ former: renamed.before, name: renamed.after });
+        for (const { id } of rooms.list()) rooms.addNotice(id, told);
       }
       return { name: agents.nameOf(HUMAN_ID) };
     },
