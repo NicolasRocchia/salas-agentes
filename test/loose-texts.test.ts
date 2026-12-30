@@ -11,6 +11,9 @@ const DIRECTION = /^(ltr|rtl|auto)$/;
 // Lo que reciben es un selector o una consulta de CSS. Un método, solo si se lo llama por su nombre.
 const CSS_METHOD = /^(querySelector(All)?|closest|matches|matchMedia)$/;
 const CSS_FUNCTION = /^(matchMedia|useMedia|focusFirst)$/;
+// Lo que reciben es SQL: ahí solo puede leerse lo que va entre comillas simples.
+const SQL_METHOD = /^(prepare|exec)$/;
+const SQL_TEXT = /'([^']*)'/g;
 
 function looksWritten(text: string): boolean {
   if (!LETTER.test(text)) return false;
@@ -21,6 +24,7 @@ function looksWritten(text: string): boolean {
 }
 
 // Una ayuda, no una garantía: fuera del JSX no ve una palabra suelta en minúscula y sin tilde, una sigla, un nombre con mayúsculas en el medio ni una palabra sola que se compara.
+// En un SQL tampoco ve un texto entre comillas que una interpolación parte en dos.
 function looseTexts(path: string, source: string): string[] {
   const { program, errors } = parseSync(path, source);
   assert.deepEqual(errors, [], path);
@@ -30,14 +34,18 @@ function looseTexts(path: string, source: string): string[] {
     if (node.type === 'ImportDeclaration' || (node.type.startsWith('TS') && !['TSAsExpression', 'TSNonNullExpression', 'TSSatisfiesExpression'].includes(node.type))) return;
     if (node.type === 'JSXText' && LETTER.test(node.value)) found.push(node.value.trim());
     const text = node.type === 'Literal' ? node.value : node.type === 'TemplateElement' ? node.value.cooked : null;
-    if (typeof text === 'string' && LETTER.test(text) && !(attribute && TECHNICAL.test(attribute)) && !(attribute === 'dir' && DIRECTION.test(text))) {
+    if (typeof text === 'string' && attribute === 'sql') {
+      found.push(...[...text.matchAll(SQL_TEXT)].map(([, quoted]) => quoted!).filter(looksWritten));
+    } else if (typeof text === 'string' && LETTER.test(text) && !(attribute && TECHNICAL.test(attribute)) && !(attribute === 'dir' && DIRECTION.test(text))) {
       const comparedWord = compared && !/\s/.test(text);
       if (shown || attribute ? !compared : looksWritten(text) && !comparedWord) found.push(text);
     }
     const apart = ['JSXElement', 'CallExpression', 'ArrowFunctionExpression', 'FunctionExpression'].includes(node.type);
     const callee = node.type === 'CallExpression' ? node.callee : null;
-    const takesCss = callee?.type === 'MemberExpression' ? !callee.computed && CSS_METHOD.test(callee.property.name) : CSS_FUNCTION.test(callee?.name ?? '');
-    const inAttribute = node.type === 'JSXAttribute' ? String(node.name.name) : takesCss ? 'selector' : apart ? null : attribute;
+    const method = callee?.type === 'MemberExpression' && !callee.computed ? String(callee.property.name) : null;
+    const takesCss = callee?.type === 'MemberExpression' ? method !== null && CSS_METHOD.test(method) : CSS_FUNCTION.test(callee?.name ?? '');
+    const takesSql = method !== null && SQL_METHOD.test(method);
+    const inAttribute = node.type === 'JSXAttribute' ? String(node.name.name) : takesSql ? 'sql' : takesCss ? 'selector' : apart ? null : attribute;
     const isShown = node.type === 'JSXExpressionContainer' ? attribute === null : apart ? false : shown;
     const asksIfIncluded = node.type === 'CallExpression' && node.callee.type === 'MemberExpression' && node.callee.property.name === 'includes';
     const isCompared = node.type === 'TemplateLiteral' ? compared : asksIfIncluded || (node.type === 'BinaryExpression' && ['===', '!==', '==', '!='].includes(node.operator));
@@ -85,6 +93,8 @@ test('el detector de texto suelto ve lo que lee la persona y deja pasar lo técn
   assert.deepEqual(seen(`<FolderName dir="Carpeta del proyecto" />`), ['Carpeta del proyecto']);
   assert.deepEqual(seen(`<path strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><title>Punta redonda</title></path>`), ['Punta redonda']);
   assert.deepEqual(seen(`focusFirst([START, '#room-panel [aria-selected="true"]']) || focusLast(['#room-panel [aria-selected="true"]'])`), ['#room-panel [aria-selected="true"]']);
+  assert.deepEqual(seen(`this.#db.prepare('SELECT name FROM agents WHERE id = ?').get(id) ?? db.exec('DROP TABLE settings') ?? prepare('Dos palabras')`), ['Dos palabras']);
+  assert.deepEqual(seen("db.prepare(`UPDATE events SET body = 'El turno terminó.' WHERE type = 'turn_end' AND seq = ${seq}`).run(label('Otro texto'))"), ['El turno terminó.', 'Otro texto']);
 });
 
 // Lo que la app escribe por la persona espera la decisión de si sigue al idioma de la pantalla: el nombre que se le propone a la primera sala, el saludo al primer agente,
@@ -181,4 +191,16 @@ test('en el escritorio, lo que no va al catálogo está a la vista, archivo por 
   assert.deepEqual(desktop.filter((path) => !isCode(path)), ['src/desktop/icono.ico']);
   const loose = desktop.filter(isCode).map((path) => [path, looseTexts(path, read(path)).sort()] as const);
   assert.deepEqual(Object.fromEntries(loose.filter(([, texts]) => texts.length > 0)), together(LOGS, NOT_SHOWN, NAMES));
+});
+
+// Del servidor, los archivos que ya escriben el registro desde el catálogo. Lo que les queda afuera va a la consola, también el error que no llega a la sala.
+const SERVER_LOGS = {
+  'src/server/moderator.ts': ['No se pudo iniciar un turno:', 'Falló un turno:', 'No se pudo registrar el final de un turno:', 'No se pudo iniciar el turno siguiente:', 'El adaptador ', ' terminó sin resultado.'],
+  'src/server/runs.ts': ['No se pudo registrar el final de una corrida:', 'No se pudo preparar una corrida:', 'No se pudo borrar una carpeta temporal:'],
+};
+
+test('en los archivos del servidor que ya escriben el registro desde el catálogo, lo que queda afuera está a la vista', () => {
+  const passed = ['src/server/moderator.ts', 'src/server/recordText.ts', 'src/server/runs.ts'];
+  const loose = passed.map((path) => [path, looseTexts(path, read(path)).sort()] as const);
+  assert.deepEqual(Object.fromEntries(loose.filter(([, texts]) => texts.length > 0)), together(SERVER_LOGS));
 });
