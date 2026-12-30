@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
+import { withinLimit } from '../src/server/rooms.ts';
 import { setLanguage, type InstallLanguage } from '../src/shared/texts/index.ts';
 import { MAX_MESSAGE_CHARS } from '../src/shared/types.ts';
 import { onEnd, openRooms, tempDir, until } from './helpers.ts';
@@ -127,6 +128,23 @@ test('con la instalación en inglés, cada aviso de lo que pasa en la charla que
     ['stop', 'Room stopped.'],
   ]);
   assert.deepEqual(cut, { length: MAX_MESSAGE_CHARS, ending: '\n\n(The app cut this message short: it was longer than one message can hold.)' });
+});
+
+test('el corte de un mensaje largo no deja una mención a medias, con el acento junto o aparte, ni medio carácter', () => {
+  const note = '\n\n(La app cortó este mensaje: era más largo de lo que entra en uno.)';
+  const room = MAX_MESSAGE_CHARS - note.length;
+  const kept = (lead: number, tail: string) => {
+    const cut = withinLimit('x'.repeat(lead) + tail + 'y'.repeat(100));
+    assert.ok(cut.endsWith(note) && cut.length <= MAX_MESSAGE_CHARS);
+    return cut.slice(lead, -note.length);
+  };
+  assert.equal(kept(room - 5, '@JoséLargo, seguí vos.'), '');
+  assert.equal(kept(room - 6, '@Jose\u0301Largo, seguí vos.'), '');
+  assert.equal(kept(room - 7, '@Jose\u0301Largo, seguí vos.'), '');
+  assert.equal(kept(room - 9, 'Jose\u0301 @Ana'), 'Jose\u0301 ');
+  assert.equal(kept(room - 1, '😀'), '');
+  assert.equal(kept(room - 2, '😀'), '😀');
+  assert.equal(kept(room - 3, '@a😀'), '');
 });
 
 function reopened(t: TestContext, language: InstallLanguage, stored: string | null): string[] {

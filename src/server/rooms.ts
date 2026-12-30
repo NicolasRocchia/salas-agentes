@@ -110,11 +110,13 @@ const withAsk = <T extends { ask?: string }>(message: T): T =>
   message.ask === undefined ? message : { ...message, ask: normalizeAsk(message.ask) };
 
 const clientIdReused = () => refusal(409, 'client_id_reused');
-const CUT_MENTION = /@[\p{L}\p{N}_-]*$/u;
+// El nombre puede traer el acento como un signo aparte: también es parte de la mención.
+const CUT_MENTION = /@[\p{L}\p{M}\p{N}_-]*$/u;
+const CUT_HALF = /[\uD800-\uDBFF]$/;
 export function withinLimit(body: string): string {
   if (body.length <= MAX_MESSAGE_CHARS) return body;
   const note = `\n\n${record().message.cut}`;
-  return body.slice(0, MAX_MESSAGE_CHARS - note.length).replace(CUT_MENTION, '') + note;
+  return body.slice(0, MAX_MESSAGE_CHARS - note.length).replace(CUT_HALF, '').replace(CUT_MENTION, '') + note;
 }
 
 type PostResult = { event: RoomEvent; created: boolean };
