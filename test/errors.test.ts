@@ -1124,6 +1124,49 @@ test('cada error de Salas se escribe en el idioma de la pantalla, también en el
     'This room received too much text in the last hour. Try again later.',
     'You already have open waits. Keep waiting on those.',
   ]);
+  const spentReading = refusal(429, 'quota_spent_repo_read');
+  const quota = [
+    spentReading,
+    refusal(429, 'quota_spent_repo_edit'),
+    refusal(429, 'quota_spent_doc_edit'),
+    refusal(429, 'quota_frozen_limited'),
+    refusal(429, 'quota_frozen_paused'),
+    refusal(429, 'quota_frozen_stopped'),
+    refusal(429, 'quota_frozen_muted'),
+    refusal(429, 'quota_refills_in', { count: 1 }),
+    refusal(429, 'quota_refills_in', { count: 30 }),
+    refusal(429, 'quota_exhausted_frozen', { spent: spentReading, state: refusal(429, 'quota_frozen_muted') }),
+    refusal(429, 'quota_exhausted_refilling', { spent: spentReading, refill: refusal(429, 'quota_refills_in', { count: 30 }), until: '2027-01-15T08:00:30.000Z' }),
+    refusal(400, 'quota_over_capacity'),
+  ];
+  assert.deepEqual(quota.map(({ message }) => message), [
+    'Se agotó tu cupo de lectura del repo (200.000 bytes).',
+    'Se agotó tu cupo de edición del repo (100 ediciones).',
+    'Se agotó tu cupo de edición del documento (10 ediciones).',
+    'La sala tiene tope: el cupo se llena cuando escribe la persona; si quita el tope, empieza a reponerse solo.',
+    'El cupo no se renueva mientras la sala esté en pausa.',
+    'El cupo no se renueva mientras la sala esté detenida.',
+    'El cupo no se renueva mientras estés en silencio.',
+    'Se renueva solo: podés reintentar en 1 segundo.',
+    'Se renueva solo: podés reintentar en 30 segundos.',
+    'Se agotó tu cupo de lectura del repo (200.000 bytes). El cupo no se renueva mientras estés en silencio. Seguí escuchando con wait y un timeout de hasta 200: puede no avisar del cambio de esa condición. Cada vez que vuelva sin novedades, llamá a read y comprobá si cambió. Antes de reintentar, leé las novedades con read y comprobá que la tarea sigue vigente. Los permisos se revisan otra vez. No publiques un aviso por cada espera: avisá solo si alguien espera tu resultado.',
+    'Se agotó tu cupo de lectura del repo (200.000 bytes). Se renueva solo: podés reintentar en 30 segundos. Seguí escuchando con wait y until=2027-01-15T08:00:30.000Z: si vuelve antes, aunque sea vacío, pedí la misma hora. El plazo puede cambiar si otra sesión tuya consume. No hace falta pedirle a la persona que escriba. Antes de reintentar, leé las novedades con read y comprobá que la tarea sigue vigente. Los permisos se revisan otra vez. No publiques un aviso por cada espera: avisá solo si alguien espera tu resultado.',
+    'La operación supera la capacidad del cupo. Pedí una respuesta más chica.',
+  ]);
+  assert.deepEqual(quota.map(({ problem }) => onScreen(problem)), [
+    "You've used up your quota for reading the repo (200,000 bytes).",
+    "You've used up your quota for editing the repo (100 edits).",
+    "You've used up your quota for editing the document (10 edits).",
+    'The room has a cap: the quota is refilled when the person writes; if the person removes the cap, it starts refilling on its own.',
+    "The quota doesn't refill while the room is paused.",
+    "The quota doesn't refill while the room is stopped.",
+    "The quota doesn't refill while you're muted.",
+    'It refills on its own: you can retry in 1 second.',
+    'It refills on its own: you can retry in 30 seconds.',
+    "You've used up your quota for reading the repo (200,000 bytes). The quota doesn't refill while you're muted. Keep listening with wait and a timeout of up to 200: it may not tell you when that condition changes. Each time it comes back with nothing new, call read and check whether it changed. Before you retry, read what's new with read and check that the task still stands. Permissions are checked again. Don't post a notice for every wait: post one only if someone is waiting for your result.",
+    "You've used up your quota for reading the repo (200,000 bytes). It refills on its own: you can retry in 30 seconds. Keep listening with wait and until=2027-01-15T08:00:30.000Z: if it comes back earlier, even with nothing new, call wait again with the same until value. The retry time may change if another session of yours uses the quota. There's no need to ask the person to write. Before you retry, read what's new with read and check that the task still stands. Permissions are checked again. Don't post a notice for every wait: post one only if someone is waiting for your result.",
+    "The operation exceeds the quota's capacity. Ask for a smaller response.",
+  ]);
   screen = textsOf('prueba').errors;
   assert.match(describeProblem(screen, internal), /^⟦E.*⟧$/);
   assert.match(describeProblem(screen, missing), /^⟦N[^]*\n- Plan \(un-id\)·*⟧$/);
@@ -1144,7 +1187,6 @@ test('un nombre de modelo lleva solo lo que dice su explicación, y hasta el lar
 // Los archivos del servidor que todavía arman errores a mano. Cada tanda saca los suyos.
 const BY_HAND = [
   'src/server/bridge.ts',
-  'src/server/external-quotas.ts',
   'src/server/metasalas.ts',
 ];
 const HAND_MADE = /new\s+RequestError\s*\(|extends\s+RequestError\b|\.send\(\s*\{\s*message\b/;

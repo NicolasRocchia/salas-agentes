@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { ExternalQuotas, QUOTA_CAPACITY, QuotaError, REFILL_MS, type QuotaResource } from '../src/server/external-quotas.ts';
+import { ExternalQuotas, QUOTA_CAPACITY, quotaDetails, REFILL_MS, type QuotaDetails, type QuotaResource } from '../src/server/external-quotas.ts';
 
-function rejected(work: () => unknown): QuotaError {
+function rejected(work: () => unknown): QuotaDetails {
   try { work(); } catch (error) {
-    assert.ok(error instanceof QuotaError);
-    return error;
+    const details = quotaDetails(error);
+    assert.ok(details);
+    return details;
   }
   assert.fail('Debió rechazar por cupo');
 }
@@ -19,16 +20,16 @@ for (const resource of Object.keys(QUOTA_CAPACITY) as QuotaResource[]) {
     const capacity = QUOTA_CAPACITY[resource];
     take(capacity);
     const delay = Math.ceil(REFILL_MS / capacity);
-    assert.equal(rejected(() => take(1)).details.retry_after_ms, delay);
+    assert.equal(rejected(() => take(1)).retry_after_ms, delay);
     wall += 9_000_000;
-    assert.equal(rejected(() => take(1)).details.retry_after_ms, delay);
+    assert.equal(rejected(() => take(1)).retry_after_ms, delay);
     now = delay - 1;
-    assert.equal(rejected(() => take(1)).details.retry_after_ms, 1);
+    assert.equal(rejected(() => take(1)).retry_after_ms, 1);
     now++;
     take(1);
     now += REFILL_MS * 50;
     take(capacity);
-    assert.equal(rejected(() => take(1)).details.retry_after_ms, delay);
+    assert.equal(rejected(() => take(1)).retry_after_ms, delay);
   });
 }
 
@@ -38,20 +39,20 @@ test('la reposición empieza al habilitarla, se congela y conserva el saldo al v
   quotas.prepare('s', 'a', 'doc_edit', 10, 'limited')();
   now = 900_000;
   quotas.sync('s', () => null);
-  assert.equal(rejected(() => quotas.prepare('s', 'a', 'doc_edit', 1, null)).details.retry_after_ms, 30_000);
+  assert.equal(rejected(() => quotas.prepare('s', 'a', 'doc_edit', 1, null)).retry_after_ms, 30_000);
   now += 15_000;
   quotas.sync('s', () => 'paused');
   now += 900_000;
   quotas.sync('s', () => 'muted');
   now += 900_000;
   quotas.sync('s', () => null);
-  assert.equal(rejected(() => quotas.prepare('s', 'a', 'doc_edit', 1, null)).details.retry_after_ms, 15_000);
+  assert.equal(rejected(() => quotas.prepare('s', 'a', 'doc_edit', 1, null)).retry_after_ms, 15_000);
   now += 15_000;
   quotas.prepare('s', 'a', 'doc_edit', 1, null)();
   quotas.sync('s', () => 'limited');
   now += 900_000;
   const error = rejected(() => quotas.prepare('s', 'a', 'doc_edit', 1, 'limited'));
-  assert.deepEqual([error.details.retry_at, error.details.retry_after_ms, error.details.frozen], [null, null, 'limited']);
+  assert.deepEqual([error.retry_at, error.retry_after_ms, error.frozen], [null, null, 'limited']);
   quotas.reset('s');
   quotas.prepare('s', 'a', 'doc_edit', 10, 'limited')();
 });
@@ -73,15 +74,15 @@ test('la última lectura puede exceder el saldo una vez, y la deuda se repone an
   const quotas = new ExternalQuotas(() => now);
   quotas.prepare('s', 'a', 'repo_read', 199_999, null)();
   quotas.prepare('s', 'a', 'repo_read', 1_001, null)();
-  assert.equal(rejected(() => quotas.beforeRead('s', 'a', null)).details.retry_after_ms, 1_502);
+  assert.equal(rejected(() => quotas.beforeRead('s', 'a', null)).retry_after_ms, 1_502);
   now = 1_501;
-  assert.equal(rejected(() => quotas.beforeRead('s', 'a', null)).details.retry_after_ms, 1);
+  assert.equal(rejected(() => quotas.beforeRead('s', 'a', null)).retry_after_ms, 1);
   now++;
   quotas.beforeRead('s', 'a', null);
   quotas.prepare('s', 'a', 'repo_read', 36_000, null)();
   now += 10 * REFILL_MS;
   quotas.prepare('s', 'a', 'repo_read', 200_000, null)();
-  assert.equal(rejected(() => quotas.prepare('s', 'a', 'repo_read', 1, null)).details.retry_after_ms, 2);
+  assert.equal(rejected(() => quotas.prepare('s', 'a', 'repo_read', 1, null)).retry_after_ms, 2);
 });
 
 test('un saldo inicial persistido se aplica una sola vez y el mensaje humano lo llena', () => {

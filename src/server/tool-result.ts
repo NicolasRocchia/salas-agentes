@@ -1,5 +1,5 @@
 import { refusal, RequestError } from './errors.ts';
-import { QuotaError } from './external-quotas.ts';
+import { quotaDetails } from './external-quotas.ts';
 
 export type ToolResult = {
   content: ({ type: 'text'; text: string } | { type: 'image'; data: string; mimeType: string })[];
@@ -12,7 +12,8 @@ export const success = (value: unknown): ToolResult => ({ content: [{ type: 'tex
 export function failure(error: unknown): ToolResult {
   if (!(error instanceof RequestError)) console.error(error);
   const text = error instanceof RequestError ? error.message : refusal(500, 'internal').message;
-  return { content: [{ type: 'text', text }], isError: true, ...(error instanceof QuotaError && { structuredContent: error.details }) };
+  const quota = quotaDetails(error);
+  return { content: [{ type: 'text', text }], isError: true, ...(quota && { structuredContent: quota }) };
 }
 
 export async function answer(work: () => unknown): Promise<ToolResult> {

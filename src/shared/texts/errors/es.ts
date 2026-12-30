@@ -75,6 +75,23 @@ export const errors = {
   run_request_limit: 'Los agentes llegaron al tope de la ronda y la sala espera a la persona: no se pidió. Podés seguir leyendo.',
   run_request_outside: 'Llegó un mensaje de otra sala después del último de la persona. Podés opinar; para modificar algo, esperá a que ella escriba: no se pidió. Podés seguir leyendo.',
   run_request_round_over: 'La persona escribió mientras tanto: no se pidió. Leé lo nuevo y volvé a intentarlo.',
+  // El cupo de un agente conectado por su cuenta, cuando se le agota: cuánto lee del repo y cuántas veces edita el repo o el documento. Cada frase es una oración entera; las dos que empiezan con quota_exhausted arman el mensaje con las otras.
+  quota_spent_repo_read: 'Se agotó tu cupo de lectura del repo (200.000 bytes).',
+  quota_spent_repo_edit: 'Se agotó tu cupo de edición del repo (100 ediciones).',
+  quota_spent_doc_edit: 'Se agotó tu cupo de edición del documento (10 ediciones).',
+  // Por qué el cupo no se repone solo, o en cuánto se repone.
+  quota_frozen_limited: 'La sala tiene tope: el cupo se llena cuando escribe la persona; si quita el tope, empieza a reponerse solo.',
+  quota_frozen_paused: 'El cupo no se renueva mientras la sala esté en pausa.',
+  quota_frozen_stopped: 'El cupo no se renueva mientras la sala esté detenida.',
+  quota_frozen_muted: 'El cupo no se renueva mientras estés en silencio.',
+  quota_refills_in: { one: 'Se renueva solo: podés reintentar en {count} segundo.', other: 'Se renueva solo: podés reintentar en {count} segundos.' },
+  // {spent} es una de las tres primeras; {state}, una de las cuatro que dicen por qué no se repone; {refill}, la que dice en cuánto. wait y read son herramientas; timeout y until, parámetros de wait. {until} es una hora exacta, como 2026-12-30T03:15:00.000Z.
+  quota_exhausted_frozen:
+    '{spent} {state} Seguí escuchando con wait y un timeout de hasta 200: puede no avisar del cambio de esa condición. Cada vez que vuelva sin novedades, llamá a read y comprobá si cambió. Antes de reintentar, leé las novedades con read y comprobá que la tarea sigue vigente. Los permisos se revisan otra vez. No publiques un aviso por cada espera: avisá solo si alguien espera tu resultado.',
+  quota_exhausted_refilling:
+    '{spent} {refill} Seguí escuchando con wait y until={until}: si vuelve antes, aunque sea vacío, pedí la misma hora. El plazo puede cambiar si otra sesión tuya consume. No hace falta pedirle a la persona que escriba. Antes de reintentar, leé las novedades con read y comprobá que la tarea sigue vigente. Los permisos se revisan otra vez. No publiques un aviso por cada espera: avisá solo si alguien espera tu resultado.',
+  // Cuando lo que pide no entraría ni con el cupo lleno.
+  quota_over_capacity: 'La operación supera la capacidad del cupo. Pedí una respuesta más chica.',
   // El motivo del mensaje que llegó de otra sala, para un agente que lanza la app, en su turno: al guardar, al proponer un commit y al pedir una corrida.
   turn_save_outside: 'Llegó un mensaje de otra sala después del último de la persona. Podés opinar; para modificar algo, esperá a que ella escriba: no se guardó.',
   turn_commit_request_outside: 'Llegó un mensaje de otra sala después del último de la persona. Podés opinar; para modificar algo, esperá a que ella escriba: no se propuso.',
@@ -428,4 +445,6 @@ export const holes = {
   run_command_invalid: { max: 'number' },
   blind_round_over_limit: { limit: 'number' },
   raise_request_invalid: { max: 'number' },
+  quota_exhausted_frozen: { spent: 'problem', state: 'problem' },
+  quota_exhausted_refilling: { spent: 'problem', refill: 'problem' },
 } as const satisfies HoleKinds<typeof errors>;

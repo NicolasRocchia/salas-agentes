@@ -3,10 +3,12 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
-import { QuotaError } from '../src/server/external-quotas.ts';
+import { quotaDetails } from '../src/server/external-quotas.ts';
 import { openHooks, Repos } from '../src/server/repo.ts';
 import { sizeOf } from '../src/server/response.ts';
 import { onEnd, openRooms, tempDir } from './helpers.ts';
+
+const outOfQuota = (error: unknown) => quotaDetails(error) !== undefined;
 
 function setup(t: TestContext) {
   let now = 0;
@@ -40,14 +42,14 @@ test('alternar Sin tope conserva saldo; el mensaje humano llena en ambos modos',
   const { rooms, room, charge, advance, say } = setup(t);
   charge('repo_edit', 100);
   advance(900_000);
-  assert.throws(() => charge('repo_edit', 1), (error: unknown) => error instanceof QuotaError && error.details.frozen === 'limited');
+  assert.throws(() => charge('repo_edit', 1), (error: unknown) => quotaDetails(error)?.frozen === 'limited');
   rooms.setRules(room.id, { unlimited: true });
-  assert.throws(() => charge('repo_edit', 1), (error: unknown) => error instanceof QuotaError && error.details.retry_after_ms === 3_000);
+  assert.throws(() => charge('repo_edit', 1), (error: unknown) => quotaDetails(error)?.retry_after_ms === 3_000);
   advance(3_000);
   charge('repo_edit', 1);
   rooms.setRules(room.id, { unlimited: false });
   advance(300_000);
-  assert.throws(() => charge('repo_edit', 1), QuotaError);
+  assert.throws(() => charge('repo_edit', 1), outOfQuota);
   say();
   charge('repo_edit', 100);
   rooms.setRules(room.id, { unlimited: true });
@@ -63,20 +65,20 @@ test('pausa, stop y silencio suspenden el reloj aun al salir y volver', (t) => {
   rooms.setPaused(room.id, true);
   advance(300_000);
   charge('repo_read', 1_000); // La pausa no revoca la lectura del saldo restante.
-  assert.throws(() => charge('repo_read', 1), (error: unknown) => error instanceof QuotaError && error.details.frozen === 'paused');
+  assert.throws(() => charge('repo_read', 1), (error: unknown) => quotaDetails(error)?.frozen === 'paused');
   rooms.setMuted(room.id, agent, true);
   rooms.setPaused(room.id, false);
   rooms.leave(room.id, agent, agent);
   advance(300_000);
   rooms.join(room.id, agent);
-  assert.throws(() => charge('repo_read', 1), (error: unknown) => error instanceof QuotaError && error.details.frozen === 'muted');
+  assert.throws(() => charge('repo_read', 1), (error: unknown) => quotaDetails(error)?.frozen === 'muted');
   rooms.setMuted(room.id, agent, false);
-  assert.throws(() => charge('repo_read', 1), QuotaError);
+  assert.throws(() => charge('repo_read', 1), outOfQuota);
   advance(1_500);
   charge('repo_read', 1_000);
   rooms.stop(room.id);
   advance(300_000);
-  assert.throws(() => charge('repo_read', 1), (error: unknown) => error instanceof QuotaError && error.details.frozen === 'stopped');
+  assert.throws(() => charge('repo_read', 1), (error: unknown) => quotaDetails(error)?.frozen === 'stopped');
   say(); // Además de reanudar la sala, llena el cupo, como antes.
   charge('repo_read', 200_000);
 });
@@ -100,10 +102,10 @@ test('el documento sin cambios y los fallos no consumen; el débito precede a lo
   patch('v9');
   unsubscribe();
   assert.equal(checked, true);
-  assert.ok(reentrantError instanceof QuotaError);
+  assert.ok(quotaDetails(reentrantError));
   assert.equal(documents.view(room.id).version, 10);
   assert.equal(patch('v9').saved, false);
-  assert.throws(() => patch('v10'), QuotaError);
+  assert.throws(() => patch('v10'), outOfQuota);
   advance(30_000);
   patch('v10');
   assert.equal(documents.view(room.id).version, 11);
@@ -117,11 +119,11 @@ test('lecturas simultáneas no gastan el mismo saldo y los rechazos repetidos no
   const concurrent = await Promise.allSettled([read(), read()]);
   assert.equal(concurrent.filter(({ status }) => status === 'fulfilled').length, 1);
   const rejected = concurrent.find(({ status }) => status === 'rejected') as PromiseRejectedResult;
-  assert.ok(rejected.reason instanceof QuotaError);
+  assert.ok(quotaDetails(rejected.reason));
   let opened = 0;
   t.mock.method(openHooks, 'afterOpen', () => { opened++; });
-  await assert.rejects(read(), QuotaError);
-  await assert.rejects(read(), QuotaError);
+  await assert.rejects(read(), outOfQuota);
+  await assert.rejects(read(), outOfQuota);
   assert.equal(opened, 0);
 });
 
@@ -133,7 +135,7 @@ test('saldo casi cero entrega la última lectura y después impide más I/O', as
   t.mock.method(openHooks, 'afterOpen', () => { opened++; });
   assert.equal((await read()).content, 'hola\n');
   assert.equal(opened, 1);
-  await assert.rejects(read(), QuotaError);
+  await assert.rejects(read(), outOfQuota);
   assert.equal(opened, 1);
 });
 
@@ -149,7 +151,7 @@ for (const stopped of [false, true]) {
     assert.equal((await read()).content, 'hola\n');
     const large = await repos.read(rooms.repoAccess(room.id, agent, 'read'), { path: 'grande.txt' });
     assert.equal(large.content.length, 34_000);
-    await assert.rejects(read(), QuotaError);
+    await assert.rejects(read(), outOfQuota);
   });
 }
 
@@ -166,7 +168,7 @@ test('una lectura tardía consume la cuenta actual después del mensaje humano',
     charge('repo_read', 200_000 - bytes);
   } finally { release.resolve(); }
   await pending;
-  await assert.rejects(read(), QuotaError);
+  await assert.rejects(read(), outOfQuota);
 });
 
 test('revocar lectura durante el I/O rechaza sin consumir el saldo', async (t) => {
@@ -210,11 +212,11 @@ for (const { unlimited, checkBefore, absent } of [
     if (unlimited) {
       for (let index = 10; index < 20; index++) patch(`S${index}`);
     } else {
-      if (checkBefore) assert.throws(() => patch('Otro'), QuotaError);
+      if (checkBefore) assert.throws(() => patch('Otro'), outOfQuota);
       state.rooms.setRules(room.id, { unlimited: true });
       if (absent) state.rooms.join(room.id, agent);
     }
-    assert.throws(() => patch('Otro'), QuotaError);
+    assert.throws(() => patch('Otro'), outOfQuota);
     now = 30_000;
     assert.equal(patch('Otro').saved, true);
   });
@@ -239,6 +241,6 @@ test('un rollback del repo no cobra y el débito confirmado precede al evento', 
   edit('b.txt');
   unsubscribe();
   assert.equal(checked, true);
-  assert.ok(error instanceof QuotaError);
+  assert.ok(quotaDetails(error));
   assert.deepEqual(changes.view(room.id).files.map(({ path }) => path), ['b.txt']);
 });
