@@ -109,8 +109,8 @@ test('con la instalación en inglés, el motivo de cada versión que cambió la 
   t.after(() => setLanguage('es'));
   setLanguage('en');
   assert.deepEqual(reasonsTold(t), [
-    ['doc_patch', 'Edit from the app'],
-    ['doc_patch', 'Edit from the app'],
+    ['doc_patch', 'Edited in the app'],
+    ['doc_patch', 'Edited in the app'],
     ['doc_patch', 'Back to version 1'],
     ['doc_patch', 'Changes made in the file'],
   ]);

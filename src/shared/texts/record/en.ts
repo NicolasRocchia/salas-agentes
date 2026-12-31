@@ -84,10 +84,10 @@ export const record: Shape<typeof original> = {
     discardedFile: 'The changes to {path} were discarded.',
     lost: "The app closed while it was applying changes to the repo. It undid them, and they're still pending in the Changes tab.",
     untidy: "Salas couldn't finish tidying up {folder}. There may be files ending in {ending} with the previous version: don't delete them. It tries again when the app is reopened.",
-    keptBoth: 'Another program changed files while the changes were being applied. Both versions were kept; the one set aside is in: {files}.',
+    keptBoth: 'Another program changed files while the changes were being applied. Both versions were kept; what was set aside is in: {files}.',
   },
   document: {
-    edited: 'Edit from the app',
+    edited: 'Edited in the app',
     restored: 'Back to version {version}',
     imported: 'Changes made in the file',
     noLink: "The room's folder didn't allow creating a link, so Salas can't update {file} without the risk of leaving it half-written. Salas's version was left in {kept}.",

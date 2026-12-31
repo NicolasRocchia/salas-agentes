@@ -283,8 +283,8 @@ test('cada frase del registro queda fija, entera, en español y en inglés', () 
     'changes.untidy':
       "Salas couldn't finish tidying up C:\\Salas\\repo. There may be files ending in .salas-1a2b3c4d.old with the previous version: don't delete them. It tries again when the app is reopened.",
     'changes.keptBoth':
-      'Another program changed files while the changes were being applied. Both versions were kept; the one set aside is in: src/a.ts.salas-1a2b3c4d.old, b.ts.salas-1a2b3c4d.old.',
-    'document.edited': 'Edit from the app',
+      'Another program changed files while the changes were being applied. Both versions were kept; what was set aside is in: src/a.ts.salas-1a2b3c4d.old, b.ts.salas-1a2b3c4d.old.',
+    'document.edited': 'Edited in the app',
     'document.restored': 'Back to version 3',
     'document.imported': 'Changes made in the file',
     'document.noLink':

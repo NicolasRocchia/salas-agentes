@@ -286,9 +286,9 @@ test('con la instalación en inglés, cada aviso de lo que quedó a medias al ap
   const lost = "The app closed while it was applying changes to the repo. It undid them, and they're still pending in the Changes tab.";
   assert.deepEqual(await reopenedTold(t), [
     ['notice', lost],
-    ['notice', 'Another program changed files while the changes were being applied. Both versions were kept; the one set aside is in: a.txt.salas-dddd4444.old.'],
+    ['notice', 'Another program changed files while the changes were being applied. Both versions were kept; what was set aside is in: a.txt.salas-dddd4444.old.'],
     ['notice', lost],
-    ['notice', 'Another program changed files while the changes were being applied. Both versions were kept; the one set aside is in: a.txt.salas-bbbb2222.old, src/b.txt.salas-bbbb2222.old.'],
+    ['notice', 'Another program changed files while the changes were being applied. Both versions were kept; what was set aside is in: a.txt.salas-bbbb2222.old, src/b.txt.salas-bbbb2222.old.'],
     ['notice', "Salas couldn't finish tidying up C:\\Salas\\repo. There may be files ending in .salas-cccc3333.old with the previous version: don't delete them. It tries again when the app is reopened."],
   ]);
 });
