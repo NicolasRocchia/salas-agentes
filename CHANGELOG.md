@@ -14,6 +14,7 @@ Qué cambió en cada versión de Salas, escrito para quien la usa. La más nueva
 
 - Mesa: lo que estás escribiendo para la mesa se guarda, igual que el mensaje de la sala. Sigue ahí si cambiás de pestaña, de sala o cerrás la app.
 - Con la sala sentada a una mesa, la pestaña que no estás mirando dice **Borrador** cuando dejaste algo escrito en su campo.
+- En una instalación nueva, tu nombre en las salas empieza como **Persona**, o **Person** en inglés. Antes empezaba como **Nico**. Para poner el tuyo, tocá **Tu nombre**, abajo de la lista de salas. Si ya usabas Salas, el tuyo no cambia.
 - Si usás Salas en una pestaña del navegador, recargala después de actualizar: una que quedó abierta de la versión anterior puede quedar en blanco.
 
 ### Corregido
