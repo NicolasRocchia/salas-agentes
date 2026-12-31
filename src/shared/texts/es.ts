@@ -1184,6 +1184,8 @@ export const es = {
     once: 'Se elige una sola vez y define el idioma de la pantalla, de los avisos de las salas y de lo que Salas les escribe a los agentes.',
     // El botón que cierra Salas sin elegir.
     quit: 'Salir',
+    // El nombre de quien usa Salas hasta que pone el suyo. Los agentes lo mencionan con @: sin espacios.
+    person: 'Persona',
     // En la consola, a quien arranca Salas desde el código sin haber elegido. {setting} es la variable con el valor que elige este idioma, como SALAS_IDIOMA=es.
     missing: 'Falta elegir el idioma. Para usar Salas en español, arrancá con {setting}. Se elige una sola vez.',
     // La base quedó en un idioma que esta versión no trae.

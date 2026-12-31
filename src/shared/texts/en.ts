@@ -1009,6 +1009,7 @@ export const en: Shape<typeof es> = {
     title: 'Language',
     once: 'You choose only once. This sets the language of the screen, the room notices and what Salas writes to agents.',
     quit: 'Quit',
+    person: 'Person',
     missing: 'No language chosen yet. To use Salas in English, start with {setting}. You choose only once.',
     unknown: "Salas is set to a language this version doesn't include. Install a newer version.",
   },

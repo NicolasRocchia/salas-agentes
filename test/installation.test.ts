@@ -27,6 +27,7 @@ const UNKNOWN =
 
 const neverAsked: ChooseLanguage = () => assert.fail('No tenía que preguntar.');
 const keptIn = (db: DatabaseSync) => db.prepare("SELECT value FROM settings WHERE name = 'language'").all().map(({ value }) => value);
+const personIn = (db: DatabaseSync) => db.prepare("SELECT name FROM agents WHERE id = 'human'").get()?.name;
 const versionOf = (db: DatabaseSync) => Number(db.prepare('PRAGMA user_version').get()?.user_version);
 
 function opened(t: TestContext, path: string): DatabaseSync {
@@ -84,6 +85,25 @@ test('con varios ofrecidos pregunta una sola vez, y lo elegido vale al reabrir a
   assert.equal(await settleLanguage(again, neverAsked, BOTH), 'en');
   assert.equal(await settleLanguage(again, neverAsked, ['es']), 'en');
   assert.deepEqual(keptIn(again), ['en']);
+});
+
+test('en una instalación nueva la persona arranca con un nombre neutro en su idioma, y el que ya tenía no se toca', async (t) => {
+  for (const [language, neutral] of [['es', 'Persona'], ['en', 'Person']] as const) {
+    const { db } = newBase(t);
+    await settleLanguage(db, () => language, BOTH);
+    assert.equal(personIn(db), neutral);
+    db.exec("UPDATE agents SET name = 'Ada' WHERE id = 'human'");
+    await settleLanguage(db, neverAsked, BOTH);
+    assert.equal(personIn(db), 'Ada');
+  }
+  const { path } = earlierBase(t, (dir) => {
+    const db = openDatabase(join(dir, 'salas.db'));
+    db.exec("UPDATE agents SET name = 'Beto' WHERE id = 'human'");
+    return { db };
+  });
+  const updated = opened(t, path);
+  await settleLanguage(updated, neverAsked, BOTH);
+  assert.equal(personIn(updated), 'Beto');
 });
 
 test('sin una respuesta que valga no queda ningún idioma, y al reabrir vuelve a preguntar', async (t) => {

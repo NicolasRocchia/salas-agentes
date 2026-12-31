@@ -1,6 +1,6 @@
 import { DatabaseSync } from 'node:sqlite';
 import { INSTALLABLE, OFFERED, setLanguage, textsOf, type InstallLanguage } from '../shared/texts/index.ts';
-import { transaction } from './db.ts';
+import { HUMAN_ID, transaction } from './db.ts';
 
 export type ChooseLanguage = (offered: readonly InstallLanguage[]) => InstallLanguage | null | Promise<InstallLanguage | null>;
 
@@ -41,7 +41,8 @@ export async function settleLanguage(db: DatabaseSync, choose: ChooseLanguage = 
   if (!chosen || !offered.includes(chosen)) throw new LanguageNotChosen(offered);
   // Mientras se elegía pudo guardar otro proceso: vale lo que quedó en la base.
   return transaction(db, () => {
-    db.prepare("INSERT OR IGNORE INTO settings (name, value) VALUES ('language', ?)").run(chosen);
+    const { changes } = db.prepare("INSERT OR IGNORE INTO settings (name, value) VALUES ('language', ?)").run(chosen);
+    if (changes) db.prepare('UPDATE agents SET name = ? WHERE id = ?').run(textsOf(chosen).installation.person, HUMAN_ID);
     return savedIn(db)!;
   });
 }
