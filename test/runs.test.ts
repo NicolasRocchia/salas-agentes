@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import type { Run } from '../src/shared/types.ts';
@@ -157,6 +157,19 @@ test('el editor pide una corrida, la persona acepta y el resultado le da otro tu
   assert.deepEqual([existsSync(join(root, 'basura.txt')), existsSync(join(root, 'viejo.txt'))], [false, true]);
   await until(() => readdirSync(join(dir, 'corridas')).length === 0);
   assert.equal(rooms.find(room.id).pendingChanges, 3);
+});
+
+test('en la copia se puede ejecutar un script que editó el agente', { skip: process.platform === 'win32' }, async (t) => {
+  const { root, inTurn, accepted, start, finished, run, request } = await setUp(t, { 'revisar.sh': '#!/bin/sh\necho antes\n' });
+  chmodSync(join(root, 'revisar.sh'), 0o755);
+  await inTurn(async (turn) => {
+    const { revision } = await turn.call('repo_read', { path: 'revisar.sh' });
+    await turn.call('repo_edit', { path: 'revisar.sh', revision, old_text: 'antes', new_text: 'después', reason: 'r' });
+  });
+  accepted('./revisar.sh');
+  await start('./revisar.sh');
+  await finished();
+  assert.equal((await request('GET', `runs/${run().id}/output`)).body.output, 'después');
 });
 
 test('una suite sin tests termina sin error y al editor le llega el hecho, no un veredicto', async (t) => {

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { existsSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import type { PendingChanges } from '../src/shared/types.ts';
@@ -44,6 +44,19 @@ test('el editor propone el mensaje y la persona commitea solo esos archivos', as
   assert.match(events('repo_apply')[0]!.body!, /en la carpeta del repo\.$/);
   assert.match(events('repo_commit')[0]!.body!, /^Se commiteó [0-9a-f]{7}: “feat: cambia a”\. Le toca a Ana\.$/);
   assert.deepEqual([rooms.find(room.id).pendingChanges, proposal()], [0, null]);
+});
+
+test('un archivo editado conserva sus permisos en la carpeta y en el commit', { skip: process.platform === 'win32' }, async (t) => {
+  const { inTurn, edit, commit, git, root } = await setUp(t, { 'revisar.sh': 'antes\n', 'privado.txt': 'antes\n' });
+  const modes = { 'revisar.sh': 0o775, 'privado.txt': 0o600 };
+  for (const [path, mode] of Object.entries(modes)) chmodSync(join(root, path), mode);
+  git('commit', '-qam', 'permisos');
+  await inTurn(async (turn) => {
+    for (const path of Object.keys(modes)) await edit(turn, path, 'antes', 'después');
+  });
+  assert.equal((await commit('fix: textos')).status, 200);
+  for (const [path, mode] of Object.entries(modes)) assert.equal(statSync(join(root, path)).mode & 0o777, mode, path);
+  assert.equal(git('show', '--summary', '--format='), '');
 });
 
 const NOTHING = 'No se aplicó ni se commiteó nada: ';

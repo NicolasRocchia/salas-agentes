@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import {
+  chmodSync,
   existsSync,
   linkSync,
   lstatSync,
@@ -134,8 +135,13 @@ export function missingFolders(root: string, steps: Step[]): string[] {
 
 export function publish({ id, root, steps, newFolders }: Publication, contents: Map<string, Uint8Array>): void {
   for (const folder of newFolders) mkdirSync(join(root, folder), { recursive: true });
-  for (const { path, after } of steps) {
-    if (after !== null) writeFileSync(newName(join(root, path), id), contents.get(path)!, { flag: 'wx' });
+  for (const { path, before, after } of steps) {
+    if (after === null) continue;
+    const target = join(root, path);
+    const mode = before === null ? 0o666 : statSync(target).mode;
+    writeFileSync(newName(target, id), contents.get(path)!, { flag: 'wx', mode });
+    // Al crearlo, la umask puede haberle quitado alguno.
+    if (before !== null) retry(() => chmodSync(newName(target, id), mode));
   }
   for (const { path, before, after } of steps) {
     const target = join(root, path);
