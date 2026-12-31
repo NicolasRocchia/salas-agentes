@@ -96,7 +96,7 @@ export function Chat({ ref, room, events: allEvents, reviewing, pendingShown, si
     unfoldedByRoom.set(room.id, unfolded);
   }, [room.id, unfolded]);
   useEffect(() => keepRaiseDrafts(room.id, room.raises.map(({ seq }) => seq)), [room.id, room.raises]);
-  useEffect(() => keepMesaDraft(room.id, room.linkedSince), [room.id, room.linkedSince]);
+  useEffect(() => keepMesaDraft(room.id, room.linkedSince ?? 0), [room.id, room.linkedSince]);
   const [opened, setOpened] = useState<Record<number, boolean>>({});
   const unread = read !== undefined && room.lastMessageSeq > read;
   const [readAtVisit, setReadAtVisit] = useState(() => (unread ? read : null));

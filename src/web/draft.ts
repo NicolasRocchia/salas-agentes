@@ -97,7 +97,7 @@ export function writeMesaDraft(roomId: string, since: number, text: string): voi
 }
 
 // Solo hacia adelante: otra ventana que quedó con datos viejos no borra lo que se escribió en una mesa posterior.
-export function keepMesaDraft(roomId: string, since: number | null): void {
+export function keepMesaDraft(roomId: string, since: number): void {
   const stored = localStorage.getItem(mesaKey(roomId));
-  if (stored !== null && (since === null || JSON.parse(stored).since < since)) localStorage.removeItem(mesaKey(roomId));
+  if (stored !== null && JSON.parse(stored).since < since) localStorage.removeItem(mesaKey(roomId));
 }
