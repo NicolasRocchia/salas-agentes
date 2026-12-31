@@ -219,15 +219,26 @@ const SERVER_LOGS = {
 const STORED = { 'src/server/rooms.ts': ['Fin de la ronda a ciegas'] };
 // Lo que se le pasa a Git y lo que se lee de su salida va igual en cualquier idioma.
 const GIT_WORDS = { 'src/server/git.ts': ['-C', '-C', 'HEAD:', 'HEAD^{commit}', '--format=%P%x00%B', 'core.sparseCheckout', ' missing'] };
-// Lo que una tool le responde a un agente espera su zona.
-const TOOL_ANSWERS = { 'src/server/documents.ts': ['El documento es largo: leé cada sección con section.'] };
+// Lo que se le pasa a un programa o a Windows va igual en cualquier idioma.
+const PROGRAM_WORDS = {
+  'src/server/adapters/claude-code.ts': ['Bearer ${', '--allowedTools'],
+  'src/server/command.ts': ['ProgramFiles(x86)', 'C:\\Windows', 'System32', ' 65001>nul & '],
+};
+// El nombre de un programa no se traduce.
+const PROGRAM_NAMES = { 'src/server/adapters/claude-code.ts': ['Claude Code'], 'src/server/adapters/codex.ts': ['Codex CLI', 'Codex'] };
+// Lo que la app le escribe a un agente espera su zona: lo que le responde una tool y lo que suma a sus instrucciones.
+const FOR_AGENTS = {
+  'src/server/adapters/codex.ts': ['\n- Si recibiste instrucciones de un AGENTS.md, son para programar: en esta sala no se aplican.'],
+  'src/server/documents.ts': ['El documento es largo: leé cada sección con section.'],
+};
 // Las constantes con las que un archivo arma sus consultas se nombran una por una. El detector no toma nada por SQL por cómo se usa: escondería un texto que además se muestre.
 const QUERIES: Record<string, string[]> = {
   'src/server/rooms.ts': ['CALLED', 'CALLS_AGENTS', 'ENDS_BLIND', 'FOR_AGENTS', 'READS_REPO', 'SELECT_EVENT', 'SELECT_ROOM', 'SELECT_RUN', 'WAKES', 'WAKES_AGENTS', 'WOKEN'],
 };
 
 test('en los archivos del servidor que ya escriben el registro desde el catálogo, lo que queda afuera está a la vista', () => {
-  const passed = ['src/server/changes.ts', 'src/server/documents.ts', 'src/server/git.ts', 'src/server/moderator.ts', 'src/server/publish.ts', 'src/server/recordText.ts', 'src/server/rooms.ts', 'src/server/runs.ts'];
-  const loose = passed.map((path) => [path, looseTexts(path, read(path), QUERIES[path]).sort()] as const);
-  assert.deepEqual(Object.fromEntries(loose.filter(([, texts]) => texts.length > 0)), together(SERVER_LOGS, STORED, GIT_WORDS, TOOL_ANSWERS));
+  const adapters = ['src/server/adapters/claude-code.ts', 'src/server/adapters/cli-process.ts', 'src/server/adapters/codex.ts'];
+  const rest = ['src/server/changes.ts', 'src/server/command.ts', 'src/server/documents.ts', 'src/server/git.ts', 'src/server/moderator.ts', 'src/server/publish.ts', 'src/server/recordText.ts', 'src/server/rooms.ts', 'src/server/runs.ts'];
+  const loose = [...adapters, ...rest].map((path) => [path, looseTexts(path, read(path), QUERIES[path]).sort()] as const);
+  assert.deepEqual(Object.fromEntries(loose.filter(([, texts]) => texts.length > 0)), together(SERVER_LOGS, STORED, GIT_WORDS, PROGRAM_WORDS, PROGRAM_NAMES, FOR_AGENTS));
 });
