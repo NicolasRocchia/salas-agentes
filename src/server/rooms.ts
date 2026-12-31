@@ -149,7 +149,7 @@ const MAX_ACCEPTED_COMMANDS = 3;
 const MAX_EXTERNALS = 10;
 
 const SELECT_ROOM = `
-  SELECT id, name, status, paused, rules, repo, editor, spokesperson, repo_version AS repoVersion, meta,
+  SELECT id, name, status, paused, rules, repo, editor, spokesperson, repo_version AS repoVersion, meta, archived,
          (SELECT COUNT(*) FROM repo_changes WHERE room_id = rooms.id) AS pendingChanges, created_at AS createdAt,
          CASE WHEN commit_version = repo_version THEN commit_message END AS commitMessage,
          (SELECT name FROM agents WHERE id = commit_by) AS commitBy
@@ -164,8 +164,9 @@ const SELECT_EVENT = `
 
 // Cada turno ya trae el resumen de los cambios pendientes: los eventos uno por uno taparían la charla.
 const FOR_AGENTS = `e.type NOT IN ('turn_start', 'turn_end', 'error', 'repo_edit', 'run_start')`;
-type Blocked = 'paused' | 'muted' | 'stopped' | 'blind' | 'not_called' | 'limit';
+type Blocked = 'archived' | 'paused' | 'muted' | 'stopped' | 'blind' | 'not_called' | 'limit';
 const POST_BLOCKED = {
+  archived: 'room_archived',
   paused: 'post_paused',
   muted: 'post_muted',
   stopped: 'post_stopped',
@@ -174,6 +175,7 @@ const POST_BLOCKED = {
   limit: 'post_limit',
 } as const satisfies Record<Blocked, ErrorCode>;
 const SAVE_BLOCKED = {
+  archived: 'room_archived',
   paused: 'save_paused',
   muted: 'save_muted',
   stopped: 'save_stopped',
@@ -183,6 +185,7 @@ const SAVE_BLOCKED = {
   outside: 'save_outside',
 } as const satisfies Record<Blocked | 'outside', ErrorCode>;
 const COMMIT_REQUEST_BLOCKED = {
+  archived: 'room_archived',
   paused: 'commit_request_paused',
   muted: 'commit_request_muted',
   stopped: 'commit_request_stopped',
@@ -192,6 +195,7 @@ const COMMIT_REQUEST_BLOCKED = {
   outside: 'commit_request_outside',
 } as const satisfies Record<Blocked | 'outside', ErrorCode>;
 const RUN_REQUEST_BLOCKED = {
+  archived: 'room_archived',
   paused: 'run_request_paused',
   muted: 'run_request_muted',
   stopped: 'run_request_stopped',
@@ -209,6 +213,7 @@ const ROUND_OVER = {
 } as const satisfies Record<HeldUse, ErrorCode>;
 export type RepoUse = 'read' | HeldUse;
 const RAISE_REQUEST_BLOCKED = {
+  archived: 'room_archived',
   paused: 'raise_request_paused',
   muted: 'raise_request_muted',
   stopped: 'raise_request_stopped',
@@ -344,12 +349,12 @@ export class Rooms {
     return rows.map((row) => this.#toRoom(row));
   }
 
-  // Con listedOnly, una mesa se encuentra solo por su id: su nombre no se le muestra a quien no la ve en la lista.
+  // Una archivada se encuentra solo por su id: otra puede usar su nombre. Con listedOnly, una mesa también: su nombre no se le muestra a quien no la ve en la lista.
   find(reference: string, listedOnly = false): Room {
     const all = this.list();
     const byId = all.find((room) => room.id === reference);
     if (byId) return byId;
-    const rooms = listedOnly ? all.filter(({ metasala }) => !metasala) : all;
+    const rooms = all.filter(({ archived, metasala }) => !archived && !(listedOnly && metasala));
     const byName = rooms.filter((room) => nameKey(room.name) === nameKey(reference));
     if (byName.length === 1) return byName[0]!;
 
@@ -422,6 +427,7 @@ export class Rooms {
   join(roomId: string, agent: string | { createAgent: () => string }): void {
     const event = transaction(this.#db, () => {
       const room = this.#requireRoom(roomId);
+      this.requireActive(roomId);
       const agentId = typeof agent === 'string' ? agent : agent.createAgent();
       if (this.#isMember(roomId, agentId)) return null;
       this.#requireRoomFor(room, agentId);
@@ -432,6 +438,7 @@ export class Rooms {
   }
 
   leave(roomId: string, agentId: string, by: string): void {
+    this.requireActive(roomId);
     const save = ({ participants }: Room): Omit<NewEvent, 'roomId'> => {
       const agent = participants.find(({ id }) => id === agentId);
       if (!agent) throw refusal(404, 'agent_not_in_room');
@@ -472,6 +479,7 @@ export class Rooms {
   }
 
   withdrawAsk(roomId: string, agentId: string, seq: number): void {
+    this.requireActive(roomId);
     if (!this.#asks.wasOpenedBy(roomId, agentId, seq)) throw refusal(404, 'ask_not_yours');
     this.change(roomId, ({ asks, participants }) => {
       if (!asks.some((ask) => ask.seq === seq)) return null;
@@ -717,6 +725,7 @@ export class Rooms {
   }
 
   #blocked(room: Room, agentId: string, inBlind = this.#blindRounds.has(room.id)): Blocked | null {
+    if (room.archived) return 'archived';
     if (room.paused) return 'paused';
     const participant = room.participants.find(({ id }) => id === agentId);
     if (participant?.muted) return 'muted';
@@ -992,6 +1001,19 @@ export class Rooms {
         ? { type: 'pause', author: HUMAN_ID, body: record().room.paused }
         : { type: 'resume', author: HUMAN_ID, body: record().room.resumed, details: { wakes: this.#freed(roomId) } };
     });
+  }
+
+  setArchived(roomId: string, archived: boolean): void {
+    this.change(roomId, (room) => {
+      if (Boolean(room.archived) === archived) return null;
+      this.#db.prepare('UPDATE rooms SET archived = ? WHERE id = ?').run(Number(archived), roomId);
+      const { archived: put, restored } = record().room;
+      return { type: 'notice', author: HUMAN_ID, body: archived ? put : restored, details: { archived } };
+    });
+  }
+
+  requireActive(roomId: string, code: 'room_archived' | 'wait_archived' = 'room_archived'): void {
+    if (this.#db.prepare('SELECT archived FROM rooms WHERE id = ?').get(roomId)?.archived === 1) throw refusal(409, code);
   }
 
   stop(roomId: string): void {
@@ -1652,12 +1674,15 @@ export class Rooms {
     return this.#db.prepare('SELECT COALESCE(MAX(seq), 0) AS seq FROM events WHERE room_id = ?').get(roomId)!.seq as number;
   }
 
-  // Solo mira el registro, que no cambia: preguntar de nuevo da siempre lo mismo.
-  newsAt(roomId: string, agentId: string, since: number): number | null {
+  // Lo primero que termina una espera. Solo mira el registro, que no cambia: preguntar de nuevo da siempre lo mismo, aunque la sala se haya restaurado.
+  firstNews(roomId: string, agentId: string, since: number): { at: number; archived: boolean } | null {
     const news = this.#db
-      .prepare(`SELECT e.created_at AS at FROM events e WHERE e.room_id = :room AND e.seq > :since AND ${WAKES} ORDER BY e.seq LIMIT 1`)
+      .prepare(
+        `SELECT e.created_at AS at, (e.type = 'notice' AND json_extract(e.meta, '$.archived') = 1) AS archived FROM events e
+         WHERE e.room_id = :room AND e.seq > :since AND (archived OR ${WAKES}) ORDER BY e.seq LIMIT 1`,
+      )
       .get({ room: roomId, since, agent: agentId });
-    return news ? Date.parse(news.at as string) : null;
+    return news ? { at: Date.parse(news.at as string), archived: news.archived === 1 } : null;
   }
 
   async waitForUnread(roomId: string, agentId: string, timeoutMs: number, signal: AbortSignal, requireAccess: () => void = () => {}): Promise<Page> {
@@ -1688,6 +1713,7 @@ export class Rooms {
 
   #newsFor(roomId: string, agentId: string): { called: boolean } | null {
     this.requireMember(roomId, agentId);
+    this.requireActive(roomId, 'wait_archived');
     if (this.#blindRounds.has(roomId)) return null;
     // Otra espera del mismo agente pudo haberse llevado los mensajes.
     const cursor = this.cursor(roomId, agentId);
@@ -1741,12 +1767,13 @@ export class Rooms {
   }
 
   #toRoom(row: unknown): Room {
-    const { commitMessage, commitBy, meta, ...room } = row as Omit<Room, 'metasala' | 'paused' | 'rules' | 'roundMessages' | 'colors' | 'participants' | 'turn' | 'blind' | 'queue' | 'documentVersion' | 'lastMessageSeq' | 'lastMentionSeq' | 'commands' | 'run' | 'proposal' | 'asks'> & {
+    const { commitMessage, commitBy, meta, archived, ...room } = row as Omit<Room, 'metasala' | 'archived' | 'paused' | 'rules' | 'roundMessages' | 'colors' | 'participants' | 'turn' | 'blind' | 'queue' | 'documentVersion' | 'lastMessageSeq' | 'lastMentionSeq' | 'commands' | 'run' | 'proposal' | 'asks'> & {
       paused: number;
       rules: string;
       commitMessage: string | null;
       commitBy: string | null;
       meta: number;
+      archived: number;
     };
     const entrants = this.#db
       .prepare(
@@ -1788,6 +1815,7 @@ export class Rooms {
       absentReaders,
       paused: room.paused === 1,
       ...(meta === 1 && { metasala: true as const }),
+      ...(archived === 1 && { archived: true as const }),
       rules: { unlimited: false, metasalaLiftsLimit: false, ...JSON.parse(room.rules) },
       commands: this.#acceptedCommands(room.id, room.repo),
       run: run ?? null,

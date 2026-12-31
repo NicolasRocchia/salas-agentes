@@ -67,6 +67,7 @@ interface AppOptions {
 }
 
 const READ_METHODS = new Set(['GET', 'HEAD']);
+const ARCHIVE_ROUTES = new Set(['/api/rooms/:id/archive', '/api/rooms/:id/restore']);
 
 const digest = (value: string) => createHash('sha256').update(value).digest();
 
@@ -127,6 +128,12 @@ export async function createApp(options: AppOptions): Promise<FastifyInstance> {
     return reply.code(500).send(refusal(500, 'internal').problem);
   });
 
+  // Una sala archivada se lee y no se cambia. Corre con el pedido ya leído, sin esperas hasta la ruta: así no se archiva en el medio.
+  app.addHook<{ Params: { id: string } }>('preHandler', ({ method, routeOptions: { url }, params }, _reply, done) => {
+    if (!READ_METHODS.has(method) && url?.startsWith('/api/rooms/:id/') && !ARCHIVE_ROUTES.has(url)) rooms.requireActive(params.id);
+    done();
+  });
+
   app.get('/api/rooms', async () => rooms.list());
 
   app.get('/api/update', async () => ({ latest: (await updateCheck?.()) ?? null }));
@@ -146,7 +153,7 @@ export async function createApp(options: AppOptions): Promise<FastifyInstance> {
       const renamed = agents.renameHuman(request.body.name);
       if (renamed) {
         const told = record().person.renamed({ former: renamed.before, name: renamed.after });
-        for (const { id } of rooms.list()) rooms.addNotice(id, told);
+        for (const { id, archived } of rooms.list()) if (!archived) rooms.addNotice(id, told);
       }
       return { name: agents.nameOf(HUMAN_ID) };
     },
@@ -183,6 +190,19 @@ export async function createApp(options: AppOptions): Promise<FastifyInstance> {
       return rooms.find(id);
     },
   );
+
+  app.post<{ Params: { id: string }; Body: { cuts?: boolean } | undefined }>('/api/rooms/:id/archive', async (request) => {
+    const { id } = rooms.find(request.params.id);
+    metasalas?.requireNotJoining(id);
+    moderator.archive(id, request.body?.cuts === true);
+    return rooms.find(id);
+  });
+
+  app.post<{ Params: { id: string } }>('/api/rooms/:id/restore', async (request) => {
+    const { id } = rooms.find(request.params.id);
+    rooms.setArchived(id, false);
+    return rooms.find(id);
+  });
 
   const firstRoom = createFirstRoom(agents, rooms, moderator);
   app.post<{ Body: { clientId: string; name: string; adapter: AdapterId } }>(
@@ -501,7 +521,10 @@ export async function createApp(options: AppOptions): Promise<FastifyInstance> {
       if (!openChat) throw refusal(409, 'chat_app_only');
       const { id } = rooms.find(request.params.id);
       const { adapter, clientId, invitation, launchId } = request.body;
-      const beforeLaunch = () => invitations.requireOpening(id, clientId, invitation);
+      const beforeLaunch = () => {
+        rooms.requireActive(id);
+        invitations.requireOpening(id, clientId, invitation);
+      };
       beforeLaunch();
       return reply.code(202).send(await openChat(adapter, id, launchId ?? clientId, invitation, beforeLaunch));
     },
@@ -537,6 +560,7 @@ export async function createApp(options: AppOptions): Promise<FastifyInstance> {
       const { id, metasala } = rooms.find(request.params.id);
       if (metasala) throw refusal(409, 'metasala_entry');
       await moderator.requireAvailable(adapter);
+      rooms.requireActive(id);
       rooms.join(id, agents.ensureManaged(name, adapter, model));
       return rooms.find(id);
     },
@@ -646,7 +670,9 @@ export async function createApp(options: AppOptions): Promise<FastifyInstance> {
       const { id } = rooms.find(request.params.id);
       const { path } = request.body;
       // "Copiar como ruta de acceso", del Explorador, agrega comillas.
-      moderator.setRepo(id, path === null ? null : await requireGitFolder(path.trim().replace(/^"(.*)"$/, '$1')));
+      const folder = path === null ? null : await requireGitFolder(path.trim().replace(/^"(.*)"$/, '$1'));
+      rooms.requireActive(id);
+      moderator.setRepo(id, folder);
       return rooms.find(id);
     },
   );

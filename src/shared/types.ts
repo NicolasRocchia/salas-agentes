@@ -216,6 +216,7 @@ export interface Room {
   createdAt: string;
   // La guarda esta PC, pero no es una sala más de la lista: cada sala privada la ve a través de su participante.
   metasala?: true;
+  archived?: true;
 }
 
 export type ImageMime = 'image/png' | 'image/jpeg' | 'image/webp' | 'image/gif';

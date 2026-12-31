@@ -170,7 +170,7 @@ export class Metasalas {
     // Con el código de otra sala, lo que esta tiene pendiente saldría con el nombre de aquella.
     if (before && !before.remoteVoice) throw refusal(409, 'metasala_old_link');
     if (before && before.remoteVoice !== voice) throw refusal(409, 'metasala_code_other_voice');
-    if (this.#joining.has(roomId)) throw refusal(409, 'metasala_joining');
+    this.requireNotJoining(roomId);
     const changes = this.#changes.get(roomId);
     this.#joining.add(roomId);
     try {
@@ -200,6 +200,10 @@ export class Metasalas {
       }
     }
     return this.status(roomId)!;
+  }
+
+  requireNotJoining(roomId: string): void {
+    if (this.#joining.has(roomId)) throw refusal(409, 'metasala_joining');
   }
 
   leave(roomId: string): void {

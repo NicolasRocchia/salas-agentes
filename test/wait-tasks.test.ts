@@ -124,6 +124,48 @@ test('una espera sigue viva si la app se reinicia en el medio', async (t) => {
   assert.equal((await check(taskId)).status, 'completed');
 });
 
+test('archivar termina la espera y pide dejar de escuchar, aunque la restauren y la app se reinicie antes de la consulta', async (t) => {
+  const opened = await start(t);
+  const { room, join, say, check, restart } = opened;
+  const [ana, beto] = [await join('Ana'), await join('Beto')];
+  const early = await beto.call('wait');
+  say('@Beto hola');
+  await beto.call('read');
+  const { taskId } = await ana.call('wait');
+  opened.rooms.setArchived(room.id, true);
+  const ended = { status: 'completed', error: texts().errors.wait_archived };
+  assert.deepEqual(await check(taskId), ended);
+  assert.deepEqual(await ana.call('wait'), { error: texts().errors.wait_archived });
+
+  opened.rooms.setArchived(room.id, false);
+  await restart();
+  assert.deepEqual(await check(taskId), ended);
+  assert.match((await check(early.taskId)).next, /Leé con read/);
+  assert.equal((await check((await ana.call('wait')).taskId)).status, 'working');
+});
+
+test('entre archivar y una convocatoria cuenta lo que pasó antes, aunque las dos tengan la misma hora', async (t) => {
+  const opened = await start(t);
+  const { room, join, say, check, restart } = opened;
+  const ana = await join('Ana');
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
+  const archiveAndRestore = () => [true, false].forEach((archived) => opened.rooms.setArchived(room.id, archived));
+
+  const cut = (await ana.call('wait')).taskId;
+  archiveAndRestore();
+  say('@Ana hola');
+  const over = { status: 'completed', error: texts().errors.wait_archived };
+  assert.deepEqual(await check(cut), over);
+  await restart();
+  assert.deepEqual(await check(cut), over);
+
+  await ana.call('read');
+  const called = (await ana.call('wait')).taskId;
+  say('@Ana seguí');
+  archiveAndRestore();
+  assert.match((await check(called)).next, /Leé con read/);
+});
+
 test('levantar un freno termina la espera, aunque lo vuelvan a frenar antes de la consulta', async (t) => {
   const { rooms, room, join, say, check } = await start(t);
   const ana = await join('Ana');

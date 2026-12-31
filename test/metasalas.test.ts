@@ -129,6 +129,22 @@ test('una sala crea la mesa, otra se suma con el código y las dos ven la misma 
   assert.equal((await nico.person('GET', 'rooms')).http, 200);
 });
 
+test('una sala que pertenece a una mesa no se archiva hasta que salga', async (t) => {
+  const { nico, ana, ofNico, ofAna, code } = await twoRooms(t);
+  await ana.person('POST', `rooms/${ofAna.id}/metasala/join`, { code });
+  for (const { person, id } of [{ person: nico.person, id: ofNico.id }, { person: ana.person, id: ofAna.id }]) {
+    const refused = await person('POST', `rooms/${id}/archive`);
+    assert.deepEqual(rejection(refused), [409, 'archive_in_metasala', 'Esta sala pertenece a una mesa. Para archivarla, salí antes de la mesa.']);
+  }
+  const table = nico.rooms.list().find(({ metasala }) => metasala)!;
+  assert.equal((await nico.person('POST', `rooms/${table.id}/archive`)).code, 'archive_in_metasala');
+  assert.ok([...nico.rooms.list(), ...ana.rooms.list()].every(({ archived, status }) => !archived && status !== 'stopped'));
+
+  await ana.person('DELETE', `rooms/${ofAna.id}/metasala`);
+  assert.equal((await ana.person('POST', `rooms/${ofAna.id}/archive`)).archived, true);
+  assert.equal((await ana.person('POST', `rooms/${ofAna.id}/metasala`)).code, 'room_archived');
+});
+
 test('la mesa lleva el nombre de la sala que la creó, recortado a 80 posiciones sin partir un carácter visible', async (t) => {
   const { person, rooms } = await pc(t);
   for (const name of ['Planes', `${'x'.repeat(71)}🐝`]) {
@@ -829,7 +845,9 @@ test('crear una mesa y salir mientras la sala se está uniendo a otra no la deja
 
   const joining = ana.person('POST', `${mesa}/join`, { code: slow.code });
   await until(() => slow.asked() > 0);
-  assert.deepEqual(rejection(await ana.person('POST', `${mesa}/join`, { code })), [409, 'metasala_joining', 'Esta sala ya se está uniendo a una mesa. Esperá a que termine.']);
+  for (const [path, body] of [[`${mesa}/join`, { code }], [`rooms/${ofAna.id}/archive`]] as const) {
+    assert.deepEqual(rejection(await ana.person('POST', path, body)), [409, 'metasala_joining', 'Esta sala ya se está uniendo a una mesa. Esperá a que termine.'], path);
+  }
   assert.equal((await ana.person('POST', mesa)).http, 200);
   assert.equal((await ana.person('DELETE', mesa)).http, 200);
   slow.release();

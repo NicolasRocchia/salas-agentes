@@ -504,7 +504,8 @@ test('la base de una versión anterior conserva sus salas', (t) => {
   const dir = tempDir(t);
   const { db, rooms } = openRooms(dir);
   const room = rooms.create('Vieja');
-  db.exec(`DROP TABLE settings;
+  db.exec(`ALTER TABLE rooms DROP COLUMN archived;
+    DROP TABLE settings;
     ALTER TABLE metasala_links DROP COLUMN remote_voice;
     ALTER TABLE rooms DROP COLUMN spokesperson;
     DROP TABLE metasala_links;

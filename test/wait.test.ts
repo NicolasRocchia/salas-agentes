@@ -261,7 +261,7 @@ test('si la app se cierra en plena ronda a ciegas, quien esperaba se entera al a
 test('lo que se dice durante una ronda a ciegas lo avisa su final, y solo a quien convoca', (t) => {
   const { rooms, room, managed, external, say, answerBlind } = openRoom(t);
   const listenedFrom = rooms.lastSeq(room.id);
-  const hears = (since: number) => rooms.newsAt(room.id, external, since) !== null;
+  const hears = (since: number) => rooms.firstNews(room.id, external, since) !== null;
   say('¿Qué opinan?', true);
   answerBlind(managed.slice(0, 1));
   say('@Ana una cosa más');
@@ -298,11 +298,11 @@ test('quien fue convocado durante una ronda a ciegas se entera cuando termina, a
     say('¿Qué opinan?', true);
     say('@Externo fijate esto cuando terminen');
     opened.rooms.setPaused(room.id, true);
-    assert.equal(opened.rooms.newsAt(room.id, external, since), null, name);
+    assert.equal(opened.rooms.firstNews(room.id, external, since), null, name);
     opened.rooms.setPaused(room.id, false);
     opened.rooms.setPaused(room.id, true);
     end(opened);
-    assert.notEqual(opened.rooms.newsAt(room.id, external, since), null, name);
+    assert.notEqual(opened.rooms.firstNews(room.id, external, since), null, name);
   }
 });
 
@@ -314,10 +314,10 @@ test('si una ronda a ciegas termina porque empieza otra, no avisa a quien sigue 
   answerBlind();
   const since = rooms.lastSeq(room.id);
   say('¿Y de esto?', true);
-  assert.equal(rooms.newsAt(room.id, external, since), null);
+  assert.equal(rooms.firstNews(room.id, external, since), null);
   answerBlind();
   rooms.settleBlindRound(room.id);
-  assert.notEqual(rooms.newsAt(room.id, external, since), null);
+  assert.notEqual(rooms.firstNews(room.id, external, since), null);
 });
 
 test('quitarle el silencio a uno no avisa a los demás', (t) => {
@@ -327,17 +327,17 @@ test('quitarle el silencio a uno no avisa a los demás', (t) => {
   const since = rooms.lastSeq(room.id);
   rooms.setMuted(room.id, managed[0]!, true);
   rooms.setMuted(room.id, managed[0]!, false);
-  assert.equal(rooms.newsAt(room.id, external, since), null);
+  assert.equal(rooms.firstNews(room.id, external, since), null);
 });
 
 test('una convocatoria sigue contando aunque después empiece una ronda a ciegas', (t) => {
   const { rooms, room, external, say } = openRoom(t);
   const since = rooms.lastSeq(room.id);
   say('@Externo hola');
-  const at = rooms.newsAt(room.id, external, since);
+  const at = rooms.firstNews(room.id, external, since);
   assert.notEqual(at, null);
   say('¿Qué opinan?', true);
-  assert.equal(rooms.newsAt(room.id, external, since), at);
+  assert.deepEqual(rooms.firstNews(room.id, external, since), at);
 });
 
 test('la espera no lee lo pendiente si la comprobación de acceso falla', async (t) => {

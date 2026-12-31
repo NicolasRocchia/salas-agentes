@@ -228,6 +228,9 @@ const MIGRATIONS: Migration[] = [
   ) WITHOUT ROWID;
   ${existing ? `INSERT INTO settings (name, value) VALUES ('language', '${ORIGINAL}');` : ''}
   `,
+  `
+  ALTER TABLE rooms ADD COLUMN archived INTEGER NOT NULL DEFAULT 0;
+  `,
 ];
 
 // work es síncrono: con una promesa, el COMMIT llegaría antes de que termine.

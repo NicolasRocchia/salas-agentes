@@ -495,7 +495,7 @@ export function createMcpEndpoint({ agents, rooms, documents, repos, editor, run
         answer(() => {
           // Un token que dejó de valer entre el permiso y la respuesta no lista nada.
           identify(undefined);
-          return { rooms: rooms.list().filter(({ metasala }) => !metasala).map(({ id, name, status, paused }) => ({ id, name, status, paused })) };
+          return { rooms: rooms.list().filter(({ metasala, archived }) => !metasala && !archived).map(({ id, name, status, paused }) => ({ id, name, status, paused })) };
         }),
     );
 

@@ -1,3 +1,4 @@
+import { isMoving } from '../shared/moving.ts';
 import { roundIsFull } from '../shared/recipients.ts';
 import type { Participant, RoomEvent, RoomRules, Via } from '../shared/types.ts';
 import type { AdapterState, AgentAdapter, TurnRequest, TurnResult } from './adapters/adapter.ts';
@@ -107,6 +108,14 @@ export class Moderator {
     const active = this.#active.get(roomId);
     if (active?.turn.open) this.#cut(active, 'stopped');
     this.#runs.cut(roomId);
+  }
+
+  archive(roomId: string, cuts = false): void {
+    const room = this.#rooms.find(roomId);
+    if (room.metasala || room.linkedSince !== null) throw refusal(409, 'archive_in_metasala');
+    if (!cuts && isMoving(room)) throw refusal(409, 'archive_cuts');
+    this.stop(roomId);
+    this.#rooms.setArchived(roomId, true);
   }
 
   resume(roomId: string): void {

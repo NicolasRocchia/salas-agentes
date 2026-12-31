@@ -7,6 +7,8 @@ export const record: Shape<typeof original> = {
     paused: 'Room paused.',
     resumed: 'Room resumed.',
     stopped: 'Room stopped.',
+    archived: 'Room archived.',
+    restored: 'Room restored.',
     limit: "The agents reached the round's cap: {max}.",
   },
   rules: {

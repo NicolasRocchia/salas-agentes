@@ -68,6 +68,19 @@ test('dos chats entran sin token, cada uno con su nombre, y no se mezclan', asyn
   assert.equal(own.from.you, true);
 });
 
+test('a una sala archivada no se entra ni se la ve en la lista, y otra puede usar su nombre', async (t) => {
+  const { room, rooms, moderator, call, names } = await setUp(t);
+  moderator.archive(room.id);
+  assert.deepEqual((await call('rooms_list')).rooms, []);
+  assert.equal((await call('room_join', { name: 'Revisora' })).error, texts().errors.room_archived);
+  assert.deepEqual(names(), ['Nico']);
+
+  const next = rooms.create(room.name);
+  assert.deepEqual((await call('rooms_list')).rooms.map(({ id }: Json) => id), [next.id]);
+  assert.equal((await call('room_join', { room: room.name, name: 'Revisora' })).error, undefined);
+  assert.equal(rooms.find(next.id).participants.length, 2);
+});
+
 test('la key no queda guardada, ni aparece en los errores o en el registro', async (t) => {
   const { db, enter, remove } = await setUp(t);
   const logged = t.mock.method(console, 'error', () => {});

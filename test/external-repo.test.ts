@@ -502,6 +502,39 @@ test('aplicar despierta al externo que edita, y solo a él', async (t) => {
   assert.deepEqual([last.called, /sin commitear\.$/.test(last.body!)], [[], true]);
 });
 
+test('en una sala archivada un externo lee, pero no cambia nada: ni sale, ni retira su pedido, ni edita', async (t) => {
+  const { ana, request, say, room, rooms, moderator } = await setUp(t);
+  await request('PUT', 'repo/editor', { agentId: ana.id });
+  say('@Ana mirá esto');
+  await ana.call('read');
+  const { seq } = await ana.call('send', { body: '¿Sigo?', ask: 'Decime si sigo' });
+  const { revision } = await ana.call('repo_read', { path: 'a.txt' });
+  moderator.archive(room.id);
+  const before = [rooms.lastSeq(room.id), rooms.find(room.id).asks.length, rooms.find(room.id).editor];
+  const changes: [string, Json?][] = [
+    ['room_leave'],
+    ['ask_done', { seq }],
+    ['send', { body: 'sigo' }],
+    ['mesa_propose', { text: 'hola' }],
+    ['doc_patch', { section: 'Idea', content: 'x', reason }],
+    ['repo_edit', { path: 'a.txt', revision, old_text: 'hola', new_text: 'chau', reason }],
+    ['repo_create', { path: 'b.txt', content: 'b', reason }],
+    ['repo_delete', { path: 'a.txt', revision, reason }],
+    ['repo_run', { command: 'npm test', reason }],
+    ['repo_commit', { message: 'fix: algo' }],
+  ];
+  const said: Json = {};
+  for (const [tool, args] of changes) said[tool] = (await ana.call(tool, args)).error;
+  assert.deepEqual(said, Object.fromEntries(changes.map(([tool]) => [tool, texts().errors.room_archived])));
+  assert.deepEqual([rooms.lastSeq(room.id), rooms.find(room.id).asks.length, rooms.find(room.id).editor], before);
+  const reads: [string, Json?][] = [['read'], ['doc_read'], ['repo_list'], ['repo_read', { path: 'a.txt' }], ['repo_changes']];
+  for (const [tool, args] of reads) assert.equal((await ana.call(tool, args)).error, undefined, tool);
+
+  rooms.setArchived(room.id, false);
+  assert.equal((await ana.call('ask_done', { seq })).error, undefined);
+  assert.equal((await ana.call('room_leave')).error, undefined);
+});
+
 test('con una ronda a ciegas abierta, aplicar no convoca al externo ni le muestra las respuestas', async (t) => {
   const { ana, request, say, changes, room, rooms, adapter, addAgent, events } = await setUp(t);
   await request('PUT', 'repo/editor', { agentId: ana.id });

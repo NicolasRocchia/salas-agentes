@@ -35,6 +35,12 @@ export const errors = {
   turn_not_retryable: 'Ese turno no se puede reintentar.',
   agent_muted: '{name} está en silencio.',
   room_stopped: 'La sala está frenada. Escribí algo para que sigan.',
+  // Al querer cambiar algo en una sala archivada. También lo lee un agente que quiere entrar.
+  room_archived: 'La sala está archivada: no se puede entrar ni cambiar nada hasta restaurarla.',
+  // Lo lee un agente que escuchaba la sala, o que quiere escucharla.
+  wait_archived: 'La persona archivó la sala. Dejá de escuchar. Volvé a escuchar solo si te lo pide.',
+  archive_in_metasala: 'Esta sala pertenece a una mesa. Para archivarla, salí antes de la mesa.',
+  archive_cuts: 'Algo empezó en la sala mientras la archivabas. Si querés cortarlo, archivala de nuevo.',
   // Lo que recibe un agente cuando la sala no le deja publicar. La pantalla lo muestra cuando eso frena lo que baja de una mesa.
   post_paused: 'La sala está en pausa: no se publicó. Podés seguir leyendo.',
   post_muted: 'Estás en silencio en esta sala: no se publicó. Podés seguir leyendo.',

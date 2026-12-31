@@ -7,6 +7,9 @@ export const record = {
     paused: 'Sala en pausa.',
     resumed: 'Fin de la pausa.',
     stopped: 'Sala detenida.',
+    // Lo que hizo la persona con «Archivar» y con «Restaurar».
+    archived: 'Sala archivada.',
+    restored: 'Sala restaurada.',
     // El tope es cuántos mensajes pueden mandar los agentes en una ronda antes de que la sala espere a la persona. {max} es ese número.
     limit: 'Los agentes llegaron al tope de la ronda: {max}.',
   },

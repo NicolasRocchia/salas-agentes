@@ -222,12 +222,13 @@ export class WaitTasks {
     let wait: WaitRequest;
     try {
       wait = parse();
+      if (this.#rooms.hasNews(wait.roomId, wait.agentId)) return null;
     } catch {
       return null;
     }
     const { roomId, agentId, due } = wait;
     const startedAt = Date.now();
-    if (due - startedAt < SHORTEST_TASK_MS || this.#waits.count(roomId, agentId) >= MAX_OPEN || this.#rooms.hasNews(roomId, agentId)) return null;
+    if (due - startedAt < SHORTEST_TASK_MS || this.#waits.count(roomId, agentId) >= MAX_OPEN) return null;
     const task: WaitTask = {
       roomId,
       agentId,
@@ -276,8 +277,11 @@ export class WaitTasks {
     try {
       this.#rooms.requireMember(roomId, agentId);
       if (this.#rooms.joinSeq(roomId, agentId) !== joinSeq) throw refusal(409, 'wait_rejoined');
-      const at = this.#rooms.newsAt(roomId, agentId, since);
-      if (at !== null && (until === null || at <= until)) return success(newsNotice(this.#rooms.find(roomId).name, until));
+      const news = this.#rooms.firstNews(roomId, agentId, since);
+      if (news && news.at <= (until ?? Infinity)) {
+        if (news.archived) throw refusal(409, 'wait_archived');
+        return success(newsNotice(this.#rooms.find(roomId).name, until));
+      }
       return until !== null && Date.now() >= until ? success(dueReply(true)) : null;
     } catch (error) {
       return failure(error);
