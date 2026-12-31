@@ -7,7 +7,7 @@ import type { Changes } from './changes.ts';
 import { HUMAN_ID } from './db.ts';
 import type { Documents } from './documents.ts';
 import { refusal } from './errors.ts';
-import { buildPrompt, TURN_SYSTEM } from './prompt.ts';
+import { buildPrompt, turnSystem } from './prompt.ts';
 import { formats, record, sentences } from './recordText.ts';
 import { NEWS_FOR_EDITOR } from './runs.ts';
 import type { Rooms, Turn, TurnEnd } from './rooms.ts';
@@ -307,7 +307,7 @@ export class Moderator {
     const continuing = sessionId !== null;
     const request: TurnRequest = {
       sessionId,
-      system: TURN_SYSTEM,
+      system: turnSystem(),
       prompt: buildPrompt(
         room,
         turn,

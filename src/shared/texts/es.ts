@@ -1,4 +1,5 @@
 import { errors } from './errors/es.ts';
+import { forAgents } from './forAgents/es.ts';
 import { record } from './record/es.ts';
 
 export const es = {
@@ -1189,5 +1190,6 @@ export const es = {
     unknown: 'Salas está configurada en un idioma que esta versión no trae. Instalá una versión más nueva.',
   },
   errors,
+  forAgents,
   record,
 } as const;

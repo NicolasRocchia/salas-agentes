@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
 import { RequestError } from '../src/server/errors.ts';
 import { chatArguments, createChatLauncher, quoteWindowsArg, type ChatLauncherIO } from '../src/server/open-chat.ts';
+import { setLanguage, textsOf } from '../src/shared/texts/index.ts';
 import { tempDir, until } from './helpers.ts';
 
 const room = '11111111-1111-4111-8111-111111111111';
@@ -59,6 +60,21 @@ test('el chat pide 4 minutos solo si wait no queda en segundo plano, y su conexi
     assert.equal(wait, 240);
     assert.ok(limits[index]! > wait);
   }
+});
+test('el mensaje del chat nuevo sale en el idioma de la instalación, sin comillas ni signos que un intérprete de comandos tome por suyos', (t) => {
+  t.after(() => setLanguage('es'));
+  const url = 'http://127.0.0.1:4310/mcp';
+  const server = 'salas_chat_22222222222242228222222222222222';
+  for (const language of ['es', 'en'] as const) {
+    setLanguage(language);
+    const { enter, enterInvited } = textsOf(language).forAgents.newChat;
+    for (const adapter of ['claude-code', 'codex'] as const) {
+      const prompts = [chatArguments(adapter, room, request, url).at(-1)!, chatArguments(adapter, room, request, url, invitation).at(-1)!];
+      assert.deepEqual(prompts, [enter({ room, server, seconds: 240 }), enterInvited({ room, server, invitation, seconds: 240 })]);
+      for (const prompt of prompts) assert.doesNotMatch(prompt, /["'&|<>^%]/, language);
+    }
+  }
+  assert.match(chatArguments('codex', room, request, url).at(-1)!, /^Join the room 11111111-1111-4111-8111-111111111111 using room_join from the server salas_chat_/);
 });
 test('quoting de argumento vacío, comilla y barra final', () => {
   assert.equal(quoteWindowsArg(''), '""');

@@ -3,10 +3,11 @@ import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import type { AdapterId } from '../shared/adapters.ts';
-import { CALL_LIMIT_SECONDS, LONG_WAIT } from '../shared/listening.ts';
+import { CALL_LIMIT_SECONDS, LONG_WAIT_SECONDS } from '../shared/listening.ts';
 import { findClaude } from './adapters/claude-code.ts';
 import { findCodex } from './adapters/codex.ts';
 import { allProgramDirs, locate } from './adapters/find-program.ts';
+import { forAgents } from './agentText.ts';
 import { refusal } from './errors.ts';
 
 const UUID = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i;
@@ -40,10 +41,9 @@ export function chatArguments(adapter: AdapterId, roomId: string, requestId: str
   if (invitation !== undefined && !UUID.test(invitation)) throw refusal(400, 'chat_invitation_invalid');
   // Un nombre nuevo evita heredar headers o tokens de otro servidor configurado como salas.
   const server = 'salas_chat_' + requestId.replaceAll('-', '');
-  const prompt = 'Entrá a la sala ' + roomId + ' mediante room_join del servidor ' + server +
-    (invitation === undefined ? '' : ', pasando invitation=' + invitation) +
-    '. Elegí un nombre corto, guardá la key sin publicarla, leé con read y quedate escuchando con ' + LONG_WAIT +
-    '. Confirmá en este chat que entraste; hablá en la sala solo cuando te convoquen.';
+  const { enter, enterInvited } = forAgents().newChat;
+  const told = { room: roomId, server, seconds: LONG_WAIT_SECONDS };
+  const prompt = invitation === undefined ? enter(told) : enterInvited({ ...told, invitation });
   if (adapter === 'claude-code') {
     return ['--mcp-config', JSON.stringify({ mcpServers: { [server]: { type: 'http', url, timeout: CALL_LIMIT_SECONDS * 1000 } } }),
       '--allowedTools', 'mcp__' + server, '--strict-mcp-config', prompt];

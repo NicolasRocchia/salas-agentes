@@ -1,5 +1,6 @@
 import { errors } from './errors/en.ts';
 import type { es } from './es.ts';
+import { forAgents } from './forAgents/en.ts';
 import { record } from './record/en.ts';
 import type { Shape } from './write.ts';
 
@@ -1012,5 +1013,6 @@ export const en: Shape<typeof es> = {
     unknown: "Salas is set to a language this version doesn't include. Install a newer version.",
   },
   errors,
+  forAgents,
   record,
 };

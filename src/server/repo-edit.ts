@@ -2,6 +2,7 @@ import { lstatSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { diffLines } from '../shared/diff.ts';
 import { isUnambiguous } from '../shared/unambiguous.ts';
+import { forAgents } from './agentText.ts';
 import { keyOf, revisionOf, stateOf, type Changes } from './changes.ts';
 import { refusal } from './errors.ts';
 import { isIgnored, isLink } from './git.ts';
@@ -117,14 +118,18 @@ export class RepoEditor {
     if (!entry) throw refusal(404, 'change_not_pending');
     const textOf = (bytes: Uint8Array | null) => (bytes ? withUnixLines(decode(bytes)) : '');
     const signs = { same: ' ', gap: ' ', added: '+', removed: '-' };
+    const { unfinishedLine, diffCut } = forAgents().replies;
     const diff = diffLines(textOf(entry.base), textOf(entry.content))
-      .map(({ kind, text, unfinished }) => `${signs[kind]}${text}${unfinished ? ' ⟨sin salto de línea al final⟩' : ''}`)
+      .map(({ kind, text, unfinished }) => {
+        const line = `${signs[kind]}${text}`;
+        return unfinished ? unfinishedLine({ line }) : line;
+      })
       .join('\n');
     const shown = fitText(diff, MAX_RESPONSE_BYTES - ENVELOPE_BYTES);
     return {
       path: entry.path,
       diff: shown,
-      ...(shown !== diff && { truncated: true, note: 'El diff no entró entero. Leé el archivo con repo_read.' }),
+      ...(shown !== diff && { truncated: true, note: diffCut }),
     };
   }
 

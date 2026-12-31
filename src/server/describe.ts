@@ -1,4 +1,5 @@
 import type { Ask, Person, RoomEvent, Run, RunState } from '../shared/types.ts';
+import { forAgents } from './agentText.ts';
 import { SYSTEM_ID } from './db.ts';
 
 export const kindOf = (participant: Person | undefined) =>
@@ -24,7 +25,7 @@ export function describeEvents(people: Person[], agentId: string, events: RoomEv
     seq: event.seq,
     type: event.type,
     from: {
-      name: event.authorName,
+      name: event.author === SYSTEM_ID ? forAgents().systemName : event.authorName,
       kind: event.author === SYSTEM_ID ? 'system' : kindOf(byId.get(event.author)),
       ...(event.author === agentId && { you: true }),
     },

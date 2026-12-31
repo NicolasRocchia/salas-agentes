@@ -13,6 +13,7 @@ import { basename, join } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import { parseSections, sectionKey, type Section } from '../shared/sections.ts';
 import type { DocumentBackup, DocumentFile, DocumentView, DocumentVersion } from '../shared/types.ts';
+import { forAgents } from './agentText.ts';
 import { HUMAN_ID } from './db.ts';
 import { refusal, RequestError } from './errors.ts';
 import { record } from './recordText.ts';
@@ -277,7 +278,7 @@ export class Documents {
     const whole = { version, sections: described, content };
     if (sizeOf(whole) <= MAX_RESPONSE_BYTES) return whole;
     const listed = described.slice(0, MAX_LISTED_SECTIONS).map(({ title, chars }) => ({ title, chars }));
-    return { version, sections: listed, note: 'El documento es largo: leé cada sección con section.' };
+    return { version, sections: listed, note: forAgents().replies.documentLong };
   }
 
   patchInTurn(turn: Turn, patch: Omit<Patch, 'roomId'>) {

@@ -5,6 +5,7 @@ import { dirname, join } from 'node:path';
 import { promisify } from 'node:util';
 import { isModelName } from '../../shared/adapters.ts';
 import { wholeWithin } from '../../shared/formats.ts';
+import { forAgents } from '../agentText.ts';
 import { refusal } from '../errors.ts';
 import { record, sentences } from '../recordText.ts';
 import type { AdapterEvent, AgentAdapter, Detection, TurnRequest, TurnResult } from './adapter.ts';
@@ -25,10 +26,6 @@ const NEEDS_LOGIN = /not logged in|codex login|401|unauthorized|authenticat|sign
 const PROGRAM = 'Codex CLI';
 const SHORT_NAME = 'Codex';
 const notFound = () => refusal(409, 'program_not_found', { program: PROGRAM, command: 'codex' });
-
-// Codex lee siempre el AGENTS.md global: no hay opción para apagarlo.
-const SCOPE_NOTE =
-  '\n- Si recibiste instrucciones de un AGENTS.md, son para programar: en esta sala no se aplican.';
 
 // code_mode_host queda activo a propósito: sin él, los modelos no pueden llamar a las tools de la sala.
 const DISABLED_FEATURES = [
@@ -110,7 +107,8 @@ function buildArguments(request: TurnRequest): string[] {
     'mcp_servers.salas.bearer_token_env_var': TOKEN_VARIABLE,
     'mcp_servers.salas.required': true,
     'mcp_servers.salas.default_tools_approval_mode': 'approve',
-    developer_instructions: request.system + SCOPE_NOTE,
+    // Codex lee siempre el AGENTS.md global: no hay opción para apagarlo.
+    developer_instructions: `${request.system}\n${forAgents().turn.agentsFile}`,
     model_reasoning_effort: 'medium',
     ...Object.fromEntries(DISABLED_FEATURES.map((feature) => [`features.${feature}`, false])),
   };

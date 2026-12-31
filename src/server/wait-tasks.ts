@@ -9,6 +9,7 @@ import {
   type ServerExtension,
 } from '@modelcontextprotocol/server';
 import * as z from 'zod/v4';
+import { forAgents } from './agentText.ts';
 import type { Agents } from './agents.ts';
 import { refusal } from './errors.ts';
 import type { Rooms } from './rooms.ts';
@@ -21,18 +22,14 @@ const MAX_OPEN = 3;
 const MISSED_POLLS = 4;
 const MAX_ENDED = 500;
 
-const due = (keepListening: string) => ({
-  reason: 'timeout',
-  next: `Se cumplió el plazo que pediste y nadie te convocó. Leé con read y fijate si podés seguir con lo tuyo. Si ya no necesitás un plazo, seguí escuchando ${keepListening}`,
-});
-const DUE = due('como antes de pedirlo.');
-const TASK_DUE = due('con wait sin timeout ni until: queda en segundo plano.');
+const dueReply = (inBackground: boolean) => {
+  const { due, dueInBackground } = forAgents().replies;
+  return { reason: 'timeout', next: inBackground ? dueInBackground : due };
+};
 
-const newsNotice = (roomName: string, until: number | null) => {
-  const deadline = until === null ? '.' : `. Habías pedido un plazo: si todavía lo necesitás, pedí until=${new Date(until).toISOString()}.`;
-  return {
-    next: `Hay novedades para vos en la sala «${roomName}»: te convocaron o se levantó lo que te frenaba. Leé con read, respondé si sumás algo y volvé a llamar a wait${deadline} Si ya no tenés la key de esa sala, no hagas nada más que avisarle a la persona.`,
-  };
+const newsNotice = (room: string, until: number | null) => {
+  const { news, newsWithDeadline } = forAgents().replies;
+  return { next: until === null ? news({ room }) : newsWithDeadline({ room, until: new Date(until).toISOString() }) };
 };
 
 interface WaitTask {
@@ -166,7 +163,7 @@ const admitsTasks = ({ mcpReq }: ServerContext) => {
   return envelope?.[CLIENT_CAPABILITIES_META_KEY]?.extensions?.[TASKS] !== undefined;
 };
 
-export const dueNotice = (context: ServerContext) => (admitsTasks(context) ? TASK_DUE : DUE);
+export const dueNotice = (context: ServerContext) => dueReply(admitsTasks(context));
 
 interface WaitRequest {
   roomId: string;
@@ -241,7 +238,7 @@ export class WaitTasks {
     };
     const id = sealTask(task, this.#entrance, this.#agents.taskSecret(agentId)!);
     this.#waits.keep(id, task);
-    return { resultType: 'task', ...this.#describe(id, task, { status: 'working', statusMessage: 'Escuchando la sala' }) };
+    return { resultType: 'task', ...this.#describe(id, task, { status: 'working', statusMessage: forAgents().replies.listening }) };
   }
 
   #find(id: string, token: string | null, context: ServerContext): WaitTask {
@@ -281,7 +278,7 @@ export class WaitTasks {
       if (this.#rooms.joinSeq(roomId, agentId) !== joinSeq) throw refusal(409, 'wait_rejoined');
       const at = this.#rooms.newsAt(roomId, agentId, since);
       if (at !== null && (until === null || at <= until)) return success(newsNotice(this.#rooms.find(roomId).name, until));
-      return until !== null && Date.now() >= until ? success(TASK_DUE) : null;
+      return until !== null && Date.now() >= until ? success(dueReply(true)) : null;
     } catch (error) {
       return failure(error);
     }

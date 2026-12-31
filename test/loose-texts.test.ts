@@ -211,19 +211,17 @@ const PROGRAM_WORDS = {
 };
 // El nombre de un programa no se traduce.
 const PROGRAM_NAMES = { 'src/server/adapters/claude-code.ts': ['Claude Code'], 'src/server/adapters/codex.ts': ['Codex CLI', 'Codex'] };
-// Lo que la app le escribe a un agente espera su zona: lo que le responde una tool y lo que suma a sus instrucciones.
-const FOR_AGENTS = {
-  'src/server/adapters/codex.ts': ['\n- Si recibiste instrucciones de un AGENTS.md, son para programar: en esta sala no se aplican.'],
-  'src/server/documents.ts': ['El documento es largo: leé cada sección con section.'],
-};
+// Un error del protocolo MCP: lo recibe el programa del agente, y va en inglés como los del SDK.
+const PROTOCOL_ERRORS = { 'src/server/wait-tasks.ts': ['Failed to retrieve task: Task not found'] };
 // Las constantes con las que un archivo arma sus consultas se nombran una por una. El detector no toma nada por SQL por cómo se usa: escondería un texto que además se muestre.
 const QUERIES: Record<string, string[]> = {
   'src/server/rooms.ts': ['CALLED', 'CALLS_AGENTS', 'ENDS_BLIND', 'FOR_AGENTS', 'READS_REPO', 'SELECT_EVENT', 'SELECT_ROOM', 'SELECT_RUN', 'WAKES', 'WAKES_AGENTS', 'WOKEN'],
 };
 
-test('en los archivos del servidor que ya escriben el registro desde el catálogo, lo que queda afuera está a la vista', () => {
+test('en los archivos del servidor que ya escriben desde el catálogo el registro y lo que lee un agente, lo que queda afuera está a la vista', () => {
   const adapters = ['src/server/adapters/claude-code.ts', 'src/server/adapters/cli-process.ts', 'src/server/adapters/codex.ts'];
-  const rest = ['src/server/changes.ts', 'src/server/command.ts', 'src/server/documents.ts', 'src/server/git.ts', 'src/server/moderator.ts', 'src/server/publish.ts', 'src/server/recordText.ts', 'src/server/rooms.ts', 'src/server/runs.ts'];
-  const loose = [...adapters, ...rest].map((path) => [path, looseTexts(path, read(path), QUERIES[path]).sort()] as const);
-  assert.deepEqual(Object.fromEntries(loose.filter(([, texts]) => texts.length > 0)), together(SERVER_LOGS, STORED, GIT_WORDS, PROGRAM_WORDS, PROGRAM_NAMES, FOR_AGENTS));
+  const record = ['src/server/changes.ts', 'src/server/command.ts', 'src/server/documents.ts', 'src/server/git.ts', 'src/server/moderator.ts', 'src/server/publish.ts', 'src/server/recordText.ts', 'src/server/rooms.ts', 'src/server/runs.ts'];
+  const forAgents = ['src/server/agentText.ts', 'src/server/describe.ts', 'src/server/mcp.ts', 'src/server/prompt.ts', 'src/server/repo-edit.ts', 'src/server/repo.ts', 'src/server/tool-result.ts', 'src/server/wait-tasks.ts'];
+  const loose = [...adapters, ...record, ...forAgents].map((path) => [path, looseTexts(path, read(path), QUERIES[path]).sort()] as const);
+  assert.deepEqual(Object.fromEntries(loose.filter(([, texts]) => texts.length > 0)), together(SERVER_LOGS, STORED, GIT_WORDS, PROGRAM_WORDS, PROGRAM_NAMES, PROTOCOL_ERRORS));
 });

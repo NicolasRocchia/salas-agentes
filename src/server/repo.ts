@@ -1,6 +1,7 @@
 import { open, realpath, stat } from 'node:fs/promises';
 import { join, relative, sep } from 'node:path';
 import { wholeFrom, wholeWithin } from '../shared/formats.ts';
+import { forAgents } from './agentText.ts';
 import { MAX_IMAGE_BYTES, prepareImage, type PreparedImage } from './attachments.ts';
 import { keyOf, revisionOf, type Changes, type Entry } from './changes.ts';
 import { refusal, RequestError } from './errors.ts';
@@ -275,7 +276,7 @@ export class Repos {
         from_line: from,
         total_lines: lines.length,
         content: taken.join('\n'),
-        ...(cut && { note: `La línea ${from} es demasiado larga: va solo el comienzo y el resto no se puede leer.` }),
+        ...(cut && { note: forAgents().replies.lineTooLong({ line: from }) }),
         has_more: next <= lines.length,
         ...(next <= lines.length && { next_line: next }),
       };
@@ -302,7 +303,7 @@ export class Repos {
 
       for (let start = 0; start < pending.length; start += BATCH) {
         if (start > 0 && performance.now() > deadline) {
-          return partial(`0:${pending[start]}`, 'La búsqueda tardó demasiado y quedó incompleta. Seguí con next_cursor.');
+          return partial(`0:${pending[start]}`, forAgents().replies.searchCut);
         }
         const batch = pending.slice(start, start + BATCH);
         const readings = await Promise.all(batch.map((path) => readCurrent(root, path, entries)));
