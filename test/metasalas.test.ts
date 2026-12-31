@@ -129,6 +129,16 @@ test('una sala crea la mesa, otra se suma con el código y las dos ven la misma 
   assert.equal((await nico.person('GET', 'rooms')).http, 200);
 });
 
+test('la mesa lleva el nombre de la sala que la creó, recortado a 80 posiciones sin partir un carácter visible', async (t) => {
+  const { person, rooms } = await pc(t);
+  for (const name of ['Planes', `${'x'.repeat(71)}🐝`]) {
+    const room = await newRoom(person, name);
+    assert.equal((await person('POST', `rooms/${room.id}/metasala`)).status.role, 'host');
+  }
+  const tables = rooms.list().filter(({ metasala }) => metasala);
+  assert.deepEqual(tables.map(({ name }) => name).sort(), ['Mesa de Planes', `Mesa de ${'x'.repeat(71)}`]);
+});
+
 test('al reiniciar la app el puente sigue donde estaba, sin duplicar', async (t) => {
   const { nico, ana, ofNico, ofAna, code } = await twoRooms(t);
   await ana.person('POST', `rooms/${ofAna.id}/metasala/join`, { code });

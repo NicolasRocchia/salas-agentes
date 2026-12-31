@@ -1,4 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite';
+import { wholeWithin } from '../shared/formats.ts';
 import { MESA_CODE_PREFIX, MESA_PROTOCOL } from '../shared/network.ts';
 import type { MetasalaStatus } from '../shared/types.ts';
 import { MAX_NAME_CHARS, type Agents } from './agents.ts';
@@ -120,7 +121,7 @@ export class Metasalas {
     if (room.metasala || this.#link(roomId)) throw refusal(409, 'metasala_already');
     const link = this.#enter(roomId);
     try {
-      const meta = this.#rooms.create(`Mesa de ${room.name}`.slice(0, 80), undefined, true);
+      const meta = this.#rooms.create(wholeWithin(`Mesa de ${room.name}`, 80), undefined, true);
       const voice = this.#agents.createGuest(this.#agents.freeName(voiceName(room.name)), meta.id);
       // La voz propia escribe desde adentro: su credencial no hace falta y no tiene por qué existir.
       this.#agents.revokeGuest(voice.id);
