@@ -83,6 +83,10 @@ test('un agente por su cuenta avisa una vez por mensaje de la persona, y solo si
   db.prepare(`UPDATE rooms SET rules = json_set(rules, '$.responders', 'all') WHERE id = ?`).run(room.id);
   const vigia = joinExternal('Vigia');
   const visual = joinExternal('Visual');
+  say('revisen esto');
+  visual('Lo miro');
+  assert.deepEqual(announced, []);
+
   say('@Vigia revisá esto');
   vigia('**Empecé**: miro `rooms.ts`');
   vigia('Terminé');

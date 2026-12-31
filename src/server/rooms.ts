@@ -724,7 +724,7 @@ export class Rooms {
     return blocked && refusal(409, RAISE_REQUEST_BLOCKED[blocked]);
   }
 
-  #blocked(room: Room, agentId: string, inBlind = this.#blindRounds.has(room.id)): Blocked | null {
+  #blocked(room: Room, agentId: string, inBlind = this.#blindRounds.has(room.id), named = false): Blocked | null {
     if (room.archived) return 'archived';
     if (room.paused) return 'paused';
     const participant = room.participants.find(({ id }) => id === agentId);
@@ -733,27 +733,27 @@ export class Rooms {
     // Un invitado no es un agente: no espera que lo convoquen ni gasta lugares de la ronda.
     if (participant?.guest) return inBlind ? 'blind' : null;
     if (inBlind) return 'blind';
-    if (!this.#mayAnswer(room.id, agentId, { upTo: Number.MAX_SAFE_INTEGER })) return 'not_called';
+    if (!this.#mayAnswer(room.id, agentId, { upTo: Number.MAX_SAFE_INTEGER, named })) return 'not_called';
     return room.status === 'limit' || roundIsFull(room) ? 'limit' : null;
   }
 
-  // Va al registro para que una espera se entere aunque la app se reinicie o lo vuelvan a frenar.
+  // Va al registro para que una espera se entere aunque la app se reinicie o lo vuelvan a frenar. A quien le queda un mensaje sin que lo hayan mencionado no se lo despierta: lo último de la persona era para otro.
   #freed(roomId: string, inBlind = this.#blindRounds.has(roomId)): string[] {
     const room = this.#requireRoom(roomId);
     return externalsIn(room).filter((agentId) => {
-      const blocked = this.#blocked(room, agentId, inBlind);
+      const blocked = this.#blocked(room, agentId, inBlind, true);
       // Con la ronda llena también conviene que lo intente: recién ahí queda registrado el tope, y levantarlo le avisa.
       return blocked === null || (blocked === 'limit' && room.status !== 'limit');
     });
   }
 
-  // Levantar el tope hablándole a uno también destraba a los que ya tenían una respuesta pendiente.
+  // Levantar el tope hablándole a uno también destraba a los que había mencionado antes y ya tenían una respuesta pendiente.
   #freedByNewRound(room: Room, called: string[]): string[] {
     return externalsIn(room).filter(
       (agentId) =>
         !called.includes(agentId)
         && this.#blocked(room, agentId) === 'limit'
-        && this.#owesReply(room.id, agentId, { moved: Number.MAX_SAFE_INTEGER }),
+        && this.#owesReply(room.id, agentId, { moved: Number.MAX_SAFE_INTEGER, named: true }),
     );
   }
 
@@ -1530,7 +1530,7 @@ export class Rooms {
   }
 
   // Un solo criterio para publicar y para despertar, que solo cuenta lo que el agente no leyó.
-  #mayAnswer(roomId: string, agentId: string, span: Span): boolean {
+  #mayAnswer(roomId: string, agentId: string, span: Span & { named?: boolean }): boolean {
     return this.#isCalled(roomId, agentId, span) || this.#owesReply(roomId, agentId, span);
   }
 
@@ -1551,15 +1551,15 @@ export class Rooms {
     return !this.#isCalled(roomId, agentId) && this.#owesReply(roomId, agentId);
   }
 
-  // La persona lo mencionó y después escribió otra cosa: le queda un mensaje para contestar.
-  #owesReply(roomId: string, agentId: string, { since = 0, upTo = this.#visibleTo(roomId), moved = null }: Span & { moved?: number | null } = {}): boolean {
+  // La persona le dio la palabra y después escribió algo que no lo convoca: le queda un mensaje para contestar. Con named, solo si lo había mencionado.
+  #owesReply(roomId: string, agentId: string, { since = 0, upTo = this.#visibleTo(roomId), moved = null, named = false }: Span & { moved?: number | null; named?: boolean } = {}): boolean {
     const row = this.#db
       .prepare(
         `WITH asked AS (
            SELECT MAX(e.seq) AS seq FROM events e, json_each(${CALLED}) AS c
            WHERE e.room_id = :room AND e.type = 'message' AND e.author = :human AND c.value = :agent
              AND e.seq > :since AND e.seq <= :upTo
-             AND EXISTS (SELECT 1 FROM json_each(e.meta, '$.mentions') WHERE value = :agent)
+             AND (NOT :named OR EXISTS (SELECT 1 FROM json_each(e.meta, '$.mentions') WHERE value = :agent))
          ), moved AS (
            SELECT COALESCE(MIN(e.seq), :moved) AS seq FROM events e, asked
            WHERE e.room_id = :room AND e.type = 'message' AND e.author = :human AND e.seq > asked.seq
@@ -1573,7 +1573,7 @@ export class Rooms {
            )
          )`,
       )
-      .get({ room: roomId, human: HUMAN_ID, agent: agentId, since, upTo, moved });
+      .get({ room: roomId, human: HUMAN_ID, agent: agentId, since, upTo, moved, named: Number(named) });
     return row !== undefined;
   }
 

@@ -62,7 +62,7 @@ test('el pase y el turno sin respuesta guardan su dato solo cuando dejan su avis
   rooms.setRules(room.id, { responders: 'all' });
   adapter.scripts.push(async (turn) => void (await turn.say('listo')));
   adapter.scripts.push(async (turn) => void (await turn.call('pass', {})));
-  say('@Ana cuarta');
+  say('cuarta');
   await ended(5);
   assert.equal(rooms.find(room.id).documentVersion, 1);
   assert.deepEqual(

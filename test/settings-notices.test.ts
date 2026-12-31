@@ -75,7 +75,7 @@ async function rulesTold(t: TestContext): Promise<Told[]> {
 test('cada aviso de las reglas y del tope de la ronda queda entero en el registro', async (t) => {
   const uncapped = 'Sin tope: los agentes pueden seguir sin esperarte hasta que pauses, detengas o vuelvas a poner el tope.';
   assert.deepEqual(await rulesTold(t), [
-    ['rules', 'Cada mensaje tuyo convoca a todos por turnos, aunque menciones a alguien.'],
+    ['rules', 'Cada mensaje tuyo convoca a todos por turnos, salvo que menciones a alguien.'],
     ['rules', 'Responde solo el mencionado.'],
     ['rules', 'Con la ronda llena, los agentes igual responden a lo que baje de la mesa.'],
     ['rules', 'Con la ronda llena, los agentes esperan a que escribas para responder a lo que baje de la mesa.'],
@@ -87,7 +87,7 @@ test('cada aviso de las reglas y del tope de la ronda queda entero en el registr
     ['rules', 'Volvió el tope: la sala te espera después de 4 mensajes de agentes.'],
     [
       'rules',
-      `Cada mensaje tuyo convoca a todos por turnos, aunque menciones a alguien. ${uncapped} Con la ronda llena, los agentes igual responden a lo que baje de la mesa. El máximo de mensajes de agentes antes de esperarte pasó de 4 a 1, para cuando vuelvas a poner el tope.`,
+      `Cada mensaje tuyo convoca a todos por turnos, salvo que menciones a alguien. ${uncapped} Con la ronda llena, los agentes igual responden a lo que baje de la mesa. El máximo de mensajes de agentes antes de esperarte pasó de 4 a 1, para cuando vuelvas a poner el tope.`,
     ],
     ['rules', 'Responde solo el mencionado. Con la ronda llena, los agentes esperan a que escribas para responder a lo que baje de la mesa.'],
     ['rules', 'Volvió el tope: la sala te espera después de 1 mensaje de agentes. Esta ronda ya llegó a ese número: el próximo agente espera a que escribas.'],
@@ -107,7 +107,7 @@ test('con la instalación en inglés, cada aviso de las reglas y del tope de la 
   setLanguage('en');
   const uncapped = 'No cap: the agents can keep going without waiting for you until you pause, stop, or set the cap again.';
   assert.deepEqual(await rulesTold(t), [
-    ['rules', 'Each of your messages gives every agent the floor, one after another, even if you mention one.'],
+    ['rules', 'Each of your messages gives every agent the floor, one after another, unless you mention one.'],
     ['rules', 'Only agents that are mentioned answer.'],
     ['rules', 'With the round full, the agents still answer what comes down from the table.'],
     ['rules', 'With the round full, the agents wait for you to write before they answer what comes down from the table.'],
@@ -119,7 +119,7 @@ test('con la instalación en inglés, cada aviso de las reglas y del tope de la 
     ['rules', 'The cap is back: the room waits for you after 4 messages from the agents.'],
     [
       'rules',
-      `Each of your messages gives every agent the floor, one after another, even if you mention one. ${uncapped} With the round full, the agents still answer what comes down from the table. The maximum number of messages from the agents before they wait for you went from 4 to 1, for when you set the cap again.`,
+      `Each of your messages gives every agent the floor, one after another, unless you mention one. ${uncapped} With the round full, the agents still answer what comes down from the table. The maximum number of messages from the agents before they wait for you went from 4 to 1, for when you set the cap again.`,
     ],
     ['rules', 'Only agents that are mentioned answer. With the round full, the agents wait for you to write before they answer what comes down from the table.'],
     ['rules', 'The cap is back: the room waits for you after 1 message from the agents. This round has already reached that number: the next agent waits for you to write.'],

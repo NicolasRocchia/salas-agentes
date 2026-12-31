@@ -746,7 +746,7 @@ test('solo el vocero propone qué subir, y sube tal cual recién cuando la perso
     await turn.say('listo');
   };
   adapter.scripts.push(propose, propose);
-  say('@Claude proponé qué responder arriba');
+  say('@Claude y @Externo, propongan qué responder arriba');
   await ended(1);
   assert.ok(proposals[0]!.error);
   assert.equal((await local('mesa_propose', { room: room.id, key, text: 'sin que me elijan' })).error, texts().errors.raise_request_not_spokesperson);
@@ -759,7 +759,7 @@ test('solo el vocero propone qué subir, y sube tal cual recién cuando la perso
   assert.equal(await person('PUT', 'spokesperson', { agentId: link.id }), 400);
   assert.equal(await person('PUT', 'spokesperson', { agentId: idOf('Claude') }), 200);
   assert.match(rooms.eventsSince(room.id, 0).at(-1)!.body!, /Claude es el vocero/);
-  say('@Claude ahora sí');
+  say('@Claude y @Externo, ahora sí');
   await ended(2);
   assert.equal(proposals[1]!.error, undefined);
   assert.deepEqual(

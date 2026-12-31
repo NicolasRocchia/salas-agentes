@@ -149,7 +149,7 @@ test('silenciar saca de la cola y deja terminar el turno en curso', async (t) =>
   assert.ok(current().participants.find(({ id }) => id === ana)!.muted);
 });
 
-test('con la regla "todos", un mensaje tuyo despierta a cada uno, y el mencionado responde primero', async (t) => {
+test('con la regla "todos", un mensaje tuyo despierta a cada uno, y si mencionás a alguien responde solo ese', async (t) => {
   const { adapter, addAgent, say, act, ended, events } = await setUp(t);
   addAgent('Ana');
   addAgent('Beto');
@@ -160,11 +160,14 @@ test('con la regla "todos", un mensaje tuyo despierta a cada uno, y el mencionad
   await ended(2);
   await settle();
   assert.equal(adapter.turns.length, 2);
-  say('@Beto vos primero');
-  await ended(4);
+  say('@Beto ¿y vos?');
+  await ended(3);
+  say('@Carla ¿y vos?');
+  await until(() => events('notice').length > 0);
   await settle();
+  assert.match(events('notice').at(-1)!.body!, /^Carla está en silencio/);
   const answers = events('message').filter(({ author }) => author !== 'human').map(({ authorName }) => authorName);
-  assert.deepEqual(answers.slice(2), ['Beto', 'Ana'], 'el mencionado responde primero');
+  assert.deepEqual(answers.slice(2), ['Beto']);
 });
 
 test('un externo se frena en pausa, en silencio y en el tope, y puede seguir leyendo', async (t) => {
@@ -434,6 +437,20 @@ test('un encargo de la persona admite un solo mensaje después de que ella escri
   say('y otra más');
   post('terminé');
   assert.throws(() => post('algo más'), /Nadie te convocó/);
+});
+
+test('si les escribís a todos y después a uno solo, a los demás les queda un mensaje para terminar', async (t) => {
+  const { rooms, room, agents, post, say } = await setUp(t);
+  rooms.setRules(room.id, { responders: 'all' });
+  rooms.join(room.id, agents.idByToken(agents.create('Otro').token)!);
+  say('avancen');
+  post('empiezo');
+  say('@Otro ¿cómo vas?');
+  post('terminé');
+  assert.throws(() => post('algo más'), /Nadie te convocó/);
+  say('sigan');
+  post('sigo');
+  post('listo');
 });
 
 test('wait despierta por un encargo que llegó mientras el agente estaba ocupado, si todavía puede contestarlo', async (t) => {

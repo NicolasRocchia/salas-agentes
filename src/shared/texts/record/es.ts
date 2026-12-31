@@ -16,7 +16,7 @@ export const record = {
   // Lo que cambió la persona en las reglas de la sala. Las frases le hablan a ella. Un aviso lleva, una detrás de otra, las de todo lo que cambió.
   rules: {
     // Quiénes responden cuando escribe la persona.
-    everyone: 'Cada mensaje tuyo convoca a todos por turnos, aunque menciones a alguien.',
+    everyone: 'Cada mensaje tuyo convoca a todos por turnos, salvo que menciones a alguien.',
     mentioned: 'Responde solo el mencionado.',
     uncapped: 'Sin tope: los agentes pueden seguir sin esperarte hasta que pauses, detengas o vuelvas a poner el tope.',
     capped: { one: 'Volvió el tope: la sala te espera después de {count} mensaje de agentes.', other: 'Volvió el tope: la sala te espera después de {count} mensajes de agentes.' },

@@ -12,22 +12,34 @@ function setUp(t: TestContext) {
     rooms.join(room.id, id);
     return id;
   };
-  return { rooms, room, enter };
+  return { agents, rooms, room, enter };
 }
 
 test('la vista de destinatarios sigue las reglas del servidor', (t) => {
   const { rooms, room, enter } = setUp(t);
-  const [ana, beto] = [enter('Ana'), enter('Beto')];
+  const [ana, beto, caro] = [enter('Ana'), enter('Beto'), enter('Caro')];
   const to = (body: string, blind = false) => recipientsOf(rooms.find(room.id), body, blind);
   rooms.setRules(room.id, { responders: 'all' });
-  assert.deepEqual(to('hola'), [ana, beto]);
-  assert.deepEqual(to('hola @Nico'), [ana, beto]);
-  assert.deepEqual(to('hola @beto'), [ana, beto]);
+  assert.deepEqual(to('hola'), [ana, beto, caro]);
+  assert.deepEqual(to('hola @beto'), [beto], 'mencionar limita quién responde');
+  assert.deepEqual(to('@Caro y @Ana, hola'), [ana, caro]);
+  assert.deepEqual(to('hola @Nico'), [ana, beto, caro], 'mencionarse no limita');
+  assert.deepEqual(to('hola @nadie'), [ana, beto, caro], 'un nombre que no está tampoco');
   assert.deepEqual(to('hola', true), []);
   rooms.setMuted(room.id, beto, true);
-  assert.deepEqual(to('hola @Beto'), [ana]);
+  assert.deepEqual(to('hola'), [ana, caro]);
+  assert.deepEqual(to('hola @Beto'), [], 'si está en silencio, no responden los demás por él');
   rooms.setRules(room.id, { responders: 'mentioned' });
   assert.deepEqual(to('hola'), []);
+});
+
+test('nombrar a la mesa no deja afuera a los agentes de la sala', (t) => {
+  const { agents, rooms, room, enter } = setUp(t);
+  const ana = enter('Ana');
+  const mesa = agents.idByToken(agents.createGuest('Mesa', room.id, true).token)!;
+  rooms.join(room.id, mesa);
+  rooms.setRules(room.id, { responders: 'all' });
+  assert.deepEqual(recipientsOf(rooms.find(room.id), 'hola @Mesa', false).sort(), [ana, mesa].sort());
 });
 
 test('los botones no repiten una mención que ya está en el texto', () => {

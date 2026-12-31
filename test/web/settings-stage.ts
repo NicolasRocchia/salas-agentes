@@ -53,7 +53,7 @@ export const es = {
     title: 'Reglas',
     responders: 'Quién responde',
     mentioned: 'Solo el mencionado',
-    all: 'Todos, aunque mencione a alguien',
+    all: 'Todos, salvo que mencione a alguien',
     limit: 'Máximo de mensajes entre todos los agentes antes de esperarte (1 a 30)',
     unlimited: 'Sin tope',
     unlimitedHelp:
@@ -151,7 +151,7 @@ export const en: Said = {
     title: 'Rules',
     responders: 'Who answers',
     mentioned: 'Only agents that are mentioned',
-    all: 'All agents, even if I mention one',
+    all: 'All agents, unless I mention one',
     limit: 'Maximum number of messages from all the agents combined before they wait for you (1 to 30)',
     unlimited: 'No cap',
     unlimitedHelp:

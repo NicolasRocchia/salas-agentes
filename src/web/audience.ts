@@ -24,8 +24,12 @@ export function describeChip({ room, agent, mentioned, blind, anyMentioned }: Ch
   if (agent.muted) return t.chipMuted({ name: agent.name });
   if (blind && !Object.hasOwn(ADAPTERS, agent.adapter)) return t.chipBlindAppOnly;
   if (blind && !anyMentioned) return t.chipBlindAll;
-  if (!blind && room.rules.responders === 'all') return t.chipAll;
-  return mentioned ? t.chipCalling : t.chipCall({ name: agent.name, mention: `@${agent.name}` });
+  const called = { name: agent.name, mention: `@${agent.name}` };
+  if (!blind && room.rules.responders === 'all') {
+    if (!anyMentioned) return t.chipAll(called);
+    if (mentioned) return t.chipNamed;
+  }
+  return mentioned ? t.chipCalling : t.chipCall(called);
 }
 
 const isQuiet = ({ adapter, presence }: Participant, now: number): boolean =>

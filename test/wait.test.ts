@@ -98,6 +98,34 @@ for (const [name, { stop, lift }] of Object.entries(brakes)) {
   });
 }
 
+for (const name of ['la pausa', 'el tope', 'una ronda a ciegas']) {
+  test(`si responden todos y le escribiste a otro, levantar ${name} no despierta a los demás`, async (t) => {
+    const opened = openRoom(t);
+    const { rooms, room, say, read, reply, hears } = opened;
+    rooms.setRules(room.id, { responders: 'all' });
+    say('avancen');
+    read();
+    brakes[name]!.stop(opened);
+    say('@Ana una consulta');
+    assert.equal(await hears(), false);
+    brakes[name]!.lift(opened);
+    assert.equal(await hears(), false);
+    reply('terminé');
+    assert.throws(() => reply('algo más'), /Nadie te convocó/);
+  });
+}
+
+test('si responden todos y no llegó a leer tu mensaje, se entera aunque después le escribas a otro', async (t) => {
+  const { rooms, room, say, read, hears } = openRoom(t);
+  rooms.setRules(room.id, { responders: 'all' });
+  read();
+  say('avancen');
+  say('@Ana una consulta');
+  assert.deepEqual([await hears(), await hears()], [true, false]);
+  say('@Ana otra cosa');
+  assert.equal(await hears(), false);
+});
+
 test('si lo vuelven a frenar antes de avisarle, se entera igual', async (t) => {
   const { rooms, room, say, read, hears } = openRoom(t);
   say('@Externo investigá esto');

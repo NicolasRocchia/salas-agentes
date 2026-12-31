@@ -88,7 +88,9 @@ test('cada nombre explica por qué le das la palabra', () => {
     });
   assert.equal(said({}), 'Darle la palabra a Ana. También podés escribir @Ana');
   assert.equal(said({ mentioned: true, anyMentioned: true }), 'Ya le das la palabra. Para quitarla, borrá su @');
-  assert.equal(said({ mentioned: true, anyMentioned: true }, 'all'), 'Responden todos por las reglas de la sala');
+  assert.equal(said({}, 'all'), 'Responden todos. Tocá el nombre o escribí @Ana para que responda solo Ana');
+  assert.equal(said({ mentioned: true, anyMentioned: true }, 'all'), 'Responden solo los que mencionás. Si no mencionás a nadie, responden todos');
+  assert.equal(said({ anyMentioned: true }, 'all'), 'Darle la palabra a Ana. También podés escribir @Ana');
   assert.equal(said({ blind: true }, 'all'), 'A ciegas responden todos los agentes de la app');
   assert.equal(said({ blind: true, anyMentioned: true }, 'all'), 'Darle la palabra a Ana. También podés escribir @Ana');
   assert.equal(said({ blind: true, agent: { name: 'DM', adapter: 'external', muted: false } }), 'A ciegas responden solo los agentes de la app');
@@ -110,6 +112,7 @@ test('en inglés dice lo mismo, con las palabras del glosario', (t) => {
   assert.equal(describeRecipients(['Ana']), "You're giving the floor to Ana");
   assert.equal(describeRecipients(['Ana', 'Beto', 'Eva', 'Dora']), "You're giving the floor to Ana, Beto, and 2 more");
   const rules = { responders: 'all', maxAgentMessagesPerRound: 6, unlimited: false, metasalaLiftsLimit: false } as const;
-  const chip = describeChip({ room: { rules }, agent: { name: 'Ana', adapter: 'codex', muted: false }, mentioned: false, blind: false, anyMentioned: false });
-  assert.equal(chip, "All agents answer under this room's rules");
+  const chip = (mentioned: boolean) => describeChip({ room: { rules }, agent: { name: 'Ana', adapter: 'codex', muted: false }, mentioned, blind: false, anyMentioned: mentioned });
+  assert.equal(chip(false), 'All agents answer. Click the name or type @Ana if you want only Ana to answer');
+  assert.equal(chip(true), "Only the agents you mention answer. If you don't mention any, they all do");
 });

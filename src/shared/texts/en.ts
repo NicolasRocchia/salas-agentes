@@ -165,7 +165,8 @@ export const en: Shape<typeof es> = {
     chipMuted: '{name} is muted',
     chipBlindAppOnly: 'In a blind round, only agents launched by the app answer',
     chipBlindAll: 'In a blind round, all agents launched by the app answer',
-    chipAll: "All agents answer under this room's rules",
+    chipAll: 'All agents answer. Click the name or type {mention} if you want only {name} to answer',
+    chipNamed: "Only the agents you mention answer. If you don't mention any, they all do",
     chipCalling: "You're already giving it the floor. To take it back, delete its @mention",
     chipCall: 'Give the floor to {name}. You can also type {mention}',
     nobody: 'No agents will answer this message. Click a name to give it the floor.',
@@ -346,7 +347,7 @@ export const en: Shape<typeof es> = {
       responders: 'Who answers',
       who: {
         mentioned: 'Only agents that are mentioned',
-        all: 'All agents, even if I mention one',
+        all: 'All agents, unless I mention one',
       },
       limit: 'Maximum number of messages from all the agents combined before they wait for you (1 to {max})',
       unlimited: 'No cap',

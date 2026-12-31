@@ -177,7 +177,9 @@ export const es = {
     chipMuted: '{name} está en silencio',
     chipBlindAppOnly: 'A ciegas responden solo los agentes de la app',
     chipBlindAll: 'A ciegas responden todos los agentes de la app',
-    chipAll: 'Responden todos por las reglas de la sala',
+    chipAll: 'Responden todos. Tocá el nombre o escribí {mention} para que responda solo {name}',
+    // En una sala donde responden todos, sobre el nombre de alguien que ya está mencionado.
+    chipNamed: 'Responden solo los que mencionás. Si no mencionás a nadie, responden todos',
     chipCalling: 'Ya le das la palabra. Para quitarla, borrá su @',
     chipCall: 'Darle la palabra a {name}. También podés escribir {mention}',
     nobody: 'Así no responde nadie. Tocá un nombre para darle la palabra.',
@@ -388,7 +390,7 @@ export const es = {
       responders: 'Quién responde',
       who: {
         mentioned: 'Solo el mencionado',
-        all: 'Todos, aunque mencione a alguien',
+        all: 'Todos, salvo que mencione a alguien',
       },
       // {max} es un número, como 50.
       limit: 'Máximo de mensajes entre todos los agentes antes de esperarte (1 a {max})',

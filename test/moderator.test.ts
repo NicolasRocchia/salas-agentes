@@ -584,7 +584,7 @@ test('pasar sin haber sido mencionado no deja aviso en la sala', async (t) => {
   rooms.setRules(room.id, { responders: 'all' });
   adapter.scripts.push(async (turn) => void (await turn.say('listo')));
   adapter.scripts.push(async (turn) => void (await turn.call('pass', {})));
-  say('@Ana hola');
+  say('hola');
   await ended(2);
   assert.deepEqual(events('turn_end').slice(0, 2).map((event) => event.body), [null, null]);
 });

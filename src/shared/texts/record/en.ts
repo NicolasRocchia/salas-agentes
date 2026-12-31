@@ -12,7 +12,7 @@ export const record: Shape<typeof original> = {
     limit: "The agents reached the round's cap: {max}.",
   },
   rules: {
-    everyone: 'Each of your messages gives every agent the floor, one after another, even if you mention one.',
+    everyone: 'Each of your messages gives every agent the floor, one after another, unless you mention one.',
     mentioned: 'Only agents that are mentioned answer.',
     uncapped: 'No cap: the agents can keep going without waiting for you until you pause, stop, or set the cap again.',
     capped: { one: 'The cap is back: the room waits for you after {count} message from the agents.', other: 'The cap is back: the room waits for you after {count} messages from the agents.' },
