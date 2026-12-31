@@ -6,7 +6,7 @@
 
 Una herramienta local para una sola PC donde varios agentes de IA (Claude Code, Codex CLI y un tercero a definir) entran a una sala por MCP, conversan entre ellos y con el usuario, y en una segunda etapa editan juntos un archivo `.md`.
 
-Es de uso personal y solo para Windows. Tiene instalador y una bienvenida que prepara el primer agente y la primera sala. Quedan afuera el soporte de varias plataformas y la autenticación de usuarios.
+Es de uso personal. En Windows tiene ventana propia, instalador y una bienvenida que prepara el primer agente y la primera sala. En Mac corre desde el repo y en el navegador. Queda afuera la autenticación de usuarios.
 
 | Etapa | Qué incluye |
 | --- | --- |
@@ -429,7 +429,7 @@ La app guarda en la base una copia de cada archivo que los agentes tocan, y el r
 
 Se descartó clonar el repo y usar `git apply`. El clon se desincroniza cuando la persona revierte, guarda en un `stash` o cambia de rama. Y `git apply` dejó archivos a medias con uno bloqueado por otro programa, y escribió fuera del repo a través de una *junction* (probado en Git 2.53).
 
-- **Qué se puede editar:** lo mismo que se puede leer, si es UTF-8. Se conservan el BOM y los finales de línea. Al crear se rechazan además las rutas ignoradas, los enlaces y los nombres que Windows interpreta. Las reglas de lo ignorado son las de la carpeta, no las de la copia.
+- **Qué se puede editar:** lo mismo que se puede leer, si es UTF-8. Se conservan el BOM, los finales de línea y, en Mac, los permisos. Al crear se rechazan además las rutas ignoradas, los enlaces y los nombres que Windows interpreta. Las reglas de lo ignorado son las de la carpeta, no las de la copia.
 - **Conflictos entre agentes:** cada archivo tiene una `revision` que se obtiene leyéndolo, y `old_text` tiene que ser único.
 - **Límites:** 100 ediciones por turno, o el cupo de un externo, y 200 archivos y 10 MB pendientes por sala.
 - **Lo que ve cada agente:** todos los turnos traen la lista de cambios pendientes. Las ediciones no van una por una en los mensajes nuevos.
@@ -461,12 +461,13 @@ Se descartó que el agente commitee por su cuenta: nada llega a la carpeta sin q
 
 El editor puede pedir que se corran los tests o el build, y la persona decide cada vez.
 
-Se eligió correr sin aislamiento, con el usuario de Windows de la persona. Se probaron otras opciones: en un AppContainer, Node se cuelga al lanzar procesos hijos con la salida redirigida ([el código de libuv reintenta sin límite](https://github.com/libuv/libuv/blob/v1.x/src/win/pipe.c)); y el sandbox de Codex, con su perfil por defecto, deja leer credenciales. Windows Sandbox aísla, pero hay que habilitarlo y no se probó.
+Se eligió correr sin aislamiento, con el usuario de la persona. Se probaron otras opciones: en un AppContainer, Node se cuelga al lanzar procesos hijos con la salida redirigida ([el código de libuv reintenta sin límite](https://github.com/libuv/libuv/blob/v1.x/src/win/pipe.c)); y el sandbox de Codex, con su perfil por defecto, deja leer credenciales. Windows Sandbox aísla, pero hay que habilitarlo y no se probó.
 
 - **Comandos:** los propone el editor, en una sola línea, sin caracteres invisibles ni espacios especiales, y con hasta 300 caracteres. Antes la persona cargaba una lista, pero protegía poco, porque el editor ya podía cambiar lo que hacía cada comando, y obligaba a configurar la sala antes de empezar.
 - **Pedido:** `repo_run` no espera. El editor termina su turno y la persona ve el comando, el motivo y los archivos cambiados. Si acepta, el resultado le da otro turno al editor. Si rechaza, no.
 - **Alcance del OK:** una sola corrida y los cambios que la persona tenía en pantalla. Cualquier edición posterior lo invalida. El resto sale de la carpeta tal como esté en ese momento.
-- **Copia:** una carpeta temporal con lo que los agentes pueden leer, los cambios pendientes y `node_modules`. Los enlaces internos de un monorepo se rehacen hacia la copia, y si `node_modules` tiene enlaces a carpetas de afuera del repo, no corre. No lleva `.git`, `.env` ni archivos ignorados. Se borra al terminar, o al reabrir la app.
+- **Copia:** una carpeta temporal con lo que los agentes pueden leer, los cambios pendientes y `node_modules`. Los enlaces internos de un monorepo se rehacen hacia la copia, igual que los programas de `node_modules/.bin` en Mac, y si `node_modules` tiene enlaces a carpetas de afuera del repo, no corre. No lleva `.git`, `.env` ni archivos ignorados. Se borra al terminar, o al reabrir la app.
+- **Consola:** `cmd.exe` en Windows y `/bin/sh` en Mac, donde el comando corre en un grupo de procesos propio para cortarlo entero.
 - **Entorno:** el proceso recibe una lista corta de variables, con `CI=true`. No ve los tokens que haya en el entorno.
 - **Límites:** unos 10 minutos contando la copia, con la misma cuenta por tramos que la inactividad de un turno; una corrida a la vez entre todas las salas y unos 100.000 caracteres de salida. De una salida más larga se guardan el comienzo y el final, con una marca en el medio que dice cuánto falta. El corte no parte un carácter visible, como un emoji o una letra con su acento, salvo que tenga más de 1.000 posiciones: así lo que se guarda en memoria no depende de lo que imprima el comando. Cortar o **Detener** termina también los procesos hijos.
 - **Resultado:** la app sabe con qué código terminó el comando y nada más. Un código 0 no dice que se haya ejecutado algún test: `node --test` sin tests termina en 0. Por eso el aviso dice «terminó sin error (código 0)», y el editor recibe `state: "finished"` con su `exit_code` en lugar de un veredicto. `changed_in_salas_since` le dice si después de la corrida se editó la copia, se aplicó o se descartó; no ve lo que se cambie en la carpeta por fuera de Salas.
