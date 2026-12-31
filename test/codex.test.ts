@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { CodexAdapter, parseModels } from '../src/server/adapters/codex.ts';
 import { setLanguage } from '../src/shared/texts/index.ts';
-import { commandOf, onEnd, runAdapter, unusable } from './helpers.ts';
+import { commandOf, exitCodeOf, onEnd, runAdapter, unusable } from './helpers.ts';
 
 const fake = new CodexAdapter(() => ({
   command: process.execPath,
@@ -66,7 +66,8 @@ test('que falte iniciar sesión se reconoce por lo que dijo el programa, no por 
   const loggedOut = (await runAdapter(fake, { prompt: 'sin login' })).result;
   assert.equal(loggedOut.error, 'Codex no tiene la sesión iniciada: abrí una terminal y corré "codex login".');
   const died = (await runAdapter(fake, { prompt: 'muere' })).result;
-  assert.deepEqual(died, { ok: false, error: 'Codex devolvió un error: código de salida 401', sessionLost: false, exitCode: 401 });
+  const exitCode = exitCodeOf(401);
+  assert.deepEqual(died, { ok: false, error: `Codex devolvió un error: código de salida ${exitCode}`, sessionLost: false, exitCode });
 });
 
 test('abortar corta el proceso', async () => {

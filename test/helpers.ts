@@ -258,6 +258,9 @@ export function commandOf(events: AdapterEvent[]): string {
 
 export const unusable = (found: Detection) => (found.ok ? null : { reason: found.reason, status: found.problem.statusCode, ...found.problem.problem });
 
+// Fuera de Windows, el código con que termina un programa entra en un byte.
+export const exitCodeOf = (code: number) => (process.platform === 'win32' ? code : code % 256);
+
 const UNTIL_MS = 60_000;
 
 export async function until(condition: () => boolean): Promise<void> {

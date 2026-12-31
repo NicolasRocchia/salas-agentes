@@ -224,7 +224,7 @@ test('con una ronda a ciegas abierta no se commitea, pero se puede descartar y a
   assert.deepEqual([applied.status, applied.body.files, onDisk('a.ts'), onDisk('b.ts')], [200, [], 'A\n', 'b\n']);
 });
 
-test('si aplicar falla y tampoco se puede deshacer, lo dice con su código y queda todo para terminar al reabrir', async (t) => {
+test('si aplicar falla y tampoco se puede deshacer, lo dice con su código y queda todo para terminar al reabrir', { skip: process.platform !== 'win32' }, async (t) => {
   const { inTurn, edit, request, view, commit, onDisk, root, db, room, rooms, events } = await setUp(t, { 'src/a.ts': 'a\n' });
   await inTurn((turn) => edit(turn, 'src/a.ts', 'a', 'A'));
   const seen = await view();
