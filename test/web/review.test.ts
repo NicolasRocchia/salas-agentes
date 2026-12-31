@@ -88,6 +88,7 @@ const es = {
       `${effect} y suma un commit con eso en tu rama actual, con tu usuario de Git y sin push. Corren los hooks del repo, que pueden ejecutar código de estos mismos cambios, y la app no responde hasta que terminan. Si el commit falla, los cambios quedan aplicados y el motivo aparece en el chat.`,
     noCommitBlind: 'Con una ronda a ciegas abierta no se commitea.',
     noCommitGit: 'No pude leer el repo con Git, así que desde acá no se puede commitear.',
+    archived: 'Esta sala está archivada. Para aplicar o descartar estos cambios, restaurala.',
     turn: (name: string) => `${name} está en su turno. Vas a poder aplicar cuando termine.`,
     turnOfSomeone: 'Un agente está en su turno. Vas a poder aplicar cuando termine.',
     gone: 'Estos cambios ya se aplicaron o se descartaron.',
@@ -182,6 +183,7 @@ const en: Said = {
     noCommitBlind: "You can't commit while a blind round is open.",
     noCommitGit: "Salas couldn't read the repo with Git, so you can't commit from here.",
     turn: (name) => `${name}'s turn is in progress. You'll be able to apply when it finishes.`,
+    archived: 'This room is archived. To apply or discard these changes, restore it.',
     turnOfSomeone: "An agent's turn is in progress. You'll be able to apply when it finishes.",
     gone: 'These changes were already applied or discarded.',
     modified: 'The changes were updated while you were reviewing them.',
@@ -949,7 +951,12 @@ test('lo que frena aplicar se dice en el idioma de la pantalla, con el botón qu
   await arrive(turnOf('ya-no-esta'));
   await said(speak, foot, (P) => footOf(tells(P.foot.turnOfSomeone, false), choices(P, stopped)));
 
+  await arrive(room({ archived: true }));
+  await said(speak, foot, (P) => footOf(tells(P.foot.archived, false), choices(P, stopped)));
+  const fileActions = () => [...fileOf('a.ts').querySelectorAll<HTMLButtonElement>('.review-file-actions button')].map(({ textContent, disabled }) => [textContent, disabled]);
+  assert.deepEqual(fileActions(), [[es.discard, true]]);
   await arrive(room());
+  assert.deepEqual(fileActions(), [[es.ask, false], [es.discard, false]]);
   await click(one('[data-opens="discard"]'));
   await arrive(turnOf('ana'));
   await said(speak, foot, (P) => footOf(asking(P, 2, P.foot.turn('Ana')), discarding(P, 2, false)), () => [one('footer strong')]);

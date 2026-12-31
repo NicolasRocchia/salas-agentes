@@ -209,6 +209,11 @@ export const en: Shape<typeof es> = {
     options: 'Options',
     optionsOf: 'Options for {name}',
     rename: 'Rename',
+    archive: 'Archive',
+    archiveHelp: 'Stops the room and takes it off the list. Nothing is deleted.',
+    confirmArchive: "Stop what's running and archive",
+    restore: 'Restore',
+    archived: 'Archived ({count})',
   },
   goToRoom: {
     title: 'Go to a room',
@@ -671,6 +676,7 @@ export const en: Shape<typeof es> = {
     mesaOffline: 'No connection to the table.',
     mesaEmpty: 'Nothing has been said at the table yet.',
     mesaEmptyHost: 'Nothing has been said at the table yet. Invite another room to get started.',
+    archived: 'This room is archived.',
     noAgents: 'This room has no agents yet',
     noAgentsHelp: 'Add one so it can answer you. The app wakes it when you write to it.',
     fold: {
@@ -960,6 +966,7 @@ export const en: Shape<typeof es> = {
         "{effect}, then commits the changes on your current branch using your Git identity, without pushing. The repo's hooks run, which can execute code from these same changes, and the app doesn't respond until they finish. If the commit fails, the changes stay applied and the reason shows up in the conversation.",
       noCommitBlind: "You can't commit while a blind round is open.",
       noCommitGit: "Salas couldn't read the repo with Git, so you can't commit from here.",
+      archived: 'This room is archived. To apply or discard these changes, restore it.',
       turn: "{name}'s turn is in progress. You'll be able to apply when it finishes.",
       turnOfSomeone: "An agent's turn is in progress. You'll be able to apply when it finishes.",
       gone: 'These changes were already applied or discarded.',

@@ -36,11 +36,13 @@ export function DocumentTab({ room }: { room: Room }) {
       </div>
       <div className="row">
         {!empty && <button className="primary" onClick={() => setPlace({ editing: false, section: sections[0]!.title })}>{t.read}</button>}
-        <button className={empty ? 'primary' : 'secondary'} onClick={() => setPlace({ editing: true })}>
-          {hasDraft ? t.resumeDraft : empty ? t.write : t.edit}
-        </button>
+        {!room.archived && (
+          <button className={empty ? 'primary' : 'secondary'} onClick={() => setPlace({ editing: true })}>
+            {hasDraft ? t.resumeDraft : empty ? t.write : t.edit}
+          </button>
+        )}
       </div>
-      {file.state === 'changed' && <ChangedFile roomId={room.id} view={view} file={file} load={load} />}
+      {!room.archived && file.state === 'changed' && <ChangedFile roomId={room.id} view={view} file={file} load={load} />}
       {file.state === 'outdated' && <p className="muted" role="status">{t.fileOutdated}</p>}
       <ul className="section-list">
         {sections.map((section) => (
@@ -64,21 +66,23 @@ export function DocumentTab({ room }: { room: Room }) {
       {problem && <p className="error" role="alert">{problem}</p>}
       {last && (
         <>
-          <button
-            className="secondary"
-            disabled={busy}
-            onClick={() =>
-              run(() => load(() => restoreVersion(room.id, { version: version - 1, baseVersion: version })))
-            }
-          >
-            {version === 1 ? t.undoToEmpty : t.backToVersion({ version: version - 1 })}
-          </button>
+          {!room.archived && (
+            <button
+              className="secondary"
+              disabled={busy}
+              onClick={() =>
+                run(() => load(() => restoreVersion(room.id, { version: version - 1, baseVersion: version })))
+              }
+            >
+              {version === 1 ? t.undoToEmpty : t.backToVersion({ version: version - 1 })}
+            </button>
+          )}
           <button className="secondary" onClick={() => setHistory(true)}>{t.openHistory}</button>
         </>
       )}
       <CopyButton text={view.path} label={t.copyFilePath} />
-      <Backups roomId={room.id} view={view} load={load} />
-      {place && <DocumentWindow roomId={room.id} view={view} start={place} load={load} onClose={() => setPlace(null)} />}
+      {!room.archived && <Backups roomId={room.id} view={view} load={load} />}
+      {place && <DocumentWindow room={room} view={view} start={place} load={load} onClose={() => setPlace(null)} />}
       {history && <DocumentHistory room={room} view={view} load={load} onClose={() => setHistory(false)} />}
     </>
   );

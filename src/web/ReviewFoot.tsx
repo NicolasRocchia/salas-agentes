@@ -155,6 +155,7 @@ interface StopTextProps {
 function StopText({ stop, left, onRefresh, onShowFile }: StopTextProps) {
   const { actions, review } = useTexts();
   const t = review.foot;
+  if (stop.kind === 'archived') return t.archived;
   if (stop.kind === 'turn') return stop.name === null ? t.turnOfSomeone : t.turn({ name: stop.name });
   if (stop.kind === 'news') {
     const { news } = stop;

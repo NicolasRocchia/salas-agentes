@@ -22,7 +22,7 @@ interface Selection {
   previousContent: string;
 }
 
-export function DocumentHistory({ room: { id: roomId, colors }, view, load, onClose }: DocumentHistoryProps) {
+export function DocumentHistory({ room: { id: roomId, colors, archived }, view, load, onClose }: DocumentHistoryProps) {
   const texts = useTexts();
   const t = texts.document.history;
   const [versions, setVersions] = useState<DocumentVersion[]>([]);
@@ -74,7 +74,7 @@ export function DocumentHistory({ room: { id: roomId, colors }, view, load, onCl
               {selected?.version === item.version && (
                 <>
                   <Diff before={selected.previousContent} after={selected.content} />
-                  {item.version !== view.version && (
+                  {!archived && item.version !== view.version && (
                     <button className="small" disabled={busy} onClick={() => restore(item.version)}>
                       {texts.document.backToVersion({ version: item.version })}
                     </button>

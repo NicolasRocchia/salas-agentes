@@ -101,9 +101,12 @@ button.inbox:focus-visible { outline-offset: -2px; }
 .your-name span { color: var(--text); }
 .room-list { display: flex; flex-direction: column; min-height: 0; margin: 0; padding: 0; overflow-y: auto; list-style: none; }
 .room-list .name-form { padding: 10px 20px; }
+.archived-rooms > button { padding: 0 20px; color: var(--muted); font-size: 13px; }
+.archived-rooms > ul { margin: 0; padding: 0; list-style: none; }
 .room { display: flex; flex-direction: column; width: 100%; padding: 10px 20px; border: 0; background: transparent; text-align: left; }
 .room:focus-visible { outline-offset: -2px; }
 .room-row { position: relative; }
+.room-row > .error { margin: 0; padding: 0 20px 10px; }
 .room-more { position: absolute; top: 5px; right: 2px; width: 32px; min-height: 32px; padding: 0; border: 1px solid transparent; border-radius: 6px; background: transparent; opacity: 0; }
 .room-more:hover { border-color: var(--control); }
 .room-row:hover .room-more, .room-row:focus-within .room-more, .room[aria-current] + .room-more, .room-row:has(:popover-open) .room-more { opacity: 1; }
@@ -430,6 +433,8 @@ button.section-title:hover { text-decoration: underline; text-underline-offset: 
 .message-ask { max-width: var(--measure); margin: 8px 0 0; padding: 8px 12px; border: 1px solid var(--line-strong); border-radius: 8px; overflow-wrap: anywhere; }
 .message-ask.closed { color: var(--muted); }
 .composer { display: flex; flex-direction: column; gap: 4px; padding: 14px var(--gutter) 8px; border-top: 1px solid var(--line); }
+.archived { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 14px var(--gutter); border-top: 1px solid var(--line); }
+.archived > p { margin: 0; }
 .composer-options { display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; font-size: 14px; }
 .composer > .hint { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 16px; min-height: 20px; color: var(--muted); font-size: 12px; }
 .composer-actions { display: flex; gap: 4px; margin-left: auto; }

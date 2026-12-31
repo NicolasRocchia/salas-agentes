@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'rea
 import { MAKER } from '../shared/network.ts';
 import type { Room } from '../shared/types.ts';
 import { createRoom, fetchMe, renameMe } from './api.ts';
+import { focusFirst } from './focus.ts';
 import { Glyph } from './Glyph.tsx';
 import { describeInbox, waitingRooms } from './inbox.ts';
 import { NameForm } from './NameForm.tsx';
@@ -16,6 +17,7 @@ interface RoomListProps {
   className: string;
   inert: boolean;
   rooms: Room[];
+  archived: Room[];
   activeId: string | undefined;
   unread: Record<string, Unread | null>;
   disabled: boolean;
@@ -25,8 +27,15 @@ interface RoomListProps {
   onNextTurn: (() => void) | null;
 }
 
-export function RoomList({ className, inert, rooms, activeId, unread, disabled, onSelect, onCreated, onNextTurn }: RoomListProps) {
+export function RoomList({ className, inert, rooms, archived, activeId, unread, disabled, onSelect, onCreated, onNextTurn }: RoomListProps) {
   const { rooms: t, keys } = useTexts();
+  const [showingArchived, setShowingArchived] = useState(false);
+  const movingRef = useRef<string | null>(null);
+  useEffect(() => {
+    // La fila que tenía el foco se fue de su lista.
+    if (movingRef.current && document.activeElement === document.body) focusFirst([`#room-${movingRef.current}`, '.archived-rooms > button']);
+    movingRef.current = null;
+  }, [archived.length]);
   const waiting = waitingRooms(rooms).length;
   // Siempre ocupa su renglón: si apareciera y se fuera, la lista saltaría justo cuando un agente pide algo.
   const inbox =
@@ -39,20 +48,30 @@ export function RoomList({ className, inert, rooms, activeId, unread, disabled, 
         <span className="keys" aria-hidden="true"><kbd>{keys.ctrl}</kbd> <kbd>{NEXT_WAITING_KEY}</kbd></span>
       </button>
     );
+  const row = (room: Room) => (
+    <RoomRow
+      key={room.id}
+      room={room}
+      active={room.id === activeId}
+      unread={unread[room.id] ?? null}
+      disabled={disabled}
+      onSelect={() => onSelect(room.id)}
+      onMove={() => (movingRef.current = room.id)}
+    />
+  );
   return (
     <nav id="room-list" className={`sidebar${className}`} inert={inert} aria-label={t.title}>
       <NewRoom disabled={disabled} inbox={rooms.length > 0 && inbox} onCreated={onCreated} />
       <ul className="room-list">
-        {rooms.map((room) => (
-          <RoomRow
-            key={room.id}
-            room={room}
-            active={room.id === activeId}
-            unread={unread[room.id] ?? null}
-            disabled={disabled}
-            onSelect={() => onSelect(room.id)}
-          />
-        ))}
+        {rooms.map(row)}
+        {archived.length > 0 && (
+          <li className="archived-rooms">
+            <button className="plain" aria-expanded={showingArchived} onClick={() => setShowingArchived(!showingArchived)}>
+              {t.archived({ count: archived.length })}
+            </button>
+            {showingArchived && <ul>{archived.map(row)}</ul>}
+          </li>
+        )}
       </ul>
       <div className="sidebar-foot">
         <UpdateNotice />

@@ -40,6 +40,7 @@ function whyNotBlind({ turn, queue, status, run, participants }: Room): keyof Te
 interface ComposerProps {
   room: Room;
   compact: boolean;
+  takesFocus: boolean;
   // Lo que todavía no entró al campo: durante un envío espera, para no perderse.
   prepared: Prepared[];
   onPreparedUsed: (used: Prepared[]) => void;
@@ -48,7 +49,7 @@ interface ComposerProps {
   onSend: () => void;
 }
 
-export function Composer({ room, compact, prepared, onPreparedUsed, greeting, onGreetingUsed, onSend }: ComposerProps) {
+export function Composer({ room, compact, takesFocus, prepared, onPreparedUsed, greeting, onGreetingUsed, onSend }: ComposerProps) {
   const roomId = room.id;
   const [draft, setDraft] = useState(() => localStorage.getItem(messageKey(roomId)) ?? greeting ?? '');
   useEffect(() => {
@@ -310,7 +311,7 @@ export function Composer({ room, compact, prepared, onPreparedUsed, greeting, on
         <textarea
           id="message"
           ref={inputRef}
-          autoFocus={agents.length > 0}
+          autoFocus={takesFocus && agents.length > 0}
           rows={1}
           maxLength={MAX_MESSAGE_CHARS}
           placeholder={t.placeholder}

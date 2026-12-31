@@ -104,6 +104,11 @@ export const createRoom = (name: string) => request<Room>('/api/rooms', { name }
 
 export const renameRoom = (roomId: string, name: string) => request<Room>(`/api/rooms/${roomId}/name`, { name }, 'PUT');
 
+// cuts: la persona ya vio que hay algo en curso y aceptó cortarlo.
+export const archiveRoom = (roomId: string, cuts: boolean) => request<Room>(`/api/rooms/${roomId}/archive`, { cuts });
+
+export const restoreRoom = (roomId: string) => request<Room>(`/api/rooms/${roomId}/restore`, {});
+
 export const createFirstRoom = (attempt: { clientId: string; name: string; adapter: AdapterId }) =>
   request<FirstRoom>('/api/first-room', attempt, 'POST', { signal: AbortSignal.timeout(45_000) });
 

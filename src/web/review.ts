@@ -24,7 +24,7 @@ export interface FileGroup {
   files: PendingChange[];
 }
 
-export type Stop = { kind: 'turn'; name: string | null } | { kind: 'news'; news: News } | { kind: 'conflict'; paths: string[] };
+export type Stop = { kind: 'archived' } | { kind: 'turn'; name: string | null } | { kind: 'news'; news: News } | { kind: 'conflict'; paths: string[] };
 
 const NO_NEWS: News = { changed: [], added: [], removed: [] };
 
@@ -130,7 +130,8 @@ export function groupFiles({ view: { files }, news }: Reviewed): FileGroup[] {
   return groups.filter((group) => group.files.length > 0);
 }
 
-export function whatStops({ turn, participants }: Pick<Room, 'turn' | 'participants'>, seen: PendingChanges, now: PendingChanges): Stop | null {
+export function whatStops({ archived, turn, participants }: Pick<Room, 'archived' | 'turn' | 'participants'>, seen: PendingChanges, now: PendingChanges): Stop | null {
+  if (archived) return { kind: 'archived' };
   if (turn) return { kind: 'turn', name: participants.find(({ id }) => id === turn.agentId)?.name ?? null };
   if (isOutdated(seen, now)) return { kind: 'news', news: newsBetween(seen, now) };
   const paths = seen.files.filter(({ conflict }) => conflict !== null).map(pathOf);

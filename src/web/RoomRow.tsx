@@ -1,12 +1,15 @@
 import { useRef, useState } from 'react';
 import { displayFormats } from '../shared/formats.ts';
+import { isMoving } from '../shared/moving.ts';
 import { texts } from '../shared/texts/index.ts';
 import type { Participant, Room } from '../shared/types.ts';
-import { renameRoom } from './api.ts';
+import { archiveRoom, renameRoom, restoreRoom } from './api.ts';
+import { isSecondClick } from './clicks.ts';
 import { Glyph } from './Glyph.tsx';
 import { glyphOf } from './inbox.ts';
 import { NameForm } from './NameForm.tsx';
 import type { Unread } from './unread.ts';
+import { useAction } from './useAction.ts';
 import { useTexts } from './useTexts.ts';
 import { rowSummary } from './yourTurn.ts';
 
@@ -37,16 +40,25 @@ interface RoomRowProps {
   unread: Unread | null;
   disabled: boolean;
   onSelect: () => void;
+  // Se va a archivar o a restaurar: la fila pasa a la otra lista.
+  onMove: () => void;
 }
 
-export function RoomRow({ room, active, unread, disabled, onSelect }: RoomRowProps) {
+export function RoomRow({ room, active, unread, disabled, onSelect, onMove }: RoomRowProps) {
   const t = useTexts().rooms;
   const [renaming, setRenaming] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const { busy, problem, run } = useAction();
   const closedRef = useRef(false);
   const menuRef = useRef<HTMLDivElement>(null);
   const menuId = `room-menu-${room.id}`;
-  const state = describeState(room);
-  const glyph = glyphOf(room, unread);
+  const state = room.archived ? '' : describeState(room);
+  const glyph = room.archived ? null : glyphOf(room, unread);
+  const move = (send: (roomId: string) => Promise<Room>) => {
+    menuRef.current?.hidePopover();
+    onMove();
+    void run(() => send(room.id));
+  };
 
   if (renaming) {
     return (
@@ -67,7 +79,7 @@ export function RoomRow({ room, active, unread, disabled, onSelect }: RoomRowPro
   }
   return (
     <li className="room-row">
-      <button className="room" disabled={disabled} aria-current={active ? 'page' : undefined} onClick={onSelect}>
+      <button id={`room-${room.id}`} className="room" disabled={disabled} aria-current={active ? 'page' : undefined} onClick={onSelect}>
         {glyph && <Glyph kind={glyph} />}
         <span className={unread ? 'room-name unread' : 'room-name'}>{room.name}</span>
         <span className="muted">
@@ -79,16 +91,33 @@ export function RoomRow({ room, active, unread, disabled, onSelect }: RoomRowPro
       <button className="room-more" autoFocus={closedRef.current} aria-label={t.optionsOf({ name: room.name })} title={t.options} popoverTarget={menuId}>
         ⋯
       </button>
-      <div ref={menuRef} id={menuId} className="room-menu" popover="auto">
-        <button
-          onClick={() => {
-            menuRef.current?.hidePopover();
-            setRenaming(true);
-          }}
-        >
-          {t.rename}
-        </button>
+      <div ref={menuRef} id={menuId} className="room-menu" popover="auto" onToggle={({ newState }) => newState === 'closed' && setConfirming(false)}>
+        {room.archived ? (
+          <button disabled={busy} onClick={() => move(restoreRoom)}>{t.restore}</button>
+        ) : (
+          <>
+            <button
+              onClick={() => {
+                menuRef.current?.hidePopover();
+                setRenaming(true);
+              }}
+            >
+              {t.rename}
+            </button>
+            <button
+              disabled={busy}
+              title={t.archiveHelp}
+              onClick={(event) => {
+                if (isMoving(room) && !confirming) setConfirming(true);
+                else if (!isSecondClick(event)) move((id) => archiveRoom(id, confirming));
+              }}
+            >
+              {confirming ? t.confirmArchive : t.archive}
+            </button>
+          </>
+        )}
       </div>
+      {problem && <p className="error" role="alert">{problem}</p>}
     </li>
   );
 }

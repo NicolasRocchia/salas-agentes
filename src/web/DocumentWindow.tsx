@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { DocumentView } from '../shared/types.ts';
+import type { DocumentView, Room } from '../shared/types.ts';
 import { Dialog } from './Dialog.tsx';
 import { DocumentEditor } from './DocumentEditor.tsx';
 import { DocumentReader } from './DocumentReader.tsx';
@@ -13,14 +13,14 @@ export interface DocumentPlace {
 }
 
 interface DocumentWindowProps {
-  roomId: string;
+  room: Room;
   view: DocumentView;
   start: DocumentPlace;
   load: LoadDocument;
   onClose: () => void;
 }
 
-export function DocumentWindow({ roomId, view, start, load, onClose }: DocumentWindowProps) {
+export function DocumentWindow({ room: { id: roomId, archived }, view, start, load, onClose }: DocumentWindowProps) {
   const [{ editing, section }, setPlace] = useState(start);
   const [reading, setReading] = useState(view);
   const hasDraft = useHasDraft(roomId);
@@ -48,7 +48,7 @@ export function DocumentWindow({ roomId, view, start, load, onClose }: DocumentW
           section={section ?? null}
           hasDraft={hasDraft}
           onLatest={() => setReading(view)}
-          onEdit={(next) => setPlace({ editing: true, section: next })}
+          onEdit={archived ? null : (next) => setPlace({ editing: true, section: next })}
           onClose={onClose}
         />
       )}

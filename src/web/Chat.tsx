@@ -2,7 +2,7 @@ import { Fragment, useCallback, useEffect, useId, useImperativeHandle, useLayout
 import { displayFormats } from '../shared/formats.ts';
 import type { Room, RoomEvent, Via } from '../shared/types.ts';
 import { AddAgentDialog } from './AddAgent.tsx';
-import { attachmentUrl, retryTurn } from './api.ts';
+import { attachmentUrl, restoreRoom, retryTurn } from './api.ts';
 import { Composer } from './Composer.tsx';
 import { daysOf, describeDay } from './days.ts';
 import { keepMesaDraft, keepRaiseDrafts, readMesaDraft, readMessageDraft } from './draft.ts';
@@ -103,6 +103,11 @@ export function Chat({ ref, room, events: allEvents, reviewing, pendingShown, si
   const [atEnd, setAtEnd] = useState(true);
   const newFrom = useMemo(() => firstNewSeq(events ?? [], readAtVisit, answeredUpTo), [events, readAtVisit, answeredUpTo]);
   const { lineRef, newAbove } = useNewAbove(scrollRef, newFrom, covered);
+  // Si la restauran desde otra ventana, el foco se queda donde está: lo que la persona escribe no puede terminar en el mensaje.
+  const focusMessageRef = useRef(true);
+  useEffect(() => {
+    if (room.archived) focusMessageRef.current = false;
+  }, [room.archived]);
   const visitRef = useRef({ read, unread });
   visitRef.current = { read, unread };
 
@@ -308,7 +313,7 @@ export function Chat({ ref, room, events: allEvents, reviewing, pendingShown, si
         </div>
       )}
       {inMetasala && link?.problem?.message && <div className="offline" role="status">{t.mesaOffline} {describeProblem(errors, link.problem)}</div>}
-      {room.participants.every(({ adapter }) => adapter === 'human') && (
+      {!room.archived && room.participants.every(({ adapter }) => adapter === 'human') && (
         <section className="no-agents" aria-labelledby="no-agents-title">
           <h2 id="no-agents-title">{t.noAgents}</h2>
           <p className="muted">{t.noAgentsHelp}</p>
@@ -358,7 +363,7 @@ export function Chat({ ref, room, events: allEvents, reviewing, pendingShown, si
                   fresh={arrivedAfter !== null && event.seq > arrivedAfter && event.seq >= answeredUpTo}
                   onRetry={canRetry(room, events, event) ? () => retryTurn(room.id, event.turn!.id) : null}
                   onAddress={
-                    newcomers.has(event.seq)
+                    newcomers.has(event.seq) && !room.archived
                       ? () => setPrepared((before) => [...before, { mention: t.giveFloorText({ name: event.authorName }) }])
                       : null
                   }
@@ -372,7 +377,7 @@ export function Chat({ ref, room, events: allEvents, reviewing, pendingShown, si
               </Fragment>
             );
           })}
-          {events && !inMetasala && <StatusLine room={room} />}
+          {events && !inMetasala && !room.archived && <StatusLine room={room} />}
         </div>
       </div>
       {below && !atEnd && (
@@ -389,10 +394,13 @@ export function Chat({ ref, room, events: allEvents, reviewing, pendingShown, si
       <YourTurnBar room={room} reviewing={reviewing} hidden={pendingShown} onOpen={onShowPending} />
       {inMetasala ? (
         <MetasalaBox key={room.linkedSince} room={room} onSend={() => scrollRef.current?.scrollTo({ top: 0 })} />
+      ) : room.archived ? (
+        <Archived roomId={room.id} takeFocus={(takes) => (focusMessageRef.current = takes)} />
       ) : (
         <Composer
           room={room}
           compact={reviewing}
+          takesFocus={focusMessageRef.current}
           prepared={prepared}
           onPreparedUsed={(used) => setPrepared((before) => before.filter((item) => !used.includes(item)))}
           greeting={greeting}
@@ -401,6 +409,28 @@ export function Chat({ ref, room, events: allEvents, reviewing, pendingShown, si
         />
       )}
     </>
+  );
+}
+
+function Archived({ roomId, takeFocus }: { roomId: string; takeFocus: (takes: boolean) => void }) {
+  const { chat: t, rooms } = useTexts();
+  const { busy, problem, run } = useAction();
+  const restore = () =>
+    run(async () => {
+      takeFocus(true);
+      try {
+        await restoreRoom(roomId);
+      } catch (error) {
+        takeFocus(false);
+        throw error;
+      }
+    });
+  return (
+    <div className="archived">
+      <p>{t.archived}</p>
+      <button className="primary" disabled={busy} onClick={restore}>{rooms.restore}</button>
+      {problem && <p className="error" role="alert">{problem}</p>}
+    </div>
   );
 }
 

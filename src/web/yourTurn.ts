@@ -15,7 +15,9 @@ export interface YourTurn {
   files: number;
 }
 
-export function yourTurnOf({ asks, raises, participants, pendingChanges, editor, turn, run }: Pick<Room, 'asks' | 'raises' | 'participants' | 'pendingChanges' | 'editor' | 'turn' | 'run'>): YourTurn {
+export function yourTurnOf({ archived, asks, raises, participants, pendingChanges, editor, turn, run }: Pick<Room, 'archived' | 'asks' | 'raises' | 'participants' | 'pendingChanges' | 'editor' | 'turn' | 'run'>): YourTurn {
+  // Lo que quedó pendiente vuelve al restaurarla.
+  if (archived) return { run: null, asks: [], raises: [], files: 0 };
   const editing = turn !== null && turn.agentId === editor;
   const named = ({ seq, agentId, text, at }: Room['asks'][number]): OpenAsk => ({
     seq,

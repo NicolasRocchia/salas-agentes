@@ -229,11 +229,14 @@ test('la salida de una corrida se pide al abrirla y, una vez leída, no se vuelv
 test('Probar corre un comando que ya se aceptó, y cada rechazo se lee en el idioma de la pantalla', async (t) => {
   const speak = following(t);
   const net = network(t);
-  const { shown, parts, tries } = await stage(t, room({ run: run('r1', 'passed'), commands: COMMANDS }));
+  const passed = { run: run('r1', 'passed'), commands: COMMANDS };
+  const { shown, parts, tries, arrive } = await stage(t, room({ ...passed, archived: true }));
   const starting = (command: string) => `POST ${RUNS} ${JSON.stringify({ command, token: 't1' })}`;
   const tree = (P: Said, { alert, busy = false }: { alert?: string; busy?: boolean } = {}) =>
     section(P, ending(P, 'passed', true), output(P), ...COMMANDS.map((command) => tryOf(P, command, busy)), `p.muted "${P.accepted}"`, ...(alert ? [alertOf(alert)] : []));
 
+  assert.deepEqual(shown(), section(es, ending(es, 'passed', true), output(es)), 'en una sala archivada se ve el resultado, sin nada para correr');
+  await arrive(room(passed));
   await said(speak, shown, (P) => tree(P), parts);
   const slow = held();
   net.next.push(slow.answer);

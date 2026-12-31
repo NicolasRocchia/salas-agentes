@@ -52,7 +52,8 @@ export function App() {
   const mountedRef = useRef(false);
   const roomsRef = useRef(rooms);
   roomsRef.current = rooms;
-  const listed = (rooms ?? []).filter(({ metasala }) => !metasala);
+  const own = (rooms ?? []).filter(({ metasala }) => !metasala);
+  const listed = own.filter(({ archived }) => !archived);
   const activeRoom = trial ? undefined : (rooms?.find((room) => room.id === selectedId) ?? listed[0]);
   const activeId = activeRoom?.id;
   const pending = activeRoom && yourTurnOf(activeRoom);
@@ -270,8 +271,10 @@ export function App() {
   }, []);
 
   useEffect(() => {
-    if (activeId && !activeRoom?.metasala) localStorage.setItem(LAST_ROOM, activeId);
-  }, [activeId]);
+    if (!activeId || activeRoom?.metasala) return;
+    if (!activeRoom?.archived) localStorage.setItem(LAST_ROOM, activeId);
+    else if (localStorage.getItem(LAST_ROOM) === activeId) localStorage.removeItem(LAST_ROOM);
+  }, [activeId, activeRoom?.archived]);
 
   useEffect(() => {
     if (connected && activeId) subscribe(activeId);
@@ -286,6 +289,7 @@ export function App() {
         className={reviewing ? ' side-closed' : sidebar.className}
         inert={drawer === 'room-panel'}
         rooms={listed}
+        archived={own.filter(({ archived }) => archived)}
         activeId={activeId}
         unread={unread}
         disabled={trial?.working === true}

@@ -673,6 +673,30 @@ test('los botones del editor no atienden un clic hasta medio segundo después de
   assert.equal(dialog().querySelector('h2')!.textContent, en.readerTitle(6));
 });
 
+test('en una sala archivada el documento y su historial se leen, sin nada que los cambie; al restaurarla vuelve todo, también el borrador', async (t) => {
+  const net = network(t, written(3, { file: { state: 'changed', fingerprint: 'f', content: TEXT, problem: null }, backups: [OLD] }));
+  writeDraft('plan', { text: 'Mi borrador', baseContent: TEXT, baseVersion: 3 });
+  const { container, dialog, button, arrive } = await stage(t, { ...room(), archived: true });
+  const labels = (inWindow: boolean) =>
+    [...container.querySelectorAll('button:not(.version)')].filter((each) => (each.closest('dialog') !== null) === inWindow).map((each) => each.textContent);
+  const reading = [es.read, es.beforeFirstTitle, 'Riesgos', es.history, es.copyFilePath];
+  assert.deepEqual(labels(false), reading);
+
+  net.next.push(answer({ versions: [{ version: 2, ...BY_ADA }], hasMore: false }), answer({ content: 'dos\n', previousContent: 'uno\n' }));
+  await press(button(es.history));
+  await press(dialog().querySelector('.version')!);
+  assert.deepEqual([labels(true), dialog().querySelectorAll('.diff').length], [[es.close], 1]);
+  await arrive(3);
+  assert.deepEqual(labels(true), [es.backTo(2), es.close]);
+  await press([...dialog().querySelectorAll('button')].at(-1)!);
+  assert.deepEqual(labels(false), [
+    es.read, es.resumeDraft, es.bring, es.discard, es.beforeFirstTitle, 'Riesgos', es.backTo(2), es.history, es.copyFilePath, es.backups(1),
+  ]);
+
+  await press(button(es.read));
+  assert.deepEqual(labels(true), [es.resumeDraft, es.close]);
+});
+
 test('el historial del documento cambia con el idioma', async (t) => {
   const speak = following(t);
   const net = network(t, written());

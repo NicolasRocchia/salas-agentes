@@ -440,6 +440,61 @@ test('una sala sin agentes invita a sumar uno, en los dos idiomas', async (t) =>
   assert.deepEqual(invitation(), ['This room has no agents yet', 'Add one so it can answer you. The app wakes it when you write to it.', 'Add agent']);
 });
 
+test('en una sala archivada se lee la charla y, en lugar de escribir, se la restaura', async (t) => {
+  const calls = network(t, null, { message: 'x', code: 'room_not_found', values: { rooms: '' } });
+  const speak = following(t);
+  const { events, add } = log();
+  add('message', 'Nico', 'Hola');
+  add('join', 'Ana', null);
+  let change = (_fields: Partial<Room>) => {};
+  function Shown() {
+    const [shown, setShown] = useState(room([person, agent('Ana', { adapter: 'external' })], { archived: true, status: 'stopped', lastMessageSeq: 1 }));
+    change = (fields) => setShown((current) => ({ ...current, ...fields }));
+    return chatOf(shown, events);
+  }
+  const { container } = await mount(t, createElement(Shown));
+  const bar = () => container.querySelector('.archived');
+  const writable = () => [...container.querySelectorAll('.composer, .now, .notice button, .no-agents')].length;
+  assert.deepEqual([read(bar()!), writable()], ['Esta sala está archivada. | Restaurar', 0]);
+  assert.equal(textsOf(container, '.message-body').join(), 'Hola');
+  await speak('en');
+  assert.equal(read(bar()!), 'This room is archived. | Restore');
+  await speak('es');
+  await press(bar()!.querySelector('button')!);
+  assert.deepEqual(calls, ['POST /api/rooms/plan/restore']);
+  assert.ok(bar()!.querySelector('.error'));
+
+  t.mock.method(globalThis, 'fetch', async () => Response.json({}));
+  await press(bar()!.querySelector('button')!);
+  await act(async () => change({ archived: undefined as never }));
+  assert.ok(!bar());
+  assert.equal(document.activeElement?.id, 'message');
+});
+
+test('si restauran la sala desde otra ventana, el foco se queda donde está, aunque antes haya fallado al restaurarla desde acá', async (t) => {
+  network(t, null, { message: 'x', code: 'room_not_found', values: { rooms: '' } });
+  const { events, add } = log();
+  add('message', 'Nico', 'Hola');
+  let change = (_fields: Partial<Room>) => {};
+  function Shown() {
+    const [shown, setShown] = useState(room([person, agent('Ana')], { lastMessageSeq: 1 }));
+    change = (fields) => setShown((current) => ({ ...current, ...fields }));
+    return chatOf(shown, events);
+  }
+  const { container } = await mount(t, createElement(Shown));
+  assert.equal(document.activeElement?.id, 'message');
+  await act(async () => change({ archived: true, status: 'stopped' }));
+  await press(container.querySelector('.archived button')!);
+  assert.ok(container.querySelector('.archived .error'));
+  await act(() => void window.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'f', ctrlKey: true, cancelable: true }) as unknown as Event));
+  const field = container.querySelector<HTMLInputElement>('.room-search input')!;
+  assert.ok(document.activeElement === field);
+
+  await act(async () => change({ archived: undefined as never }));
+  assert.ok(container.querySelector('#message'));
+  assert.ok(document.activeElement === field);
+});
+
 test('con el buscador abierto, cambiar el idioma vuelve a leer los mensajes', async (t) => {
   stopClock(t);
   network(t);

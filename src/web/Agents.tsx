@@ -71,11 +71,13 @@ export function Agents({ room, agents }: { room: Room; agents: Participant[] }) 
               <path d="M1.5 3.5 5 7l3.5-3.5" />
             </svg>
           </button>
-          <button className="agents-add" aria-haspopup="dialog" aria-label={t.add} title={t.add} onClick={() => setAddingFrom('header')}>
-            <svg aria-hidden="true" width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.4">
-              <path d="M6 1.5v9M1.5 6h9" />
-            </svg>
-          </button>
+          {!room.archived && (
+            <button className="agents-add" aria-haspopup="dialog" aria-label={t.add} title={t.add} onClick={() => setAddingFrom('header')}>
+              <svg aria-hidden="true" width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.4">
+                <path d="M6 1.5v9M1.5 6h9" />
+              </svg>
+            </button>
+          )}
         </div>
       )}
       {addingFrom === 'header' && addDialog}
@@ -105,7 +107,7 @@ export function Agents({ room, agents }: { room: Room; agents: Participant[] }) 
             />
           ))}
         </ul>
-        <button className="plain" onClick={() => setAddingFrom('list')}>{t.add}</button>
+        {!room.archived && <button className="plain" onClick={() => setAddingFrom('list')}>{t.add}</button>}
         {editing && <AgentRole roomId={room.id} agent={editing} onClose={() => setEditingId(null)} />}
         {/* Un diálogo abierto desde afuera de la lista la cerraría, y al volver se perdería el lugar. */}
         {addingFrom === 'list' && addDialog}
@@ -159,7 +161,7 @@ function AgentRow({ room, agent, now, removing, onRemove, onKeep, onRole, onRemo
             <button className="plain" autoFocus aria-describedby={questionId} onClick={onKeep}>{t.keep}</button>
           </>
         )}
-        {!removing && (
+        {!removing && !room.archived && (
           <>
             <button
               className="plain"

@@ -70,6 +70,14 @@ const inEnglish = [
   ['Go to a room…', 'Ctrl', 'K'],
 ];
 
+test('en una sala archivada solo se puede buscar e ir a otra', async (t) => {
+  network(t);
+  const { container } = await mount(t, headerFor([])({ room: room('plan', { archived: true, status: 'stopped', rules: { responders: 'mentioned' }, participants: [person, { id: 'ana', name: 'Ana', adapter: 'codex', model: null, color: null, muted: false, role: null }] }) }));
+  assert.deepEqual(actions(container).map(readable), [inSpanish[4], inSpanish[7], inSpanish[8]]);
+  assert.deepEqual([...container.querySelectorAll('.agents-add, .agents button')], []);
+  assert.equal(container.querySelector('.agents li strong')!.textContent, 'Ana');
+});
+
 test('la cabecera de la sala cambia con el idioma: la mesa, los ajustes, pausar, detener y el menú con sus atajos', async (t) => {
   const calls = network(t);
   const speak = following(t);

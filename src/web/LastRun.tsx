@@ -15,7 +15,8 @@ const hasEnded = (run: Run): run is Ended => (ENDED as readonly RunState[]).incl
 export function LastRun({ room, token }: { room: Room; token: string }) {
   const { lastRun: t } = useTexts();
   const { busy, problem, run: act } = useAction();
-  const { run, commands } = room;
+  const { run } = room;
+  const commands = room.archived ? [] : room.commands;
   const waiting = run?.state === 'pending' || run?.state === 'running';
   const ended = run && hasEnded(run) ? run : null;
   if (commands.length === 0 && !ended) return null;

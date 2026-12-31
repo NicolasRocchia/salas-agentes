@@ -53,7 +53,7 @@ async function composerWith(t: TestContext, names: string[], inRoom = room, comp
   const uploads = network(t);
   const mounted = await mount(
     t,
-    createElement(Composer, { room: inRoom, compact, prepared: [], onPreparedUsed() {}, greeting: null, onGreetingUsed() {}, onSend() {} }),
+    createElement(Composer, { room: inRoom, compact, takesFocus: true, prepared: [], onPreparedUsed() {}, greeting: null, onGreetingUsed() {}, onSend() {} }),
   );
   const { container } = mounted;
   const input = container.querySelector<HTMLInputElement>('input[type="file"]')!;

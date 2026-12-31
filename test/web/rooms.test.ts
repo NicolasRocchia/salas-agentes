@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
-import { act, createElement } from 'react';
+import { act, createElement, useState } from 'react';
 import type { Room } from '../../src/shared/types.ts';
 import { following, mount, readable, settled, typeInto, web } from './mount.ts';
 
@@ -56,14 +56,16 @@ function network(t: TestContext, latest: string | null = null) {
   return calls;
 }
 
-const row = (name: string, line: string[], more: string, options: string, rename: string) => [name, ...line, more, options, '⋯', rename];
+const archive: [string, string] = ['Detiene la sala y la saca de la lista. No borra nada.', 'Archivar'];
+const archiveInEnglish: [string, string] = ['Stops the room and takes it off the list. Nothing is deleted.', 'Archive'];
+const row = (name: string, line: string[], more: string, options: string, rename: string, archive: [help: string, text: string]) => [name, ...line, more, options, '⋯', rename, ...archive];
 
 test('la lista de salas cambia de idioma con sus estados, lo que te espera, la versión nueva y tu nombre', async (t) => {
   const calls = network(t, '9.9.9');
   const speak = following(t);
   const { container } = await mount(
     t,
-    createElement(RoomList, { className: '', inert: false, rooms, activeId: 'plan', unread, disabled: false, onSelect() {}, onCreated() {}, onNextTurn() {} }),
+    createElement(RoomList, { className: '', inert: false, rooms, archived: [], activeId: 'plan', unread, disabled: false, onSelect() {}, onCreated() {}, onNextTurn() {} }),
   );
   await settled();
   assert.deepEqual(calls.sort(), ['GET /api/me', 'GET /api/update']);
@@ -71,11 +73,11 @@ test('la lista de salas cambia de idioma con sus estados, lo que te espera, la v
   const inSpanish = [
     ...['Salas', '127.0.0.1', 'Salas', 'Nueva sala', 'Nueva'],
     ...['Abre la próxima sala que te espera. Ctrl+J', 'Te toca en 1 sala', 'Ctrl', 'J'],
-    ...row('Plan', ['En curso.', 'Ana y vos'], 'Opciones de Plan', 'Opciones', 'Cambiar nombre'),
-    ...row('Diseño', ['En pausa.', 'Ana, Beto y vos', 'Te escribieron'], 'Opciones de Diseño', 'Opciones', 'Cambiar nombre'),
-    ...row('Notas', ['En el tope.', 'Solo vos', 'Nuevo'], 'Opciones de Notas', 'Opciones', 'Cambiar nombre'),
-    ...row('Archivo', ['Detenida.', 'Ana y vos'], 'Opciones de Archivo', 'Opciones', 'Cambiar nombre'),
-    ...row('Pedidos', ['Ana y vos', 'Te toca a vos: 1\u00a0permiso · 2\u00a0pedidos · 3\u00a0archivos'], 'Opciones de Pedidos', 'Opciones', 'Cambiar nombre'),
+    ...row('Plan', ['En curso.', 'Ana y vos'], 'Opciones de Plan', 'Opciones', 'Cambiar nombre', archive),
+    ...row('Diseño', ['En pausa.', 'Ana, Beto y vos', 'Te escribieron'], 'Opciones de Diseño', 'Opciones', 'Cambiar nombre', archive),
+    ...row('Notas', ['En el tope.', 'Solo vos', 'Nuevo'], 'Opciones de Notas', 'Opciones', 'Cambiar nombre', archive),
+    ...row('Archivo', ['Detenida.', 'Ana y vos'], 'Opciones de Archivo', 'Opciones', 'Cambiar nombre', archive),
+    ...row('Pedidos', ['Ana y vos', 'Te toca a vos: 1\u00a0permiso · 2\u00a0pedidos · 3\u00a0archivos'], 'Opciones de Pedidos', 'Opciones', 'Cambiar nombre', archive),
     ...['Hay una versión nueva:', '9.9.9', '.', 'Descargar', 'Se abre en tu navegador. Para instalarla vas a tener que cerrar Salas. Tus salas se conservan.'],
     ...['Cambiar tu nombre', 'Tu nombre:', 'Ada', 'Powered by', 'Pelatech'],
   ];
@@ -88,11 +90,11 @@ test('la lista de salas cambia de idioma con sus estados, lo que te espera, la v
   assert.deepEqual(readable(container), [
     ...['Rooms', '127.0.0.1', 'Rooms', 'New room', 'New'],
     ...['Opens the next room waiting for you. Ctrl+J', 'Your turn in 1 room', 'Ctrl', 'J'],
-    ...row('Plan', ['Working.', 'Ana and you'], 'Options for Plan', 'Options', 'Rename'),
-    ...row('Diseño', ['Paused.', 'Ana, Beto, and you', 'Message for you'], 'Options for Diseño', 'Options', 'Rename'),
-    ...row('Notas', ['At the cap.', 'Only you', 'New'], 'Options for Notas', 'Options', 'Rename'),
-    ...row('Archivo', ['Stopped.', 'Ana and you'], 'Options for Archivo', 'Options', 'Rename'),
-    ...row('Pedidos', ['Ana and you', 'Your turn: 1\u00a0approval · 2\u00a0requests · 3\u00a0files'], 'Options for Pedidos', 'Options', 'Rename'),
+    ...row('Plan', ['Working.', 'Ana and you'], 'Options for Plan', 'Options', 'Rename', archiveInEnglish),
+    ...row('Diseño', ['Paused.', 'Ana, Beto, and you', 'Message for you'], 'Options for Diseño', 'Options', 'Rename', archiveInEnglish),
+    ...row('Notas', ['At the cap.', 'Only you', 'New'], 'Options for Notas', 'Options', 'Rename', archiveInEnglish),
+    ...row('Archivo', ['Stopped.', 'Ana and you'], 'Options for Archivo', 'Options', 'Rename', archiveInEnglish),
+    ...row('Pedidos', ['Ana and you', 'Your turn: 1\u00a0approval · 2\u00a0requests · 3\u00a0files'], 'Options for Pedidos', 'Options', 'Rename', archiveInEnglish),
     ...["There's a new version:", '9.9.9', '.', 'Download', "It opens in your browser. To install it, you'll have to close Salas. Your rooms will be kept."],
     ...['Change your name', 'Your name:', 'Ada', 'Powered by', 'Pelatech'],
   ]);
@@ -102,12 +104,66 @@ test('la lista de salas cambia de idioma con sus estados, lo que te espera, la v
   assert.deepEqual(readable(container), inSpanish);
 });
 
+test('archivar pasa la sala a Archivadas y restaurar la devuelve, con el foco en ella', async (t) => {
+  const moving = room('Plan', { queue: [], participants: [person, ana], turn: { id: 't', agentId: 'ana', startedAt: '2026-12-19T12:00:00.000Z' } });
+  const speak = following(t);
+  const calls: string[] = [];
+  let change: (id: string, archived: boolean) => void;
+  t.mock.method(globalThis, 'fetch', async (url: string, { method = 'GET', body = '' }: { method?: string; body?: string } = {}) => {
+    const [, id, action] = /^\/api\/rooms\/(.+)\/(archive|restore)$/.exec(url) ?? [];
+    if (!id) return Response.json(null, { status: 404 });
+    calls.push(`${method} ${url} ${body}`);
+    if (id === 'mesa') return Response.json({ message: 'x', code: 'archive_in_metasala' }, { status: 409 });
+    change(id, action === 'archive');
+    return Response.json({});
+  });
+  function List() {
+    const [rooms, setRooms] = useState([moving, room('Notas', { queue: [] }), room('Mesa', { queue: [] })]);
+    change = (id, archived) => setRooms((current) => current.map((one) => (one.id === id ? ({ ...one, archived, turn: null } as unknown as Room) : one)));
+    const [archived, listed] = [rooms.filter((one) => one.archived), rooms.filter((one) => !one.archived)];
+    return createElement(RoomList, { className: '', inert: false, rooms: listed, archived, activeId: 'plan', unread: {}, disabled: false, onSelect() {}, onCreated() {}, onNextTurn: null });
+  }
+  const { container } = await mount(t, createElement(List));
+  await settled();
+  const press = (button: Element | null) => act(async () => (button as HTMLButtonElement).click());
+  const menuOf = (id: string) => [...container.querySelectorAll(`#room-menu-${id} button`)];
+  const named = (id: string) => menuOf(id).map((button) => button.textContent);
+  const names = (root: string) => [...container.querySelectorAll(`${root} > .room-row .room-name`)].map((name) => name.textContent);
+  const more = () => container.querySelector('.archived-rooms > button');
+
+  assert.ok(!more());
+  assert.deepEqual(named('plan'), ['Cambiar nombre', 'Archivar']);
+  await press(menuOf('plan')[1]!);
+  assert.deepEqual([calls, named('plan')[1]], [[], 'Cortar lo que está en curso y archivar']);
+  await speak('en');
+  assert.equal(named('plan')[1], "Stop what's running and archive");
+  await speak('es');
+  await press(menuOf('plan')[1]!);
+  await press(menuOf('notas')[1]!);
+  assert.deepEqual(calls.splice(0), ['POST /api/rooms/plan/archive {"cuts":true}', 'POST /api/rooms/notas/archive {"cuts":false}']);
+  assert.deepEqual([names('.room-list'), names('.archived-rooms > ul')], [['Mesa'], []]);
+  assert.deepEqual([more()!.textContent, more()!.getAttribute('aria-expanded')], ['Archivadas (2)', 'false']);
+
+  await press(more());
+  assert.deepEqual([names('.archived-rooms > ul'), more()!.getAttribute('aria-expanded')], [['Plan', 'Notas'], 'true']);
+  assert.deepEqual(named('plan'), ['Restaurar']);
+  (document.activeElement as HTMLElement | null)?.blur();
+  await press(menuOf('plan')[0]!);
+  assert.deepEqual(calls.splice(0), ['POST /api/rooms/plan/restore {}']);
+  assert.deepEqual([names('.room-list'), names('.archived-rooms > ul')], [['Plan', 'Mesa'], ['Notas']]);
+  assert.equal(document.activeElement?.id, 'room-plan');
+
+  await press(menuOf('mesa')[1]!);
+  assert.equal(container.querySelector('.room-row .error')!.textContent, 'Esta sala pertenece a una mesa. Para archivarla, salí antes de la mesa.');
+  assert.deepEqual(names('.room-list'), ['Plan', 'Mesa']);
+});
+
 test('los formularios de la lista cambian de idioma sin perder lo escrito', async (t) => {
   const calls = network(t);
   const speak = following(t);
   const { container } = await mount(
     t,
-    createElement(RoomList, { className: '', inert: false, rooms: [room('Plan')], activeId: 'plan', unread: {}, disabled: false, onSelect() {}, onCreated() {}, onNextTurn: null }),
+    createElement(RoomList, { className: '', inert: false, rooms: [room('Plan')], archived: [], activeId: 'plan', unread: {}, disabled: false, onSelect() {}, onCreated() {}, onNextTurn: null }),
   );
   await settled();
   const field = (id: string) => container.querySelector<HTMLInputElement>(`#${id}`)!;

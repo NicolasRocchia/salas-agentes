@@ -227,6 +227,13 @@ export const es = {
     options: 'Opciones',
     optionsOf: 'Opciones de {name}',
     rename: 'Cambiar nombre',
+    archive: 'Archivar',
+    archiveHelp: 'Detiene la sala y la saca de la lista. No borra nada.',
+    // Reemplaza a «Archivar» al tocarlo si hay un turno o un comando en curso: hace falta otro clic.
+    confirmArchive: 'Cortar lo que está en curso y archivar',
+    restore: 'Restaurar',
+    // El botón que muestra las salas archivadas, al final de la lista.
+    archived: 'Archivadas ({count})',
   },
   goToRoom: {
     title: 'Ir a una sala',
@@ -772,6 +779,8 @@ export const es = {
     mesaOffline: 'Sin conexión con la mesa.',
     mesaEmpty: 'Todavía no se dijo nada en la mesa.',
     mesaEmptyHost: 'Todavía no se dijo nada en la mesa. Invitá a otra sala para empezar.',
+    // Donde iba el cuadro de texto, al lado de «Restaurar».
+    archived: 'Esta sala está archivada.',
     noAgents: 'Esta sala todavía no tiene agentes',
     noAgentsHelp: 'Sumá uno para que te responda. Lo despierta la app cuando le escribís.',
     // De una tanda de mensajes plegada: qué tiene adentro y, después de « · », el botón que la abre.
@@ -1119,6 +1128,7 @@ export const es = {
       noCommitBlind: 'Con una ronda a ciegas abierta no se commitea.',
       noCommitGit: 'No pude leer el repo con Git, así que desde acá no se puede commitear.',
       // Por qué todavía no se puede aplicar. {name} es el agente que está respondiendo.
+      archived: 'Esta sala está archivada. Para aplicar o descartar estos cambios, restaurala.',
       turn: '{name} está en su turno. Vas a poder aplicar cuando termine.',
       turnOfSomeone: 'Un agente está en su turno. Vas a poder aplicar cuando termine.',
       // Después de cada una de estas tres va un botón.

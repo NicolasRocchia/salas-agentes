@@ -15,7 +15,7 @@ interface DocumentReaderProps {
   section: string | null;
   hasDraft: boolean;
   onLatest: () => void;
-  onEdit: (section: string | null) => void;
+  onEdit: ((section: string | null) => void) | null;
   onClose: () => void;
 }
 
@@ -64,9 +64,11 @@ export function DocumentReader({ reading, latest, section, hasDraft, onLatest, o
             {sections.map(({ title }, index) => <option key={title ?? ''} value={index}>{title ?? t.beforeFirstTitle}</option>)}
           </select>
         )}
-        <button className="plain" onClick={() => onEdit(sections[at]?.title ?? null)}>
-          {hasDraft ? t.resumeDraft : t.edit}
-        </button>
+        {onEdit && (
+          <button className="plain" onClick={() => onEdit(sections[at]?.title ?? null)}>
+            {hasDraft ? t.resumeDraft : t.edit}
+          </button>
+        )}
         <button className="plain" onClick={onClose}>{texts.actions.close}</button>
       </div>
       <div ref={textRef} className="reader-text" role="region" aria-label={t.reader.text} tabIndex={0} onScroll={() => setAt(sectionAtTop())}>

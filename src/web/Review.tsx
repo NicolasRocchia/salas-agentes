@@ -92,8 +92,8 @@ function Reviewing({ room, shown, latest, reviewed, onChange, load, onAsk, onDon
   const { token } = view;
   const editor = room.participants.find(({ id }) => id === room.editor)?.name;
   const groups = groupFiles(reviewed);
-  const { turn, participants } = room;
-  const stop = useMemo(() => whatStops({ turn, participants }, view, busy ? view : latest), [turn, participants, view, latest, busy]);
+  const { archived, turn, participants } = room;
+  const stop = useMemo(() => whatStops({ archived, turn, participants }, view, busy ? view : latest), [archived, turn, participants, view, latest, busy]);
   const blocked = busy || (stop !== null && stop.kind !== 'conflict');
 
   const order = groups.flatMap(({ files }) => files.map(({ path }) => path));
@@ -138,7 +138,7 @@ function Reviewing({ room, shown, latest, reviewed, onChange, load, onAsk, onDon
               token={token}
               blocked={blocked}
               onToggle={() => onChange((seen) => toggleFile(seen, file.path))}
-              onAsk={editor === undefined ? null : () => onAsk(editor, file.path)}
+              onAsk={editor === undefined || archived ? null : () => onAsk(editor, file.path)}
               onDiscard={() => run(async () => finish(await load(() => discardChanges(room.id, token, file.path)), file.path))}
             />
           )),
