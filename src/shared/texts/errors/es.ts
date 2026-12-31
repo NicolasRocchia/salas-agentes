@@ -317,8 +317,11 @@ export const errors = {
   // Lo que frena una ronda a ciegas abierta: commitear, cambiar el repo o quién lo edita, y correr un comando.
   blind_round_running: 'Primero tiene que terminar la ronda a ciegas.',
   git_missing: 'No encontré Git. Instalalo y volvé a abrir la app.',
+  // Al asociar un repo, o cuando un agente lo lee o lo edita, y Git tarda demasiado en responder.
+  git_timed_out: 'Git no terminó a tiempo. Probá de nuevo.',
   // Por qué no se puede commitear. Merge, cherry-pick, revert, rebase, bisect, sparse checkout, staged e index.lock se dicen como en Git.
   commit_repo_unreadable: 'No se aplicó ni se commiteó nada: no se pudo leer el repo.',
+  commit_git_timed_out: 'No se aplicó ni se commiteó nada: Git no terminó a tiempo. Probá de nuevo.',
   commit_unfinished_merge: 'No se aplicó ni se commiteó nada: el repo tiene un merge a medias. Terminalo o cancelalo primero.',
   commit_unfinished_cherry_pick: 'No se aplicó ni se commiteó nada: el repo tiene un cherry-pick a medias. Terminalo o cancelalo primero.',
   commit_unfinished_revert: 'No se aplicó ni se commiteó nada: el repo tiene un revert a medias. Terminalo o cancelalo primero.',

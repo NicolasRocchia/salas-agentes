@@ -565,9 +565,11 @@ test('cada error de Salas se escribe en el idioma de la pantalla, también en el
   assert.equal(onScreen({ ...tooLong, values: { max: '2000' } }), tooLong.message);
   assert.equal(onScreen(refusal(409, 'blind_round_running').problem), 'The blind round has to finish first.');
   assert.equal(onScreen(refusal(409, 'git_missing').problem), 'Git was not found. Install it and reopen the app.');
+  assert.equal(onScreen(refusal(409, 'git_timed_out').problem), "Git didn't finish in time. Try again.");
   const notCommitted = [
     'commit_repo_unreadable', 'commit_unfinished_merge', 'commit_unfinished_cherry_pick', 'commit_unfinished_revert', 'commit_unfinished_rebase', 'commit_unfinished_sequence',
     'commit_unfinished_bisect', 'commit_git_busy', 'commit_no_branch', 'commit_no_commits', 'commit_sparse_checkout', 'commit_unresolved', 'commit_staged_unreadable', 'commit_branch_changed',
+    'commit_git_timed_out',
   ] as const;
   assert.deepEqual(notCommitted.map((code) => refusal(409, code).problem.message), [
     'No se aplicó ni se commiteó nada: no se pudo leer el repo.',
@@ -584,6 +586,7 @@ test('cada error de Salas se escribe en el idioma de la pantalla, también en el
     'No se aplicó ni se commiteó nada: hay archivos con conflictos sin resolver.',
     'No se aplicó ni se commiteó nada: no se pudo leer lo que tenés preparado para commitear.',
     'No se aplicó ni se commiteó nada: la rama cambió desde que revisaste. Revisá los cambios de nuevo.',
+    'No se aplicó ni se commiteó nada: Git no terminó a tiempo. Probá de nuevo.',
   ]);
   assert.deepEqual(notCommitted.map((code) => onScreen(refusal(409, code).problem)), [
     "Nothing was applied or committed: the repo couldn't be read.",
@@ -600,6 +603,7 @@ test('cada error de Salas se escribe en el idioma de la pantalla, también en el
     'Nothing was applied or committed: there are files with unresolved conflicts.',
     "Nothing was applied or committed: Salas couldn't read what you have staged for commit.",
     'Nothing was applied or committed: the branch changed since your review. Check the changes again.',
+    "Nothing was applied or committed: Git didn't finish in time. Try again.",
   ]);
   const staged = refusal(409, 'commit_staged', { paths: 'a.ts, src/b.ts' }).problem;
   assert.equal(staged.message, 'No se aplicó ni se commiteó nada: ya tenés cambios preparados (staged) en a.ts, src/b.ts. Commitealos o sacalos del index primero.');

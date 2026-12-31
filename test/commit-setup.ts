@@ -1,5 +1,6 @@
-import { execFileSync } from 'node:child_process';
+import childProcess, { execFileSync, type SpawnSyncOptions } from 'node:child_process';
 import { mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
 import { dirname, join } from 'node:path';
 import type { TestContext } from 'node:test';
 import type { PendingChanges } from '../src/shared/types.ts';
@@ -7,6 +8,29 @@ import { tempDir } from './helpers.ts';
 import { setUp as setUpRoom, type FakeTurn, type Json } from './moderator-setup.ts';
 
 const CONFIG = ['-c', 'user.name=Persona', '-c', 'user.email=persona@example.com', '-c', 'commit.gpgsign=false'];
+
+export async function whileGitHangs<T>(t: TestContext, command: string | string[], printed: string, work: () => Promise<T>): Promise<T> {
+  const spawn = childProcess.spawnSync;
+  const cut = {
+    pid: 0,
+    output: [null, Buffer.alloc(0), Buffer.from(printed)],
+    stdout: Buffer.alloc(0),
+    stderr: Buffer.from(printed),
+    status: null,
+    signal: 'SIGTERM',
+    error: Object.assign(new Error('spawnSync git ETIMEDOUT'), { code: 'ETIMEDOUT' }),
+  };
+  const mocked = t.mock.method(childProcess, 'spawnSync', (file: string, args: string[], options: SpawnSyncOptions) =>
+    [command].flat().every((word) => args.includes(word)) ? cut : spawn(file, args, options),
+  );
+  syncBuiltinESMExports();
+  try {
+    return await work();
+  } finally {
+    mocked.mock.restore();
+    syncBuiltinESMExports();
+  }
+}
 
 export async function setUp(t: TestContext, files: Record<string, string>) {
   const started = await setUpRoom(t);

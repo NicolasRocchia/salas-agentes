@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import type { PendingChanges } from '../src/shared/types.ts';
 import { Changes } from '../src/server/changes.ts';
 import { texts } from '../src/shared/texts/index.ts';
-import { setUp } from './commit-setup.ts';
+import { setUp, whileGitHangs } from './commit-setup.ts';
 import type { Json } from './moderator-setup.ts';
 
 test('el editor propone el mensaje y la persona commitea solo esos archivos', async (t) => {
@@ -155,6 +155,30 @@ test('cada motivo por el que no se puede commitear llega con su código, y gana 
   assert.equal(git('log', '-1', '--format=%B'), 'fix: a\n\nDetalle');
   assert.deepEqual(folder(), [['a.ts', 'A\n'], ['b.ts', 'B\n'], ['c.ts', 'c\n']]);
   assert.deepEqual([...TABLES.map((table) => rowsIn(table).length), ...TOLD.map((type) => events(type).length)], [0, 0, 0, 1, 1, 0, 0]);
+});
+
+test('si Git no termina a tiempo al revisar el repo, lo dice y no aplica nada', async (t) => {
+  const { inTurn, edit, view, commit, onDisk, events } = await setUp(t, { 'a.ts': 'a\n' });
+  await inTurn((turn) => edit(turn, 'a.ts', 'a', 'A'));
+  const seen = await view();
+  for (const step of ['--absolute-git-dir', 'symbolic-ref', 'HEAD^{commit}', 'core.sparseCheckout', '-u', '--cached']) {
+    const { status, body } = await whileGitHangs(t, step, '', () => commit('fix: a', seen));
+    assert.deepEqual([status, body], [409, { message: `${NOTHING}Git no terminó a tiempo. Probá de nuevo.`, code: 'commit_git_timed_out' }], step);
+  }
+  assert.deepEqual([onDisk('a.ts'), await view(), events('repo_apply').length], ['a\n', seen, 0]);
+});
+
+test('si Git no llega a listar lo que sigue, no commitea a medias', async (t) => {
+  const { inTurn, edit, remove, commit, git, events } = await setUp(t, { 'a.ts': 'a\n', 'b.ts': 'b\n' });
+  await inTurn(async (turn) => {
+    await edit(turn, 'a.ts', 'a', 'A');
+    await remove(turn, 'b.ts');
+  });
+  const before = git('rev-parse', 'HEAD');
+  assert.equal((await whileGitHangs(t, ['ls-files', '--cached'], '', () => commit('feat: cambia y borra'))).status, 200);
+  assert.equal(git('rev-parse', 'HEAD'), before);
+  assert.equal(git('status', '--porcelain'), 'M a.ts\n D b.ts');
+  assert.match(events('notice').at(-1)!.body!, /No se commiteó\. Los cambios quedaron aplicados.*Git no terminó en 15 segundos\./);
 });
 
 test('con una ronda a ciegas abierta no se commitea, pero se puede descartar y aplicar', async (t) => {

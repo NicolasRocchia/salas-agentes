@@ -8,7 +8,7 @@ import { inheritedEnv } from './command.ts';
 import { refusal, RequestError } from './errors.ts';
 import { formats, record } from './recordText.ts';
 
-const GIT_TIMEOUT_MS = 5_000;
+const GIT_TIMEOUT_MS = 15_000;
 const COMMIT_TIMEOUT_MS = 60_000;
 const MAX_LISTING_BYTES = 32 * 1024 * 1024;
 const MAX_OUTPUT_CHARS = 1_500;
@@ -62,6 +62,8 @@ async function git(root: string, args: string[]): Promise<string> {
     timeout: GIT_TIMEOUT_MS,
     maxBuffer: MAX_LISTING_BYTES,
     windowsHide: true,
+  }).catch((error) => {
+    throw error.killed ? refusal(409, 'git_timed_out') : error;
   });
   return stdout;
 }
@@ -113,6 +115,7 @@ export async function listFiles(root: string): Promise<string[]> {
 
 interface SyncResult {
   ok: boolean;
+  timedOut: boolean;
   stdout: Buffer;
   output: string;
 }
@@ -134,6 +137,7 @@ function gitSync(root: string, args: string[], { input, timeoutMs = GIT_TIMEOUT_
   const timedOut = (result.error as NodeJS.ErrnoException | undefined)?.code === 'ETIMEDOUT';
   return {
     ok: result.status === 0,
+    timedOut,
     stdout: result.stdout ?? Buffer.alloc(0),
     output: timedOut ? `${record().commit.timedOut({ limit: formats().seconds(timeoutMs / 1000) })}\n${said}`.trim() : said,
   };
@@ -146,24 +150,29 @@ const FROM_INPUT = ['--pathspec-from-file=-', '--pathspec-file-nul'];
 // La opción --literal-pathspecs se hereda a los hooks y les cambiaría sus propios comandos de Git.
 const literal = (paths: string[]) => paths.map((path) => `:(literal)${path}`).join('\0');
 
-export function headOf(root: string): string | null {
-  const head = gitSync(root, ['rev-parse', '-q', '--verify', 'HEAD^{commit}']);
+export function headOf(root: string, ask = (args: string[]) => gitSync(root, args)): string | null {
+  const head = ask(['rev-parse', '-q', '--verify', 'HEAD^{commit}']);
   return head.ok ? textOf(head) : null;
 }
 
 export function requireCommittable(root: string, paths: string[]): string {
-  const gitDir = gitSync(root, ['rev-parse', '--absolute-git-dir']);
+  const ask = (args: string[]) => {
+    const result = gitSync(root, args);
+    if (result.timedOut) throw refusal(409, 'commit_git_timed_out');
+    return result;
+  };
+  const gitDir = ask(['rev-parse', '--absolute-git-dir']);
   if (!gitDir.ok) throw refusal(409, 'commit_repo_unreadable');
   for (const [name, code] of Object.entries(UNFINISHED)) {
     if (existsSync(join(textOf(gitDir), name))) throw refusal(409, code);
   }
   if (existsSync(join(textOf(gitDir), 'index.lock'))) throw refusal(409, 'commit_git_busy');
-  if (!gitSync(root, ['symbolic-ref', '-q', 'HEAD']).ok) throw refusal(409, 'commit_no_branch');
-  const head = headOf(root);
+  if (!ask(['symbolic-ref', '-q', 'HEAD']).ok) throw refusal(409, 'commit_no_branch');
+  const head = headOf(root, ask);
   if (!head) throw refusal(409, 'commit_no_commits');
-  if (textOf(gitSync(root, ['config', '--bool', 'core.sparseCheckout'])) === 'true') throw refusal(409, 'commit_sparse_checkout');
-  if (textOf(gitSync(root, ['ls-files', '-u'])) !== '') throw refusal(409, 'commit_unresolved');
-  const staged = gitSync(root, ['diff', '--cached', '--name-only', '--no-renames', '-z', '--relative']);
+  if (textOf(ask(['config', '--bool', 'core.sparseCheckout'])) === 'true') throw refusal(409, 'commit_sparse_checkout');
+  if (textOf(ask(['ls-files', '-u'])) !== '') throw refusal(409, 'commit_unresolved');
+  const staged = ask(['diff', '--cached', '--name-only', '--no-renames', '-z', '--relative']);
   if (!staged.ok) throw refusal(409, 'commit_staged_unreadable');
   const wanted = keysOf(paths);
   const mixed = listOf(staged).filter((path) => wanted.has(path.toLowerCase()));
@@ -186,7 +195,9 @@ export function commitOutcome(root: string, head: string, message: string): Comm
 export type CommitResult = { state: 'done'; oid: string } | { state: 'failed' | 'unknown'; output: string };
 
 export function commitFiles(root: string, head: string, message: string, files: { path: string; exists: boolean }[]): CommitResult {
-  const tracked = keysOf(listOf(gitSync(root, ['ls-files', '-z', '--cached'])));
+  const listed = gitSync(root, ['ls-files', '-z', '--cached']);
+  if (!listed.ok) return { state: 'failed', output: listed.output };
+  const tracked = keysOf(listOf(listed));
   const isTracked = ({ path }: { path: string }) => tracked.has(path.toLowerCase());
   // Borrar un archivo que Git no seguía no deja nada para registrar.
   const included = files.filter((file) => file.exists || isTracked(file)).map(({ path }) => path);

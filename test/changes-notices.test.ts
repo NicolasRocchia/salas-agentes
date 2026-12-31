@@ -1,13 +1,11 @@
 import assert from 'node:assert/strict';
-import childProcess, { type SpawnSyncOptions } from 'node:child_process';
 import { rmSync } from 'node:fs';
-import { syncBuiltinESMExports } from 'node:module';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { Changes } from '../src/server/changes.ts';
 import { hash } from '../src/server/publish.ts';
 import { setLanguage } from '../src/shared/texts/index.ts';
-import { setUp } from './commit-setup.ts';
+import { setUp, whileGitHangs } from './commit-setup.ts';
 
 type Told = [type: string, body: string];
 
@@ -37,29 +35,6 @@ async function inRepo(t: TestContext, files: Record<string, string>) {
       for (const [path, from, to] of edits) assert.equal((await edit(turn, path, from, to)).error, undefined, path);
     });
   return { ...set, told, change };
-}
-
-async function whileGitHangs<T>(t: TestContext, command: string, printed: string, work: () => Promise<T>): Promise<T> {
-  const spawn = childProcess.spawnSync;
-  const cut = {
-    pid: 0,
-    output: [null, Buffer.alloc(0), Buffer.from(printed)],
-    stdout: Buffer.alloc(0),
-    stderr: Buffer.from(printed),
-    status: null,
-    signal: 'SIGTERM',
-    error: Object.assign(new Error('spawnSync git ETIMEDOUT'), { code: 'ETIMEDOUT' }),
-  };
-  const mocked = t.mock.method(childProcess, 'spawnSync', (file: string, args: string[], options: SpawnSyncOptions) =>
-    args.includes(command) ? cut : spawn(file, args, options),
-  );
-  syncBuiltinESMExports();
-  try {
-    return await work();
-  } finally {
-    mocked.mock.restore();
-    syncBuiltinESMExports();
-  }
 }
 
 async function appliedTold(t: TestContext): Promise<Told[]> {
@@ -207,7 +182,7 @@ test('cada aviso de un commit queda entero en el registro', async (t) => {
     ['repo_apply', 'Se aplicaron los cambios de 1 archivo en la carpeta del repo.'],
     ['notice', `${left} El mensaje era: “feat: tarda”. Esto dijo Git (datos): "Git no terminó en 60 segundos.\\nhook: sigo esperando" Le toca a Ana.`],
     ['repo_apply', 'Se aplicaron los cambios de 1 archivo en la carpeta del repo.'],
-    ['notice', `${left} El mensaje era: “feat: suma un archivo”. Esto dijo Git (datos): "Git no terminó en 5 segundos." Le toca a Ana.`],
+    ['notice', `${left} El mensaje era: “feat: suma un archivo”. Esto dijo Git (datos): "Git no terminó en 15 segundos." Le toca a Ana.`],
     ['repo_apply', 'Se aplicaron los cambios de 1 archivo en la carpeta del repo.'],
     ['repo_commit', 'Se commiteó 1a2b3c4: “feat: con la sala detenida”. Para que Ana siga, escribile.'],
     ['notice', 'No se commiteó. La app se cerró mientras commiteaba y el commit no está en la rama actual: revisá tu carpeta y la pestaña Cambios. El mensaje era: “feat: a medias\n\nCon su cuerpo.”.'],
@@ -234,7 +209,7 @@ test('con la instalación en inglés, cada aviso de un commit queda escrito en i
     ['repo_apply', 'The changes to 1 file were applied to the repo folder.'],
     ['notice', `${left} The message was: “feat: tarda”. This is what Git said (data): "Git didn't finish in 60 seconds.\\nhook: sigo esperando" It's Ana's turn.`],
     ['repo_apply', 'The changes to 1 file were applied to the repo folder.'],
-    ['notice', `${left} The message was: “feat: suma un archivo”. This is what Git said (data): "Git didn't finish in 5 seconds." It's Ana's turn.`],
+    ['notice', `${left} The message was: “feat: suma un archivo”. This is what Git said (data): "Git didn't finish in 15 seconds." It's Ana's turn.`],
     ['repo_apply', 'The changes to 1 file were applied to the repo folder.'],
     ['repo_commit', 'Committed 1a2b3c4: “feat: con la sala detenida”. Write to Ana so it can keep going.'],
     ['notice', "The commit wasn't made. The app closed while it was committing, and the commit isn't on the current branch: check your folder and the Changes tab. The message was: “feat: a medias\n\nCon su cuerpo.”."],
