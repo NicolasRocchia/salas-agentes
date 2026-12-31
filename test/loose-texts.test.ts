@@ -207,19 +207,27 @@ test('en el escritorio, lo que no va al catálogo está a la vista, archivo por 
 
 // Del servidor, los archivos que ya escriben el registro desde el catálogo. Lo que les queda afuera va a la consola, también el error que no llega a la sala.
 const SERVER_LOGS = {
+  'src/server/changes.ts': ['No se pudo commitear:', 'No se pudieron aplicar los cambios:', 'No se pudo revisar un commit interrumpido:', 'No se pudo comparar con el último commit:', 'No se pudo terminar de ordenar el repo:'],
+  'src/server/documents.ts': ['No se pudo leer el archivo.', 'No se pudo actualizar ', 'No se pudo revisar '],
+  'src/server/git.ts': ['No es una carpeta.', 'No se pudo listar el repo:', 'git ', ' falló: ', 'La respuesta de git cat-file llegó incompleta.', 'La respuesta de git cat-file llegó incompleta.'],
   'src/server/moderator.ts': ['No se pudo iniciar un turno:', 'Falló un turno:', 'No se pudo registrar el final de un turno:', 'No se pudo iniciar el turno siguiente:', 'El adaptador ', ' terminó sin resultado.'],
+  'src/server/publish.ts': [' cambió mientras se aplicaba.'],
   'src/server/rooms.ts': ['El turno no se puede iniciar.', 'El aviso ', ' no va en un evento ', ', o le falta un valor.', 'No se pudo avisar a una conexión:'],
   'src/server/runs.ts': ['No se pudo registrar el final de una corrida:', 'No se pudo preparar una corrida:', 'No se pudo borrar una carpeta temporal:'],
 };
 // Así empieza un aviso guardado antes de llevar su dato: se lo reconoce por ese comienzo, que no sigue a la frase del catálogo.
 const STORED = { 'src/server/rooms.ts': ['Fin de la ronda a ciegas'] };
+// Lo que se le pasa a Git y lo que se lee de su salida va igual en cualquier idioma.
+const GIT_WORDS = { 'src/server/git.ts': ['-C', '-C', 'HEAD:', 'HEAD^{commit}', '--format=%P%x00%B', 'core.sparseCheckout', ' missing'] };
+// Lo que una tool le responde a un agente espera su zona.
+const TOOL_ANSWERS = { 'src/server/documents.ts': ['El documento es largo: leé cada sección con section.'] };
 // Las constantes con las que un archivo arma sus consultas se nombran una por una. El detector no toma nada por SQL por cómo se usa: escondería un texto que además se muestre.
 const QUERIES: Record<string, string[]> = {
   'src/server/rooms.ts': ['CALLED', 'CALLS_AGENTS', 'ENDS_BLIND', 'FOR_AGENTS', 'READS_REPO', 'SELECT_EVENT', 'SELECT_ROOM', 'SELECT_RUN', 'WAKES', 'WAKES_AGENTS', 'WOKEN'],
 };
 
 test('en los archivos del servidor que ya escriben el registro desde el catálogo, lo que queda afuera está a la vista', () => {
-  const passed = ['src/server/moderator.ts', 'src/server/recordText.ts', 'src/server/rooms.ts', 'src/server/runs.ts'];
+  const passed = ['src/server/changes.ts', 'src/server/documents.ts', 'src/server/git.ts', 'src/server/moderator.ts', 'src/server/publish.ts', 'src/server/recordText.ts', 'src/server/rooms.ts', 'src/server/runs.ts'];
   const loose = passed.map((path) => [path, looseTexts(path, read(path), QUERIES[path]).sort()] as const);
-  assert.deepEqual(Object.fromEntries(loose.filter(([, texts]) => texts.length > 0)), together(SERVER_LOGS, STORED));
+  assert.deepEqual(Object.fromEntries(loose.filter(([, texts]) => texts.length > 0)), together(SERVER_LOGS, STORED, GIT_WORDS, TOOL_ANSWERS));
 });
