@@ -1,3 +1,5 @@
+import { wholeFrom, wholeWithin } from '../shared/formats.ts';
+
 // Codex recorta el medio de lo que pasa de 10.000 tokens, que cuenta como bytes / 4 del texto serializado dos veces.
 export const MAX_RESPONSE_BYTES = 36_000;
 // Lugar para los campos que rodean al contenido.
@@ -15,5 +17,5 @@ export function fitText(text: string, maxBytes: number, keep: 'start' | 'end' = 
     if (sizeOf(take(middle)) <= maxBytes) fits = middle;
     else over = middle;
   }
-  return take(fits);
+  return keep === 'start' ? wholeWithin(text, fits) : wholeFrom(text, text.length - fits);
 }
