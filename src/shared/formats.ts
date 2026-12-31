@@ -21,6 +21,16 @@ export function wholeFrom(text: string, start: number): string {
   return text.slice(split && split.index < start ? split.index + split.segment.length : Math.max(start, 0));
 }
 
+export function firstVisible(text: string, count: number): string {
+  let end = 0;
+  let seen = 0;
+  for (const { segment } of graphemesOf(text)) {
+    if (seen++ >= count) break;
+    end += segment.length;
+  }
+  return text.slice(0, end);
+}
+
 // Lo que lleva palabras sale del idioma y lo que es solo números, de la región: elegir otro idioma no cambia el orden de día y mes.
 function build(language: string, region: string) {
   const list = new Intl.ListFormat(language, { type: 'conjunction' });

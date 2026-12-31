@@ -1,5 +1,6 @@
 import { HUMAN_ID, SYSTEM_ID } from '../server/db.ts';
 import type { Rooms } from '../server/rooms.ts';
+import { firstVisible, wholeWithin } from '../shared/formats.ts';
 import { texts } from '../shared/texts/index.ts';
 import type { ActiveTurn, RoomEvent } from '../shared/types.ts';
 
@@ -21,8 +22,7 @@ const MAX_BODY_CHARS = 200;
 const MAX_READ_CHARS = 2_000;
 
 export function plainText(markdown: string): string {
-  return markdown
-    .slice(0, MAX_READ_CHARS)
+  return wholeWithin(markdown, MAX_READ_CHARS)
     .replace(/^ {0,3}(?:```.*|#{1,6} +|> ?|[-*+] +)/gm, '')
     .replace(/!?\[([^\]\n]*)\]\([^)\n]*\)/g, '$1')
     .replace(/(\*\*|~~|`)(.+?)\1/g, '$2')
@@ -31,8 +31,9 @@ export function plainText(markdown: string): string {
 }
 
 function excerpt(markdown: string): string {
-  const characters = [...plainText(markdown)];
-  return characters.length > MAX_BODY_CHARS ? `${characters.slice(0, MAX_BODY_CHARS).join('')}…` : characters.join('');
+  const plain = plainText(markdown);
+  const shown = firstVisible(plain, MAX_BODY_CHARS);
+  return shown.length < plain.length ? `${shown}…` : plain;
 }
 
 export function watchRooms(rooms: Pick<Rooms, 'find' | 'subscribe' | 'isFirstReply'>, announce: (announcement: Announcement) => void): () => void {

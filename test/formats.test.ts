@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { displayFormats, formatsFor, recordFormats, wholeFrom, wholeWithin } from '../src/shared/formats.ts';
+import { displayFormats, firstVisible, formatsFor, recordFormats, wholeFrom, wholeWithin } from '../src/shared/formats.ts';
 import { LANGUAGES, setLanguage } from '../src/shared/texts/index.ts';
 
 const moment = new Date(2026, 11, 21, 9, 5).getTime();
@@ -89,6 +89,17 @@ test('lo que queda de un texto desde una posición empieza en un carácter visib
   assert.equal(wholeFrom('ab', 2), '');
   assert.equal(wholeFrom('ab', 9), '');
   assert.equal(wholeFrom('ab', -1), 'ab');
+});
+
+test('los primeros caracteres de un texto se cuentan como se ven', () => {
+  const text = 'a🇦🇷e\u0301👩‍👩‍👧b';
+  assert.equal(firstVisible(text, 0), '');
+  assert.equal(firstVisible(text, 2), 'a🇦🇷');
+  assert.equal(firstVisible(text, 3), 'a🇦🇷e\u0301');
+  assert.equal(firstVisible(text, 4), 'a🇦🇷e\u0301👩‍👩‍👧');
+  assert.equal(firstVisible(text, 5), text);
+  assert.equal(firstVisible(text, 9), text);
+  assert.equal(firstVisible(text, -1), '');
 });
 
 test('ningún otro archivo arma formatos, nombra un idioma ni cambia el de los formatos por su cuenta', () => {

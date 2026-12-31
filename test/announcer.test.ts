@@ -256,6 +256,21 @@ test('el texto de un aviso se corta a los 200 caracteres, contados como se ven',
   );
 });
 
+test('una bandera, una familia o una letra con su acento cuentan como un solo carácter del aviso, y no se parten', async (t) => {
+  const { say, joinExternal, announced } = await setUp(t);
+  const vigia = joinExternal('Vigia');
+  for (const visible of ['🇦🇷', '👩‍👩‍👧', 'e\u0301']) {
+    say('@Vigia seguí');
+    vigia(`${'x'.repeat(199)}${visible} y sigue`);
+    say('@Vigia seguí');
+    vigia(visible.repeat(200));
+  }
+  assert.deepEqual(
+    announced.map(({ body }) => body),
+    ['🇦🇷', '👩‍👩‍👧', 'e\u0301'].flatMap((visible) => [`Pruebas\n${'x'.repeat(199)}${visible}…`, `Pruebas\n${visible.repeat(200)}`]),
+  );
+});
+
 // Lo que el escritorio escribe en un aviso. Lo demás sale de la sala y queda como se escribió.
 const es = {
   raise: 'Ana propone mandar a la mesa',
@@ -409,4 +424,5 @@ test('saca los signos de Markdown sin tocar los nombres del código', () => {
   assert.equal(plainText('## Listo\n\n- **Uno:** mirá [el plan](https://ejemplo.invalid)\n> `repo_run_result` y 2 * 3 * 4'), 'Listo Uno: mirá el plan repo_run_result y 2 * 3 * 4');
   assert.equal(plainText('```ts\nconst a = 1;\n```'), 'const a = 1;');
   assert.ok(plainText('**'.repeat(50_000)).length <= 2_000);
+  assert.equal(plainText(`${'\n'.repeat(1_999)}🐝`), '');
 });
