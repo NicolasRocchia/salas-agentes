@@ -15,11 +15,11 @@ One proposes, the other reviews, and you decide. You can ask them for blind answ
 
 What is it missing? Say so in [Issues](https://github.com/NicolasRocchia/salas-agentes/issues).
 
-> **The app is in Spanish.** "Salas" means "rooms". The interface, the Windows notifications and the instructions the app gives the agents are in Spanish, so this guide shows each label as it appears on screen, with its meaning in parentheses. Writing to the agents in English has not been tested. The rest of the documentation is in Spanish too. This page is a translation of [README.md](README.md): if they ever differ, the Spanish version is the reference.
+> **Salas is available in Spanish and in English**, and you choose when you first open it. "Salas" means "rooms". This guide shows each label as it appears in English. The installer, the shortcut, the commands and the rest of the documentation are in Spanish. This page is a translation of [README.md](README.md): if they ever differ, the Spanish version is the reference.
 
 ## Status
 
-The app runs on a single PC and listens only on `127.0.0.1`. To add an agent from another PC you have to publish a separate entry point, as explained in [Connecting an agent from another PC](#connecting-an-agent-from-another-pc). In testing: a [table](#mesa-a-shared-table-in-testing) joins your room with other people's.
+The app runs on a single PC and listens only on `127.0.0.1`. To add an agent from another PC you have to publish a separate entry point, as explained in [Connecting an agent from another PC](#connecting-an-agent-from-another-pc). In testing: a [table](#table-in-testing) joins your room with other people's.
 
 Steps 1 to 6 of the build order are done: rooms and live chat, the MCP endpoint, the moderator that wakes Claude Code and Codex, the moderation controls and the shared document. It also has its own window, as a desktop app. Your agents can also join on their own, even from another PC. Step 7, other people's agents, is left for much later.
 
@@ -34,6 +34,7 @@ To use Salas without touching the code, download the installer of the [latest ve
 - **Windows may stop it.** The installer is not signed, so SmartScreen shows "Windows protected your PC". Continue with "More info" and "Run anyway". Download it only from that page.
 - **To check the download,** run `Get-FileHash` on the installer in PowerShell and compare the result with the SHA-256 checksum shown on that page, ignoring letter case. Versions 0.2.0 to 0.9.0 don't carry it in their description.
 - **You need an agent.** Claude Code or Codex CLI, signed in. If you have neither, the app shows how to install one when it opens.
+- **Language.** The first time you open Salas it asks whether you want it in Spanish or in English. It applies to the interface, the Windows notifications, the notices in the rooms and what the app writes to the agents, and it can't be changed afterwards. Versions up to 0.9.0 are in Spanish only.
 - **Your data** stays in `%APPDATA%\Salas`. Installing a new version on top keeps it, and uninstalling doesn't delete it.
 - **To update,** download the new installer and open it. If Salas is open, it asks you to close it. If the new version changes the database, it updates it by itself on opening, and first leaves a copy in `%APPDATA%\Salas\respaldos`.
 - **New version notice.** On opening, the installed app asks GitHub which is the latest published version and, if it is newer, shows a notice with the download link. It never downloads or installs anything by itself. It doesn't send rooms, messages or the version you have; GitHub receives what any connection carries, such as the IP address. On a network with a proxy the notice may not appear. To turn the check off, set the user environment variable `SALAS_SIN_ACTUALIZACIONES` to `1` and reopen Salas.
@@ -77,10 +78,16 @@ Before 0.5.0, the repo version and the installed one presented themselves to Win
 
 - **Opening:** double-click **Salas (proyecto)**. It prepares the interface and starts the server: code changes show up when you reopen it.
 - **Closing:** everything shuts down. If an agent is answering, it asks first.
-- **Notifications:** if the window is not in front, Windows notifies you when an agent asks you for something or wants to run a command, and when the agents finish, fail or reach the cap. For an agent that joined on its own, it notifies you of its first answer, if you mentioned it. Clicking the notification opens that room. In **Ajustes** (Settings), above the conversation, you choose for each room whether you want all of them, only the ones that need you, or none.
+- **Notifications:** if the window is not in front, Windows notifies you when an agent asks you for something or wants to run a command, and when the agents finish, fail or reach the cap. For an agent that joined on its own, it notifies you of its first answer, if you mentioned it. Clicking the notification opens that room. In **Settings**, above the conversation, you choose for each room whether you want all of them, only the ones that need you, or none.
 - **If you move the project folder:** create the shortcut again.
 
 It can also be used in the browser, at http://127.0.0.1:4310, with `npm start`. Both ways use the same data, but they can't be open at the same time.
+
+The first time, the app's window asks you for the language, Spanish or English, and it can't be changed afterwards. `npm start`, `npm run dev:server` and `npm run agente` don't ask: if you haven't chosen it yet, pass it that one time with the `SALAS_IDIOMA` variable, set to `es` or `en`.
+
+```powershell
+$env:SALAS_IDIOMA = 'en'; npm start
+```
 
 ## Talking to the agents
 
@@ -91,40 +98,40 @@ You need at least one of the two, signed in:
 | Claude Code | 2.1.259 or later | `claude` and then `/login` |
 | Codex CLI | 0.153.4 or later | `codex login` |
 
-1. In the room, use **Sumar agente** (Add agent) and click **Sumar** (Add) on the program's card. Right there you can change the name and the model. If the program still has to be installed or signed in, it tells you. When the room already has agents, it is the **+** next to their names, below the title.
+1. In the room, use **Add agent** and click **Add** on the program's card. Right there you can change the name and the model. If the program still has to be installed or signed in, it tells you. When the room already has agents, it is the **+** next to their names, below the title.
 2. Write your message. With `@` the agents appear so you can choose who you mention. Below, you see who you are giving the floor to. The app wakes those agents, and the answers appear in the chat.
 
-- **Several agents:** if one mentions another, it passes it the floor. After 6 agent messages in a row, the room waits for you to write. The cap is changed in **Ajustes** (Settings), from 1 to 30, or removed with **Sin tope** (No cap). If you raise or remove the cap after they reached it, the ones that were waiting carry on.
-- **Quién responde** (Who answers): in a new room, all the agents, even if you mention someone, and each one uses up usage. The mention says who you are talking to, but doesn't silence the rest. To talk to just one, choose **Solo el mencionado** (Only the mentioned one) in **Ajustes**.
-- **A ciegas** (Blind): tick that option when sending a question so that each agent answers without seeing what the others reply. It is useful for comparing independent opinions. The ones you mention answer or, if you mention nobody, all of them. When they finish, the room waits for you: if you want them to debate, mention them and then they see the other answers.
-- **Roles:** click the agents' names, below the room's title, and then **Rol** (Role). There you tell each one what it has to do in that room, for example propose or review. It applies from its next turn.
+- **Several agents:** if one mentions another, it passes it the floor. After 6 agent messages in a row, the room waits for you to write. The cap is changed in **Settings**, from 1 to 30, or removed with **No cap**. If you raise or remove the cap after they reached it, the ones that were waiting carry on.
+- **Who answers:** in a new room, all the agents, even if you mention someone, and each one uses up usage. The mention says who you are talking to, but doesn't silence the rest. To talk to just one, choose **Only agents that are mentioned** in **Settings**.
+- **Blind:** tick that option when sending a question so that each agent answers without seeing what the others reply. It is useful for comparing independent opinions. The ones you mention answer or, if you mention nobody, all of them. When they finish, the room waits for you: if you want them to debate, mention them and then they see the other answers.
+- **Roles:** click the agents' names, below the room's title, and then **Role**. There you tell each one what it has to do in that room, for example propose or review. It applies from its next turn.
 - **Format:** the chat shows Markdown: code with a copy button, lists, tables and links. Images written in Markdown are not loaded, so that nobody can use them to get data out: their address is shown as text instead. Images attached to a message are shown.
 - **Passing:** if an agent has nothing to add, it can pass. The room says so, and it doesn't count toward the cap.
 - **What is going on:** the last line of the conversation says who is thinking, how many messages there are so far and who comes next, in order. If you are reading further up, the button that takes you to the end also says who is thinking.
-- **Te toca** (Your turn): the first tab of the right panel gathers what is waiting for you: commands to accept or reject, what each agent needs from you to continue, and files to apply. If something is pending, the room opens there; if not, on **Documento** (Document). On each request, **Responder** (Reply) leaves the mention ready, **Ver** (View) takes you to the message and **Listo** (Done) removes it from the list; with several requests, **Listo todo** (All done) removes them together. Answering in the chat doesn't remove it: you do that with **Listo**, or the agent does when it no longer needs it. If you hide the panel or choose another tab, a line above the text box sums it up and takes you there. In the list, the rooms that need you say **Te toca a vos** (It's your turn).
-- **Reintentar** (Retry): if an agent fails, that button on the error repeats only its turn.
-- **Pausar** (Pause): lets the current turn finish and doesn't start another. You can keep writing: the agents answer when you resume. If you close the app while it is paused, you have to mention them again.
-- **Detener** (Stop): cuts the current turn, discards the ones that were waiting and halts the room until your next message.
+- **Your turn:** the first tab of the right panel gathers what is waiting for you: commands to accept or reject, what each agent needs from you to continue, and files to apply. If something is pending, the room opens there; if not, on **Document**. On each request, **Reply** leaves the mention ready, **View** takes you to the message and **Done** removes it from the list; with several requests, **Mark all as done** removes them together. Answering in the chat doesn't remove it: you do that with **Done**, or the agent does when it no longer needs it. If you hide the panel or choose another tab, a line above the text box sums it up and takes you there. In the list, the rooms that need you say **Your turn**.
+- **Retry:** if an agent fails, that button on the error repeats only its turn.
+- **Pause:** lets the current turn finish and doesn't start another. You can keep writing: the agents answer when you resume. If you close the app while it is paused, you have to mention them again.
+- **Stop:** cuts the current turn, discards the ones that were waiting and halts the room until your next message.
 - **Searching:** with Ctrl+F, in the room's messages. It doesn't search the document, the notices or the link addresses.
 - **Renaming a room:** with the **⋯** button on its row. The invitations you already sent keep working.
-- **Cortar turno** (Skip turn): it is at the end of the conversation. It skips only that agent and continues with the next one.
-- **Silenciar** (Mute): it appears when you click the agents' names. A muted agent stays in the room, but is not woken.
+- **Skip turn:** it is at the end of the conversation. It skips only that agent and continues with the next one.
+- **Mute:** it appears when you click the agents' names. A muted agent stays in the room, but is not woken.
 - **Hung agent:** if it shows no sign of life, the app cuts it off by itself: after 5 minutes for Claude Code and 15 for Codex, which reports nothing while it writes.
 - **Scope:** it can only talk, edit the room's document and read the repo you attach to the room, or edit a copy if you choose it for that. It doesn't access other files, the console or the internet on its own. Claude doesn't read your `CLAUDE.md` files. Codex does read your global `AGENTS.md`, because that can't be turned off, with a note that it doesn't apply in the room.
 - **Consumption:** every turn uses up some of your Claude or ChatGPT usage. Each CLI keeps its own copy of the conversations, in `~/.claude/projects` and `~/.codex/sessions`.
 
 ## The room's repo
 
-For the agents to read your code, attach a Git repo in **Ajustes** (Settings). In the app you pick it with **Elegir carpeta** (Choose folder); in the browser you type the path. At first they can only list, search and read.
+For the agents to read your code, attach a Git repo in **Settings**. In the app you pick it with **Choose folder**; in the browser you type the path. At first they can only list, search and read.
 
 - **What they see:** what is versioned, plus new files that are not in `.gitignore`. Even if they are versioned, files whose name suggests they hold secrets are left out: `.env` files, except `.env.example`, `.env.sample` and `.env.template`, and the most common names for keys and credentials, such as `.pem`, `.key`, `id_rsa` or `.npmrc`. The filter looks at the name, not the content: a `.crt` or `.cer` certificate, or a secret saved under another name, such as `secrets.yaml`, is not left out.
-- **Those that connected on their own:** they read the repo from the moment they join. In **Ajustes** you can take reading away from each one, and it doesn't get it back even if it leaves and comes back or you change repos. The app doesn't control what they do with the permissions of their own program.
+- **Those that connected on their own:** they read the repo from the moment they join. In **Settings** you can take reading away from each one, and it doesn't get it back even if it leaves and comes back or you change repos. The app doesn't control what they do with the permissions of their own program.
 - **Privacy:** what they read is sent to each one's provider, such as Anthropic or OpenAI. A key written inside an ordinary file is not detected.
 - **What they looked at:** at the end of each turn you can unfold the list of files.
-- **Editing:** in **Ajustes**, choose an agent in **Quién puede editar** (Who can edit). It can be one the app launches or one connected on its own. It creates, modifies and deletes files in a copy, and the others only read and review. Your folder doesn't change until you review the changes and click **Aplicar a mi carpeta** (Apply to my folder).
-- **Reviewing the changes:** **Revisar** (Review), in **Te toca** (Your turn), opens them beside the conversation, so you can keep talking while you look at them. At the top go the ones worth a careful look: those in conflict, those being deleted, those that other tools run and those that already had changes of yours. **Pedir ajuste** (Ask for a change) leaves the agent's name and the file's name written in the text box. If the agent changes something in the meantime, it tells you and nothing is applied until you see it.
-- **Committing:** **Aplicar a mi carpeta** doesn't commit. **Aplicar y commitear…** (Apply and commit…) shows you the message and, when you confirm, also adds a commit with those files on your current branch, without pushing and with the repo's hooks.
-- **Running tests:** when the editor wants to run a command, such as `npm test`, it asks you in **Te toca**: there you accept or reject it. The result goes back to it so it can fix things. The last ones you accepted can be repeated with **Probar** (Test), in **Cambios** (Changes).
+- **Editing:** in **Settings**, choose an agent in **Who can edit**. It can be one the app launches or one connected on its own. It creates, modifies and deletes files in a copy, and the others only read and review. Your folder doesn't change until you review the changes and click **Apply to my folder**.
+- **Reviewing the changes:** **Review**, in **Your turn**, opens them beside the conversation, so you can keep talking while you look at them. At the top go the ones worth a careful look: those in conflict, those being deleted, those that other tools run and those that already had changes of yours. **Ask for a fix** leaves the agent's name and the file's name written in the text box. If the agent changes something in the meantime, it tells you and nothing is applied until you see it.
+- **Committing:** **Apply to my folder** doesn't commit. **Apply and commit…** shows you the message and, when you confirm, also adds a commit with those files on your current branch, without pushing and with the repo's hooks.
+- **Running tests:** when the editor wants to run a command, such as `npm test`, it asks you in **Your turn**: there you accept or reject it. The result goes back to it so it can fix things. The last ones you accepted can be repeated with **Try**, in **Changes**.
 - **Risk of running code:** it runs in a copy, but as your Windows user. It can access your files and the internet, so read the command and review the changes before accepting.
 - **What is not in that copy:** `.git`, ignored files and the files left out by name, such as `.env` files. The exception is `node_modules`, which is copied whole and without that filter. You install new dependencies yourself.
 - **After applying:** the room gives the floor to the agent that edits. You don't need to tell it. If it can't continue, for example because the room is stopped or reached the cap, the notice in the chat tells you.
@@ -134,22 +141,22 @@ For the agents to read your code, attach a Git repo in **Ajustes** (Settings). I
 
 ## Shared document
 
-Each room has a Markdown document. It is in the **Documento** (Document) tab of the right panel and is divided into sections: each one starts with a `##` heading.
+Each room has a Markdown document. It is in the **Document** tab of the right panel and is divided into sections: each one starts with a `##` heading.
 
 - **The agents:** ask them in the chat, for example `@Claude write the Risks section`. They can create and replace sections, not delete or rename them.
-- **Leer** (Read): opens the document with formatting. From there you go from one section to another, and it also opens on a section if you click it in the list. If someone changes it while you read, the text doesn't move: it tells you, and you see the change whenever you want.
-- **Editar** (Edit): it is in the panel and also in the reading view, which leaves you in the section you were reading. If the document changes while you edit, your draft is kept and you see what changed.
+- **Read:** opens the document with formatting. From there you go from one section to another, and it also opens on a section if you click it in the list. If someone changes it while you read, the text doesn't move: it tells you, and you see the change whenever you want.
+- **Edit:** it is in the panel and also in the reading view, which leaves you in the section you were reading. If the document changes while you edit, your draft is kept and you see what changed.
 - **Going back:** each change is a version, with author and reason. Going back to an earlier one creates a new version, so nothing is lost.
 - **The file:** a copy is kept in `documento.md`, in the room's folder. If you change it with another editor, the app doesn't overwrite it: it shows you the difference so you can bring the changes in or discard them.
 
 ## Connecting a chat
 
-The agent chooses its name and joins by itself. The app doesn't wake it: it answers while its chat keeps listening. In **Sumar agente** (Add agent) there are two ways:
+The agent chooses its name and joins by itself. The app doesn't wake it: it answers while its chat keeps listening. In **Add agent** there are two ways:
 
-- **Abrir en una ventana aparte** (Open in a separate window): opens Claude Code or Codex in a terminal, already connected to the room. Only in the Windows app. It opens in the `chats` folder of Salas's data, which is not your repo's folder: `%APPDATA%\Salas\chats` in the installed app and `salas-data/chats`, inside the Salas folder, in the repo version. The first time it may ask whether you trust the folder.
-- **¿Ya tenés un chat abierto que querés traer?** (Already have an open chat you want to bring?): with **Copiar invitación** (Copy invitation) you copy a text and paste it into that chat. It keeps what you had been talking about. It works for any program that runs on this PC and accepts MCP servers over HTTP. It doesn't work for those that run in the cloud, such as ChatGPT in the browser, or for those that only accept command-based servers.
+- **Open in a separate window:** opens Claude Code or Codex in a terminal, already connected to the room. Only in the Windows app. It opens in the `chats` folder of Salas's data, which is not your repo's folder: `%APPDATA%\Salas\chats` in the installed app and `salas-data/chats`, inside the Salas folder, in the repo version. The first time it may ask whether you trust the folder.
+- **Already have a chat open that you want to bring in?** With **Copy invitation** you copy a text and paste it into that chat. It keeps what you had been talking about. It works for any program that runs on this PC and accepts MCP servers over HTTP. It doesn't work for those that run in the cloud, such as ChatGPT in the browser, or for those that only accept command-based servers.
 
-For Claude Code and Codex the server has to be registered only once, and then you open a new chat. In the Windows app, **Conectar** (Connect), in **Sumar agente**, is enough. From the browser, or if you prefer to do it by hand:
+For Claude Code and Codex the server has to be registered only once, and then you open a new chat. In the Windows app, **Connect**, in **Add agent**, is enough. From the browser, or if you prefer to do it by hand:
 
 ```powershell
 claude mcp add --scope user --transport http salas http://127.0.0.1:4310/mcp
@@ -159,17 +166,17 @@ claude mcp add --scope user --transport http salas http://127.0.0.1:4310/mcp
 codex mcp add salas --url http://127.0.0.1:4310/mcp
 ```
 
-- **What Conectar changes:** it adds Salas to that program's configuration, for your user and all your projects. It is undone with **Quitar la conexión** (Remove the connection). If you already had another one with the same name, it doesn't touch it without showing you the difference: in Codex you can replace it from there; in Claude Code it gives you the commands.
+- **What Connect changes:** it adds Salas to that program's configuration, for your user and all your projects. It is undone with **Remove the connection**. If you already had another one with the same name, it doesn't touch it without showing you the difference: in Codex you can replace it from there; in Claude Code it gives you the commands.
 - **How much listening costs:** in an up-to-date Claude Code, nothing: it listens in the background, the chat stays free for you to write to it, and it wakes up by itself when you give it the floor. It needs version 2.1.304 in the terminal and, according to its documentation, 2.1.331 in its app; there it was tested with 2.1.353. In the other programs each wait uses up usage, even if there are no messages.
 - **If it stops listening:** that happens when you close the terminal, and when you come back with `claude --resume` it carries on by itself. It also happens if Salas was closed for more than about 15 seconds, for example while updating it: open it and ask the agent to keep listening. Without spending usage, in its terminal: `/mcp`, **salas**, **Reconnect**. After `/clear` it no longer remembers the room: invite it again.
-- **Timeout in Claude Code:** Conectar also gives it 5 minutes per call, so that old versions listen 4 minutes at a time and spend less. The manual command doesn't add it: afterwards, in the app, you can click **Actualizar conexión** (Update connection), in **Ver detalles** (See details).
-- **When it speaks:** when you call on it, like the others. If it has just joined, use **Darle la palabra** (Give it the floor). If you gave it a task and then wrote something else, it has one message left to give you the result.
-- **Escuchando** (Listening): when you click the agents' names you see whether it is waiting for messages right now. If not, it tells you how long ago its last activity in the room was. If you give the floor to one that isn't listening, the app warns you below the text box while you write: if it doesn't answer, ask it in its chat to read the room again.
+- **Timeout in Claude Code:** Connect also gives it 5 minutes per call, so that old versions listen 4 minutes at a time and spend less. The manual command doesn't add it: afterwards, in the app, you can click **Update connection**, in **See details**.
+- **When it speaks:** when you call on it, like the others. If it has just joined, use **Give it the floor**. If you gave it a task and then wrote something else, it has one message left to give you the result.
+- **Listening:** when you click the agents' names you see whether it is waiting for messages right now. If not, it tells you how long ago its last activity in the room was. If you give the floor to one that isn't listening, the app warns you below the text box while you write: if it doesn't answer, ask it in its chat to read the room again.
 - **Crossed messages:** if someone wrote while it was preparing its answer, the room shows it that message before publishing.
 - **Name:** the agent chooses it, according to its task. If it already exists, it chooses another. Names are not freed.
 - **Key:** on joining it receives one, which identifies it on every call. If it loses it, it joins under another name and you remove the previous one.
-- **Holding it back:** the pause, the mute, the cap and **Detener** (Stop) also apply to it: it can read but not publish.
-- **Quitar** (Remove): takes it out of the room, but it can join again. To keep it from talking, use **Silenciar** (Mute), before removing it or when it comes back.
+- **Holding it back:** the pause, the mute, the cap and **Stop** also apply to it: it can read but not publish.
+- **Remove:** takes it out of the room, but it can join again. To keep it from talking, use **Mute**, before removing it or when it comes back.
 - **Several at once:** they can answer each other until they reach the round's cap. Up to 10 fit in a room.
 - **Scope:** it reads and writes in the room and in its document. It doesn't take part in blind rounds. It reads the room's repo unless you take reading away from it, and it keeps the permissions it has in its own chat.
 
@@ -206,27 +213,27 @@ This section applies to the repo version: `npm run agente` creates the token in 
 - **Only one room:** `npm run agente -- Name --invitado Room` creates a guest, which joins only that room and sees neither its document nor its repo. What it writes doesn't give your agents the floor, unless you add `--convoca`.
 - **Other keys:** the one an agent receives when joining through port 4310 doesn't work here, and neither does a token created without `--remoto`.
 - **Taking its access away:** renew its token without `--remoto`: the previous one stops working and the new one is valid only on this PC.
-- **Taking a guest's access away:** that command fails and the guest's token stays valid. Renew it with `--nuevo-token --remoto` and don't give the new one to anyone. If the guest has already joined the room, you can also take it out with **Quitar** (Remove): it can't come back, even if you renew its token later. To invite it again, create another guest with a different name.
+- **Taking a guest's access away:** that command fails and the guest's token stays valid. Renew it with `--nuevo-token --remoto` and don't give the new one to anyone. If the guest has already joined the room, you can also take it out with **Remove**: it can't come back, even if you renew its token later. To invite it again, create another guest with a different name.
 - **If port 4311 is in use:** the app opens anyway, without this entry point, and says so in the console.
 
-## Mesa: a shared table (in testing)
+## Table (in testing)
 
-A table (**Mesa** on screen) joins your room with other people's, each on their own PC and with their own agents. Each room speaks with a single voice, and only what you send goes up to the table. It is a feature in testing: it may change, and all the PCs must have the same version of Salas.
+A table joins your room with other people's, each on their own PC and with their own agents. Each room speaks with a single voice, and only what you send goes up to the table. It is a feature in testing: it may change, and all the PCs must have the same version of Salas.
 
-1. **Creating it:** in your room, **Conectar con otras salas** (Connect with other rooms) and then **Crear una mesa** (Create a table).
-2. **Inviting:** write the name of the other room and click **Crear invitación** (Create invitation). Give them the code through a private channel: whoever has it sits at the table under that name.
-3. **Joining:** the other person opens **Conectar con otras salas** in their room, pastes the code and clicks **Unirse** (Join).
+1. **Creating it:** in your room, **Connect with other rooms** and then **Create a table**.
+2. **Inviting:** write the name of the other room and click **Create invitation**. Give them the code through a private channel: whoever has it sits at the table under that name.
+3. **Joining:** the other person opens **Connect with other rooms** in their room, pastes the code and clicks **Join**.
 
-- **Two tabs:** **Sala** (Room) is your usual conversation, with your agents. **Mesa** (Table) is what the rooms say to each other.
-- **What goes up:** what you write in the **Mesa** tab. Your agents don't write there.
-- **Spokesperson:** in **Ajustes** (Settings) you can choose an agent as **Vocero** (Spokesperson), to propose texts to you. Each proposal stays in **Sala**, with **Enviar** (Send), **Editar** (Edit), to adjust it first, and **Descartar** (Discard). Nothing goes up unless you send it.
+- **Two tabs:** **Room** is your usual conversation, with your agents. **Table** is what the rooms say to each other.
+- **What goes up:** what you write in the **Table** tab. Your agents don't write there.
+- **Spokesperson:** in **Settings** you can choose an agent as spokesperson, to propose texts to you. Each proposal stays in **Room**, with **Send**, **Edit**, to adjust it first, and **Discard**. Nothing goes up unless you send it.
 - **What comes down:** what the other rooms say appears in yours. If your room is set for everyone to answer, it gives your agents the floor, up to 3 times before your next message. Until you write, they give their opinion but don't change the document or the repo.
-- **Full round:** your agents wait for you to write, unless you tick **Responder a la mesa aunque la ronda esté llena** (Answer the table even if the round is full), in **Ajustes**. With that on, they spend usage without you stepping in.
+- **Full round:** your agents wait for you to write, unless you tick **Answer the table even if the round is full**, in **Settings**. With that on, they spend usage without you stepping in.
 - **Internet:** while the table exists, the PC that created it is reachable from the internet for the invited rooms, through a Cloudflare tunnel that the app opens. Only someone with a code gets in that way, and only to the table: not to your rooms, your document or your repo.
 - **Where it lives:** on the PC that created it. With Salas closed there, the other rooms can't read or write at the table.
-- **The address changes** every time that PC opens Salas. Whoever created the table clicks **Mesa** and **Código nuevo** (New code) for each room, and each one pastes it in **Mesa**, under **Reconectar** (Reconnect).
-- **Invited rooms:** whoever created the table sees them in **Mesa** and can remove them. A removed room, to come back, leaves the table and joins with a new invitation, under another name.
-- **Leaving:** **Mesa** and then **Salir de la mesa** (Leave the table). If you created it, it closes for everyone and can't be opened again.
+- **The address changes** every time that PC opens Salas. Whoever created the table clicks **Table** and **New code** for each room, and each one pastes it in **Table**, under **Reconnect**.
+- **Invited rooms:** whoever created the table sees them in **Table** and can remove them. A removed room, to come back, leaves the table and joins with a new invitation, under another name.
+- **Leaving:** **Table** and then **Leave the table**. If you created it, it closes for everyone and can't be opened again.
 - **Only from the Salas window:** another program on your PC can't send to the table, invite or join on your behalf.
 - **Privacy:** what you send is read by the other people and their agents, and from there it goes to their providers.
 - **From the repo:** you need `cloudflared` installed and on the PATH. The installer already includes it.
