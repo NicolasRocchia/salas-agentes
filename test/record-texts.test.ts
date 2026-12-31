@@ -11,7 +11,7 @@ const phrasesIn = (node: Message | Catalog, path = ''): string[] =>
   typeof node === 'string' || isForms(node) ? [path] : Object.entries(node).flatMap(([key, child]) => phrasesIn(child, path ? `${path}.${key}` : key));
 
 function written(language: InstallLanguage): Record<string, string | string[]> {
-  const { room, rules, person, agent, ask, blind, message, turn, program, repo, changes, document, commit, run, table } = textsOf(language).record;
+  const { room, rules, person, agent, ask, blind, message, turn, program, repo, changes, document, commit, run, table, names } = textsOf(language).record;
   const [file, aside, kept] = ['documento.md', 'documento.md.salas-1a2b-3c4d5e6f.old', 'documento.md.salas-1a2b-3c4d5e6f.nuevo'];
   const command = 'npm test';
   const several = ['Ana', 'Beto', 'Caro'];
@@ -120,6 +120,10 @@ function written(language: InstallLanguage): Record<string, string | string[]> {
     'table.dropped': [table.dropped({ count: 1 }), table.dropped({ count: 2 })],
     'table.declined': table.declined({ name: 'Ana' }),
     'table.declinedUnknown': table.declinedUnknown,
+    'names.table': names.table({ room: 'Plan de obra' }),
+    'names.link': names.link,
+    'names.voice': names.voice,
+    'names.remoteVoice': names.remoteVoice,
   };
 }
 
@@ -240,6 +244,10 @@ test('cada frase del registro queda fija, entera, en español y en inglés', () 
     'table.dropped': ['La propuesta que estaba pendiente quedó descartada.', 'Las propuestas que estaban pendientes quedaron descartadas.'],
     'table.declined': 'Descartaste la propuesta de Ana para la mesa.',
     'table.declinedUnknown': 'Descartaste la propuesta de un agente para la mesa.',
+    'names.table': 'Mesa de Plan de obra',
+    'names.link': 'Mesa',
+    'names.voice': 'Sala',
+    'names.remoteVoice': 'Otra-sala',
   });
   assert.deepEqual(written('en'), {
     'room.renamed': 'The room “Una” is now called “Otra”.',
@@ -356,7 +364,18 @@ test('cada frase del registro queda fija, entera, en español y en inglés', () 
     'table.dropped': ['The pending proposal was discarded.', 'The pending proposals were discarded.'],
     'table.declined': "You discarded Ana's proposal for the table.",
     'table.declinedUnknown': "You discarded an agent's proposal for the table.",
+    'names.table': 'Plan de obra table',
+    'names.link': 'Table',
+    'names.voice': 'Room',
+    'names.remoteVoice': 'Other-room',
   });
+});
+
+test('los nombres de participante que pone Salas valen como nombre en cada idioma, y dejan lugar para un sufijo', () => {
+  for (const language of ['es', 'en'] as const) {
+    const { link, voice, remoteVoice } = textsOf(language).record.names;
+    for (const name of [link, voice, remoteVoice]) assert.match(name, /^[\p{L}\p{N}_-]{1,29}$/u, language);
+  }
 });
 
 test('un pase dice lo mismo en el registro que en el aviso con que la pantalla junta varios seguidos', () => {

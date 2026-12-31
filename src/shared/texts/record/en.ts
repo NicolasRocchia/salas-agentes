@@ -141,4 +141,10 @@ export const record: Shape<typeof original> = {
     declined: "You discarded {name}'s proposal for the table.",
     declinedUnknown: "You discarded an agent's proposal for the table.",
   },
+  names: {
+    table: '{room} table',
+    link: 'Table',
+    voice: 'Room',
+    remoteVoice: 'Other-room',
+  },
 };

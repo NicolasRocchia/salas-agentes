@@ -206,4 +206,16 @@ export const record = {
     // Cuando quien la propuso ya no figura en la sala.
     declinedUnknown: 'Descartaste la propuesta de un agente para la mesa.',
   },
+  // Los nombres que Salas pone por su cuenta. Quedan como se escribieron: no cambian con el idioma.
+  names: {
+    // La sala de una mesa. {room} es la sala que la creó.
+    table: 'Mesa de {room}',
+    // Los tres que siguen son de participantes: llevan solo letras, números y guiones, sin espacios.
+    // En una sala, quien trae lo que se dice en su mesa.
+    link: 'Mesa',
+    // En una mesa, la voz de una sala cuyo nombre no deja ni una letra.
+    voice: 'Sala',
+    // Lo mismo, cuando el nombre llega de otra PC.
+    remoteVoice: 'Otra-sala',
+  },
 } as const;

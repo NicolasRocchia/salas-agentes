@@ -4,6 +4,7 @@ import { MESA_PROTOCOL } from '../shared/network.ts';
 import type { Problem } from '../shared/texts/errors/kinds.ts';
 import { MAX_NAME_CHARS } from './agents.ts';
 import { refusal, relayed, RequestError, type ErrorCode } from './errors.ts';
+import { record } from './recordText.ts';
 import { withinLimit, type Rooms } from './rooms.ts';
 
 export interface UpMessage {
@@ -121,7 +122,7 @@ async function cappedText(response: Response): Promise<string> {
 }
 
 const cleanVoice = (raw: unknown): string =>
-  [...String(typeof raw === 'string' ? raw : '').replace(/[^\p{L}\p{N}_-]/gu, '')].slice(0, MAX_NAME_CHARS).join('') || 'Otra-sala';
+  [...String(typeof raw === 'string' ? raw : '').replace(/[^\p{L}\p{N}_-]/gu, '')].slice(0, MAX_NAME_CHARS).join('') || record().names.remoteVoice;
 
 function readPage(page: unknown, since: number): UpPage {
   const { events, next_cursor: cursor, has_more: more } = (page ?? {}) as { events?: unknown; next_cursor?: unknown; has_more?: unknown };

@@ -7,6 +7,7 @@ import { Bridge, LocalUp, RemoteUp } from './bridge.ts';
 import { HUMAN_ID } from './db.ts';
 import { refusal, relayed, RequestError, type ErrorCode } from './errors.ts';
 import { MCP_PATH } from './mcp-route.ts';
+import { record } from './recordText.ts';
 import type { Rooms } from './rooms.ts';
 import type { Outlet } from './tunnel.ts';
 
@@ -35,7 +36,6 @@ interface MetasalasOptions {
 
 export type Invited = { name: string } | { voiceId: string };
 
-const LINK_NAME = 'Mesa';
 const LOOPBACK = new Set(['127.0.0.1', 'localhost']);
 const JOIN_TIMEOUT_MS = 20_000;
 const LEAVE_TIMEOUT_MS = 10_000;
@@ -44,7 +44,7 @@ const SELECT = `SELECT room_id AS roomId, role, link_id AS linkId, meta_room AS 
   lowered, raised, caught_up AS caughtUp FROM metasala_links`;
 
 const cleanName = (raw: string): string => raw.normalize('NFC').trim().replace(/\s+/g, '-').replace(/[^\p{L}\p{N}_-]/gu, '');
-const voiceName = (raw: string): string => [...cleanName(raw)].slice(0, MAX_NAME_CHARS - 3).join('') || 'Sala';
+const voiceName = (raw: string): string => [...cleanName(raw)].slice(0, MAX_NAME_CHARS - 3).join('') || record().names.voice;
 
 function readCode(code: string): { url: string; room: string; token: string; voice: string } {
   let read: { v?: unknown; a?: unknown; url: string; room: string; token: string };
@@ -121,7 +121,8 @@ export class Metasalas {
     if (room.metasala || this.#link(roomId)) throw refusal(409, 'metasala_already');
     const link = this.#enter(roomId);
     try {
-      const meta = this.#rooms.create(wholeWithin(`Mesa de ${room.name}`, 80), undefined, true);
+      const { table } = record().names;
+      const meta = this.#rooms.create(table({ room: wholeWithin(room.name, 80 - table({ room: '' }).length) }), undefined, true);
       const voice = this.#agents.createGuest(this.#agents.freeName(voiceName(room.name)), meta.id);
       // La voz propia escribe desde adentro: su credencial no hace falta y no tiene por qué existir.
       this.#agents.revokeGuest(voice.id);
@@ -237,7 +238,7 @@ export class Metasalas {
 
   // Si la sala no lo deja entrar (por ejemplo, ya tiene el máximo de externos), no queda un vínculo a medias que impida reintentar.
   #enter(roomId: string): { id: string } {
-    const link = this.#agents.createGuest(this.#agents.freeName(LINK_NAME), roomId, true);
+    const link = this.#agents.createGuest(this.#agents.freeName(record().names.link), roomId, true);
     // El vínculo escribe desde adentro: nadie tiene por qué poder entrar con su credencial.
     this.#agents.revokeGuest(link.id);
     try {
