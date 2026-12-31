@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { formats, recordText, sentences } from '../src/server/recordText.ts';
-import { recordFormats } from '../src/shared/formats.ts';
 import type { RecordNotice } from '../src/shared/recordNotice.ts';
 import { es } from '../src/shared/texts/es.ts';
 import { setLanguage, textsOf, type InstallLanguage } from '../src/shared/texts/index.ts';
@@ -394,7 +393,6 @@ test('las oraciones de un aviso van una detrás de otra, y la que falta no deja 
 test('lo que el registro escribe fuera de una frase sale en el idioma de la instalación, con los números de la única región', (t) => {
   t.after(() => setLanguage('es'));
   const shown = () => [formats().seconds(1), formats().seconds(12), formats().minutes(1.5), formats().minutes(10), formats().number(200_000)];
-  assert.equal(formats(), recordFormats, 'En español son los mismos formatos que usa lo que todavía no pasó.');
   assert.deepEqual(shown(), ['1 segundo', '12 segundos', '1,5 minutos', '10 minutos', '200.000']);
   setLanguage('en');
   assert.deepEqual(shown(), ['1 second', '12 seconds', '1.5 minutes', '10 minutes', '200.000']);

@@ -1,5 +1,3 @@
-// En este idioma escribe el servidor lo que todavía no pasó al catálogo, con la instalación en cualquiera.
-const RECORD_LOCALE = 'es-AR';
 // Quien usa la app tiene las costumbres de una sola región por ahora, elija el idioma que elija.
 export const REGION = 'es-AR';
 
@@ -80,9 +78,7 @@ export function formatsFor(language: string, region = language): Formats {
   return formats;
 }
 
-export const recordFormats = formatsFor(RECORD_LOCALE);
-
-let displayLanguage = RECORD_LOCALE;
+let displayLanguage = 'es-AR';
 
 // Lo llama solo setLanguage, que cambia a la vez los textos: así no quedan en un idioma y los formatos en otro.
 export function setDisplayLanguage(language: string): void {

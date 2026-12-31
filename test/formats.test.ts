@@ -2,26 +2,27 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { displayFormats, firstVisible, formatsFor, recordFormats, wholeFrom, wholeWithin } from '../src/shared/formats.ts';
+import { displayFormats, firstVisible, formatsFor, wholeFrom, wholeWithin } from '../src/shared/formats.ts';
 import { LANGUAGES, setLanguage } from '../src/shared/texts/index.ts';
 
 const moment = new Date(2026, 11, 21, 9, 5).getTime();
+const spanish = formatsFor('es-AR');
 
 test('el registro arma listas, números, duraciones y fechas en español', () => {
-  assert.equal(recordFormats.list([]), '');
-  assert.equal(recordFormats.list(['Ana']), 'Ana');
-  assert.equal(recordFormats.list(['Ana', 'Beto', 'Inés']), 'Ana, Beto e Inés');
-  assert.equal(recordFormats.number(100_000), '100.000');
-  assert.equal(recordFormats.seconds(1), '1 segundo');
-  assert.equal(recordFormats.seconds(89.6), '90 segundos');
-  assert.equal(recordFormats.minutes(1), '1 minuto');
-  assert.equal(recordFormats.minutes(1.5), '1,5 minutos');
-  assert.equal(recordFormats.day(moment), 'lunes 21 de diciembre');
-  assert.equal(recordFormats.dayWithYear(moment), 'lunes 21 de diciembre de 2026');
-  assert.equal(recordFormats.shortDay(moment), '21/12');
-  assert.equal(recordFormats.shortDayWithYear(moment), '21/12/2026');
-  assert.equal(recordFormats.time(moment), '09:05');
-  assert.equal(recordFormats.dateTime(new Date(moment)), '21/12/26, 09:05');
+  assert.equal(spanish.list([]), '');
+  assert.equal(spanish.list(['Ana']), 'Ana');
+  assert.equal(spanish.list(['Ana', 'Beto', 'Inés']), 'Ana, Beto e Inés');
+  assert.equal(spanish.number(100_000), '100.000');
+  assert.equal(spanish.seconds(1), '1 segundo');
+  assert.equal(spanish.seconds(89.6), '90 segundos');
+  assert.equal(spanish.minutes(1), '1 minuto');
+  assert.equal(spanish.minutes(1.5), '1,5 minutos');
+  assert.equal(spanish.day(moment), 'lunes 21 de diciembre');
+  assert.equal(spanish.dayWithYear(moment), 'lunes 21 de diciembre de 2026');
+  assert.equal(spanish.shortDay(moment), '21/12');
+  assert.equal(spanish.shortDayWithYear(moment), '21/12/2026');
+  assert.equal(spanish.time(moment), '09:05');
+  assert.equal(spanish.dateTime(new Date(moment)), '21/12/26, 09:05');
 });
 
 test('otro idioma sale del mismo lugar, con los mismos pedidos', () => {
@@ -51,8 +52,8 @@ test('con idioma y región distintos, las palabras salen del idioma y los númer
 
 test('el plural elige la forma con las reglas del idioma, y none es el cero exacto', () => {
   const forms = { none: 'ninguno', one: 'uno', other: 'varios' };
-  assert.deepEqual([0, 1, 2, 1_000_000].map((count) => recordFormats.plural(count, forms)), ['ninguno', 'uno', 'varios', 'varios']);
-  assert.equal(recordFormats.plural(0, { one: 'uno', other: 'varios' }), 'varios');
+  assert.deepEqual([0, 1, 2, 1_000_000].map((count) => spanish.plural(count, forms)), ['ninguno', 'uno', 'varios', 'varios']);
+  assert.equal(spanish.plural(0, { one: 'uno', other: 'varios' }), 'varios');
   const russian = { one: 'один', few: 'несколько', many: 'много', other: 'дробь' };
   assert.deepEqual([0, 1, 3, 5, 21, 1.5].map((count) => formatsFor('ru').plural(count, russian)), ['много', 'один', 'несколько', 'много', 'один', 'дробь']);
   assert.equal(formatsFor('ru').plural(5, { one: 'один', other: 'остальные' }), 'остальные');
@@ -60,12 +61,12 @@ test('el plural elige la forma con las reglas del idioma, y none es el cero exac
 
 test('la pantalla sigue al idioma elegido sin cambiar de región', (t) => {
   t.after(() => setLanguage('es'));
-  assert.equal(displayFormats(), recordFormats);
+  assert.equal(displayFormats(), spanish);
   setLanguage('en');
   assert.equal(displayFormats(), formatsFor('en', 'es-AR'));
-  assert.equal(recordFormats.day(moment), 'lunes 21 de diciembre');
+  assert.equal(spanish.day(moment), 'lunes 21 de diciembre');
   setLanguage('es');
-  assert.equal(displayFormats(), recordFormats);
+  assert.equal(displayFormats(), spanish);
 });
 
 test('lo que entra de un texto en un largo no parte un carácter visible', () => {

@@ -156,7 +156,7 @@ test('en el servidor, solo llegan al catálogo por su cuenta quien le dice el id
   assert.deepEqual(
     files.filter((file) => ![SWITCH, 'src/shared/formats.ts'].includes(file) && askedFormats.test(read(file))),
     ['src/server/recordText.ts'],
-    'El servidor y lo que comparte con la pantalla usan recordFormats, o reciben los formatos de quien los llama. Solo quien escribe el registro pide los del idioma de la instalación.',
+    'El servidor y lo que comparte con la pantalla reciben los formatos de quien los llama. Solo quien escribe el registro pide los del idioma de la instalación.',
   );
   assert.deepEqual(
     read('src/server/recordText.ts').match(new RegExp(`${askedFormats.source}\\(.*`, 'g')),
