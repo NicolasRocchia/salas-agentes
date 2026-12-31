@@ -179,6 +179,25 @@ test('lo que no entra se sigue con cursor, sin saltear ni repetir', async (t) =>
   });
 });
 
+test('el fragmento de una coincidencia lleva hasta 200 posiciones de la línea, sin partir un carácter visible en ninguna punta', async (t) => {
+  const { inTurn } = await setUp(t, {
+    'a-corta.txt': 'una AGUJA sola',
+    'b-comienzo.txt': `AGUJA${'x'.repeat(300)}`,
+    'c-final.txt': `${'x'.repeat(300)}AGUJA`,
+    'd-emoji.txt': `${'a'.repeat(39)}🐝${'b'.repeat(59)}AGUJA${'c'.repeat(134)}🇦🇷${'d'.repeat(20)}`,
+    'e-tilde.txt': `${'a'.repeat(39)}e\u0301${'b'.repeat(59)}AGUJA${'c'.repeat(135)}e\u0301${'d'.repeat(20)}`,
+  });
+  await inTurn(async (turn) => {
+    assert.deepEqual((await turn.call('repo_search', { query: 'aguja' })).matches.map((match: Json) => match.text), [
+      'una AGUJA sola',
+      `AGUJA${'x'.repeat(195)}…`,
+      `…${'x'.repeat(195)}AGUJA`,
+      `…${'b'.repeat(59)}AGUJA${'c'.repeat(134)}…`,
+      `…${'b'.repeat(59)}AGUJA${'c'.repeat(135)}…`,
+    ]);
+  });
+});
+
 test('rechaza binarios y archivos enormes, y frena al llegar al tope del turno', async (t) => {
   const { inTurn, moderator, rooms, changes } = await setUp(t, {
     'binario.bin': new Uint8Array([1, 0, 2]),

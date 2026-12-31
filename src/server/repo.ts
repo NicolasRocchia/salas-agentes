@@ -1,5 +1,6 @@
 import { open, realpath, stat } from 'node:fs/promises';
 import { join, relative, sep } from 'node:path';
+import { wholeFrom, wholeWithin } from '../shared/formats.ts';
 import { MAX_IMAGE_BYTES, prepareImage, type PreparedImage } from './attachments.ts';
 import { keyOf, revisionOf, type Changes, type Entry } from './changes.ts';
 import { refusal, RequestError } from './errors.ts';
@@ -149,9 +150,9 @@ function within(paths: string[], folder: string | undefined): string[] {
 }
 
 function excerpt(line: string, index: number): string {
-  const start = Math.max(0, Math.min(index - 60, line.length - EXCERPT_CHARS));
-  const text = line.slice(start, start + EXCERPT_CHARS);
-  return `${start > 0 ? '…' : ''}${text}${start + EXCERPT_CHARS < line.length ? '…' : ''}`;
+  const rest = wholeFrom(line, Math.max(0, Math.min(index - 60, line.length - EXCERPT_CHARS)));
+  const text = wholeWithin(rest, EXCERPT_CHARS);
+  return `${rest.length < line.length ? '…' : ''}${text}${text.length < rest.length ? '…' : ''}`;
 }
 
 function parseSearchCursor(cursor: string | undefined): { path: string; line: number } | null {
