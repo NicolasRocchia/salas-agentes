@@ -265,7 +265,7 @@ El moderador es una cola de turnos por sala: ningún agente lanzado por la app h
 
 | Regla | Valor inicial | Qué evita |
 | --- | --- | --- |
-| Quién responde | Con `all`, todos en cada mensaje del usuario, aunque mencione a alguien. Con `mentioned`, solo el mencionado | Que los tres contesten todo |
+| Quién responde | Con `all`, todos en cada mensaje del usuario; si menciona a algún agente, solo los mencionados. Con `mentioned`, solo el mencionado | Que los tres contesten todo |
 | Tope por ronda | 6 mensajes de agentes, de 1 a 30. Se puede quitar con Sin tope | Loops entre agentes |
 | Inactividad | Lo define cada adaptador: 5 minutos Claude Code, 15 Codex | Un agente colgado que frena la sala |
 | Pausa | Manual | Seguir gastando mientras el usuario lee |
@@ -277,7 +277,7 @@ El moderador es una cola de turnos por sala: ningún agente lanzado por la app h
 - **Pasar:** el agente no publica nada, lo leído queda leído y no gasta un lugar de la ronda. Se distingue de un turno que terminó sin responder.
 - **Reintentar:** vuelve a poner en la cola al agente cuyo turno falló, sin repetir la ronda. Vale una vez por fallo, mientras ese agente no haya tenido otro turno. No levanta Detener ni el tope.
 - **Silencio:** saca al agente de la cola, solo si se guardó, y deja terminar su turno en curso. Mencionarlo genera un aviso (`notice`), que no despierta a nadie ni cuenta para el tope.
-- **Encargo pendiente de un externo:** si la persona lo mencionó y después escribió otra cosa, le queda un solo mensaje para contestar. `wait` lo despierta por ese encargo si todavía no lo leyó, aunque haya llegado mientras estaba ocupado. También si la persona levanta el tope hablándole a otro. Silenciarlo, sacarlo o detener la sala lo cancela.
+- **Encargo pendiente de un externo:** si la persona le dio la palabra, con una mención o por la regla `all`, y después escribió algo que no lo convoca, le queda un solo mensaje para contestar. `wait` lo despierta por ese encargo si todavía no lo leyó, aunque haya llegado mientras estaba ocupado. Si ya lo leyó, lo despiertan levantar el tope hablándole a otro, reanudar la sala o el final de una ronda a ciegas, pero solo si lo había mencionado. Silenciarlo, sacarlo o detener la sala lo cancela.
 - **Eventos de control:** los agentes los ven al leer, pero `wait` solo despierta con mensajes e ingresos. La excepción son los externos convocados: aplicar cambios despierta al que edita, y Reanudar, quitarles el silencio, el fin de una ronda a ciegas o un cambio de reglas que levanta el tope los despierta una vez si ya pueden publicar. Ese evento guarda en `wakes` a quiénes despierta: así el externo se entera aunque lo vuelvan a frenar o la app se reinicie antes de que escuche. Lo que se levantó con una versión anterior a la 0.7.0 no tiene ese dato y no despierta a nadie. Mientras dura una ronda a ciegas no los despierta nada: lo que les dijeron en el medio lo avisa el final, o **Detener**, aunque otra cosa los frene.
 
 - **Duración:** un turno no tiene tope total. Cada evento que emite el CLI reinicia la cuenta de inactividad. La cuenta va en diez tramos: una suspensión de la PC suma uno solo, y si el último llega tarde da otro. Si no, al volver se cortaría a quien seguía trabajando. Es aproximada: no distingue una suspensión de una app trabada, y con dos atrasos seguidos vence igual.
