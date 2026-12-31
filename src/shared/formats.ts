@@ -10,9 +10,15 @@ export const languageOf = (tag: string): string => new Intl.Locale(tag).language
 
 // Un carácter visible, como un emoji o una letra con su acento, puede ocupar varias posiciones. Cortarlo bien no depende del idioma: por eso no va entre los formatos.
 // El segmentador se arma al usarlo: este archivo también lo carga la pantalla, y hay navegadores que no lo tienen.
+const graphemesOf = (text: string) => new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(text);
+
 export function wholeWithin(text: string, limit: number): string {
-  const graphemes = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
-  return text.slice(0, graphemes.segment(text).containing(limit)?.index ?? limit);
+  return text.slice(0, graphemesOf(text).containing(limit)?.index ?? Math.max(limit, 0));
+}
+
+export function wholeFrom(text: string, start: number): string {
+  const split = graphemesOf(text).containing(start);
+  return text.slice(split && split.index < start ? split.index + split.segment.length : Math.max(start, 0));
 }
 
 // Lo que lleva palabras sale del idioma y lo que es solo números, de la región: elegir otro idioma no cambia el orden de día y mes.

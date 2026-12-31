@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { displayFormats, formatsFor, recordFormats, wholeWithin } from '../src/shared/formats.ts';
+import { displayFormats, formatsFor, recordFormats, wholeFrom, wholeWithin } from '../src/shared/formats.ts';
 import { LANGUAGES, setLanguage } from '../src/shared/texts/index.ts';
 
 const moment = new Date(2026, 11, 21, 9, 5).getTime();
@@ -76,6 +76,19 @@ test('lo que entra de un texto en un largo no parte un carácter visible', () =>
   assert.equal(wholeWithin('ab', 2), 'ab');
   assert.equal(wholeWithin('ab', 9), 'ab');
   assert.equal(wholeWithin('ab', 0), '');
+  assert.equal(wholeWithin('🐝', -1), '');
+});
+
+test('lo que queda de un texto desde una posición empieza en un carácter visible entero', () => {
+  assert.equal(wholeFrom('a🇦🇷b', 1), '🇦🇷b');
+  assert.equal(wholeFrom('a🇦🇷b', 2), 'b');
+  assert.equal(wholeFrom('a🇦🇷b', 4), 'b');
+  assert.equal(wholeFrom('a🇦🇷b', 5), 'b');
+  assert.equal(wholeFrom('ae\u0301b', 2), 'b');
+  assert.equal(wholeFrom('ab', 0), 'ab');
+  assert.equal(wholeFrom('ab', 2), '');
+  assert.equal(wholeFrom('ab', 9), '');
+  assert.equal(wholeFrom('ab', -1), 'ab');
 });
 
 test('ningún otro archivo arma formatos, nombra un idioma ni cambia el de los formatos por su cuenta', () => {
