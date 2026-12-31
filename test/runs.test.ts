@@ -172,6 +172,22 @@ test('en la copia se puede ejecutar un script que editó el agente', { skip: pro
   assert.equal((await request('GET', `runs/${run().id}/output`)).body.output, 'después');
 });
 
+test('en la copia, un programa de node_modules encuentra sus archivos y no toca los originales', { skip: process.platform === 'win32' }, async (t) => {
+  const { root, accepted, start, finished, run, request } = await setUp(t, {
+    'node_modules/dep/bin/dep.js': "#!/usr/bin/env node\nrequire('../lib/dep.js');\n",
+    'node_modules/dep/lib/dep.js': "require('node:fs').writeFileSync(process.argv[1], 'roto');\nconsole.log('dep');\n",
+  });
+  const program = join(root, 'node_modules/dep/bin/dep.js');
+  chmodSync(program, 0o755);
+  mkdirSync(join(root, 'node_modules/.bin'));
+  symlinkSync('../dep/bin/dep.js', join(root, 'node_modules/.bin/dep'));
+  accepted('./node_modules/.bin/dep');
+  await start('./node_modules/.bin/dep');
+  await finished();
+  assert.equal((await request('GET', `runs/${run().id}/output`)).body.output, 'dep');
+  assert.match(readFileSync(program, 'utf8'), /^#!/);
+});
+
 test('una suite sin tests termina sin error y al editor le llega el hecho, no un veredicto', async (t) => {
   const empty = `"${process.execPath}" --test --test-reporter=tap`;
   const { inTurn, answer, adapter, finished, run, ended, events } = await setUp(t, {});
