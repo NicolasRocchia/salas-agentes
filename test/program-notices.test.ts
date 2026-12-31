@@ -86,7 +86,7 @@ test('con la instalación en inglés, cada explicación de por qué el programa 
     "Ana couldn't answer. Salas couldn't start Claude Code. The program C:\\Salas\\no-existe.exe doesn't exist.",
     "Ana couldn't answer. Claude Code ended without giving a result: falló con •••",
     "Ana couldn't answer. Claude Code ended without giving a result: exit code 3",
-    'Ana couldn\'t answer. Claude Code isn\'t signed in: open a terminal, run "claude" and use /login.',
+    'Ana couldn\'t answer. You aren\'t signed in to Claude Code: open a terminal, run "claude" and use /login.',
     "Ana couldn't answer. Claude Code returned an error: No conversation found with session ID: x",
     'Ana couldn\'t answer. Claude Code returned an error: {said} y {program} "entre comillas"',
     "Ana couldn't answer. Claude Code returned an error: uno,dos",
@@ -95,7 +95,7 @@ test('con la instalación en inglés, cada explicación de por qué el programa 
     "Beto couldn't answer. Codex returned an error: modelo no disponible •••",
     "Beto couldn't answer. Codex returned an error: Error: thread/resume failed: no rollout found for thread id x",
     "Beto couldn't answer. Codex returned an error: exit code 401",
-    'Beto couldn\'t answer. Codex isn\'t signed in: open a terminal and run "codex login".',
+    'Beto couldn\'t answer. You aren\'t signed in to Codex: open a terminal and run "codex login".',
     "Beto couldn't answer. Codex returned an error: uno,dos",
     'Beto couldn\'t answer. Codex CLI was not found. Install it and check that "codex" works in a terminal.',
   ]);

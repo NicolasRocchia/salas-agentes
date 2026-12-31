@@ -69,8 +69,8 @@ export const record: Shape<typeof original> = {
     noResultCode: '{program} ended without giving a result: exit code {code}',
     failed: '{program} returned an error: {said}',
     failedCode: '{program} returned an error: exit code {code}',
-    claudeLoggedOut: 'Claude Code isn\'t signed in: open a terminal, run "claude" and use /login.',
-    codexLoggedOut: 'Codex isn\'t signed in: open a terminal and run "codex login".',
+    claudeLoggedOut: 'You aren\'t signed in to Claude Code: open a terminal, run "claude" and use /login.',
+    codexLoggedOut: 'You aren\'t signed in to Codex: open a terminal and run "codex login".',
   },
   repo: {
     readable: 'The agents can read the repo {repo}. You can stop the ones connected on their own from reading it.',
