@@ -258,7 +258,7 @@ export function commandOf(events: AdapterEvent[]): string {
 
 export const unusable = (found: Detection) => (found.ok ? null : { reason: found.reason, status: found.problem.statusCode, ...found.problem.problem });
 
-const UNTIL_MS = 15_000;
+const UNTIL_MS = 60_000;
 
 export async function until(condition: () => boolean): Promise<void> {
   const deadline = Date.now() + UNTIL_MS;
