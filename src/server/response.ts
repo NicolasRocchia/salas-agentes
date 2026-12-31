@@ -6,6 +6,7 @@ export const ENVELOPE_BYTES = 1_500;
 export const sizeOf = (value: unknown) => Buffer.byteLength(JSON.stringify(JSON.stringify(value)));
 
 export function fitText(text: string, maxBytes: number, keep: 'start' | 'end' = 'start'): string {
+  if (sizeOf(text) <= maxBytes) return text;
   const take = (length: number) => (keep === 'start' ? text.slice(0, length) : text.slice(text.length - length));
   let fits = 0;
   let over = Math.min(text.length, maxBytes) + 1;
