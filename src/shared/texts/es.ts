@@ -105,6 +105,8 @@ export const es = {
     guide: 'Guía oficial de instalación',
     install: 'Para instalarlo, abrí PowerShell desde el menú Inicio, pegá esto y apretá Enter:',
     installMac: 'Para instalarlo, abrí la app Terminal, pegá esto y apretá Enter:',
+    // Debajo de logIn. Claude Code o Codex pueden venir dentro de su app: Salas los encuentra y la Terminal no.
+    installMacCommand: 'Si la Terminal no encuentra ese comando, instalalo primero con esto:',
     copyCommand: 'Copiar comando',
     withNode: 'Si ya tenés Node: {command}',
     // De cada programa. login completa una frase: va en minúscula y sin punto.
