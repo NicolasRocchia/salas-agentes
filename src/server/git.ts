@@ -5,6 +5,7 @@ import { delimiter, dirname, isAbsolute, join } from 'node:path';
 import { promisify } from 'node:util';
 import { inheritedEnv } from './command.ts';
 import { refusal, RequestError } from './errors.ts';
+import { formats, record } from './recordText.ts';
 
 const GIT_TIMEOUT_MS = 5_000;
 const COMMIT_TIMEOUT_MS = 60_000;
@@ -132,7 +133,7 @@ function gitSync(root: string, args: string[], { input, timeoutMs = GIT_TIMEOUT_
   return {
     ok: result.status === 0,
     stdout: result.stdout ?? Buffer.alloc(0),
-    output: timedOut ? `Git no terminó en ${timeoutMs / 1000} segundos.\n${text}`.trim() : text.slice(-MAX_OUTPUT_CHARS),
+    output: timedOut ? `${record().commit.timedOut({ limit: formats().seconds(timeoutMs / 1000) })}\n${text}`.trim() : text.slice(-MAX_OUTPUT_CHARS),
   };
 }
 
@@ -188,7 +189,7 @@ export function commitFiles(root: string, head: string, message: string, files: 
   // Borrar un archivo que Git no seguía no deja nada para registrar.
   const included = files.filter((file) => file.exists || isTracked(file)).map(({ path }) => path);
   const fresh = files.filter((file) => file.exists && !isTracked(file)).map(({ path }) => path);
-  if (included.length === 0) return { state: 'failed', output: 'Los cambios eran de archivos que Git no seguía.' };
+  if (included.length === 0) return { state: 'failed', output: record().commit.untracked };
 
   const forget = () => fresh.length > 0 && gitSync(root, ['reset', '-q', ...FROM_INPUT], { input: literal(fresh) });
   if (fresh.length > 0) {

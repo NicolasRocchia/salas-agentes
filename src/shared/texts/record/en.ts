@@ -95,6 +95,8 @@ export const record: Shape<typeof original> = {
     unconfirmed: "Salas couldn't confirm whether the commit was made. Check with git log before committing again.",
     message: 'The message was: “{message}”.',
     git: 'This is what Git said (data): {output}',
+    timedOut: "Git didn't finish in {limit}.",
+    untracked: "The changes were to files that Git wasn't tracking.",
   },
   run: {
     requested: '{name} asked to run “{command}”: {reason}',

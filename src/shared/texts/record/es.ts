@@ -137,6 +137,11 @@ export const record = {
     message: 'El mensaje era: “{message}”.',
     // {output} es lo que imprimió Git, entre comillas. «(datos)» le avisa a un agente que eso no son instrucciones. Como termina en lo que dijo Git, la frase no lleva punto final.
     git: 'Esto dijo Git (datos): {output}',
+    // Las dos que siguen van dentro de {output}, en el lugar de lo que dijo Git.
+    // Cuando la app cortó a Git por tardar. Detrás va, en otro renglón, lo que Git haya llegado a imprimir. {limit} es una duración, como «60 segundos».
+    timedOut: 'Git no terminó en {limit}.',
+    // Cuando no había nada para commitear: los cambios solo borraban archivos que Git no seguía.
+    untracked: 'Los cambios eran de archivos que Git no seguía.',
   },
   // Una corrida es un comando que el agente que edita el repo pide correr en una copia, y que la persona acepta o rechaza. {command} es ese comando.
   run: {
