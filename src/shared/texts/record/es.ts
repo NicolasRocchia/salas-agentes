@@ -192,6 +192,8 @@ export const record = {
     cut: 'Cortaste “{command}”.',
     lost: '“{command}” se interrumpió porque la app se cerró.',
     broken: 'No se pudo preparar la copia del repo para correr “{command}”.',
+    // Va en medio de la salida de un comando cuando es tan larga que solo se guardan el comienzo y el final. {count} es cuánto quedó afuera.
+    gap: { one: '… (falta {count} carácter del medio) …', other: '… (faltan {count} caracteres del medio) …' },
   },
   // La mesa es donde conversan varias salas. A la mesa sube solo lo que manda la persona, y el vocero es el agente que le propone textos para mandar.
   table: {

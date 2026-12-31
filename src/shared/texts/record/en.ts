@@ -132,6 +132,7 @@ export const record: Shape<typeof original> = {
     cut: 'You stopped “{command}”.',
     lost: '“{command}” was interrupted because the app closed.',
     broken: "The copy of the repo for running “{command}” couldn't be prepared.",
+    gap: { one: '… ({count} character missing from the middle) …', other: '… ({count} characters missing from the middle) …' },
   },
   table: {
     spokesperson: '{name} is the spokesperson: it proposes messages for the table. Nothing goes up unless you send it.',

@@ -4,7 +4,8 @@ import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { CommandOutput, runCommand } from '../src/server/command.ts';
-import { tempDir } from './helpers.ts';
+import { setLanguage } from '../src/shared/texts/index.ts';
+import { onEnd, tempDir } from './helpers.ts';
 
 type Part = [text: string, times: number];
 
@@ -74,4 +75,12 @@ test('la salida de un comando que corre de verdad queda recortada igual', async 
   writeFileSync(join(dir, 'imprime.mjs'), `for (const [text, times] of ${JSON.stringify(parts)}) process.stdout.write(text.repeat(times));`);
   const { output } = await runCommand(`"${process.execPath}" imprime.mjs`, { cwd: dir, tempDir: dir, signal: new AbortController().signal });
   assert.equal(brief(output), `a×9999${missing(500_002)}b×90000`);
+});
+
+test('la marca del medio dice en singular que falta un solo carácter, y sale en el idioma de la instalación', (t) => {
+  assert.equal(kept(['a', 10_000], ['x', 1], ['b', 90_000]), 'a×10000\n… (falta 1 carácter del medio) …\nb×90000');
+  setLanguage('en');
+  onEnd(t, () => setLanguage('es'));
+  assert.equal(kept(['a', 10_000], ['x', 1], ['b', 90_000]), 'a×10000\n… (1 character missing from the middle) …\nb×90000');
+  assert.equal(kept(['a', 10_000], ['x', 5], ['b', 90_000]), 'a×10000\n… (5 characters missing from the middle) …\nb×90000');
 });

@@ -2,6 +2,7 @@ import { execFile, spawn } from 'node:child_process';
 import { delimiter, isAbsolute, join } from 'node:path';
 import { stripVTControlCharacters } from 'node:util';
 import { wholeFrom, wholeWithin } from '../shared/formats.ts';
+import { record } from './recordText.ts';
 
 const HEAD_CHARS = 10_000;
 const TAIL_CHARS = 90_000;
@@ -91,8 +92,8 @@ export class CommandOutput {
   #withGap(): string {
     const head = this.#head ?? wholeWithin(this.#rest, HEAD_CHARS);
     const tail = wholeFrom(this.#rest, this.#rest.length - TAIL_CHARS);
-    const omitted = this.#length - head.length - tail.length;
-    return `${head}\n… (faltan ${omitted} caracteres del medio) …\n${tail}`;
+    const gap = record().run.gap({ count: this.#length - head.length - tail.length });
+    return `${head}\n${gap}\n${tail}`;
   }
 }
 
