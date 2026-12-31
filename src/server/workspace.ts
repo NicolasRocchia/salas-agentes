@@ -1,8 +1,9 @@
 import { copyFile, mkdir, readdir, readlink, realpath, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
-import { keyOf, type Entry } from './changes.ts';
+import type { Entry } from './changes.ts';
 import { refusal } from './errors.ts';
 import { listFiles } from './git.ts';
+import { keyOf } from './publish.ts';
 import { isExcluded, openListed } from './repo.ts';
 
 const PARALLEL = 32;

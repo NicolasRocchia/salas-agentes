@@ -79,8 +79,9 @@ const isSameFile = (a: string, b: string) => {
 };
 
 // Mac puede guardar los acentos descompuestos, y Git los informa compuestos: es el mismo archivo.
-const composed = (path: string) => (process.platform === 'darwin' ? path.normalize('NFC') : path);
-export const isSamePath = (a: string, b: string) => composed(a).toLowerCase() === composed(b).toLowerCase();
+export const composed = (path: string) => (process.platform === 'darwin' ? path.normalize('NFC') : path);
+export const keyOf = (path: string) => composed(path).toLowerCase();
+export const isSamePath = (a: string, b: string) => keyOf(a) === keyOf(b);
 
 // Devuelve la parte de la ruta que ya existe, escrita como está en el disco, o null si pasa por un enlace.
 export function resolveFolder(root: string, folder: string): { existing: string; missing: string[] } | null {

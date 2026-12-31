@@ -6,7 +6,7 @@ import { isUnambiguous } from '../shared/unambiguous.ts';
 import { HUMAN_ID, SYSTEM_ID } from './db.ts';
 import { refusal, type RequestError } from './errors.ts';
 import { commitFiles, commitOutcome, headOf, requireCommittable, uncommitted, type CommitResult } from './git.ts';
-import { cleanUp, hash, inspect, missingFolders, publish, rollBack, type Publication, type Step } from './publish.ts';
+import { cleanUp, hash, inspect, keyOf, missingFolders, publish, rollBack, type Publication, type Step } from './publish.ts';
 import { record, sentences } from './recordText.ts';
 import { requireNotBlind, requireOpen, type Rooms, type RepoAccess } from './rooms.ts';
 
@@ -55,7 +55,6 @@ function requireMessage(text: string): string {
   return message;
 }
 
-export const keyOf = (path: string) => path.toLowerCase();
 export const revisionOf = (bytes: Uint8Array) => hash(bytes).slice(0, 12);
 
 const kindOf = ({ base, content }: Entry): ChangeKind =>
