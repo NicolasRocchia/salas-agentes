@@ -10,6 +10,11 @@ type Told = [type: string, body: string];
 
 const KINDS = ['notice', 'leave', 'ask_done', 'pause', 'resume', 'stop', 'retry', 'mute', 'unmute', 'role'];
 
+const CUT = {
+  es: '\n\n(La app cortó este mensaje: era más largo de lo que entra en uno.)',
+  en: '\n\n(The app cut this message short: it was longer than one message can hold.)',
+};
+
 async function told(t: TestContext): Promise<{ record: Told[]; cut: { length: number; ending: string } }> {
   const { app, host, origin, agents, rooms, room, moderator, adapter, addAgent, say, ended, events } = await setUp(t);
   const ana = addAgent('Ana');
@@ -100,7 +105,7 @@ test('cada aviso de lo que pasa en la charla queda entero en el registro', async
     ['resume', 'Fin de la pausa.'],
     ['stop', 'Sala detenida.'],
   ]);
-  assert.deepEqual(cut, { length: MAX_MESSAGE_CHARS, ending: '\n\n(La app cortó este mensaje: era más largo de lo que entra en uno.)' });
+  assert.deepEqual(cut, { length: MAX_MESSAGE_CHARS, ending: CUT.es });
 });
 
 test('con la instalación en inglés, cada aviso de lo que pasa en la charla queda escrito en inglés', async (t) => {
@@ -127,25 +132,29 @@ test('con la instalación en inglés, cada aviso de lo que pasa en la charla que
     ['resume', 'Room resumed.'],
     ['stop', 'Room stopped.'],
   ]);
-  assert.deepEqual(cut, { length: MAX_MESSAGE_CHARS, ending: '\n\n(The app cut this message short: it was longer than one message can hold.)' });
+  assert.deepEqual(cut, { length: MAX_MESSAGE_CHARS, ending: CUT.en });
 });
 
-test('el corte de un mensaje largo no deja una mención a medias, con el acento junto o aparte, ni medio carácter', () => {
-  const note = '\n\n(La app cortó este mensaje: era más largo de lo que entra en uno.)';
-  const room = MAX_MESSAGE_CHARS - note.length;
-  const kept = (lead: number, tail: string) => {
-    const cut = withinLimit('x'.repeat(lead) + tail + 'y'.repeat(100));
-    assert.ok(cut.endsWith(note) && cut.length <= MAX_MESSAGE_CHARS);
-    return cut.slice(lead, -note.length);
-  };
-  assert.equal(kept(room - 5, '@JoséLargo, seguí vos.'), '');
-  assert.equal(kept(room - 6, '@Jose\u0301Largo, seguí vos.'), '');
-  assert.equal(kept(room - 7, '@Jose\u0301Largo, seguí vos.'), '');
-  assert.equal(kept(room - 9, 'Jose\u0301 @Ana'), 'Jose\u0301 ');
-  assert.equal(kept(room - 1, '😀'), '');
-  assert.equal(kept(room - 2, '😀'), '😀');
-  assert.equal(kept(room - 3, '@a😀'), '');
-});
+for (const language of ['es', 'en'] as const) {
+  test(`el corte de un mensaje largo no deja una mención a medias, con el acento junto o aparte, ni medio carácter (${language})`, (t) => {
+    t.after(() => setLanguage('es'));
+    setLanguage(language);
+    const note = CUT[language];
+    const room = MAX_MESSAGE_CHARS - note.length;
+    const kept = (lead: number, tail: string) => {
+      const cut = withinLimit('x'.repeat(lead) + tail + 'y'.repeat(100));
+      assert.ok(cut.endsWith(note) && cut.length <= MAX_MESSAGE_CHARS);
+      return cut.slice(lead, -note.length);
+    };
+    assert.equal(kept(room - 5, '@JoséLargo, seguí vos.'), '');
+    assert.equal(kept(room - 6, '@Jose\u0301Largo, seguí vos.'), '');
+    assert.equal(kept(room - 7, '@Jose\u0301Largo, seguí vos.'), '');
+    assert.equal(kept(room - 9, 'Jose\u0301 @Ana'), 'Jose\u0301 ');
+    assert.equal(kept(room - 1, '😀'), '');
+    assert.equal(kept(room - 2, '😀'), '😀');
+    assert.equal(kept(room - 3, '@a😀'), '');
+  });
+}
 
 function reopened(t: TestContext, language: InstallLanguage, stored: string | null): string[] {
   setLanguage(language);
