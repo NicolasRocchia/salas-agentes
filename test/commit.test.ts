@@ -1,72 +1,13 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { test, type TestContext } from 'node:test';
+import { test } from 'node:test';
 import type { PendingChanges } from '../src/shared/types.ts';
 import { Changes } from '../src/server/changes.ts';
 import { texts } from '../src/shared/texts/index.ts';
-import { tempDir } from './helpers.ts';
-import { setUp as setUpRoom, type FakeTurn, type Json } from './moderator-setup.ts';
-
-const CONFIG = ['-c', 'user.name=Persona', '-c', 'user.email=persona@example.com', '-c', 'commit.gpgsign=false'];
-
-async function setUp(t: TestContext, files: Record<string, string>) {
-  const started = await setUpRoom(t);
-  const { app, host, origin, room, adapter, moderator, rooms, say, ended, events } = started;
-  const root = join(realpathSync.native(tempDir(t)), 'repo');
-  const write = (path: string, content: string) => {
-    mkdirSync(dirname(join(root, path)), { recursive: true });
-    writeFileSync(join(root, path), content);
-  };
-  const git = (...args: string[]) => execFileSync('git', [...CONFIG, '-C', root, ...args], { encoding: 'utf8' }).trim();
-  mkdirSync(root);
-  for (const [path, content] of Object.entries(files)) write(path, content);
-  execFileSync('git', ['init', '-q', '-b', 'main', root]);
-  for (const setting of ['user.name=Persona', 'user.email=persona@example.com', 'commit.gpgsign=false', 'core.autocrlf=false']) {
-    git('config', ...setting.split('='));
-  }
-  git('config', 'core.hooksPath', join(root, '.git', 'hooks'));
-  git('add', '-A');
-  git('commit', '-q', '-m', 'inicial');
-  const ana = started.addAgent('Ana');
-  moderator.setRepo(room.id, root);
-  moderator.setEditor(room.id, ana);
-
-  const inTurn = async (work: (turn: FakeTurn) => Promise<unknown>) => {
-    let failure: unknown;
-    adapter.scripts.push(async (turn) => {
-      await work(turn).catch((error) => (failure = error));
-      await turn.say('listo');
-    });
-    const before = events('turn_end').length;
-    say('@Ana dale');
-    await ended(before + 1);
-    if (failure) throw failure;
-  };
-  const edit = async (turn: FakeTurn, path: string, old_text: string, new_text: string) => {
-    const { revision } = await turn.call('repo_read', { path });
-    return turn.call('repo_edit', { path, revision, old_text, new_text, reason: 'prueba' });
-  };
-  const create = (turn: FakeTurn, path: string, content = 'x\n') =>
-    turn.call('repo_create', { path, content, reason: 'prueba' });
-  const remove = async (turn: FakeTurn, path: string) =>
-    turn.call('repo_delete', { path, revision: (await turn.call('repo_read', { path })).revision, reason: 'prueba' });
-  const request = async (method: 'GET' | 'POST', path: string, payload?: object) => {
-    const url = `/api/rooms/${room.id}/${path}`;
-    const response = await app.inject({ method, url, headers: { host, origin }, ...(payload && { payload }) });
-    return { status: response.statusCode, body: response.json() as Json };
-  };
-  const view = async () => (await request('GET', 'changes')).body as PendingChanges;
-  const commit = async (message: string, seen?: PendingChanges) => {
-    const { token, head } = seen ?? (await view());
-    return request('POST', 'changes/commit', { token, head, message });
-  };
-  const onDisk = (path: string) => readFileSync(join(root, path), 'utf8');
-  const committed = () => git('show', '--name-status', '--format=%an|%B', 'HEAD').split('\n').filter(Boolean);
-  const proposal = () => rooms.find(room.id).proposal;
-  return { ...started, root, write, git, inTurn, edit, create, remove, request, view, commit, onDisk, committed, proposal };
-}
+import { setUp } from './commit-setup.ts';
+import type { Json } from './moderator-setup.ts';
 
 test('el editor propone el mensaje y la persona commitea solo esos archivos', async (t) => {
   const { inTurn, edit, create, remove, commit, committed, proposal, git, write, events, rooms, room, adapter } = await setUp(t, {
