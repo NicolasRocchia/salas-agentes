@@ -6,6 +6,8 @@ Qué cambió en cada versión de Salas, escrito para quien la usa. La más nueva
 
 ### Agregado
 
+- Salas también está en inglés. Una instalación nueva pregunta el idioma al abrirla por primera vez: vale para la pantalla, los avisos de Windows, los avisos de las salas y lo que Salas les escribe a los agentes. Se elige una sola vez y no se cambia después. Una instalación que ya tenías sigue en español.
+- Desde el repo: `npm start` y `npm run agente` no preguntan el idioma. Si todavía no lo elegiste, pasalo esa vez con la variable `SALAS_IDIOMA`, con `es` o `en`.
 - Cada versión publicada trae la suma SHA-256 del instalador, para comprobar que la descarga llegó completa y sin cambios.
 
 ### Cambiado
