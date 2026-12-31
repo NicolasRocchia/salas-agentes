@@ -86,6 +86,18 @@ export const record: Shape<typeof original> = {
     untidy: "Salas couldn't finish tidying up {folder}. There may be files ending in {ending} with the previous version: don't delete them. It tries again when the app is reopened.",
     keptBoth: 'Another program changed files while the changes were being applied. Both versions were kept; the one set aside is in: {files}.',
   },
+  document: {
+    edited: 'Edit from the app',
+    restored: 'Back to version {version}',
+    imported: 'Changes made in the file',
+    noLink: "The room's folder didn't allow creating a link, so Salas can't update {file} without the risk of leaving it half-written. Salas's version was left in {kept}.",
+    reappeared: "{file} appeared again while Salas was updating it. It wasn't overwritten: Salas's version was left in {kept}.",
+    reappearedAside: "{file} appeared again while Salas was updating it. It wasn't overwritten: what it had was left in {aside} and Salas's version in {kept}.",
+    unpublished: "The room's folder didn't allow creating a link and {file} was left unpublished: it isn't there now. What it had was left in {aside} and Salas's version in {kept}.",
+    changedTwice: '{file} changed twice while Salas was updating it. Both versions were kept: the other one is in {aside}.',
+    notPutBack: "The room's folder didn't allow creating a link and Salas couldn't safely put {file} back in its place. What it had is in {aside}.",
+    interrupted: 'Salas closed while it was updating {file} and found another file in its place. Nothing was overwritten: check {aside} and {kept}.',
+  },
   commit: {
     requested: '{name} proposed committing the changes with this message:\n\n{message}',
     done: 'Committed {commit}: “{title}”.',

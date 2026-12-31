@@ -123,6 +123,22 @@ export const record = {
     // {files} son las rutas de las versiones apartadas, separadas por comas.
     keptBoth: 'Otro programa cambió archivos mientras se aplicaban los cambios. Conservé las dos versiones; la apartada está en: {files}.',
   },
+  // El documento de la sala también está en un archivo de su carpeta, que es {file}. Si otro programa lo toca mientras la app lo actualiza, no se pisa nada: quedan archivos al lado, y el aviso dice cuáles.
+  document: {
+    // Estas tres son el motivo que queda anotado en una versión cuando el cambio lo hizo la persona. La pantalla lo muestra detrás de «{name} editó el documento · versión {version}.».
+    edited: 'Edición desde la app',
+    restored: 'Vuelta a la versión {version}',
+    imported: 'Cambios hechos en el archivo',
+    // {kept} es el archivo donde quedó la versión de Salas y {aside} el que tiene lo que había antes. Van con su nombre, sin la carpeta.
+    // El enlace es un enlace duro: la manera de que el archivo aparezca entero o no aparezca.
+    noLink: 'La carpeta de la sala no permitió crear un enlace, así que Salas no puede actualizar {file} sin riesgo de dejarlo a medias. La versión de Salas quedó en {kept}.',
+    reappeared: '{file} apareció de nuevo mientras Salas lo actualizaba. No se pisó: la versión de Salas quedó en {kept}.',
+    reappearedAside: '{file} apareció de nuevo mientras Salas lo actualizaba. No se pisó: lo que tenía quedó en {aside} y la versión de Salas en {kept}.',
+    unpublished: 'La carpeta de la sala no permitió crear un enlace y {file} quedó sin publicar: ahora no está. Lo que tenía quedó en {aside} y la versión de Salas en {kept}.',
+    changedTwice: '{file} cambió dos veces mientras Salas lo actualizaba. Quedaron las dos versiones: la otra está en {aside}.',
+    notPutBack: 'La carpeta de la sala no permitió crear un enlace y Salas no pudo devolver {file} a su lugar sin riesgo. Lo que tenía está en {aside}.',
+    interrupted: 'Salas se cerró mientras actualizaba {file} y encontró otro archivo en su lugar. No se pisó nada: revisá {aside} y {kept}.',
+  },
   commit: {
     // {message} es el mensaje de commit que propone el agente. Puede tener varios renglones.
     requested: '{name} propuso commitear los cambios con este mensaje:\n\n{message}',

@@ -15,6 +15,7 @@ import { parseSections, sectionKey, type Section } from '../shared/sections.ts';
 import type { DocumentBackup, DocumentFile, DocumentView, DocumentVersion } from '../shared/types.ts';
 import { HUMAN_ID } from './db.ts';
 import { refusal, RequestError } from './errors.ts';
+import { record } from './recordText.ts';
 import { ENVELOPE_BYTES, fitText, MAX_RESPONSE_BYTES, sizeOf } from './response.ts';
 import { requireNotBlind, requireOpen, type Rooms, type Turn } from './rooms.ts';
 import { bodyOf, normalizeText, replaceSection, sameText, validateDocument } from './sections.ts';
@@ -302,7 +303,7 @@ export class Documents {
   }
 
   save(roomId: string, content: string, baseVersion: number): void {
-    const change = { roomId, author: HUMAN_ID, reason: 'Edición desde la app' };
+    const change = { roomId, author: HUMAN_ID, reason: record().document.edited };
     this.#commit(change, (current) => {
       this.#requireCurrent(current, baseVersion);
       return normalizeText(content);
@@ -310,7 +311,7 @@ export class Documents {
   }
 
   restore(roomId: string, version: number, baseVersion: number): void {
-    const change = { roomId, author: HUMAN_ID, reason: `Vuelta a la versión ${version}` };
+    const change = { roomId, author: HUMAN_ID, reason: record().document.restored({ version }) };
     this.#commit(change, (current) => {
       this.#requireCurrent(current, baseVersion);
       return this.#snapshot(roomId, version).content;
@@ -321,7 +322,7 @@ export class Documents {
     const reading = this.#requireSameFile(roomId, fingerprint);
     if (reading.content === null) throw reading.refused;
     const content = reading.content;
-    const change = { roomId, author: HUMAN_ID, reason: 'Cambios hechos en el archivo' };
+    const change = { roomId, author: HUMAN_ID, reason: record().document.imported };
     this.#commit(change, (current) => {
       this.#requireCurrent(current, baseVersion);
       return content;
@@ -490,6 +491,8 @@ export class Documents {
   #replace(roomId: string, content: string | null, expected: string | null): boolean {
     const path = this.#path(roomId);
     const { temporary, aside, kept } = siblingsOf(path, `${Date.now().toString(36)}-${randomBytes(4).toString('hex')}`);
+    const told = record().document;
+    const names = { file: FILE_NAME, aside: basename(aside), kept: basename(kept) };
     let setAside = false;
     try {
       if (content !== null) {
@@ -497,10 +500,7 @@ export class Documents {
         // Antes de apartar el archivo: sin enlaces no se podría publicar el nuevo, y quedaría sin ninguno.
         if (place(temporary, kept) === 'unsupported') {
           renameSync(temporary, kept);
-          this.#rooms.addNotice(
-            roomId,
-            `La carpeta de la sala no permitió crear un enlace, así que Salas no puede actualizar ${FILE_NAME} sin riesgo de dejarlo a medias. La versión de Salas quedó en ${basename(kept)}.`,
-          );
+          this.#rooms.addNotice(roomId, told.noLink(names));
           return false;
         }
         rmSync(kept);
@@ -519,23 +519,14 @@ export class Documents {
       if (placed === 'linked') return true;
       renameSync(temporary, kept);
       if (placed === 'taken') {
-        this.#rooms.addNotice(
-          roomId,
-          `${FILE_NAME} apareció de nuevo mientras Salas lo actualizaba. No se pisó: la versión de Salas quedó en ${basename(kept)}.`,
-        );
+        this.#rooms.addNotice(roomId, told.reappeared(names));
         return false;
       }
       const restored = setAside ? place(aside, path) : 'linked';
       if (setAside && restored === 'linked') rmSync(aside);
       setAside = false;
-      this.#rooms.addNotice(
-        roomId,
-        restored === 'linked'
-          ? `La carpeta de la sala no permitió crear un enlace, así que Salas no puede actualizar ${FILE_NAME} sin riesgo de dejarlo a medias. La versión de Salas quedó en ${basename(kept)}.`
-          : restored === 'taken'
-            ? `${FILE_NAME} apareció de nuevo mientras Salas lo actualizaba. No se pisó: lo que tenía quedó en ${basename(aside)} y la versión de Salas en ${basename(kept)}.`
-            : `La carpeta de la sala no permitió crear un enlace y ${FILE_NAME} quedó sin publicar: ahora no está. Lo que tenía quedó en ${basename(aside)} y la versión de Salas en ${basename(kept)}.`,
-      );
+      const left = restored === 'linked' ? told.noLink : restored === 'taken' ? told.reappearedAside : told.unpublished;
+      this.#rooms.addNotice(roomId, left(names));
       return false;
     } catch (error) {
       if (setAside && !existsSync(path)) {
@@ -552,18 +543,9 @@ export class Documents {
   #putBack(roomId: string, aside: string, path: string): void {
     const placed = place(aside, path);
     if (placed === 'linked') rmSync(aside);
-    if (placed === 'taken') {
-      this.#rooms.addNotice(
-        roomId,
-        `${FILE_NAME} cambió dos veces mientras Salas lo actualizaba. Quedaron las dos versiones: la otra está en ${basename(aside)}.`,
-      );
-    }
-    if (placed === 'unsupported') {
-      this.#rooms.addNotice(
-        roomId,
-        `La carpeta de la sala no permitió crear un enlace y Salas no pudo devolver ${FILE_NAME} a su lugar sin riesgo. Lo que tenía está en ${basename(aside)}.`,
-      );
-    }
+    const names = { file: FILE_NAME, aside: basename(aside) };
+    if (placed === 'taken') this.#rooms.addNotice(roomId, record().document.changedTwice(names));
+    if (placed === 'unsupported') this.#rooms.addNotice(roomId, record().document.notPutBack(names));
   }
 
   #recover(roomId: string): void {
@@ -576,10 +558,7 @@ export class Documents {
         if (!finished && existsSync(aside)) {
           if (existsSync(path)) {
             renameSync(temporary, kept);
-            this.#rooms.addNotice(
-              roomId,
-              `Salas se cerró mientras actualizaba ${FILE_NAME} y encontró otro archivo en su lugar. No se pisó nada: revisá ${basename(aside)} y ${basename(kept)}.`,
-            );
+            this.#rooms.addNotice(roomId, record().document.interrupted({ file: FILE_NAME, aside: basename(aside), kept: basename(kept) }));
             continue;
           }
           this.#putBack(roomId, aside, path);

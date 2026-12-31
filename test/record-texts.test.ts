@@ -11,7 +11,8 @@ const phrasesIn = (node: Message | Catalog, path = ''): string[] =>
   typeof node === 'string' || isForms(node) ? [path] : Object.entries(node).flatMap(([key, child]) => phrasesIn(child, path ? `${path}.${key}` : key));
 
 function written(language: InstallLanguage): Record<string, string | string[]> {
-  const { room, rules, person, agent, ask, blind, message, turn, repo, changes, commit, run, table } = textsOf(language).record;
+  const { room, rules, person, agent, ask, blind, message, turn, repo, changes, document, commit, run, table } = textsOf(language).record;
+  const [file, aside, kept] = ['documento.md', 'documento.md.salas-1a2b-3c4d5e6f.old', 'documento.md.salas-1a2b-3c4d5e6f.nuevo'];
   const command = 'npm test';
   const several = ['Ana', 'Beto', 'Caro'];
   return {
@@ -74,6 +75,16 @@ function written(language: InstallLanguage): Record<string, string | string[]> {
     'changes.lost': changes.lost,
     'changes.untidy': changes.untidy({ folder: 'C:\\Salas\\repo', ending: '.salas-1a2b3c4d.old' }),
     'changes.keptBoth': changes.keptBoth({ files: 'src/a.ts.salas-1a2b3c4d.old, b.ts.salas-1a2b3c4d.old' }),
+    'document.edited': document.edited,
+    'document.restored': document.restored({ version: 3 }),
+    'document.imported': document.imported,
+    'document.noLink': document.noLink({ file, kept }),
+    'document.reappeared': document.reappeared({ file, kept }),
+    'document.reappearedAside': document.reappearedAside({ file, aside, kept }),
+    'document.unpublished': document.unpublished({ file, aside, kept }),
+    'document.changedTwice': document.changedTwice({ file, aside }),
+    'document.notPutBack': document.notPutBack({ file, aside }),
+    'document.interrupted': document.interrupted({ file, aside, kept }),
     'commit.requested': commit.requested({ name: 'Ana', message: 'fix: un título\n\nY un cuerpo.' }),
     'commit.done': commit.done({ commit: '1a2b3c4', title: 'fix: un título' }),
     'commit.failed': commit.failed,
@@ -168,6 +179,21 @@ test('cada frase del registro queda fija, entera, en español y en inglés', () 
       'No pude terminar de ordenar C:\\Salas\\repo. Puede haber archivos terminados en .salas-1a2b3c4d.old con la versión anterior: no los borres. Se reintenta al reabrir la app.',
     'changes.keptBoth':
       'Otro programa cambió archivos mientras se aplicaban los cambios. Conservé las dos versiones; la apartada está en: src/a.ts.salas-1a2b3c4d.old, b.ts.salas-1a2b3c4d.old.',
+    'document.edited': 'Edición desde la app',
+    'document.restored': 'Vuelta a la versión 3',
+    'document.imported': 'Cambios hechos en el archivo',
+    'document.noLink':
+      'La carpeta de la sala no permitió crear un enlace, así que Salas no puede actualizar documento.md sin riesgo de dejarlo a medias. La versión de Salas quedó en documento.md.salas-1a2b-3c4d5e6f.nuevo.',
+    'document.reappeared': 'documento.md apareció de nuevo mientras Salas lo actualizaba. No se pisó: la versión de Salas quedó en documento.md.salas-1a2b-3c4d5e6f.nuevo.',
+    'document.reappearedAside':
+      'documento.md apareció de nuevo mientras Salas lo actualizaba. No se pisó: lo que tenía quedó en documento.md.salas-1a2b-3c4d5e6f.old y la versión de Salas en documento.md.salas-1a2b-3c4d5e6f.nuevo.',
+    'document.unpublished':
+      'La carpeta de la sala no permitió crear un enlace y documento.md quedó sin publicar: ahora no está. Lo que tenía quedó en documento.md.salas-1a2b-3c4d5e6f.old y la versión de Salas en documento.md.salas-1a2b-3c4d5e6f.nuevo.',
+    'document.changedTwice': 'documento.md cambió dos veces mientras Salas lo actualizaba. Quedaron las dos versiones: la otra está en documento.md.salas-1a2b-3c4d5e6f.old.',
+    'document.notPutBack':
+      'La carpeta de la sala no permitió crear un enlace y Salas no pudo devolver documento.md a su lugar sin riesgo. Lo que tenía está en documento.md.salas-1a2b-3c4d5e6f.old.',
+    'document.interrupted':
+      'Salas se cerró mientras actualizaba documento.md y encontró otro archivo en su lugar. No se pisó nada: revisá documento.md.salas-1a2b-3c4d5e6f.old y documento.md.salas-1a2b-3c4d5e6f.nuevo.',
     'commit.requested': 'Ana propuso commitear los cambios con este mensaje:\n\nfix: un título\n\nY un cuerpo.',
     'commit.done': 'Se commiteó 1a2b3c4: “fix: un título”.',
     'commit.failed': 'No se commiteó.',
@@ -258,6 +284,21 @@ test('cada frase del registro queda fija, entera, en español y en inglés', () 
       "Salas couldn't finish tidying up C:\\Salas\\repo. There may be files ending in .salas-1a2b3c4d.old with the previous version: don't delete them. It tries again when the app is reopened.",
     'changes.keptBoth':
       'Another program changed files while the changes were being applied. Both versions were kept; the one set aside is in: src/a.ts.salas-1a2b3c4d.old, b.ts.salas-1a2b3c4d.old.',
+    'document.edited': 'Edit from the app',
+    'document.restored': 'Back to version 3',
+    'document.imported': 'Changes made in the file',
+    'document.noLink':
+      "The room's folder didn't allow creating a link, so Salas can't update documento.md without the risk of leaving it half-written. Salas's version was left in documento.md.salas-1a2b-3c4d5e6f.nuevo.",
+    'document.reappeared': "documento.md appeared again while Salas was updating it. It wasn't overwritten: Salas's version was left in documento.md.salas-1a2b-3c4d5e6f.nuevo.",
+    'document.reappearedAside':
+      "documento.md appeared again while Salas was updating it. It wasn't overwritten: what it had was left in documento.md.salas-1a2b-3c4d5e6f.old and Salas's version in documento.md.salas-1a2b-3c4d5e6f.nuevo.",
+    'document.unpublished':
+      "The room's folder didn't allow creating a link and documento.md was left unpublished: it isn't there now. What it had was left in documento.md.salas-1a2b-3c4d5e6f.old and Salas's version in documento.md.salas-1a2b-3c4d5e6f.nuevo.",
+    'document.changedTwice': 'documento.md changed twice while Salas was updating it. Both versions were kept: the other one is in documento.md.salas-1a2b-3c4d5e6f.old.',
+    'document.notPutBack':
+      "The room's folder didn't allow creating a link and Salas couldn't safely put documento.md back in its place. What it had is in documento.md.salas-1a2b-3c4d5e6f.old.",
+    'document.interrupted':
+      'Salas closed while it was updating documento.md and found another file in its place. Nothing was overwritten: check documento.md.salas-1a2b-3c4d5e6f.old and documento.md.salas-1a2b-3c4d5e6f.nuevo.',
     'commit.requested': 'Ana proposed committing the changes with this message:\n\nfix: un título\n\nY un cuerpo.',
     'commit.done': 'Committed 1a2b3c4: “fix: un título”.',
     'commit.failed': "The commit wasn't made.",
