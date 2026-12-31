@@ -310,6 +310,24 @@ test('mientras se crea la primera sala y cuando hay que reintentar, el botón lo
   assert.deepEqual([creating(), retrying()], inSpanish);
 });
 
+test('en Mac, un programa que falta se instala desde la Terminal, con su propio comando', async (t) => {
+  t.mock.getter(navigator, 'platform', () => 'MacIntel');
+  network(t, { 'claude-code': missing, codex: missing });
+  const speak = following(t);
+  const { container } = await mount(t, welcome());
+  await settled();
+  const copied = t.mock.method(navigator.clipboard, 'writeText', async () => {});
+  const commands = [ADAPTERS['claude-code'].installMac, ADAPTERS.codex.installMac];
+  const explained = () =>
+    [...container.querySelectorAll('.install-command')].map((box) => [box.previousElementSibling!.textContent, box.querySelector('code')!.textContent]);
+
+  assert.deepEqual(explained(), commands.map((command) => ['Para instalarlo, abrí la app Terminal, pegá esto y apretá Enter:', command]));
+  await speak('en');
+  assert.deepEqual(explained(), commands.map((command) => ['To install it, open the Terminal app, paste this and press Enter:', command]));
+  for (const button of container.querySelectorAll<HTMLButtonElement>('.install-command button')) await act(async () => button.click());
+  assert.deepEqual(copied.mock.calls.map((call) => call.arguments), commands.map((command) => [command]));
+});
+
 test('el botón de copiar avisa en el idioma de la pantalla que copió o que no pudo, y a los dos segundos vuelve a su texto', async (t) => {
   network(t, { 'claude-code': missing, codex: missing });
   const speak = following(t);

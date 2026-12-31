@@ -358,7 +358,7 @@ export const errors = {
   // El repo de la sala, en Ajustes: la carpeta que se asocia, quién la edita y qué conectados por su cuenta la leen.
   repo_path_not_absolute: 'Escribí la ruta completa de la carpeta.',
   repo_folder_not_found: 'No encontré esa carpeta.',
-  repo_folder_not_trusted: 'Git no confía en esa carpeta porque es de otro usuario de Windows.',
+  repo_folder_not_trusted: 'Git no confía en esa carpeta porque es de otro usuario de esta PC.',
   repo_folder_not_git: 'Esa carpeta no es un repo de Git.',
   changes_pending: 'Primero aplicá o descartá los cambios pendientes.',
   repo_not_set: 'Primero asociá un repo.',

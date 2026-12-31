@@ -289,7 +289,7 @@ export const errors: Shape<typeof original> = {
   app_closing: 'The app is closing.',
   repo_path_not_absolute: 'Enter the full path to the folder.',
   repo_folder_not_found: 'That folder was not found.',
-  repo_folder_not_trusted: "Git doesn't trust that folder because it belongs to another Windows user.",
+  repo_folder_not_trusted: "Git doesn't trust that folder because it belongs to another user on this PC.",
   repo_folder_not_git: "That folder isn't a Git repo.",
   changes_pending: 'Apply or discard the pending changes first.',
   repo_not_set: 'Choose a repo for this room first.',

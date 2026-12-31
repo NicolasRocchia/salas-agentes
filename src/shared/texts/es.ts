@@ -294,7 +294,7 @@ export const es = {
     copyWith: 'Corre en una copia de tu carpeta como está ahora, más estos cambios:',
     // Abre la lista entera, cuando son más de ocho.
     seeAll: { other: 'Ver los {count} archivos' },
-    user: 'Usa tu usuario de Windows: puede acceder a tus archivos y a internet.',
+    user: 'Corre con tu usuario: puede acceder a tus archivos y a internet.',
     run: 'Correr',
     reject: 'Rechazar',
     seeChanges: 'Ver cambios',
@@ -305,7 +305,7 @@ export const es = {
   lastRun: {
     title: 'Corridas',
     try: 'Probar {command}',
-    accepted: 'Los últimos comandos que aceptaste. Corren en una copia con los cambios, con tu usuario de Windows.',
+    accepted: 'Los últimos comandos que aceptaste. Corren en una copia con los cambios, con tu usuario.',
     result: {
       passed: '{command} terminó sin error.',
       failed: '{command} terminó con error.',
@@ -719,7 +719,7 @@ export const es = {
     // Con Codex, cuyo comando pisa la conexión que ya esté.
     addOrReplace: 'Si no existe, este comando la agrega. Si existe, la reemplaza sin avisar y la anterior se pierde.',
     // Fuera de la app no hay botones: solo los comandos.
-    commandsOnly: 'Para conectar con un botón, usá la app de Salas. Desde acá podés copiar el comando.',
+    commandsOnly: 'Para conectar con un botón, usá la app de Salas en Windows. Desde acá podés copiar el comando.',
     codexReplaces: 'Si Codex ya tiene una conexión llamada "{name}", este comando la reemplaza sin avisar.',
     removeDialog: {
       title: '¿Quitar la conexión de {program}?',

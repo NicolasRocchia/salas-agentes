@@ -640,7 +640,7 @@ test('cada error de Salas se escribe en el idioma de la pantalla, también en el
   assert.deepEqual(settings.map((code) => refusal(400, code).problem.message), [
     'Escribí la ruta completa de la carpeta.',
     'No encontré esa carpeta.',
-    'Git no confía en esa carpeta porque es de otro usuario de Windows.',
+    'Git no confía en esa carpeta porque es de otro usuario de esta PC.',
     'Esa carpeta no es un repo de Git.',
     'Primero aplicá o descartá los cambios pendientes.',
     'Primero asociá un repo.',
@@ -654,7 +654,7 @@ test('cada error de Salas se escribe en el idioma de la pantalla, también en el
   assert.deepEqual(settings.map((code) => onScreen(refusal(400, code).problem)), [
     'Enter the full path to the folder.',
     'That folder was not found.',
-    "Git doesn't trust that folder because it belongs to another Windows user.",
+    "Git doesn't trust that folder because it belongs to another user on this PC.",
     "That folder isn't a Git repo.",
     'Apply or discard the pending changes first.',
     'Choose a repo for this room first.',

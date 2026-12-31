@@ -15,7 +15,7 @@ type Lines = string[];
 const es = {
   title: 'Corridas',
   try: 'Probar ',
-  accepted: 'Los últimos comandos que aceptaste. Corren en una copia con los cambios, con tu usuario de Windows.',
+  accepted: 'Los últimos comandos que aceptaste. Corren en una copia con los cambios, con tu usuario.',
   result: {
     passed: (command: string) => [command, '" terminó sin error."'],
     failed: (command: string) => [command, '" terminó con error."'],
@@ -54,7 +54,7 @@ const BEFORE = '"With an earlier version of the changes, "';
 const en: Said = {
   title: 'Runs',
   try: 'Try ',
-  accepted: 'The latest commands you accepted. They run in a copy with the changes, as your Windows user.',
+  accepted: 'The latest commands you accepted. They run in a copy with the changes, under your user account.',
   result: {
     passed: (command) => [command, '" finished without an error."'],
     failed: (command) => [command, '" finished with an error."'],

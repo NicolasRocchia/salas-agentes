@@ -76,7 +76,7 @@ const es = {
   byHandFirst: 'Abrí PowerShell y mirá primero si ya hay una conexión con ese nombre:',
   addIfMissing: 'Si no existe, este comando la agrega.',
   addOrReplace: 'Si no existe, este comando la agrega. Si existe, la reemplaza sin avisar y la anterior se pierde.',
-  commandsOnly: 'Para conectar con un botón, usá la app de Salas. Desde acá podés copiar el comando.',
+  commandsOnly: 'Para conectar con un botón, usá la app de Salas en Windows. Desde acá podés copiar el comando.',
   codexReplaces: 'Si Codex ya tiene una conexión llamada "salas_prueba", este comando la reemplaza sin avisar.',
   removeTitle: (program: string) => `¿Quitar la conexión de ${program}?`,
   removeText: (program: string) =>
@@ -144,7 +144,7 @@ const en: typeof es = {
   byHandFirst: "Open PowerShell and first check whether there's already a connection with that name:",
   addIfMissing: "If it doesn't exist, this command adds it.",
   addOrReplace: "If it doesn't exist, this command adds it. If it does, the command replaces it without warning and the previous one is lost.",
-  commandsOnly: 'To connect with a button, use the Salas app. From here you can copy the command.',
+  commandsOnly: 'To connect with a button, use the Salas app on Windows. From here you can copy the command.',
   codexReplaces: 'If Codex already has a connection named "salas_prueba", this command replaces it without warning.',
   removeTitle: (program) => `Remove ${program}'s connection?`,
   removeText: (program) => `New ${program} chats won't see Salas. The ones that already joined a room stay in it. The agents that Salas runs keep working.`,

@@ -264,7 +264,7 @@ export const en: Shape<typeof es> = {
     copyOnly: 'It runs in a copy of your folder as it is now. There are no pending changes.',
     copyWith: 'It runs in a copy of your folder as it is now, plus these changes:',
     seeAll: { other: 'See all {count} files' },
-    user: 'It runs as your Windows user: it can access your files and the internet.',
+    user: 'It runs under your user account: it can access your files and the internet.',
     run: 'Run',
     reject: 'Reject',
     seeChanges: 'See changes',
@@ -273,7 +273,7 @@ export const en: Shape<typeof es> = {
   lastRun: {
     title: 'Runs',
     try: 'Try {command}',
-    accepted: 'The latest commands you accepted. They run in a copy with the changes, as your Windows user.',
+    accepted: 'The latest commands you accepted. They run in a copy with the changes, under your user account.',
     result: {
       passed: '{command} finished without an error.',
       failed: '{command} finished with an error.',
@@ -626,7 +626,7 @@ export const en: Shape<typeof es> = {
     byHandFirst: "Open PowerShell and first check whether there's already a connection with that name:",
     addIfMissing: "If it doesn't exist, this command adds it.",
     addOrReplace: "If it doesn't exist, this command adds it. If it does, the command replaces it without warning and the previous one is lost.",
-    commandsOnly: 'To connect with a button, use the Salas app. From here you can copy the command.',
+    commandsOnly: 'To connect with a button, use the Salas app on Windows. From here you can copy the command.',
     codexReplaces: 'If Codex already has a connection named "{name}", this command replaces it without warning.',
     removeDialog: {
       title: "Remove {program}'s connection?",
