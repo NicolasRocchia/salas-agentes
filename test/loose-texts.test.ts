@@ -14,9 +14,10 @@ const CSS_FUNCTION = /^(matchMedia|useMedia|focusFirst)$/;
 // Lo que reciben es SQL: ahí solo puede leerse lo que va entre comillas simples.
 const SQL_METHOD = /^(prepare|exec)$/;
 const SQL_TEXT = /'([^']*)'/g;
+const JSON_PATH = /^\$(\.\w+)+$/;
 
 function looksWritten(text: string): boolean {
-  if (!LETTER.test(text)) return false;
+  if (!LETTER.test(text) || JSON_PATH.test(text)) return false;
   if (/\s/.test(text)) return true;
   if (/^[a-z0-9_.:/#@%+*=,;()[\]<>|&!?'"`~^$\\-]+$/.test(text)) return false;
   if (/^[A-Za-z][A-Za-z0-9]*([A-Z][a-z0-9]+)+$/.test(text) || /^[A-Z0-9_]+$/.test(text)) return false;
@@ -25,12 +26,16 @@ function looksWritten(text: string): boolean {
 
 // Una ayuda, no una garantía: fuera del JSX no ve una palabra suelta en minúscula y sin tilde, una sigla, un nombre con mayúsculas en el medio ni una palabra sola que se compara.
 // En un SQL tampoco ve un texto entre comillas que una interpolación parte en dos.
-function looseTexts(path: string, source: string): string[] {
+function looseTexts(path: string, source: string, queries: string[] = []): string[] {
   const { program, errors } = parseSync(path, source);
   assert.deepEqual(errors, [], path);
   const found: string[] = [];
-  const visit = (node: any, attribute: string | null, shown: boolean, compared: boolean): void => {
+  const named = new Set<string>();
+  const visit = (node: any, inherited: string | null, shown: boolean, compared: boolean): void => {
     if (!node || typeof node.type !== 'string') return;
+    const query = node.type === 'VariableDeclarator' && queries.includes(node.id.name);
+    if (query) named.add(node.id.name);
+    const attribute = query ? 'sql' : inherited;
     if (node.type === 'ImportDeclaration' || (node.type.startsWith('TS') && !['TSAsExpression', 'TSNonNullExpression', 'TSSatisfiesExpression'].includes(node.type))) return;
     if (node.type === 'JSXText' && LETTER.test(node.value)) found.push(node.value.trim());
     const text = node.type === 'Literal' ? node.value : node.type === 'TemplateElement' ? node.value.cooked : null;
@@ -59,6 +64,7 @@ function looseTexts(path: string, source: string): string[] {
     }
   };
   visit(program, null, false, false);
+  assert.deepEqual(queries.filter((name) => !named.has(name)), [], path);
   return found;
 }
 
@@ -95,6 +101,12 @@ test('el detector de texto suelto ve lo que lee la persona y deja pasar lo técn
   assert.deepEqual(seen(`focusFirst([START, '#room-panel [aria-selected="true"]']) || focusLast(['#room-panel [aria-selected="true"]'])`), ['#room-panel [aria-selected="true"]']);
   assert.deepEqual(seen(`this.#db.prepare('SELECT name FROM agents WHERE id = ?').get(id) ?? db.exec('DROP TABLE settings') ?? prepare('Dos palabras')`), ['Dos palabras']);
   assert.deepEqual(seen("db.prepare(`UPDATE events SET body = 'El turno terminó.' WHERE type = 'turn_end' AND seq = ${seq}`).run(label('Otro texto'))"), ['El turno terminó.', 'Otro texto']);
+  assert.deepEqual(seen("db.prepare(`SELECT json_extract(meta, '$.formerName') FROM events WHERE body = 'Dos palabras'`).get(path('$.outside.echoOf'), label('$.dos palabras'))"), ['Dos palabras', '$.dos palabras']);
+  const inModule = (queries: string[], ...lines: string[]) => looseTexts('caso.ts', lines.join('\n'), queries);
+  const fragments = ["const KINDS = `e.type IN ('message', 'Dos palabras')`;", 'export const WOKEN = `(${KINDS} OR e.seq > 0)`;', "const START = 'Fin de algo';", "const APART = `e.type = 'x' OR e.seq > 0`;"];
+  assert.deepEqual(inModule(['KINDS', 'WOKEN'], ...fragments), ['Dos palabras', 'Fin de algo', "e.type = 'x' OR e.seq > 0"]);
+  assert.throws(() => inModule(['KINDS', 'OTHER'], ...fragments), { actual: ['OTHER'] });
+  assert.deepEqual(inModule([], "const label = 'Abrir sala';", '/sala/.exec(label);', 'db.prepare(label);', 'db.prepare(`SELECT 1 AS "${label}"`);'), ['Abrir sala']);
 });
 
 // Lo que la app escribe por la persona espera la decisión de si sigue al idioma de la pantalla: el nombre que se le propone a la primera sala, el saludo al primer agente,
@@ -196,11 +208,18 @@ test('en el escritorio, lo que no va al catálogo está a la vista, archivo por 
 // Del servidor, los archivos que ya escriben el registro desde el catálogo. Lo que les queda afuera va a la consola, también el error que no llega a la sala.
 const SERVER_LOGS = {
   'src/server/moderator.ts': ['No se pudo iniciar un turno:', 'Falló un turno:', 'No se pudo registrar el final de un turno:', 'No se pudo iniciar el turno siguiente:', 'El adaptador ', ' terminó sin resultado.'],
+  'src/server/rooms.ts': ['El turno no se puede iniciar.', 'El aviso ', ' no va en un evento ', ', o le falta un valor.', 'No se pudo avisar a una conexión:'],
   'src/server/runs.ts': ['No se pudo registrar el final de una corrida:', 'No se pudo preparar una corrida:', 'No se pudo borrar una carpeta temporal:'],
+};
+// Así empieza un aviso guardado antes de llevar su dato: se lo reconoce por ese comienzo, que no sigue a la frase del catálogo.
+const STORED = { 'src/server/rooms.ts': ['Fin de la ronda a ciegas'] };
+// Las constantes con las que un archivo arma sus consultas se nombran una por una. El detector no toma nada por SQL por cómo se usa: escondería un texto que además se muestre.
+const QUERIES: Record<string, string[]> = {
+  'src/server/rooms.ts': ['CALLED', 'CALLS_AGENTS', 'ENDS_BLIND', 'FOR_AGENTS', 'READS_REPO', 'SELECT_EVENT', 'SELECT_ROOM', 'SELECT_RUN', 'WAKES', 'WAKES_AGENTS', 'WOKEN'],
 };
 
 test('en los archivos del servidor que ya escriben el registro desde el catálogo, lo que queda afuera está a la vista', () => {
-  const passed = ['src/server/moderator.ts', 'src/server/recordText.ts', 'src/server/runs.ts'];
-  const loose = passed.map((path) => [path, looseTexts(path, read(path)).sort()] as const);
-  assert.deepEqual(Object.fromEntries(loose.filter(([, texts]) => texts.length > 0)), together(SERVER_LOGS));
+  const passed = ['src/server/moderator.ts', 'src/server/recordText.ts', 'src/server/rooms.ts', 'src/server/runs.ts'];
+  const loose = passed.map((path) => [path, looseTexts(path, read(path), QUERIES[path]).sort()] as const);
+  assert.deepEqual(Object.fromEntries(loose.filter(([, texts]) => texts.length > 0)), together(SERVER_LOGS, STORED));
 });
