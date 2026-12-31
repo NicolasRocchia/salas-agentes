@@ -738,7 +738,7 @@ La [mesa](#mesa-en-prueba), en prueba, cubre una parte por otro camino: no entra
 - [ ] Nombre definitivo del proyecto.
 - [x] Idiomas: quién elige el idioma y qué abarca: se elige una sola vez por instalación, al abrirla por primera vez, y vale para la pantalla, los avisos, el registro, la invitación y las instrucciones que leen los agentes. No hay selector.
 - [x] Idiomas: lo que la app escribe por la persona, como el saludo a un agente o el nombre que le propone a una sala, sigue el idioma de la instalación.
-- [ ] Idiomas: si hace falta una salida para quien eligió mal el idioma. Hoy no hay.
+- [ ] Idiomas: si hace falta una salida en la app para quien eligió mal el idioma. Hoy la única es apartar la carpeta de datos y empezar de cero, y la cuenta el README.
 - [ ] Idiomas: si el instalador y el acceso directo se traducen.
 
 ## Fuentes
