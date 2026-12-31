@@ -32,7 +32,7 @@ Para usar Salas sin tocar el código, bajá el instalador de la [última versió
 - **Windows puede frenarlo.** El instalador no está firmado, así que SmartScreen muestra «Windows protegió su PC». Se sigue con «Más información» y «Ejecutar de todas formas». Bajalo solo de esa página.
 - **Para comprobar la descarga,** corré `Get-FileHash` en PowerShell sobre el instalador y compará el resultado con la suma SHA-256 que figura en esa página, sin distinguir mayúsculas de minúsculas. Las versiones 0.2.0 a 0.9.0 no la traen en la descripción.
 - **Hace falta un agente.** Claude Code o Codex CLI, con la sesión iniciada. Si no tenés ninguno, la app muestra cómo instalarlo al abrir.
-- **Idioma.** La primera vez que abrís Salas te pregunta si la querés en español o en inglés. Vale para la pantalla, los avisos de Windows, los avisos de las salas y lo que la app les escribe a los agentes, y no se cambia después. Las versiones hasta la 0.9.0 están solo en español.
+- **Idioma.** La primera vez que abrís Salas te pregunta si la querés en español o en inglés. Vale para la pantalla, los avisos de Windows, los avisos de las salas y lo que la app les escribe a los agentes, y no se cambia después. Si ya tenías Salas, sigue en español sin preguntar. Las versiones hasta la 0.9.0 están solo en español.
 - **Tus datos** quedan en `%APPDATA%\Salas`. Instalar una versión nueva encima los conserva, y desinstalar no los borra.
 - **Para actualizar,** bajá el instalador nuevo y abrilo. Si Salas está abierta, pide cerrarla. Si la versión nueva cambia la base, la actualiza sola al abrir y antes deja una copia en `%APPDATA%\Salas\respaldos`.
 - **Aviso de versiones nuevas.** Al abrir, la app instalada le pregunta a GitHub cuál es la última versión publicada y, si es mayor, muestra un aviso con el enlace de descarga. Nunca baja ni instala nada sola. No envía salas, mensajes ni la versión que tenés; GitHub recibe lo habitual de una conexión, como la IP. En una red con proxy el aviso puede no aparecer. Para apagar la consulta, definí la variable de entorno de usuario `SALAS_SIN_ACTUALIZACIONES` con el valor `1` y reabrí Salas.
@@ -81,7 +81,7 @@ Antes de la 0.5.0, la versión del repo y la instalada se presentaban igual ante
 
 También se puede usar en el navegador, en http://127.0.0.1:4310, con `npm start`. Las dos formas usan los mismos datos, pero no se pueden abrir a la vez.
 
-La primera vez, la ventana de la app te pregunta el idioma, español o inglés, y no se cambia después. `npm start`, `npm run dev:server` y `npm run agente` no preguntan: si todavía no lo elegiste, pasalo esa vez con la variable `SALAS_IDIOMA`, con `es` o `en`.
+La primera vez, la ventana de la app te pregunta el idioma, español o inglés, y no se cambia después. Si ya la usabas, sigue en español sin preguntar. `npm start`, `npm run dev:server` y `npm run agente` no preguntan: si todavía no lo elegiste, pasalo esa vez con la variable `SALAS_IDIOMA`, con `es` o `en`.
 
 ```powershell
 $env:SALAS_IDIOMA = 'es'; npm start

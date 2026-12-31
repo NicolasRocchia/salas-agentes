@@ -34,7 +34,7 @@ To use Salas without touching the code, download the installer of the [latest ve
 - **Windows may stop it.** The installer is not signed, so SmartScreen shows "Windows protected your PC". Continue with "More info" and "Run anyway". Download it only from that page.
 - **To check the download,** run `Get-FileHash` on the installer in PowerShell and compare the result with the SHA-256 checksum shown on that page, ignoring letter case. Versions 0.2.0 to 0.9.0 don't carry it in their description.
 - **You need an agent.** Claude Code or Codex CLI, signed in. If you have neither, the app shows how to install one when it opens.
-- **Language.** The first time you open Salas it asks whether you want it in Spanish or in English. It applies to the interface, the Windows notifications, the notices in the rooms and what the app writes to the agents, and it can't be changed afterwards. Versions up to 0.9.0 are in Spanish only.
+- **Language.** The first time you open Salas it asks whether you want it in Spanish or in English. It applies to the interface, the Windows notifications, the notices in the rooms and what the app writes to the agents, and it can't be changed afterwards. If you already had Salas, it stays in Spanish without asking. Versions up to 0.9.0 are in Spanish only.
 - **Your data** stays in `%APPDATA%\Salas`. Installing a new version on top keeps it, and uninstalling doesn't delete it.
 - **To update,** download the new installer and open it. If Salas is open, it asks you to close it. If the new version changes the database, it updates it by itself on opening, and first leaves a copy in `%APPDATA%\Salas\respaldos`.
 - **New version notice.** On opening, the installed app asks GitHub which is the latest published version and, if it is newer, shows a notice with the download link. It never downloads or installs anything by itself. It doesn't send rooms, messages or the version you have; GitHub receives what any connection carries, such as the IP address. On a network with a proxy the notice may not appear. To turn the check off, set the user environment variable `SALAS_SIN_ACTUALIZACIONES` to `1` and reopen Salas.
@@ -83,7 +83,7 @@ Before 0.5.0, the repo version and the installed one presented themselves to Win
 
 It can also be used in the browser, at http://127.0.0.1:4310, with `npm start`. Both ways use the same data, but they can't be open at the same time.
 
-The first time, the app's window asks you for the language, Spanish or English, and it can't be changed afterwards. `npm start`, `npm run dev:server` and `npm run agente` don't ask: if you haven't chosen it yet, pass it that one time with the `SALAS_IDIOMA` variable, set to `es` or `en`.
+The first time, the app's window asks you for the language, Spanish or English, and it can't be changed afterwards. If you were already using it, it stays in Spanish without asking. `npm start`, `npm run dev:server` and `npm run agente` don't ask: if you haven't chosen it yet, pass it that one time with the `SALAS_IDIOMA` variable, set to `es` or `en`.
 
 ```powershell
 $env:SALAS_IDIOMA = 'en'; npm start
