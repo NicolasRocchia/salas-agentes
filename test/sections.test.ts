@@ -31,7 +31,7 @@ test('rechaza documentos con secciones repetidas, bloques sin cerrar, que no son
   refused('## índice\n## Indice\n', 'document_section_repeated', 'Hay dos secciones llamadas "Indice".', { title: 'Indice' });
   refused('## Uno\n```\nsin cerrar', 'document_fence_open', 'Hay un bloque de código sin cerrar.');
   refused('a\0b', 'document_not_text', 'El documento no es texto.');
-  refused('a'.repeat(100_001), 'document_too_long', 'El documento pasa el máximo de 100.000 caracteres.', { max: '100.000' });
+  refused('a'.repeat(100_001), 'document_too_long', 'El documento pasa el máximo de 100.000 caracteres.');
   assert.equal(validateDocument('a'.repeat(100_000)).length, 1);
 });
 

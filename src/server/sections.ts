@@ -1,5 +1,4 @@
 import { refusal } from './errors.ts';
-import { recordFormats } from '../shared/formats.ts';
 import { nameKey } from '../shared/names.ts';
 import { HEADING, parseSections, sectionKey, type Section } from '../shared/sections.ts';
 
@@ -16,7 +15,7 @@ export const bodyOf = ({ title, text }: Section) =>
 export const normalizeText = (text: string) => text.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
 
 export function validateDocument(content: string): Section[] {
-  if (content.length > MAX_DOCUMENT_CHARS) throw refusal(400, 'document_too_long', { max: recordFormats.number(MAX_DOCUMENT_CHARS) });
+  if (content.length > MAX_DOCUMENT_CHARS) throw refusal(400, 'document_too_long');
   if (content.includes('\0')) throw refusal(400, 'document_not_text');
   const { sections, unclosedFence } = parseSections(content);
   if (unclosedFence) throw refusal(400, 'document_fence_open');

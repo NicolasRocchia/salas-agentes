@@ -226,7 +226,7 @@ export const errors: Shape<typeof original> = {
   connection_recheck_failed: "Salas couldn't check {program}'s configuration again. It may have been left without its connection to Salas.",
   document_changed: 'The document changed: it is now version {version}. Nothing was saved.',
   document_version_missing: "That version doesn't exist.",
-  document_too_long: 'The document exceeds the maximum of {max} characters.',
+  document_too_long: 'The document exceeds the maximum of 100,000 characters.',
   document_not_text: "The document isn't text.",
   document_fence_open: 'There is an unclosed code block.',
   document_section_repeated: 'There are two sections named "{title}".',

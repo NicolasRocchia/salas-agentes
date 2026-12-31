@@ -508,7 +508,7 @@ test('cada error de Salas se escribe en el idioma de la pantalla, también en el
   assert.equal(onScreen(moved), 'The document changed: it is now version 4. Nothing was saved.');
   assert.equal(onScreen({ ...moved, values: { version: '4' } }), 'El documento cambió: ahora es la versión 4. No se guardó nada.');
   assert.equal(onScreen(refusal(404, 'document_version_missing').problem), "That version doesn't exist.");
-  assert.equal(onScreen(refusal(400, 'document_too_long', { max: '100.000' }).problem), 'The document exceeds the maximum of 100.000 characters.');
+  assert.equal(onScreen(refusal(400, 'document_too_long').problem), 'The document exceeds the maximum of 100,000 characters.');
   assert.equal(onScreen(refusal(400, 'document_not_text').problem), "The document isn't text.");
   assert.equal(onScreen(refusal(400, 'document_fence_open').problem), 'There is an unclosed code block.');
   assert.equal(onScreen(refusal(400, 'document_section_repeated', { title: 'Plan' }).problem), 'There are two sections named "Plan".');

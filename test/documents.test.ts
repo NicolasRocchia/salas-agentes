@@ -218,7 +218,7 @@ test('la API guarda, compara, restaura y detecta conflictos', async (t) => {
   assert.deepEqual(await invalid('a\0b'), [400, { message: 'El documento no es texto.', code: 'document_not_text' }]);
   assert.deepEqual(
     await invalid('a'.repeat(100_001)),
-    [400, { message: 'El documento pasa el máximo de 100.000 caracteres.', code: 'document_too_long', values: { max: '100.000' } }],
+    [400, { message: 'El documento pasa el máximo de 100.000 caracteres.', code: 'document_too_long' }],
   );
   assert.equal(view().version, 1);
   assert.equal((await call('PUT', '', { content: 'x', baseVersion: 1 }, { host })).statusCode, 403);
@@ -266,7 +266,7 @@ test('un archivo cambiado por fuera no se pisa: se trae o se descarta', async (t
   await unusable('a'.repeat(2_000_001), { message: 'El archivo es demasiado grande.', code: 'document_file_too_large' });
   await unusable('a\0b', { message: 'El documento no es texto.', code: 'document_not_text' });
   await unusable('## B\n## b\n', { message: 'Hay dos secciones llamadas "b".', code: 'document_section_repeated', values: { title: 'b' } });
-  await unusable('a'.repeat(100_001), { message: 'El documento pasa el máximo de 100.000 caracteres.', code: 'document_too_long', values: { max: '100.000' } });
+  await unusable('a'.repeat(100_001), { message: 'El documento pasa el máximo de 100.000 caracteres.', code: 'document_too_long' });
   const last = await unusable('~~~\nabierto', { message: 'Hay un bloque de código sin cerrar.', code: 'document_fence_open' });
   assert.equal(view().version, 4);
   assert.equal((await call('POST', '/file/discard', { fingerprint: last })).statusCode, 200);

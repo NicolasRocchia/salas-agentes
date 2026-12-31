@@ -275,8 +275,8 @@ export const errors = {
   // El documento de la sala, al guardarlo o al volver a una versión. {version} es un número de versión.
   document_changed: 'El documento cambió: ahora es la versión {version}. No se guardó nada.',
   document_version_missing: 'Esa versión no existe.',
-  // {max} es un número que llega ya escrito, como 100.000.
-  document_too_long: 'El documento pasa el máximo de {max} caracteres.',
+  // El número va como se escribe en cada idioma: en inglés, 100,000.
+  document_too_long: 'El documento pasa el máximo de 100.000 caracteres.',
   document_not_text: 'El documento no es texto.',
   document_fence_open: 'Hay un bloque de código sin cerrar.',
   document_section_repeated: 'Hay dos secciones llamadas "{title}".',
