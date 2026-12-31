@@ -1,4 +1,5 @@
 import { setTimeout as sleep } from 'node:timers/promises';
+import { wholeWithin } from '../shared/formats.ts';
 import { MESA_PROTOCOL } from '../shared/network.ts';
 import type { Problem } from '../shared/texts/errors/kinds.ts';
 import { MAX_NAME_CHARS } from './agents.ts';
@@ -192,7 +193,7 @@ export class RemoteUp implements Up {
       throw unreadable();
     }
     // Lo que explica la otra PC llega escrito y sin código: se muestra como vino.
-    if (failed) throw out ? relayed(502, out.slice(0, 300)) : refusal(502, 'metasala_refused');
+    if (failed) throw out ? relayed(502, wholeWithin(out, 300)) : refusal(502, 'metasala_refused');
     try {
       return JSON.parse(out) as T;
     } catch {

@@ -615,6 +615,8 @@ test('cada respuesta fallida de la PC de la mesa llega con su código, y lo que 
   await assert.rejects(read(), { statusCode: 502, code: 'metasala_answered_status', message: 'La mesa respondió 500.', values: { status: 500 } });
   handler = refusing('x'.repeat(400));
   await assert.rejects(read(), { statusCode: 502, code: undefined, values: undefined, message: 'x'.repeat(300) });
+  handler = refusing(`${'x'.repeat(299)}🐝 y sigue`);
+  await assert.rejects(read(), { statusCode: 502, code: undefined, values: undefined, message: 'x'.repeat(299) });
   handler = refusing('');
   await assert.rejects(read(), { statusCode: 502, code: 'metasala_refused', message: 'La mesa rechazó el pedido.' });
 
