@@ -137,8 +137,8 @@ test('en el servidor, solo llegan al catálogo por su cuenta quien le dice el id
   const { files, byHand } = reached(server);
   assert.ok(files.includes('src/shared/formats.ts'));
   assert.deepEqual(
-    server.filter((file) => takesPhrases(file, server)).map(named),
-    ['src/server/agente.ts', 'src/server/agentText.ts', 'src/server/app.ts', 'src/server/db.ts', 'src/server/errors.ts', 'src/server/installation.ts', 'src/server/main.ts', 'src/server/recordText.ts'],
+    server.filter((file) => takesPhrases(file, server)).map(named).sort(),
+    ['src/server/agentText.ts', 'src/server/agente.ts', 'src/server/app.ts', 'src/server/db.ts', 'src/server/errors.ts', 'src/server/installation.ts', 'src/server/main.ts', 'src/server/recordText.ts'],
     'Lo demás del servidor no toma frases por su cuenta. Los avisos del registro se los pide a quien lo escribe, y lo que lee un agente, a quien le escribe.',
   );
   assert.deepEqual(

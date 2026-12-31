@@ -6,7 +6,7 @@ import { ClaudeCodeAdapter } from '../src/server/adapters/claude-code.ts';
 import { describeStartProblem, type Program } from '../src/server/adapters/cli-process.ts';
 import { CodexAdapter } from '../src/server/adapters/codex.ts';
 import { setLanguage } from '../src/shared/texts/index.ts';
-import { onEnd, startApp, tempDir, until } from './helpers.ts';
+import { exitCodeOf, onEnd, startApp, tempDir, until } from './helpers.ts';
 
 type Name = 'Ana' | 'Beto';
 
@@ -52,7 +52,7 @@ async function failuresTold(t: TestContext): Promise<string[]> {
   await fails('Beto', codex('lista'));
   await fails('Beto', null);
   const failures = rooms.eventsSince(room.id, 0).filter(({ type }) => type === 'error');
-  return failures.map(({ body }) => body!.replaceAll(workdir, 'C:\\Salas\\sala').replaceAll(dir, 'C:\\Salas'));
+  return failures.map(({ body }) => body!.replaceAll(workdir, 'C:\\Salas\\sala').replaceAll(gone.command, 'C:\\Salas\\no-existe.exe'));
 }
 
 test('cada explicación de por qué el programa de un agente no pudo responder queda entera en el registro', async (t) => {
@@ -70,7 +70,7 @@ test('cada explicación de por qué el programa de un agente no pudo responder q
     'Beto no pudo responder. No pude iniciar Codex. No existe el programa C:\\Salas\\no-existe.exe.',
     'Beto no pudo responder. Codex devolvió un error: modelo no disponible •••',
     'Beto no pudo responder. Codex devolvió un error: Error: thread/resume failed: no rollout found for thread id x',
-    'Beto no pudo responder. Codex devolvió un error: código de salida 401',
+    `Beto no pudo responder. Codex devolvió un error: código de salida ${exitCodeOf(401)}`,
     'Beto no pudo responder. Codex no tiene la sesión iniciada: abrí una terminal y corré "codex login".',
     'Beto no pudo responder. Codex devolvió un error: uno,dos',
     'Beto no pudo responder. No encontré Codex CLI. Instalalo y comprobá que "codex" funcione en una terminal.',
@@ -94,7 +94,7 @@ test('con la instalación en inglés, cada explicación de por qué el programa 
     "Beto couldn't answer. Salas couldn't start Codex. The program C:\\Salas\\no-existe.exe doesn't exist.",
     "Beto couldn't answer. Codex returned an error: modelo no disponible •••",
     "Beto couldn't answer. Codex returned an error: Error: thread/resume failed: no rollout found for thread id x",
-    "Beto couldn't answer. Codex returned an error: exit code 401",
+    `Beto couldn't answer. Codex returned an error: exit code ${exitCodeOf(401)}`,
     'Beto couldn\'t answer. You aren\'t signed in to Codex: open a terminal and run "codex login".',
     "Beto couldn't answer. Codex returned an error: uno,dos",
     'Beto couldn\'t answer. Codex CLI was not found. Install it and check that "codex" works in a terminal.',
