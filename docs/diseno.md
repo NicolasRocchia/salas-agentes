@@ -52,7 +52,7 @@ Hay veintiuna tools: ocho para la sala en la etapa 1, dos para el documento en l
 
 | Tool | Etapa | Parámetros | Devuelve |
 | --- | --- | --- | --- |
-| `rooms_list` | 1 | Ninguno | Salas, con su id y estado. Solo para externos |
+| `rooms_list` | 1 | Ninguno | Salas sin archivar, con su id y estado. Solo para externos |
 | `room_join` | 1 | `room` (id o nombre), `name` la primera vez | Reglas de la sala, participantes, el cursor del agente y, la primera vez, su `key` |
 | `room_leave` | 1 | `room` | Confirmación. Solo para externos |
 | `read` | 1 | `room`, `since` opcional | Eventos posteriores al cursor, por partes, con `next_cursor` y `has_more` |
@@ -114,6 +114,7 @@ CREATE TABLE rooms (
   name TEXT NOT NULL,
   status TEXT NOT NULL DEFAULT 'idle',   -- idle | running | limit | stopped
   paused INTEGER NOT NULL DEFAULT 0,     -- pausa manual, independiente de status
+  archived INTEGER NOT NULL DEFAULT 0,   -- se lee y no se cambia hasta restaurarla
   rules TEXT NOT NULL,                   -- JSON: quién responde, tope por ronda
   workdir TEXT NOT NULL,
   repo TEXT,                             -- carpeta que los agentes pueden leer, o NULL
@@ -271,6 +272,7 @@ El moderador es una cola de turnos por sala: ningún agente lanzado por la app h
 
 - **Pausa:** deja terminar el turno en curso, no inicia otro y conserva la cola en memoria. Solo se levanta con Reanudar, no con un mensaje.
 - **Detener:** interrumpe el proceso del agente, vacía la cola y deja la sala en `stopped`, haya o no un turno en curso. El próximo mensaje del usuario la reanuda.
+- **Archivar:** detiene la sala y la saca de la lista, sin borrar nada. Archivada se lee, pero rechaza cualquier cambio, también los de un agente conectado por su cuenta, y nadie entra ni sale. Una espera abierta termina con un error que pide dejar de escuchar, aunque la restauren antes de que el programa pregunte por ella. Restaurar la devuelve detenida. Una sala que está en una mesa no se archiva hasta que salga, ni mientras se está uniendo a una.
 - **Cortar turno:** interrumpe ese turno, identificado por su id, y sigue con el próximo de la cola.
 - **Pasar:** el agente no publica nada, lo leído queda leído y no gasta un lugar de la ronda. Se distingue de un turno que terminó sin responder.
 - **Reintentar:** vuelve a poner en la cola al agente cuyo turno falló, sin repetir la ronda. Vale una vez por fallo, mientras ese agente no haya tenido otro turno. No levanta Detener ni el tope.
@@ -553,6 +555,7 @@ Tres columnas: las salas, el chat y el panel de la sala, con lo que espera a la 
 - **Salas:** cada una muestra su nombre, si está en curso, en pausa, en el tope o detenida, quiénes están y si algo te espera. La lista mide 232 px, o 184 si la ventana tiene 1240 o menos, para dejarle lugar a la charla. Cuando se abre encima de la charla, mide 260. **Nueva** está al lado del título.
 - **Marca de cada sala:** un dibujo chico a la izquierda del nombre, en el margen que la fila ya tenía, dice el estado sin leer el renglón: un rombo ámbar si te toca, un aro abierto si hay alguien pensando o un comando corriendo, dos barras en pausa, una flecha contra una raya en el tope, un cuadrado si está detenida y un punto si hay novedades. Va uno solo, en ese orden. Repite lo que dice el texto, que sigue igual: el dibujo no lleva nombre para un lector de pantalla. La sala elegida lleva además una barra a la izquierda.
 - **Lo que te espera:** debajo del título **Salas**, un renglón dice en cuántas salas te toca, contando la que está abierta, o **Nada te espera**. Tocarlo, o Ctrl+J, abre la próxima que espera después de la actual, en el orden de la lista, y da la vuelta al llegar al final. Si la única es la actual, abre **Te toca**. El renglón tiene su lugar siempre, también cuando no espera nada: si apareciera y se fuera, correría la lista justo cuando un agente pide algo. Se ignora en los mismos casos que Ctrl+K.
+- **Archivadas:** plegadas al final de la lista, solo si hay alguna. Se abren para leerlas, con **Restaurar** en lugar del campo de mensaje y sin los botones que cambian el documento; la revisión dice que para aplicar o descartar hay que restaurarla. Si la restauran desde otra ventana, el foco se queda donde estaba. No aparecen en **Ir a una sala** ni cuentan para lo que te espera. Con un turno o un comando en curso, **Archivar** pide un segundo clic en el mismo botón, que pasa a decir lo que va a cortar. Si algo empezó justo antes del clic, el servidor no archiva y lo dice.
 - **Ocultar:** Ctrl+B oculta o muestra las salas, y Ctrl+Alt+B, el panel. **Salas** y **Panel**, en la cabecera del chat, aparecen solo cuando su lateral está oculto, para volver a mostrarlo sin teclado. El foco pasa del botón al lateral y al revés. La elección se guarda y vale al reabrir la app.
 - **Ir a una sala:** Ctrl+K abre **Ir a una sala**, también con el foco en el campo de mensaje. Sin escribir nada, primero van las salas que esperan a la persona, con el mismo texto en ámbar que en la lista; después las que tienen novedades, y después por el último mensaje de un agente, el mismo dato que usan las novedades. La actual va al final, marcada **(esta sala)**. Escribir filtra por nombre, sin distinguir mayúsculas ni tildes. Las flechas eligen, Enter abre como un clic en la lista y Esc cierra y devuelve el foco. Lo elegido sigue a su sala aunque la lista se reordene con el diálogo abierto, también la primera que aparece marcada, para que Enter no abra otra. Se ignora durante la revisión y mientras se crea la sala de bienvenida. Lo dice el botón **Salas** al pasar el mouse.
 - **Ventana chica:** con menos de 1100 px de ancho el panel se abre como cajón sobre el chat; con menos de 800, también las salas. Un cajón oscurece el fondo, deja inactivo lo de atrás y se cierra con Esc, con un clic afuera o al cambiar de sala. Abrir uno cierra el otro, y no cambia lo elegido para la ventana grande.
