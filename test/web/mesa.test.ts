@@ -130,3 +130,53 @@ test('el campo de la mesa cambia con el idioma y conserva lo escrito', async (t)
   assert.equal(errorOf(container), null);
   assert.equal(scrolled, 1);
 });
+
+test('volver a la mesa con un envío sin respuesta no lo repite', async (t) => {
+  t.after(() => localStorage.clear());
+  const ids: string[] = [];
+  const answers: (() => void)[] = [];
+  t.mock.method(globalThis, 'fetch', (_url: string, { body }: { body: string }) => {
+    ids.push(JSON.parse(body).clientId);
+    return new Promise<Response>((resolve) => answers.push(() => resolve(Response.json({}, { status: 201 }))));
+  });
+  const room = { id: 'plan', linkedSince: 4 } as Room;
+  const open = async () => {
+    const { container, unmount } = await mount(t, createElement(MetasalaBox, { room, onSend() {} }));
+    return { field: container.querySelector('textarea')!, send: container.querySelector('button[type="submit"]')!, leave: unmount };
+  };
+
+  const text = 'Vamos con SQLite';
+  let box = await open();
+  const reopen = async () => {
+    await box.leave();
+    box = await open();
+  };
+  const reply = async (index: number) => {
+    answers[index]!();
+    await settled();
+  };
+
+  await typeInto(box.field, text);
+  await press(box.send);
+  await reopen();
+  assert.equal(box.field.value, text);
+  await reply(0);
+  assert.equal(box.field.value, '', 'la respuesta vacía el campo aunque se haya vuelto a montar');
+
+  await typeInto(box.field, text);
+  await press(box.send);
+  await reopen();
+  await press(box.send);
+  assert.equal(ids[2], ids[1]);
+  await reply(2);
+  await typeInto(box.field, text);
+  await reply(1);
+  assert.equal(box.field.value, text, 'una respuesta atrasada no borra lo que se escribió después');
+
+  await press(box.send);
+  await reopen();
+  await typeInto(box.field, '');
+  await typeInto(box.field, text);
+  await press(box.send);
+  assert.equal(new Set(ids).size, 4, 'el mismo texto, escrito de nuevo, es otro mensaje');
+});

@@ -88,9 +88,12 @@ export function readMesaDraft(roomId: string, since: number): string {
   return written === since ? text : '';
 }
 
+export const useMesaDraft = (roomId: string, since: number) => useSyncExternalStore(watch, () => readMesaDraft(roomId, since));
+
 export function writeMesaDraft(roomId: string, since: number, text: string): void {
   if (text) localStorage.setItem(mesaKey(roomId), JSON.stringify({ since, text }));
   else localStorage.removeItem(mesaKey(roomId));
+  for (const notify of watchers) notify();
 }
 
 // Solo hacia adelante: otra ventana que quedó con datos viejos no borra lo que se escribió en una mesa posterior.

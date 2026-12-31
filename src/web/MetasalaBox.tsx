@@ -1,34 +1,37 @@
-import { useRef, useState, type KeyboardEvent } from 'react';
+import type { KeyboardEvent } from 'react';
 import type { Room } from '../shared/types.ts';
 import { raiseToMetasala } from './api.ts';
-import { readMesaDraft, writeMesaDraft } from './draft.ts';
+import { readMesaDraft, useMesaDraft, writeMesaDraft } from './draft.ts';
 import { useAction } from './useAction.ts';
 import { useTexts } from './useTexts.ts';
 
 const MAX_RAISE_CHARS = 20_000;
+// Fuera del componente: cambiar de pestaña lo desmonta aunque un envío siga sin respuesta, y repetirlo con otro clientId lo mandaría dos veces.
+const attempts = new Map<string, { body: string; clientId: string }>();
 
 export function MetasalaBox({ room, onSend }: { room: Room; onSend: () => void }) {
   const since = room.linkedSince ?? 0;
-  const [draft, setDraft] = useState(() => readMesaDraft(room.id, since));
-  const changeDraft = (text: string) => {
-    setDraft(text);
-    writeMesaDraft(room.id, since, text);
-  };
+  const draft = useMesaDraft(room.id, since);
   const { metasalaBox: t, composer, problems } = useTexts();
   const { busy, problem, run } = useAction();
-  const attemptRef = useRef<{ body: string; clientId: string } | null>(null);
   const body = draft.trim();
+  const attempt = `${room.id} ${since}`;
 
+  const change = (text: string) => {
+    if (!text.trim()) attempts.delete(attempt);
+    writeMesaDraft(room.id, since, text);
+  };
   const send = () => {
     if (!body || busy) return;
-    if (attemptRef.current?.body !== body) attemptRef.current = { body, clientId: crypto.randomUUID() };
+    if (attempts.get(attempt)?.body !== body) attempts.set(attempt, { body, clientId: crypto.randomUUID() });
+    const sent = attempts.get(attempt)!;
     void run(async () => {
-      const sent = attemptRef.current!;
       await raiseToMetasala(room.id, sent);
-      attemptRef.current = null;
-      setDraft('');
       // Con la respuesta demorada, la persona pudo cambiar de pestaña, volver y empezar otro mensaje.
-      if (readMesaDraft(room.id, since).trim() === sent.body) writeMesaDraft(room.id, since, '');
+      if (attempts.get(attempt) === sent) {
+        attempts.delete(attempt);
+        if (readMesaDraft(room.id, since).trim() === sent.body) writeMesaDraft(room.id, since, '');
+      }
       onSend();
     });
   };
@@ -58,7 +61,7 @@ export function MetasalaBox({ room, onSend }: { room: Room; onSend: () => void }
             placeholder={t.placeholder}
             value={draft}
             readOnly={busy}
-            onChange={(event) => changeDraft(event.target.value)}
+            onChange={(event) => change(event.target.value)}
             onKeyDown={onKeyDown}
           />
         </div>
