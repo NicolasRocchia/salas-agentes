@@ -79,7 +79,7 @@ export const es = {
   told: {
     repo_path_not_absolute: 'Escribí la ruta completa de la carpeta.',
     repo_folder_not_found: 'No encontré esa carpeta.',
-    repo_folder_not_trusted: 'Git no confía en esa carpeta porque es de otro usuario de Windows.',
+    repo_folder_not_trusted: 'Git no confía en esa carpeta porque es de otro usuario de esta PC.',
     repo_folder_not_git: 'Esa carpeta no es un repo de Git.',
     git_missing: 'No encontré Git. Instalalo y volvé a abrir la app.',
     changes_pending: 'Primero aplicá o descartá los cambios pendientes.',
@@ -177,7 +177,7 @@ export const en: Said = {
   told: {
     repo_path_not_absolute: 'Enter the full path to the folder.',
     repo_folder_not_found: 'That folder was not found.',
-    repo_folder_not_trusted: "Git doesn't trust that folder because it belongs to another Windows user.",
+    repo_folder_not_trusted: "Git doesn't trust that folder because it belongs to another user on this PC.",
     repo_folder_not_git: "That folder isn't a Git repo.",
     git_missing: 'Git was not found. Install it and reopen the app.',
     changes_pending: 'Apply or discard the pending changes first.',

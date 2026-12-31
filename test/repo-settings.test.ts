@@ -18,7 +18,7 @@ const run = promisify(execFile);
 
 const PATH_NOT_ABSOLUTE = { message: 'Escribí la ruta completa de la carpeta.', code: 'repo_path_not_absolute' };
 const FOLDER_NOT_FOUND = { message: 'No encontré esa carpeta.', code: 'repo_folder_not_found' };
-const FOLDER_NOT_TRUSTED = { message: 'Git no confía en esa carpeta porque es de otro usuario de Windows.', code: 'repo_folder_not_trusted' };
+const FOLDER_NOT_TRUSTED = { message: 'Git no confía en esa carpeta porque es de otro usuario de esta PC.', code: 'repo_folder_not_trusted' };
 const FOLDER_NOT_GIT = { message: 'Esa carpeta no es un repo de Git.', code: 'repo_folder_not_git' };
 const CHANGES_PENDING = { message: 'Primero aplicá o descartá los cambios pendientes.', code: 'changes_pending' };
 const REPO_NOT_SET = { message: 'Primero asociá un repo.', code: 'repo_not_set' };
