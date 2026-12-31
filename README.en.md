@@ -279,20 +279,7 @@ The details are in [docs/diseno.md](docs/diseno.md#mesa-en-prueba), with its kno
 | `npm test` | Tests |
 | `npm run test:interfaz` | Interface tests: builds it and tests it in Microsoft Edge |
 | `npm run typecheck` | Type check |
-
-### Publishing a version
-
-1. Bump the version with `npm version X.Y.Z --no-git-tag-version`, which changes `package.json` and `package-lock.json`. In `CHANGELOG.md`, change the "Sin publicar" heading to `X.Y.Z - date`, without leaving an empty one: it is created again with the next change. Save the room's document in `documentacion/X.Y.Z.md`, without paths or personal data, because the repo is public, and leave only what is pending in the room. Commit.
-2. Create the `vX.Y.Z` tag on that commit and push both: `git push origin main vX.Y.Z`.
-3. The tag triggers the [Release](.github/workflows/release.yml) workflow. It checks that the tag matches `package.json` and that `CHANGELOG.md` has that version's changes, runs the type check and the tests, builds the installer on Windows and creates the release as a draft. The draft carries `Salas-Setup-X.Y.Z.exe`, its checksum in `Salas-Setup-X.Y.Z.exe.sha256` and the changes as its description. If anything fails before it is created, there is no draft. If uploading a file fails, an incomplete draft may be left behind: delete it before running the job again.
-4. Download the installer from the draft, install it on top of the previous version and check that it opens and that the rooms are still there.
-5. Publish the draft from GitHub. Only then do the installed versions show the notice.
-
-To build the installer on your PC without publishing it: `npm ci` and then `npm run empaquetar`. It downloads `cloudflared` to `vendor/`, if it isn't there, verifies its checksum and leaves the installer in `release/`.
-
-If the workflow fails and running it again doesn't fix it, the release can be created by hand, with the same steps. With the tag's commit checked out and no pending changes in the folder, run in order `node instalador/publicacion.ts comprobar vX.Y.Z`, `npm ci`, `npm run typecheck`, `npm test`, `npm run test:interfaz`, `npm run empaquetar` and `node instalador/publicacion.ts describir`, which leaves the checksum and the notes in `release/`. If a command fails, stop there: an earlier installer may still be in `release/`. Then create the draft: `gh release create vX.Y.Z "release/Salas-Setup-X.Y.Z.exe" "release/Salas-Setup-X.Y.Z.exe.sha256" --verify-tag --draft --title "Salas X.Y.Z" --notes-file release/notas.md`.
-
-The notice compares against the release marked as latest, not counting drafts or pre-releases. Don't delete the previous installers: they let you go back. If the new version changed the database, the previous one doesn't open it: you also have to restore the copy in `respaldos`, and what was done after that copy is lost.
+| `npm run empaquetar` | Builds the installer in `release/`, without publishing it. If `cloudflared` is missing, it downloads it to `vendor/` and verifies its checksum |
 
 ## License
 
