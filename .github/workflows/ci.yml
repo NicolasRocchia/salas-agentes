@@ -9,9 +9,13 @@ permissions:
   contents: read
 
 jobs:
-  windows:
-    name: Typecheck, tests y build
-    runs-on: windows-latest
+  pruebas:
+    name: Typecheck, tests y build en ${{ matrix.sistema }}
+    strategy:
+      fail-fast: false
+      matrix:
+        sistema: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.sistema }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
