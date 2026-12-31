@@ -1,5 +1,6 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
+import { wholeWithin } from '../../shared/formats.ts';
 import { refusal } from '../errors.ts';
 import { record, sentences } from '../recordText.ts';
 import type { AdapterEvent, AgentAdapter, Detection, TurnRequest, TurnResult } from './adapter.ts';
@@ -98,7 +99,7 @@ export class ClaudeCodeAdapter implements AgentAdapter {
       return {
         ok: false,
         reason: 'broken',
-        problem: refusal(409, 'program_version_unreadable', { program: PROGRAM, path: program.command, output: output.slice(0, 60) }),
+        problem: refusal(409, 'program_version_unreadable', { program: PROGRAM, path: program.command, output: wholeWithin(output, 60) }),
       };
     }
     if (isAtLeast(version, MIN_VERSION)) return { ok: true, version };

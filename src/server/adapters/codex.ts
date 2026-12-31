@@ -4,6 +4,7 @@ import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { promisify } from 'node:util';
 import { isModelName } from '../../shared/adapters.ts';
+import { wholeWithin } from '../../shared/formats.ts';
 import { refusal } from '../errors.ts';
 import { record, sentences } from '../recordText.ts';
 import type { AdapterEvent, AgentAdapter, Detection, TurnRequest, TurnResult } from './adapter.ts';
@@ -173,7 +174,7 @@ export class CodexAdapter implements AgentAdapter {
       return {
         ok: false,
         reason: 'broken',
-        problem: refusal(409, 'program_version_unreadable', { program: PROGRAM, path: program.command, output: output.slice(0, 60) }),
+        problem: refusal(409, 'program_version_unreadable', { program: PROGRAM, path: program.command, output: wholeWithin(output, 60) }),
       };
     }
     if (isAtLeast(version, MIN_VERSION)) return { ok: true, version };

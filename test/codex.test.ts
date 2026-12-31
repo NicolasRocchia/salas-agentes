@@ -106,6 +106,14 @@ test('detecta la versión instalada, una vieja y la falta del programa', async (
     code: 'program_version_unreadable',
     values: { program: 'Codex CLI', path, output: shown },
   });
+  process.env.FAKE_VERSION = `${'ñ'.repeat(59)}🐝 y sigue`;
+  assert.deepEqual(unusable(await fake.detect()), {
+    reason: 'broken',
+    status: 409,
+    message: `Encontré Codex CLI en ${path}, pero no entendí su versión: "${'ñ'.repeat(59)}".`,
+    code: 'program_version_unreadable',
+    values: { program: 'Codex CLI', path, output: 'ñ'.repeat(59) },
+  });
   const gone = join(import.meta.dirname, 'no-existe.exe');
   assert.deepEqual(unusable(await new CodexAdapter(() => ({ command: gone, prefix: [] })).detect()), {
     reason: 'broken',

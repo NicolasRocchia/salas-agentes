@@ -82,6 +82,14 @@ test('detecta la versión instalada y dice por qué no sirve otra', async (t) =>
     code: 'program_version_unreadable',
     values: { program: 'Claude Code', path, output: shown },
   });
+  process.env.FAKE_VERSION = `${'ñ'.repeat(59)}🐝 y sigue`;
+  assert.deepEqual(unusable(await fake.detect()), {
+    reason: 'broken',
+    status: 409,
+    message: `Encontré Claude Code en ${path}, pero no entendí su versión: "${'ñ'.repeat(59)}".`,
+    code: 'program_version_unreadable',
+    values: { program: 'Claude Code', path, output: 'ñ'.repeat(59) },
+  });
   assert.deepEqual(unusable(await missing.detect()), {
     reason: 'missing',
     status: 409,
