@@ -29,7 +29,7 @@ Qué cambió en cada versión de Salas, escrito para quien la usa. La más nueva
 - Al sumar un agente, con la ventana angosta y el zoom subido, los botones del aviso de que un programa ya tiene otra conexión con el mismo nombre no entraban: **Dejar como está** quedaba cortado y **Reemplazar** se apretaba hasta partir la palabra. Ahora bajan de renglón, igual que los de quitar la conexión.
 - Cuando varios agentes pasan seguidos, el aviso que los junta dice "Ana e Inés pasaron", con **e** antes de un nombre como Inés o Hilda. Antes decía "Ana y Inés".
 - La revisión de cambios y la del documento muestran que cambió el salto de línea final también cuando la última línea termina con el texto "⟨sin salto de línea al final⟩". Antes decían que no había líneas distintas.
-- Cuando la app corta un mensaje demasiado largo, ya no queda al final un símbolo roto si el corte cae dentro de un emoji. Tampoco queda una mención a medias cuando el nombre trae la tilde escrita como un signo aparte.
+- Cuando la app corta un mensaje demasiado largo, el corte ya no cae en el medio de un emoji ni separa una letra de su tilde. Tampoco queda una mención a medias cuando el nombre trae la tilde escrita como un signo aparte.
 
 ## 0.9.0 - 2026-12-22
 
