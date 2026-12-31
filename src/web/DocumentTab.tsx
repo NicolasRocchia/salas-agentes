@@ -111,7 +111,7 @@ function Backups({ roomId, view, load }: BackupsProps) {
       {shown && (
         <section aria-label={t.label}>
           <p className="muted">{t.help({ file: FILE_NAME })}</p>
-          <ul className="section-list">
+          <ul className="section-list backups">
             {backups.map((backup) => (
               <li key={backup.name}>
                 <span className="section-title">{backup.name}</span>

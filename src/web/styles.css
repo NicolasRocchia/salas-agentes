@@ -299,16 +299,18 @@ button.inbox:focus-visible { outline-offset: -2px; }
 .panel-content { display: flex; flex: 1; flex-direction: column; gap: 12px; min-height: 0; padding: 20px; overflow-y: auto; }
 .panel-content > * { flex: none; }
 .panel-content > .row { flex-wrap: wrap; }
-.tabs { display: flex; align-items: center; border-bottom: 1px solid var(--line); }
-.tab-list { display: flex; flex: 1; min-width: 0; }
+.tabs { display: flex; flex-wrap: wrap; align-items: center; border-bottom: 1px solid var(--line); }
+.tab-list { display: flex; flex: 1; min-width: max-content; }
 .tabs [role='tab'] { flex: 1; min-height: 52px; padding: 0 4px; border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--muted); font-size: 14px; font-weight: 600; white-space: nowrap; }
 .tabs [aria-selected='true'] { border-color: var(--text); color: var(--text); }
 .tabs [role='tab']:focus-visible { outline-offset: -2px; }
 .tabs .small { margin-right: 12px; }
+.panel .tabs .small { margin-block: 8px; margin-left: auto; }
 .tab-count { color: var(--your-turn); }
 .chat-tabs { padding: 0 var(--gutter); }
-.chat-tabs .tab-list { flex: none; }
+.chat-tabs .tab-list { flex: 0 1 auto; flex-wrap: wrap; min-width: 0; }
 .chat-tabs [role='tab'] { flex: none; min-height: 40px; padding: 0 16px; }
+.chat-tabs .small { margin-block: 2px; }
 
 .pending { display: flex; flex-direction: column; margin: -20px -20px -12px; }
 .panel .pending-ignored { position: sticky; bottom: -20px; z-index: 1; margin: auto -20px -20px; background: var(--selected); font-size: 13px; }
@@ -331,6 +333,8 @@ button.inbox:focus-visible { outline-offset: -2px; }
 
 .section-list, .version-list { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
 .section-list li { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.backups li { flex-wrap: wrap; justify-content: flex-start; gap: 6px 12px; }
+.backups li > span { flex-basis: 100%; }
 .section-title { min-width: 0; overflow-wrap: anywhere; }
 button.section-title { flex: 1; margin: -8px 0; padding: 8px 0; border: 0; background: transparent; text-align: left; }
 button.section-title:hover { text-decoration: underline; text-underline-offset: 4px; }
@@ -387,7 +391,7 @@ button.section-title:hover { text-decoration: underline; text-underline-offset: 
 .dialog h2 { margin: 0; font-size: 16px; }
 .dialog p { margin: 0; }
 .dialog-form { display: flex; flex-direction: column; gap: 8px; }
-.dialog-form .row { margin-top: 8px; }
+.dialog-form .row { flex-wrap: wrap; margin-top: 8px; }
 .invitation-state { min-height: 20px; margin: 8px 0 0; color: var(--muted); }
 .invitation-state:empty { min-height: 0; margin: 0; }
 .invitation-state.joined { color: var(--ok); font-weight: 600; }

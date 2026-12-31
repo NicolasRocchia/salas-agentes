@@ -305,7 +305,7 @@ const backups = (P: Said, rows: Lines[], last?: string, alert?: string): Lines =
   `button.secondary[aria-expanded="${last !== undefined}"] "${P.backups(rows.length)}"`,
   ...(last === undefined
     ? []
-    : within(`section[aria-label="${P.backupsLabel}"]`, `p.muted "${P.backupsHelp}"`, within('ul.section-list', ...rows), `button.small "${last}"`, alert ? problem(alert) : [])),
+    : within(`section[aria-label="${P.backupsLabel}"]`, `p.muted "${P.backupsHelp}"`, within('ul.section-list.backups', ...rows), `button.small "${last}"`, alert ? problem(alert) : [])),
 ];
 const bothBackups = (P: Said) => [backupRow(P, OLD.name, '512 B'), backupRow(P, KEPT.name, '1.0 KB')];
 
