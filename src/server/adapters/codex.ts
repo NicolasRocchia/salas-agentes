@@ -232,13 +232,13 @@ function readResult(
     const { input_tokens, cached_input_tokens, output_tokens } = completed.usage ?? {};
     return { ok: true, finalText, exitCode, usage: { input_tokens, cached_input_tokens, output_tokens } };
   }
-  const detail = describeFailure(failure) || stderr || `código de salida ${exitCode}`;
+  const said = describeFailure(failure) || stderr;
   return {
     ok: false,
-    error: NEEDS_LOGIN.test(detail)
+    error: NEEDS_LOGIN.test(said)
       ? 'Codex no tiene la sesión iniciada: abrí una terminal y corré "codex login".'
-      : `Codex devolvió un error: ${detail}`,
-    sessionLost: /no rollout found/i.test(detail),
+      : `Codex devolvió un error: ${said || `código de salida ${exitCode}`}`,
+    sessionLost: /no rollout found/i.test(said),
     exitCode,
   };
 }

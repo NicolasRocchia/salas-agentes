@@ -62,6 +62,13 @@ test('informa los fallos sin el token y reconoce la sesión perdida', async () =
   assert.equal((await runAdapter(fake, { prompt: 'perdida' })).result.sessionLost, true);
 });
 
+test('que falte iniciar sesión se reconoce por lo que dijo el programa, no por el código con que terminó', async () => {
+  const loggedOut = (await runAdapter(fake, { prompt: 'sin login' })).result;
+  assert.equal(loggedOut.error, 'Codex no tiene la sesión iniciada: abrí una terminal y corré "codex login".');
+  const died = (await runAdapter(fake, { prompt: 'muere' })).result;
+  assert.deepEqual(died, { ok: false, error: 'Codex devolvió un error: código de salida 401', sessionLost: false, exitCode: 401 });
+});
+
 test('abortar corta el proceso', async () => {
   const start = Date.now();
   const { result } = await runAdapter(fake, { prompt: 'cuelga' }, AbortSignal.timeout(500));
