@@ -6,6 +6,7 @@ import { promisify } from 'node:util';
 import { wholeFrom } from '../shared/formats.ts';
 import { inheritedEnv } from './command.ts';
 import { refusal, RequestError } from './errors.ts';
+import { keyOf } from './publish.ts';
 import { formats, record } from './recordText.ts';
 
 const GIT_TIMEOUT_MS = 15_000;
@@ -147,7 +148,7 @@ function gitSync(root: string, args: string[], { input, timeoutMs = GIT_TIMEOUT_
 
 const textOf = (result: SyncResult) => result.stdout.toString('utf8').trim();
 const listOf = (result: SyncResult) => result.stdout.toString('utf8').split('\0').filter(Boolean);
-const keysOf = (paths: string[]) => new Set(paths.map((path) => path.toLowerCase()));
+const keysOf = (paths: string[]) => new Set(paths.map(keyOf));
 const FROM_INPUT = ['--pathspec-from-file=-', '--pathspec-file-nul'];
 // La opción --literal-pathspecs se hereda a los hooks y les cambiaría sus propios comandos de Git.
 const literal = (paths: string[]) => paths.map((path) => `:(literal)${path}`).join('\0');
@@ -177,7 +178,7 @@ export function requireCommittable(root: string, paths: string[]): string {
   const staged = ask(['diff', '--cached', '--name-only', '--no-renames', '-z', '--relative']);
   if (!staged.ok) throw refusal(409, 'commit_staged_unreadable');
   const wanted = keysOf(paths);
-  const mixed = listOf(staged).filter((path) => wanted.has(path.toLowerCase()));
+  const mixed = listOf(staged).filter((path) => wanted.has(keyOf(path)));
   if (mixed.length > 0) throw refusal(409, 'commit_staged', { paths: mixed.join(', ') });
   return head;
 }
@@ -200,7 +201,7 @@ export function commitFiles(root: string, head: string, message: string, files: 
   const listed = gitSync(root, ['ls-files', '-z', '--cached']);
   if (!listed.ok) return { state: 'failed', output: listed.output };
   const tracked = keysOf(listOf(listed));
-  const isTracked = ({ path }: { path: string }) => tracked.has(path.toLowerCase());
+  const isTracked = ({ path }: { path: string }) => tracked.has(keyOf(path));
   // Borrar un archivo que Git no seguía no deja nada para registrar.
   const included = files.filter((file) => file.exists || isTracked(file)).map(({ path }) => path);
   const fresh = files.filter((file) => file.exists && !isTracked(file)).map(({ path }) => path);
@@ -226,13 +227,13 @@ export function commitFiles(root: string, head: string, message: string, files: 
 
 // Lo que hay en HEAD de cada archivo con cambios sin commitear. Vacío si Git todavía no lo sigue.
 export function uncommitted(root: string, paths: string[]): Map<string, Uint8Array> {
-  const wanted = new Map(paths.map((path) => [path.toLowerCase(), path]));
+  const wanted = new Map(paths.map((path) => [keyOf(path), path]));
   const read = (args: string[], input?: string) => {
     const result = gitSync(root, args, { ...(input !== undefined && { input }) });
     if (!result.ok) throw new Error(`git ${args[0]} falló: ${result.output}`);
     return result;
   };
-  const pick = (result: SyncResult) => listOf(result).flatMap((path) => wanted.get(path.toLowerCase()) ?? []);
+  const pick = (result: SyncResult) => listOf(result).flatMap((path) => wanted.get(keyOf(path)) ?? []);
   const dirty = pick(read(['diff', '--name-only', '--no-renames', '-z', '--relative', 'HEAD']));
   const untracked = pick(read(['ls-files', '-z', '--others', '--exclude-standard']));
   const found = new Map<string, Uint8Array>(untracked.map((path) => [path, new Uint8Array()]));

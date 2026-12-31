@@ -125,6 +125,21 @@ test('los agentes comparten una copia y nada llega a la carpeta hasta aplicarlo'
   assert.deepEqual([pending(), events('repo_apply').length], [0, 1]);
 });
 
+test('en Mac, un nombre con acentos es el mismo archivo, esté compuesto o descompuesto', { skip: process.platform !== 'darwin' }, async (t) => {
+  const { inTurn, read, edit, create, view, apply, onDisk } = await setUp(t, { 'reposición/ñandú.txt': 'uno\n' });
+  await inTurn(async (turn) => {
+    const { path, revision } = await edit(turn, 'reposición/ñandú.txt'.normalize('NFD'), 'uno', 'dos');
+    assert.equal(path, 'reposición/ñandú.txt');
+    assert.equal((await read(turn, 'reposición/ñandú.txt')).revision, revision);
+    assert.deepEqual((await turn.call('repo_list', { path: 'reposición'.normalize('NFD') })).files, ['reposición/ñandú.txt']);
+    assert.equal((await create(turn, 'café.txt'.normalize('NFD'))).path, 'café.txt');
+    assert.equal((await create(turn, 'café.txt')).error, texts().errors.edit_file_exists);
+  });
+  assert.deepEqual((await view()).files.map(({ path }) => path).sort(), ['café.txt', 'reposición/ñandú.txt']);
+  assert.equal((await apply()).status, 200);
+  assert.equal(onDisk('reposición/ñandú.txt'), 'dos\n');
+});
+
 test('una edición exige haber leído lo último y un texto único', async (t) => {
   const { root, inTurn, read, edit, create, remove, pending } = await setUp(t, {
     'a.ts': 'x\nx\nuno\n',

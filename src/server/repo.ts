@@ -3,10 +3,10 @@ import { join, relative, sep } from 'node:path';
 import { wholeFrom, wholeWithin } from '../shared/formats.ts';
 import { forAgents } from './agentText.ts';
 import { MAX_IMAGE_BYTES, prepareImage, type PreparedImage } from './attachments.ts';
-import { keyOf, revisionOf, type Changes, type Entry } from './changes.ts';
+import { revisionOf, type Changes, type Entry } from './changes.ts';
 import { refusal, RequestError } from './errors.ts';
 import { listFiles } from './git.ts';
-import { isSamePath, LEFTOVER } from './publish.ts';
+import { isSamePath, keyOf, LEFTOVER } from './publish.ts';
 import { ENVELOPE_BYTES, fitText, MAX_RESPONSE_BYTES, sizeOf } from './response.ts';
 import { requireNotBlind, requireOpen, type Rooms, type RepoAccess } from './rooms.ts';
 
@@ -143,9 +143,9 @@ function decode(bytes: Uint8Array): string {
 }
 
 function within(paths: string[], folder: string | undefined): string[] {
-  const prefix = asRepoPath(folder ?? '').toLowerCase();
+  const prefix = keyOf(asRepoPath(folder ?? ''));
   if (prefix === '' || prefix === '.') return paths;
-  const found = paths.filter((path) => `${path.toLowerCase()}/`.startsWith(`${prefix}/`));
+  const found = paths.filter((path) => `${keyOf(path)}/`.startsWith(`${prefix}/`));
   if (found.length === 0) throw refusal(404, 'repo_path_empty');
   return found;
 }

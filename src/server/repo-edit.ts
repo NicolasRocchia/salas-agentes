@@ -3,10 +3,10 @@ import { dirname, join } from 'node:path';
 import { diffLines } from '../shared/diff.ts';
 import { isUnambiguous } from '../shared/unambiguous.ts';
 import { forAgents } from './agentText.ts';
-import { keyOf, revisionOf, stateOf, type Changes } from './changes.ts';
+import { revisionOf, stateOf, type Changes } from './changes.ts';
 import { refusal } from './errors.ts';
 import { isIgnored, isLink } from './git.ts';
-import { LEFTOVER, resolveFolder } from './publish.ts';
+import { composed, keyOf, LEFTOVER, resolveFolder } from './publish.ts';
 import { asRepoPath, isExcluded, MAX_FILE_BYTES, type Repos } from './repo.ts';
 import { ENVELOPE_BYTES, fitText, MAX_RESPONSE_BYTES } from './response.ts';
 import type { RepoAccess } from './rooms.ts';
@@ -80,7 +80,7 @@ export class RepoEditor {
 
   async create(turn: RepoAccess, change: Change & { content: string }) {
     const root = this.#repos.requireEditable(turn);
-    const requested = change.path.replaceAll('\\', '/').replace(/^(\.\/)+/, '');
+    const requested = composed(change.path.replaceAll('\\', '/').replace(/^(\.\/)+/, ''));
     const segments = requested.split('/');
     if (segments.some((name) => INVALID_SEGMENT.test(name) || !isUnambiguous(name) || RESERVED.test(name))) throw refusal(409, 'edit_path_invalid');
     if (isExcluded(requested)) throw refusal(409, 'edit_path_excluded');
