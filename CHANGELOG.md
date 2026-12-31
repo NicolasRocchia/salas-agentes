@@ -31,6 +31,7 @@ Qué cambió en cada versión de Salas, escrito para quien la usa. La más nueva
 - La revisión de cambios y la del documento muestran que cambió el salto de línea final también cuando la última línea termina con el texto "⟨sin salto de línea al final⟩". Antes decían que no había líneas distintas.
 - Cuando la app corta un mensaje demasiado largo, el corte ya no cae en el medio de un emoji ni separa una letra de su tilde. Tampoco queda una mención a medias cuando el nombre trae la tilde escrita como un signo aparte.
 - Cuando la salida de una corrida es tan larga que la app guarda solo el comienzo y el final, el corte ya no cae en el medio de un emoji ni separa una letra de su tilde. Si quedó afuera un solo carácter, la marca del medio dice "falta 1 carácter". Antes decía "faltan 1 caracteres".
+- Si Codex falla sin decir nada y con un código de salida que contiene 401, el aviso ya no dice que falta iniciar sesión: muestra el código con que terminó.
 
 ## 0.9.0 - 2026-12-22
 
