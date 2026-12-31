@@ -60,6 +60,14 @@ export const record: Shape<typeof original> = {
     internal: "{name}'s turn couldn't be completed because of an internal error.",
     retried: "Retrying {name}'s turn.",
   },
+  repo: {
+    readable: 'The agents can read the repo {repo}. You can stop the ones connected on their own from reading it.',
+    unreadable: 'The agents can no longer read the repo.',
+    editor: '{name} can edit a copy of the repo. Nothing reaches your folder until you apply it.',
+    noEditor: 'No agent can edit the repo: it is now read-only.',
+    reader: '{name} can read the repo.',
+    noReader: '{name} can no longer read the repo.',
+  },
   commit: {
     requested: '{name} proposed committing the changes with this message:\n\n{message}',
   },

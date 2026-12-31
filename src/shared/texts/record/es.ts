@@ -86,6 +86,18 @@ export const record = {
     // La persona pidió repetir un turno que había fallado.
     retried: 'Reintento del turno de {name}.',
   },
+  // El repo es una carpeta de la PC de la persona que los agentes pueden leer. Las frases le hablan a ella.
+  repo: {
+    // {repo} es la ruta de esa carpeta. Los que se conectaron por su cuenta son los agentes que no lanzó la app.
+    readable: 'Los agentes pueden leer el repo {repo}. A los que se conectaron por su cuenta les podés quitar la lectura.',
+    unreadable: 'Los agentes ya no pueden leer el repo.',
+    // Quien edita trabaja en una copia: la persona revisa los cambios y los aplica a su carpeta.
+    editor: '{name} puede editar una copia del repo. Nada llega a tu carpeta hasta que lo apliques.',
+    noEditor: 'Ningún agente puede editar el repo: quedó en solo lectura.',
+    // La lectura que la persona le da o le quita a un agente que se conectó por su cuenta.
+    reader: '{name} puede leer el repo.',
+    noReader: '{name} ya no puede leer el repo.',
+  },
   commit: {
     // {message} es el mensaje de commit que propone el agente. Puede tener varios renglones.
     requested: '{name} propuso commitear los cambios con este mensaje:\n\n{message}',

@@ -11,7 +11,7 @@ const phrasesIn = (node: Message | Catalog, path = ''): string[] =>
   typeof node === 'string' || isForms(node) ? [path] : Object.entries(node).flatMap(([key, child]) => phrasesIn(child, path ? `${path}.${key}` : key));
 
 function written(language: InstallLanguage): Record<string, string | string[]> {
-  const { room, rules, person, agent, ask, blind, message, turn, commit, run } = textsOf(language).record;
+  const { room, rules, person, agent, ask, blind, message, turn, repo, commit, run } = textsOf(language).record;
   const command = 'npm test';
   const several = ['Ana', 'Beto', 'Caro'];
   return {
@@ -57,6 +57,12 @@ function written(language: InstallLanguage): Record<string, string | string[]> {
     'turn.kept': turn.kept,
     'turn.internal': turn.internal({ name: 'Ana' }),
     'turn.retried': turn.retried({ name: 'Ana' }),
+    'repo.readable': repo.readable({ repo: 'C:\\Salas\\repo' }),
+    'repo.unreadable': repo.unreadable,
+    'repo.editor': repo.editor({ name: 'Ana' }),
+    'repo.noEditor': repo.noEditor,
+    'repo.reader': repo.reader({ name: 'Ana' }),
+    'repo.noReader': repo.noReader({ name: 'Ana' }),
     'commit.requested': commit.requested({ name: 'Ana', message: 'fix: un título\n\nY un cuerpo.' }),
     'run.requested': run.requested({ name: 'Ana', command, reason: 'ver si anda' }),
     'run.rejected': run.rejected({ command }),
@@ -115,6 +121,12 @@ test('cada frase del registro queda fija, entera, en español y en inglés', () 
     'turn.kept': 'Lo que ya había editado quedó guardado.',
     'turn.internal': 'No se pudo completar el turno de Ana por un error interno.',
     'turn.retried': 'Reintento del turno de Ana.',
+    'repo.readable': 'Los agentes pueden leer el repo C:\\Salas\\repo. A los que se conectaron por su cuenta les podés quitar la lectura.',
+    'repo.unreadable': 'Los agentes ya no pueden leer el repo.',
+    'repo.editor': 'Ana puede editar una copia del repo. Nada llega a tu carpeta hasta que lo apliques.',
+    'repo.noEditor': 'Ningún agente puede editar el repo: quedó en solo lectura.',
+    'repo.reader': 'Ana puede leer el repo.',
+    'repo.noReader': 'Ana ya no puede leer el repo.',
     'commit.requested': 'Ana propuso commitear los cambios con este mensaje:\n\nfix: un título\n\nY un cuerpo.',
     'run.requested': 'Ana pidió correr “npm test”: ver si anda',
     'run.rejected': 'Rechazaste correr “npm test”.',
@@ -169,6 +181,12 @@ test('cada frase del registro queda fija, entera, en español y en inglés', () 
     'turn.kept': 'The edits already made in this turn were saved.',
     'turn.internal': "Ana's turn couldn't be completed because of an internal error.",
     'turn.retried': "Retrying Ana's turn.",
+    'repo.readable': 'The agents can read the repo C:\\Salas\\repo. You can stop the ones connected on their own from reading it.',
+    'repo.unreadable': 'The agents can no longer read the repo.',
+    'repo.editor': 'Ana can edit a copy of the repo. Nothing reaches your folder until you apply it.',
+    'repo.noEditor': 'No agent can edit the repo: it is now read-only.',
+    'repo.reader': 'Ana can read the repo.',
+    'repo.noReader': 'Ana can no longer read the repo.',
     'commit.requested': 'Ana proposed committing the changes with this message:\n\nfix: un título\n\nY un cuerpo.',
     'run.requested': 'Ana asked to run “npm test”: ver si anda',
     'run.rejected': 'You rejected running “npm test”.',

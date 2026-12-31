@@ -133,3 +133,40 @@ test('con la instalación en inglés, cada aviso de las reglas y del tope de la 
     ['rules', 'The cap is back: the room waits for you after 1 message from the agents. This round has already reached that number: once the blind round is over, the next agent waits for you to write.'],
   ]);
 });
+
+const REPO = 'C:\\Salas\\repo';
+
+async function repoTold(t: TestContext): Promise<Told[]> {
+  const { rooms, room, moderator, ana, external, told } = await inRoom(t);
+  moderator.setRepo(room.id, REPO);
+  moderator.setEditor(room.id, ana);
+  moderator.setEditor(room.id, null);
+  rooms.setReadsRepo(room.id, external, false);
+  rooms.setReadsRepo(room.id, external, true);
+  moderator.setRepo(room.id, null);
+  return told('repo');
+}
+
+test('cada aviso del acceso al repo queda entero en el registro', async (t) => {
+  assert.deepEqual(await repoTold(t), [
+    ['repo', `Los agentes pueden leer el repo ${REPO}. A los que se conectaron por su cuenta les podés quitar la lectura.`],
+    ['repo', 'Ana puede editar una copia del repo. Nada llega a tu carpeta hasta que lo apliques.'],
+    ['repo', 'Ningún agente puede editar el repo: quedó en solo lectura.'],
+    ['repo', 'Externo ya no puede leer el repo.'],
+    ['repo', 'Externo puede leer el repo.'],
+    ['repo', 'Los agentes ya no pueden leer el repo.'],
+  ]);
+});
+
+test('con la instalación en inglés, cada aviso del acceso al repo queda escrito en inglés', async (t) => {
+  t.after(() => setLanguage('es'));
+  setLanguage('en');
+  assert.deepEqual(await repoTold(t), [
+    ['repo', `The agents can read the repo ${REPO}. You can stop the ones connected on their own from reading it.`],
+    ['repo', 'Ana can edit a copy of the repo. Nothing reaches your folder until you apply it.'],
+    ['repo', 'No agent can edit the repo: it is now read-only.'],
+    ['repo', 'Externo can no longer read the repo.'],
+    ['repo', 'Externo can read the repo.'],
+    ['repo', 'The agents can no longer read the repo.'],
+  ]);
+});

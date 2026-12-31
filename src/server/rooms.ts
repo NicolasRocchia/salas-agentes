@@ -1126,7 +1126,7 @@ export class Rooms {
       return {
         type: 'repo',
         author: HUMAN_ID,
-        body: repo ? `Los agentes pueden leer el repo ${repo}. A los que se conectaron por su cuenta les podés quitar la lectura.` : 'Los agentes ya no pueden leer el repo.',
+        body: repo ? record().repo.readable({ repo }) : record().repo.unreadable,
       };
     });
   }
@@ -1142,9 +1142,7 @@ export class Rooms {
       return {
         type: 'repo',
         author: HUMAN_ID,
-        body: name
-          ? `${name} puede editar una copia del repo. Nada llega a tu carpeta hasta que lo apliques.`
-          : 'Ningún agente puede editar el repo: quedó en solo lectura.',
+        body: name ? record().repo.editor({ name }) : record().repo.noEditor,
       };
     });
   }
@@ -1164,7 +1162,7 @@ export class Rooms {
       return {
         type: 'repo',
         author: HUMAN_ID,
-        body: allowed ? `${agent.name} puede leer el repo.` : `${agent.name} ya no puede leer el repo.`,
+        body: (allowed ? record().repo.reader : record().repo.noReader)({ name: agent.name }),
       };
     });
   }
