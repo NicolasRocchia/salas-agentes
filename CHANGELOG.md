@@ -9,6 +9,11 @@ Qué cambió en cada versión de Salas, escrito para quien la usa. La más nueva
 - En Mac, Salas corre desde el repo y en el navegador, con `npm start`. Encuentra Claude Code y Codex aunque estén solo dentro de sus apps de escritorio, y los agentes pueden leer tu repo, editarlo y pedir comandos. El instalador, la ventana propia y abrir un chat en una ventana aparte siguen siendo solo para Windows, y la mesa no está probada en Mac.
 - Podés archivar una sala, con el botón **⋯** de su fila. La detiene y la saca de la lista, sin borrar nada: queda en **Archivadas**, al final, y **Restaurar** la trae de vuelta.
 
+### Corregido
+
+- Al cambiar de sala, o al pasar a la pestaña de la mesa, se perdían las imágenes sin mandar y **A ciegas**. Ahora siguen ahí cuando volvés, hasta que cerrás la app.
+- Si volvías a una sala antes de que terminara de mandarse un mensaje, el texto seguía en el campo y se podía mandar dos veces.
+
 ## 0.10.0 - 2026-12-31
 
 ### Agregado
