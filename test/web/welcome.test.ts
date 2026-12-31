@@ -328,6 +328,20 @@ test('en Mac, un programa que falta se instala desde la Terminal, con su propio 
   assert.deepEqual(copied.mock.calls.map((call) => call.arguments), commands.map((command) => [command]));
 });
 
+test('en Mac, si falta iniciar sesión, también dice cómo instalar el comando', async (t) => {
+  t.mock.getter(navigator, 'platform', () => 'MacIntel');
+  network(t, { 'claude-code': installed('2.1.304', false), codex: installed('0.130.0') });
+  const speak = following(t);
+  const { container } = await mount(t, welcome());
+  await settled();
+  const box = container.querySelector('.install-command')!;
+  assert.equal(container.querySelectorAll('.install-command').length, 1);
+  assert.equal(box.querySelector('code')!.textContent, ADAPTERS['claude-code'].installMac);
+  assert.equal(box.previousElementSibling!.textContent, 'Si la Terminal no encuentra ese comando, instalalo primero con esto:');
+  await speak('en');
+  assert.equal(box.previousElementSibling!.textContent, "If Terminal can't find that command, install it first with this:");
+});
+
 test('el botón de copiar avisa en el idioma de la pantalla que copió o que no pudo, y a los dos segundos vuelve a su texto', async (t) => {
   network(t, { 'claude-code': missing, codex: missing });
   const speak = following(t);

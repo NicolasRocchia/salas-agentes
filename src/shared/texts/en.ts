@@ -100,6 +100,7 @@ export const en: Shape<typeof es> = {
     guide: 'Official installation guide',
     install: 'To install it, open PowerShell from the Start menu, paste this and press Enter:',
     installMac: 'To install it, open the Terminal app, paste this and press Enter:',
+    installMacCommand: "If Terminal can't find that command, install it first with this:",
     copyCommand: 'Copy command',
     withNode: 'If you already have Node: {command}',
     programs: {

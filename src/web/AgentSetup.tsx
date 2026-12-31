@@ -82,27 +82,40 @@ function AdapterCard({ id, status }: { id: AdapterId; status: AdapterStatus }) {
   );
 }
 
+function InstallCommand({ command }: { command: string }) {
+  const t = useTexts().agentSetup;
+  return (
+    <div className="install-command">
+      <code>{command}</code>
+      <CopyButton small text={command} label={t.copyCommand} />
+    </div>
+  );
+}
+
 export function AdapterHelp({ id, status }: { id: AdapterId; status: AdapterStatus }) {
   const { agentSetup: t, errors } = useTexts();
   const { install, installMac, npmInstall, guide }: AdapterInfo = ADAPTERS[id];
   const { account, login } = t.programs[id];
   const isMac = /mac/i.test(navigator.platform);
-  const command = isMac ? installMac : install;
   const missing = !status.ok && status.reason === 'missing';
+  const loggedOut = status.ok && status.loggedIn === false;
 
   return (
     <>
       {status.ok && status.loggedIn === null && <p className="muted">{t.sessionUnknown({ version: status.version, login })}</p>}
-      {status.ok && status.loggedIn === false && <p>{t.logIn({ login })}</p>}
+      {loggedOut && <p>{t.logIn({ login })}</p>}
+      {loggedOut && isMac && (
+        <>
+          <p>{t.installMacCommand}</p>
+          <InstallCommand command={installMac} />
+        </>
+      )}
       {!status.ok && !missing && <p>{describeProblem(errors, status.problem)}</p>}
       {missing && (
         <>
           <p className="muted">{account}</p>
           <p>{isMac ? t.installMac : t.install}</p>
-          <div className="install-command">
-            <code>{command}</code>
-            <CopyButton small text={command} label={t.copyCommand} />
-          </div>
+          <InstallCommand command={isMac ? installMac : install} />
           {npmInstall && <p className="muted">{t.withNode({ command: npmInstall })}</p>}
           <p>
             <Rich parts={t.afterInstall.parts({ login, guide: <a href={guide} target="_blank" rel="noreferrer">{t.guide}</a> })} />
