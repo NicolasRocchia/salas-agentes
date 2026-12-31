@@ -150,6 +150,7 @@ You need at least one of the two, signed in:
 - **Stop:** cuts the current turn, discards the ones that were waiting and halts the room until your next message.
 - **Searching:** with Ctrl+F, in the room's messages. It doesn't search the document, the notices or the link addresses.
 - **Renaming a room:** with the **⋯** button on its row. The invitations you already sent keep working.
+- **Archiving a room:** with the same button. It stops the room and takes it off the list, without deleting anything. It goes to **Archived**, at the end: there you can read it and, with **Restore**, pick up where you left off. It asks the agents that connected on their own to stop listening: if you restore it, tell them in their chat. If the room is at a table, leave the table first.
 - **Skip turn:** it is at the end of the conversation. It skips only that agent and continues with the next one.
 - **Mute:** it appears when you click the agents' names. A muted agent stays in the room, but is not woken.
 - **Hung agent:** if it shows no sign of life, the app cuts it off by itself: after 5 minutes for Claude Code and 15 for Codex, which reports nothing while it writes.

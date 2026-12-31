@@ -148,6 +148,7 @@ Hace falta al menos uno de los dos, con la sesión iniciada:
 - **Detener:** corta el turno en curso, descarta los que esperaban y frena la sala hasta tu próximo mensaje.
 - **Buscar:** con Ctrl+F, en los mensajes de la sala. No busca en el documento, los avisos ni las direcciones de los enlaces.
 - **Cambiar el nombre de una sala:** con el botón **⋯** de su fila. Las invitaciones que ya mandaste siguen sirviendo.
+- **Archivar una sala:** con el mismo botón. La detiene y la saca de la lista, sin borrar nada. Queda en **Archivadas**, al final: ahí la podés leer y, con **Restaurar**, seguir donde la dejaste. A los agentes que se conectaron por su cuenta les pide que dejen de escuchar: si la restaurás, avisales en su chat. Si la sala está en una mesa, primero salí de la mesa.
 - **Cortar turno:** está al final de la charla. Saltea solo a ese agente y sigue con el próximo.
 - **Silenciar:** está al tocar los nombres de los agentes. Uno en silencio sigue en la sala, pero no se lo despierta.
 - **Agente colgado:** si no da señales de vida, la app lo corta sola: a los 5 minutos en Claude Code y a los 15 en Codex, que no avisa nada mientras escribe.
