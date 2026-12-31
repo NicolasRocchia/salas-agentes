@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { displayFormats, formatsFor, recordFormats } from '../src/shared/formats.ts';
+import { displayFormats, formatsFor, recordFormats, wholeWithin } from '../src/shared/formats.ts';
 import { LANGUAGES, setLanguage } from '../src/shared/texts/index.ts';
 
 const moment = new Date(2026, 11, 21, 9, 5).getTime();
@@ -66,6 +66,16 @@ test('la pantalla sigue al idioma elegido sin cambiar de región', (t) => {
   assert.equal(recordFormats.day(moment), 'lunes 21 de diciembre');
   setLanguage('es');
   assert.equal(displayFormats(), recordFormats);
+});
+
+test('lo que entra de un texto en un largo no parte un carácter visible', () => {
+  assert.equal(wholeWithin('a🇦🇷b', 1), 'a');
+  assert.equal(wholeWithin('a🇦🇷b', 3), 'a');
+  assert.equal(wholeWithin('a🇦🇷b', 5), 'a🇦🇷');
+  assert.equal(wholeWithin('ae\u0301', 2), 'a');
+  assert.equal(wholeWithin('ab', 2), 'ab');
+  assert.equal(wholeWithin('ab', 9), 'ab');
+  assert.equal(wholeWithin('ab', 0), '');
 });
 
 test('ningún otro archivo arma formatos, nombra un idioma ni cambia el de los formatos por su cuenta', () => {

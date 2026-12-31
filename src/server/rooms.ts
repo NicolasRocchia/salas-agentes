@@ -10,6 +10,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { MAX_MESSAGE_CHARS, type Ask, type BlindState, type EventType, type Participant, type Person, type RaiseRequest, type Room, type RoomEvent, type RoomRules, type RoomStatus, type Run, type TurnStep, type Via } from '../shared/types.ts';
 import { HUMAN_ID, SYSTEM_ID, transaction } from './db.ts';
 import { refusal, type ErrorCode, type RequestError } from './errors.ts';
+import { wholeWithin } from '../shared/formats.ts';
 import { mentionedKeys, nameKey } from '../shared/names.ts';
 import { blindAgents, calledBy, roundIsFull } from '../shared/recipients.ts';
 import { asRecordNotice, type RecordNotice } from '../shared/recordNotice.ts';
@@ -112,11 +113,10 @@ const withAsk = <T extends { ask?: string }>(message: T): T =>
 const clientIdReused = () => refusal(409, 'client_id_reused');
 // El nombre puede traer el acento como un signo aparte: también es parte de la mención.
 const CUT_MENTION = /@[\p{L}\p{M}\p{N}_-]*$/u;
-const CUT_HALF = /[\uD800-\uDBFF]$/;
 export function withinLimit(body: string): string {
   if (body.length <= MAX_MESSAGE_CHARS) return body;
   const note = `\n\n${record().message.cut}`;
-  return body.slice(0, MAX_MESSAGE_CHARS - note.length).replace(CUT_HALF, '').replace(CUT_MENTION, '') + note;
+  return wholeWithin(body, MAX_MESSAGE_CHARS - note.length).replace(CUT_MENTION, '') + note;
 }
 
 type PostResult = { event: RoomEvent; created: boolean };

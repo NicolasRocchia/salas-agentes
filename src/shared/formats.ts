@@ -8,6 +8,13 @@ export type PluralForms = { readonly other: string; readonly none?: string } & {
 
 export const languageOf = (tag: string): string => new Intl.Locale(tag).language;
 
+// Un carácter visible, como un emoji o una letra con su acento, puede ocupar varias posiciones. Cortarlo bien no depende del idioma: por eso no va entre los formatos.
+// El segmentador se arma al usarlo: este archivo también lo carga la pantalla, y hay navegadores que no lo tienen.
+export function wholeWithin(text: string, limit: number): string {
+  const graphemes = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
+  return text.slice(0, graphemes.segment(text).containing(limit)?.index ?? limit);
+}
+
 // Lo que lleva palabras sale del idioma y lo que es solo números, de la región: elegir otro idioma no cambia el orden de día y mes.
 function build(language: string, region: string) {
   const list = new Intl.ListFormat(language, { type: 'conjunction' });

@@ -136,7 +136,7 @@ test('con la instalación en inglés, cada aviso de lo que pasa en la charla que
 });
 
 for (const language of ['es', 'en'] as const) {
-  test(`el corte de un mensaje largo no deja una mención a medias, con el acento junto o aparte, ni medio carácter (${language})`, (t) => {
+  test(`el corte de un mensaje largo no deja una mención a medias, con el acento junto o aparte, ni parte un carácter visible (${language})`, (t) => {
     t.after(() => setLanguage('es'));
     setLanguage(language);
     const note = CUT[language];
@@ -153,6 +153,11 @@ for (const language of ['es', 'en'] as const) {
     assert.equal(kept(room - 1, '😀'), '');
     assert.equal(kept(room - 2, '😀'), '😀');
     assert.equal(kept(room - 3, '@a😀'), '');
+    assert.equal(kept(room - 2, '🇦🇷'), '');
+    assert.equal(kept(room - 4, '🇦🇷'), '🇦🇷');
+    assert.equal(kept(room - 2, '👍🏽'), '');
+    assert.equal(kept(room - 3, '👩\u200d👧'), '');
+    assert.equal(kept(room - 2, 'ae\u0301'), 'a');
   });
 }
 
