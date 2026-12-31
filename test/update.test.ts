@@ -114,7 +114,7 @@ test('la app solo consulta si está instalada y no se apagó el aviso', async (t
 
   const latest = async (appVersion?: string) => {
     const port = await freePort();
-    const server = await startServer({ dataDir: tempDir(t), port, ...(appVersion && { appVersion }) });
+    const server = await startServer({ dataDir: tempDir(t), port, offeredLanguages: ['es'], ...(appVersion && { appVersion }) });
     try {
       return ((await (await real(`http://127.0.0.1:${port}/api/update`)).json()) as { latest: string | null }).latest;
     } finally {
@@ -138,7 +138,7 @@ test('la app solo consulta si está instalada y no se apagó el aviso', async (t
 test('la entrada para agentes de otra PC no ofrece la consulta', async (t) => {
   const port = await freePort();
   const remotePort = await freePort();
-  const server = await startServer({ dataDir: tempDir(t), port, remotePort });
+  const server = await startServer({ dataDir: tempDir(t), port, remotePort, offeredLanguages: ['es'] });
   onEnd(t, () => server.close());
   assert.equal((await fetch(`http://127.0.0.1:${remotePort}/api/update`)).status, 404);
 });

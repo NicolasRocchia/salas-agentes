@@ -26,7 +26,7 @@ const sameMachine = (publicPort: number): Outlet => ({ state: { url: `http://127
 
 async function pc(t: TestContext, dataDir = tempDir(t), ports?: { port: number; remotePort: number }, tunnel = sameMachine) {
   const { port, remotePort } = ports ?? { port: await freePort(), remotePort: await freePort() };
-  const server = await startServer({ dataDir, port, remotePort, tunnel });
+  const server = await startServer({ dataDir, port, remotePort, tunnel, offeredLanguages: ['es'] });
   let open = true;
   const close = async () => {
     if (open) await server.close();
@@ -959,7 +959,7 @@ test('una entrada con tope atiende hasta ahí, y quien no trae credencial no le 
 
 test('con la app en su ventana, lo que sale hacia otras salas no se acepta desde otro programa', async (t) => {
   const port = await freePort();
-  const server = await startServer({ dataDir: tempDir(t), port, tunnel: sameMachine, windowKey: 'clave-de-la-ventana' });
+  const server = await startServer({ dataDir: tempDir(t), port, tunnel: sameMachine, windowKey: 'clave-de-la-ventana', offeredLanguages: ['es'] });
   onEnd(t, () => server.close());
   const origin = `http://127.0.0.1:${port}`;
   const call = async (method: string, path: string, body: Json | undefined, fromWindow: boolean): Promise<Json> => {

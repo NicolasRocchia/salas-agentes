@@ -12,7 +12,7 @@ type Json = Record<string, any>;
 async function start(t: TestContext) {
   const dataDir = tempDir(t);
   const port = await freePort();
-  let server = await startServer({ dataDir, port });
+  let server = await startServer({ dataDir, port, offeredLanguages: ['es'] });
   onEnd(t, () => server.close());
 
   const rpc = (method: string, params: Json, name: string, caller?: TaskCaller) => callWithTasks(`http://127.0.0.1:${port}`, method, params, name, caller);
@@ -45,7 +45,7 @@ async function start(t: TestContext) {
     cancel: (taskId: string) => rpc('tasks/cancel', { taskId }, taskId),
     async restart() {
       await server.close();
-      server = await startServer({ dataDir, port });
+      server = await startServer({ dataDir, port, offeredLanguages: ['es'] });
     },
     withAgents<T>(work: (agents: Agents) => T): T {
       const db = openDatabase(`${dataDir}/salas.db`);

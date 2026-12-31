@@ -230,7 +230,7 @@ test('antes de arrancar se puede tomar el idioma guardado sin crear la base, sin
 
 test('lo que se ofrece sale de la lista de la app, salvo que una variable pida otra cosa para probar', (t) => {
   withVariable(t, 'SALAS_IDIOMAS_OFRECIDOS', undefined);
-  assert.deepEqual(OFFERED, ['es']);
+  assert.deepEqual(OFFERED, BOTH);
   assert.deepEqual(offeredLanguages(undefined), OFFERED);
   assert.deepEqual(offeredLanguages('es,en'), BOTH);
   assert.deepEqual(offeredLanguages(' en , es '), BOTH);
@@ -389,7 +389,7 @@ test('con el idioma ya guardado arranca en ese sin preguntar, aunque ya no se of
 test('con un solo idioma ofrecido, una instalación nueva arranca en ese sin preguntar', async (t) => {
   const dataDir = join(tempDir(t), 'datos');
   const port = await freePort();
-  withVariable(t, 'SALAS_IDIOMAS_OFRECIDOS', undefined);
+  withVariable(t, 'SALAS_IDIOMAS_OFRECIDOS', 'es');
   await starting(t, { dataDir, port, chooseLanguage: neverAsked });
   assert.deepEqual(await (await fetch(`http://127.0.0.1:${port}/api/language`)).json(), { language: 'es' });
   assert.deepEqual(stateOf(dataDir).language, ['es']);

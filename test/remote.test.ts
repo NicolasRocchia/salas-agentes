@@ -168,14 +168,14 @@ test('el token de un turno no sirve en la entrada remota', async (t) => {
 
 test('el servidor abre las dos entradas, y la local abre aunque falle la remota', async (t) => {
   const [port, remotePort] = [await freePort(), await freePort()];
-  const first = await startServer({ dataDir: tempDir(t), port, remotePort });
+  const first = await startServer({ dataDir: tempDir(t), port, remotePort, offeredLanguages: ['es'] });
   onEnd(t, () => first.close());
   assert.equal((await fetch(`http://127.0.0.1:${port}/api/rooms`)).status, 200);
   assert.equal((await callMcp(`http://127.0.0.1:${remotePort}`, {})).status, 401);
 
   const logged = t.mock.method(console, 'error', () => {});
   const otherPort = await freePort();
-  const second = await startServer({ dataDir: tempDir(t), port: otherPort, remotePort });
+  const second = await startServer({ dataDir: tempDir(t), port: otherPort, remotePort, offeredLanguages: ['es'] });
   onEnd(t, () => second.close());
   assert.equal((await fetch(`http://127.0.0.1:${otherPort}/api/rooms`)).status, 200);
   assert.equal(logged.mock.callCount(), 1);

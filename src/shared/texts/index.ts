@@ -19,8 +19,8 @@ export type Language = keyof typeof LANGUAGES;
 // El de prueba no entra: solo sirve para mirar la pantalla.
 export const INSTALLABLE = ['es', 'en'] as const satisfies readonly Language[];
 export type InstallLanguage = (typeof INSTALLABLE)[number];
-// El inglés entra cuando el servidor también escriba en él.
-export const OFFERED: readonly InstallLanguage[] = ['es'];
+// Un idioma a medio traducir es instalable, para probarlo, pero no se ofrece.
+export const OFFERED: readonly InstallLanguage[] = ['es', 'en'];
 // En este está lo que una base guardó antes de que las instalaciones tuvieran idioma.
 export const ORIGINAL: InstallLanguage = 'es';
 
