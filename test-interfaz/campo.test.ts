@@ -53,7 +53,7 @@ test('si el envío falla, el texto queda y el reintento no lo duplica', async (t
   assert.deepEqual(bodies(id), ['una sola vez']);
 });
 
-test('lo que se empezó a escribir mientras salía otro mensaje no se pierde', async (t) => {
+test('al volver a una sala mientras sale un mensaje, el campo espera y se vacía, y lo que se escribe después no se pierde', async (t) => {
   const { newRoom, open, bodies } = await openSalas(t);
   const a = newRoom('Sala A', ['Ana']);
   const b = newRoom('Sala B', ['Beto']);
@@ -70,11 +70,11 @@ test('lo que se empezó a escribir mientras salía otro mensaje no se pierde', a
   await page.getByRole('heading', { name: 'Sala B' }).waitFor();
   await page.getByRole('button', { name: /^Sala A/ }).click();
   await page.getByRole('heading', { name: 'Sala A' }).waitFor();
-  await page.locator('#message').fill('segundo');
-  const answered = page.waitForResponse('**/messages');
+  const field = async () => [await page.locator('#message').inputValue(), await page.locator('#message').isEditable()];
+  assert.deepEqual(await field(), ['primero', false]);
   release();
-  await answered;
-  await page.locator('article.own', { hasText: 'primero' }).waitFor();
+  await eventually(async () => assert.deepEqual(await field(), ['', true]));
+  await page.locator('#message').fill('segundo');
   await page.getByRole('button', { name: /^Sala B/ }).click();
   await page.getByRole('heading', { name: 'Sala B' }).waitFor();
   await page.getByRole('button', { name: /^Sala A/ }).click();

@@ -34,7 +34,7 @@ const cut = () => new DOMException('La subida se cortó.', 'AbortError');
 function network(t: TestContext) {
   const uploads: Upload[] = [];
   t.mock.method(globalThis, 'fetch', (url: string, { method, signal }: { method: string; signal: AbortSignal }) => {
-    assert.equal(`${method} ${url}`, 'POST /api/rooms/sala/attachments');
+    assert.match(`${method} ${url}`, /^POST \/api\/rooms\/[^/]+\/attachments$/);
     return new Promise<Response>((answer, fail) => {
       if (signal.aborted) return fail(cut());
       signal.addEventListener('abort', () => fail(cut()));
@@ -51,16 +51,17 @@ const stored = (id: string) => Response.json({ id, mime: 'image/png', bytes: 1 }
 
 async function composerWith(t: TestContext, names: string[], inRoom = room, compact = false) {
   const uploads = network(t);
-  const mounted = await mount(
-    t,
-    createElement(Composer, { room: inRoom, compact, takesFocus: true, prepared: [], onPreparedUsed() {}, greeting: null, onGreetingUsed() {}, onSend() {} }),
-  );
+  // Las imágenes sin mandar quedan con su sala: cada prueba usa la suya.
+  const shown = { ...inRoom, id: crypto.randomUUID() };
+  const composer = () => createElement(Composer, { room: shown, compact, takesFocus: true, prepared: [], onPreparedUsed() {}, greeting: null, onGreetingUsed() {}, onSend() {} });
+  const mounted = await mount(t, composer());
   const { container } = mounted;
   const input = container.querySelector<HTMLInputElement>('input[type="file"]')!;
   Object.defineProperty(input, 'files', { value: names.map((name) => new File(['x'], name, { type: 'image/png' })), configurable: true });
   await act(() => input.dispatchEvent(new window.Event('change', { bubbles: true })));
   return {
     ...mounted,
+    composer,
     uploads,
     images: () => [...container.querySelectorAll('.composer-images img')].map((image) => image.getAttribute('alt')),
     notice: () => container.querySelector('[role="alert"]')?.textContent ?? null,
@@ -152,15 +153,94 @@ test('si el servidor rechaza la imagen, el aviso dice por qué', async (t) => {
   assert.equal(notice(), 'La imagen está dañada o incompleta. Tu texto sigue acá.');
 });
 
-test('al salir de la sala se cortan las subidas en curso', async (t) => {
-  const { unmount, uploads } = await composerWith(t, ['a.png', 'b.png']);
-  await unmount();
-  assert.deepEqual(uploads.map(({ signal }) => signal.aborted), [true, true]);
-});
-
 const agent = (name: string, over: object = {}) => ({ id: name, name, adapter: 'codex', model: null, color: null, muted: false, role: null, ...over });
 const notListening = { adapter: 'external', presence: { waiting: false, lastContactAt: null } };
 const roomWith = (...agents: object[]) => ({ ...room, participants: [...room.participants, ...agents] }) as unknown as Room;
+
+const picturesIn = (container: Element) => [...container.querySelectorAll('.composer-images img')].map((image) => image.getAttribute('alt'));
+const blindIn = (container: Element) => container.querySelector<HTMLInputElement>('.chip.blind input')!;
+
+test('al volver a la sala siguen las imágenes sin mandar, también la que estaba subiendo, y A ciegas', async (t) => {
+  const { container, unmount, uploads, composer } = await composerWith(t, ['a.png', 'b.png'], roomWith(agent('Ana'), agent('Beto')));
+  await act(() => blindIn(container).click());
+  uploads[0]!.answer(stored('a'));
+  await settled();
+  await unmount();
+  uploads[1]!.answer(stored('b'));
+  await settled();
+
+  const back = await mount(t, composer());
+  assert.deepEqual([picturesIn(back.container), blindIn(back.container).checked], [['Imagen para enviar', 'Imagen para enviar'], true]);
+
+  const other = await composerWith(t, [], roomWith(agent('Ana'), agent('Beto')));
+  assert.deepEqual([other.images(), blindIn(other.container).checked], [[], false]);
+});
+
+async function backBeforeAnswer(t: TestContext) {
+  t.after(() => localStorage.clear());
+  const { container, unmount, uploads, composer } = await composerWith(t, ['a.png'], roomWith(agent('Ana'), agent('Beto')));
+  await typeInto(container.querySelector('textarea')!, 'Hola');
+  await act(() => blindIn(container).click());
+  uploads[0]!.answer(stored('a'));
+  await settled();
+  const sent: { body: string; answer: (response: Response) => void; fail: (error: Error) => void }[] = [];
+  t.mock.method(globalThis, 'fetch', (_url: string, { body }: { body: string }) => new Promise<Response>((answer, fail) => sent.push({ body, answer, fail })));
+  const send = (root: ParentNode) => act(() => root.querySelector('form')!.requestSubmit());
+  await send(container);
+  await unmount();
+  const back = (await mount(t, composer())).container;
+  const field = back.querySelector('textarea')!;
+  return {
+    back,
+    sent,
+    send: () => send(back),
+    written: () => [field.value, picturesIn(back), blindIn(back).checked],
+    locked: () => [field.readOnly, blindIn(back).disabled, back.querySelector<HTMLButtonElement>('[aria-label="Quitar imagen"]')?.disabled],
+  };
+}
+
+test('si se vuelve a la sala antes de que termine el envío, el mensaje espera como estaba y después el campo queda vacío', async (t) => {
+  const { sent, send, written, locked } = await backBeforeAnswer(t);
+  assert.deepEqual([written(), locked()], [['Hola', ['Imagen para enviar'], true], [true, true, true]]);
+  await send();
+  assert.equal(sent.length, 1);
+
+  sent[0]!.answer(Response.json({}));
+  await settled();
+  assert.deepEqual([written(), locked()], [['', [], false], [false, false, undefined]]);
+});
+
+test('si el envío falla después de volver a la sala, el aviso lo dice y repetirlo manda el mismo mensaje, no otro', async (t) => {
+  const { back, sent, send, written, locked } = await backBeforeAnswer(t);
+  sent[0]!.fail(new TypeError('Failed to fetch'));
+  await settled();
+  assert.deepEqual([written(), locked()], [['Hola', ['Imagen para enviar'], true], [false, false, false]]);
+  assert.equal(back.querySelector('[role="alert"]')?.textContent, 'No se pudo enviar. Probá de nuevo. Tu texto sigue acá.');
+
+  await send();
+  assert.equal(sent[1]!.body, sent[0]!.body);
+  sent[1]!.answer(Response.json({}));
+  await settled();
+  assert.deepEqual(written(), ['', [], false]);
+});
+
+for (const [when, returnsFirst] of [['antes', false], ['después', true]] as const) {
+  test(`una subida que falla ${when} de volver a la sala también avisa, una sola vez`, async (t) => {
+    const { unmount, uploads, composer } = await composerWith(t, ['a.png']);
+    const back = async () => {
+      const { container, unmount } = await mount(t, composer());
+      return { unmount, notice: () => container.querySelector('[role="alert"]')?.textContent ?? null };
+    };
+    await unmount();
+    const early = returnsFirst ? await back() : null;
+    uploads[0]!.fail(new TypeError('Failed to fetch'));
+    await settled();
+    const { unmount: leave, notice } = early ?? (await back());
+    assert.equal(notice(), 'No se pudo subir la imagen. Tu texto sigue acá.');
+    await leave();
+    assert.equal((await back()).notice(), null);
+  });
+}
 
 async function writing(t: TestContext, inRoom: Room, draft: string, names: string[] = [], compact = false) {
   t.after(() => localStorage.clear());

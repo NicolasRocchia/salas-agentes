@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import type { Kept } from './useProblem.ts';
 
 export interface Draft {
   text: string;
@@ -81,6 +82,33 @@ export function keepRaiseDrafts(roomId: string, open: number[]): void {
 }
 
 export const readMessageDraft = (roomId: string): string => localStorage.getItem(messageKey(roomId)) ?? '';
+
+export interface PendingImage {
+  key: string;
+  preview: string;
+  id: string | null;
+}
+
+interface Unsent {
+  images: PendingImage[];
+  blind: boolean;
+  sending: boolean;
+  // Cuántos salieron: al sumar uno se vacía el campo que esté a la vista, aunque no sea el que lo mandó.
+  sent: number;
+  problem: Kept;
+}
+
+// Vive en la memoria: una imagen no entra en localStorage. Sigue ahí al cambiar de sala o de pestaña, no al cerrar la app.
+const unsent = new Map<string, Unsent>();
+const NOTHING_UNSENT: Unsent = { images: [], blind: false, sending: false, sent: 0, problem: '' };
+
+export const useUnsent = (roomId: string) => useSyncExternalStore(watch, () => unsent.get(roomId) ?? NOTHING_UNSENT);
+
+export function changeUnsent(roomId: string, change: (now: Unsent) => Partial<Unsent>): void {
+  const now = unsent.get(roomId) ?? NOTHING_UNSENT;
+  unsent.set(roomId, { ...now, ...change(now) });
+  for (const notify of watchers) notify();
+}
 
 // since: la mesa en la que se escribió. Lo que quedó de una anterior no pasa a la siguiente.
 export function readMesaDraft(roomId: string, since: number): string {
