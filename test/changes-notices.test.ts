@@ -243,6 +243,14 @@ test('con la instalación en inglés, cada aviso de un commit queda escrito en i
   ]);
 });
 
+test('de lo que imprimió Git quedan las últimas 1.500 posiciones, sin partir un carácter visible', async (t) => {
+  const { change, commit, write, events } = await inRepo(t, { 'a.txt': '0\n' });
+  write('.git/hooks/pre-commit', `#!/bin/sh\necho '🐝${'x'.repeat(1_499)}'\nexit 1\n`);
+  await change(['a.txt', '0', '1']);
+  assert.equal((await commit('feat: falla')).status, 200);
+  assert.match(events('notice').at(-1)!.body!, /Esto dijo Git \(datos\): "x{1499}" /);
+});
+
 async function reopenedTold(t: TestContext): Promise<Told[]> {
   const { write, root, db, rooms, room, told } = await inRepo(t, { 'a.txt': '0\n', 'src/b.txt': '0\n' });
   const reopen = (id: string, state: 'applying' | 'applied', steps: object | null) => {

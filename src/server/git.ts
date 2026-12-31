@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs';
 import { realpath, stat } from 'node:fs/promises';
 import { delimiter, dirname, isAbsolute, join } from 'node:path';
 import { promisify } from 'node:util';
+import { wholeFrom } from '../shared/formats.ts';
 import { inheritedEnv } from './command.ts';
 import { refusal, RequestError } from './errors.ts';
 import { formats, record } from './recordText.ts';
@@ -133,7 +134,7 @@ function gitSync(root: string, args: string[], { input, timeoutMs = GIT_TIMEOUT_
   return {
     ok: result.status === 0,
     stdout: result.stdout ?? Buffer.alloc(0),
-    output: timedOut ? `${record().commit.timedOut({ limit: formats().seconds(timeoutMs / 1000) })}\n${text}`.trim() : text.slice(-MAX_OUTPUT_CHARS),
+    output: timedOut ? `${record().commit.timedOut({ limit: formats().seconds(timeoutMs / 1000) })}\n${text}`.trim() : wholeFrom(text, text.length - MAX_OUTPUT_CHARS),
   };
 }
 
