@@ -2,6 +2,7 @@ import { execFile, spawn, type ChildProcessWithoutNullStreams } from 'node:child
 import { existsSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 import { promisify } from 'node:util';
+import { wholeFrom, wholeWithin } from '../../shared/formats.ts';
 import { record } from '../recordText.ts';
 import type { TurnRequest, TurnResult } from './adapter.ts';
 
@@ -46,7 +47,10 @@ export class CliProcess {
       if (this.#child.pid === undefined) this.#startProblem = describeStartProblem(error, command, request.workdir);
     });
     this.#child.stdin.on('error', () => {});
-    this.#child.stderr.on('data', (chunk) => (this.#stderr = (this.#stderr + chunk).slice(-MAX_ERROR_CHARS)));
+    this.#child.stderr.setEncoding('utf8').on('data', (chunk: string) => {
+      const said = this.#stderr + chunk;
+      this.#stderr = wholeFrom(said, said.length - MAX_ERROR_CHARS);
+    });
     this.#signal = signal;
     signal.addEventListener('abort', this.#kill);
     if (signal.aborted) this.#kill();
@@ -88,7 +92,7 @@ export function cleanResult(result: TurnResult, token: string): TurnResult {
   const hide = (text: string) => text.replaceAll(token, '•••');
   return {
     ...result,
-    ...(result.error && { error: hide(result.error).slice(0, MAX_ERROR_CHARS) }),
+    ...(result.error && { error: wholeWithin(hide(result.error), MAX_ERROR_CHARS) }),
     ...(result.finalText && { finalText: hide(result.finalText) }),
   };
 }
