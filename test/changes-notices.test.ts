@@ -251,6 +251,13 @@ test('de lo que imprimió Git quedan las últimas 1.500 posiciones, sin partir u
   assert.match(events('notice').at(-1)!.body!, /Esto dijo Git \(datos\): "x{1499}" /);
 });
 
+test('si Git no terminó a tiempo, lo que había impreso se recorta igual', async (t) => {
+  const { change, commit, events } = await inRepo(t, { 'a.txt': '0\n' });
+  await change(['a.txt', '0', '1']);
+  assert.equal((await whileGitHangs(t, 'commit', `🐝${'x'.repeat(1_499)}\n`, () => commit('feat: tarda'))).status, 200);
+  assert.match(events('notice').at(-1)!.body!, /Esto dijo Git \(datos\): "Git no terminó en 60 segundos\.\\nx{1499}" /);
+});
+
 async function reopenedTold(t: TestContext): Promise<Told[]> {
   const { write, root, db, rooms, room, told } = await inRepo(t, { 'a.txt': '0\n', 'src/b.txt': '0\n' });
   const reopen = (id: string, state: 'applying' | 'applied', steps: object | null) => {

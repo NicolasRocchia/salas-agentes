@@ -130,11 +130,12 @@ function gitSync(root: string, args: string[], { input, timeoutMs = GIT_TIMEOUT_
     windowsHide: true,
   });
   const text = `${result.stdout ?? ''}${result.stderr ?? ''}`.replaceAll('\r\n', '\n').trim();
+  const said = wholeFrom(text, text.length - MAX_OUTPUT_CHARS);
   const timedOut = (result.error as NodeJS.ErrnoException | undefined)?.code === 'ETIMEDOUT';
   return {
     ok: result.status === 0,
     stdout: result.stdout ?? Buffer.alloc(0),
-    output: timedOut ? `${record().commit.timedOut({ limit: formats().seconds(timeoutMs / 1000) })}\n${text}`.trim() : wholeFrom(text, text.length - MAX_OUTPUT_CHARS),
+    output: timedOut ? `${record().commit.timedOut({ limit: formats().seconds(timeoutMs / 1000) })}\n${said}`.trim() : said,
   };
 }
 
