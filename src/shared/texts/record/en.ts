@@ -82,4 +82,11 @@ export const record: Shape<typeof original> = {
     lost: '“{command}” was interrupted because the app closed.',
     broken: "The copy of the repo for running “{command}” couldn't be prepared.",
   },
+  table: {
+    spokesperson: '{name} is the spokesperson: it proposes messages for the table. Nothing goes up unless you send it.',
+    noSpokesperson: 'The room has no spokesperson: only what you write goes up to the table.',
+    dropped: { one: 'The pending proposal was discarded.', other: 'The pending proposals were discarded.' },
+    declined: "You discarded {name}'s proposal for the table.",
+    declinedUnknown: "You discarded an agent's proposal for the table.",
+  },
 };

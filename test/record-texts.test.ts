@@ -11,7 +11,7 @@ const phrasesIn = (node: Message | Catalog, path = ''): string[] =>
   typeof node === 'string' || isForms(node) ? [path] : Object.entries(node).flatMap(([key, child]) => phrasesIn(child, path ? `${path}.${key}` : key));
 
 function written(language: InstallLanguage): Record<string, string | string[]> {
-  const { room, rules, person, agent, ask, blind, message, turn, repo, commit, run } = textsOf(language).record;
+  const { room, rules, person, agent, ask, blind, message, turn, repo, commit, run, table } = textsOf(language).record;
   const command = 'npm test';
   const several = ['Ana', 'Beto', 'Caro'];
   return {
@@ -73,6 +73,11 @@ function written(language: InstallLanguage): Record<string, string | string[]> {
     'run.cut': run.cut({ command }),
     'run.lost': run.lost({ command }),
     'run.broken': run.broken({ command }),
+    'table.spokesperson': table.spokesperson({ name: 'Ana' }),
+    'table.noSpokesperson': table.noSpokesperson,
+    'table.dropped': [table.dropped({ count: 1 }), table.dropped({ count: 2 })],
+    'table.declined': table.declined({ name: 'Ana' }),
+    'table.declinedUnknown': table.declinedUnknown,
   };
 }
 
@@ -137,6 +142,11 @@ test('cada frase del registro queda fija, entera, en español y en inglés', () 
     'run.cut': 'Cortaste “npm test”.',
     'run.lost': '“npm test” se interrumpió porque la app se cerró.',
     'run.broken': 'No se pudo preparar la copia del repo para correr “npm test”.',
+    'table.spokesperson': 'Ana es el vocero: propone textos para la mesa. Nada sube sin que lo mandes vos.',
+    'table.noSpokesperson': 'La sala no tiene vocero: a la mesa solo sube lo que escribís vos.',
+    'table.dropped': ['La propuesta que estaba pendiente quedó descartada.', 'Las propuestas que estaban pendientes quedaron descartadas.'],
+    'table.declined': 'Descartaste la propuesta de Ana para la mesa.',
+    'table.declinedUnknown': 'Descartaste la propuesta de un agente para la mesa.',
   });
   assert.deepEqual(written('en'), {
     'room.renamed': 'The room “Una” is now called “Otra”.',
@@ -197,6 +207,11 @@ test('cada frase del registro queda fija, entera, en español y en inglés', () 
     'run.cut': 'You stopped “npm test”.',
     'run.lost': '“npm test” was interrupted because the app closed.',
     'run.broken': "The copy of the repo for running “npm test” couldn't be prepared.",
+    'table.spokesperson': 'Ana is the spokesperson: it proposes messages for the table. Nothing goes up unless you send it.',
+    'table.noSpokesperson': 'The room has no spokesperson: only what you write goes up to the table.',
+    'table.dropped': ['The pending proposal was discarded.', 'The pending proposals were discarded.'],
+    'table.declined': "You discarded Ana's proposal for the table.",
+    'table.declinedUnknown': "You discarded an agent's proposal for the table.",
   });
 });
 

@@ -118,4 +118,15 @@ export const record = {
     lost: '“{command}” se interrumpió porque la app se cerró.',
     broken: 'No se pudo preparar la copia del repo para correr “{command}”.',
   },
+  // La mesa es donde conversan varias salas. A la mesa sube solo lo que manda la persona, y el vocero es el agente que le propone textos para mandar.
+  table: {
+    spokesperson: '{name} es el vocero: propone textos para la mesa. Nada sube sin que lo mandes vos.',
+    noSpokesperson: 'La sala no tiene vocero: a la mesa solo sube lo que escribís vos.',
+    // Va detrás de cualquiera de las dos anteriores: lo que había propuesto el vocero anterior ya no vale.
+    dropped: { one: 'La propuesta que estaba pendiente quedó descartada.', other: 'Las propuestas que estaban pendientes quedaron descartadas.' },
+    // Quien la descartó es la persona.
+    declined: 'Descartaste la propuesta de {name} para la mesa.',
+    // Cuando quien la propuso ya no figura en la sala.
+    declinedUnknown: 'Descartaste la propuesta de un agente para la mesa.',
+  },
 } as const;

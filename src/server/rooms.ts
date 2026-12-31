@@ -1262,15 +1262,12 @@ export class Rooms {
       if (agentId !== null && (!agent || agent.adapter === 'human' || agent.guest)) throw refusal(400, 'spokesperson_not_agent');
       this.#db.prepare('UPDATE rooms SET spokesperson = ? WHERE id = ?').run(agentId, roomId);
       for (const id of [room.spokesperson, agentId]) if (id) this.saveSession(roomId, id, null);
-      const dropped = room.raises.length === 0 ? '' : room.raises.length === 1 ? ' La propuesta que estaba pendiente quedó descartada.' : ' Las propuestas que estaban pendientes quedaron descartadas.';
+      const { spokesperson, noSpokesperson, dropped } = record().table;
+      const pending = room.raises.length;
       return {
         type: 'rules',
         author: HUMAN_ID,
-        body: `${
-          agent
-            ? `${agent.name} es el vocero: propone textos para la mesa. Nada sube sin que lo mandes vos.`
-            : 'La sala no tiene vocero: a la mesa solo sube lo que escribís vos.'
-        }${dropped}`,
+        body: sentences(agent ? spokesperson({ name: agent.name }) : noSpokesperson, pending > 0 && dropped({ count: pending })),
         details: { spokesperson: true },
       };
     });
@@ -1296,8 +1293,9 @@ export class Rooms {
     this.change(roomId, (room) => {
       const proposal = room.raises.find(({ seq }) => seq === request);
       if (!proposal) throw refusal(404, 'raise_not_open');
-      const name = room.participants.find(({ id }) => id === proposal.agentId)?.name ?? 'un agente';
-      return { type: 'raise_decline', author: HUMAN_ID, body: `Descartaste la propuesta de ${name} para la mesa.`, details: { request } };
+      const name = room.participants.find(({ id }) => id === proposal.agentId)?.name;
+      const { declined, declinedUnknown } = record().table;
+      return { type: 'raise_decline', author: HUMAN_ID, body: name === undefined ? declinedUnknown : declined({ name }), details: { request } };
     });
   }
 

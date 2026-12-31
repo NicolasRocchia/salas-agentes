@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
-import { setLanguage } from '../src/shared/texts/index.ts';
+import { setLanguage, type InstallLanguage } from '../src/shared/texts/index.ts';
 import type { RoomRules } from '../src/shared/types.ts';
 import { until } from './helpers.ts';
 import { setUp } from './moderator-setup.ts';
@@ -169,4 +169,63 @@ test('con la instalación en inglés, cada aviso del acceso al repo queda escrit
     ['repo', 'Externo can read the repo.'],
     ['repo', 'The agents can no longer read the repo.'],
   ]);
+});
+
+async function tableTold(t: TestContext): Promise<Told[]> {
+  const { agents, rooms, room, ana, beto, told } = await inRoom(t);
+  rooms.join(room.id, agents.createGuest('Mesa', room.id, true).id);
+  const proposes = (agent: string, text: string) => rooms.proposeRaise(room.id, agent, text).seq;
+  rooms.setSpokesperson(room.id, ana);
+  rooms.declineRaise(room.id, proposes(ana, 'Uno'));
+  proposes(ana, 'Dos');
+  rooms.setSpokesperson(room.id, beto);
+  proposes(beto, 'Tres');
+  proposes(beto, 'Cuatro');
+  rooms.setSpokesperson(room.id, null);
+  rooms.setSpokesperson(room.id, ana);
+  rooms.setSpokesperson(room.id, null);
+  return told('rules', 'raise_decline');
+}
+
+test('cada aviso del vocero y de las propuestas para la mesa queda entero en el registro', async (t) => {
+  const spokesperson = (name: string) => `${name} es el vocero: propone textos para la mesa. Nada sube sin que lo mandes vos.`;
+  assert.deepEqual(await tableTold(t), [
+    ['rules', spokesperson('Ana')],
+    ['raise_decline', 'Descartaste la propuesta de Ana para la mesa.'],
+    ['rules', `${spokesperson('Beto')} La propuesta que estaba pendiente quedó descartada.`],
+    ['rules', 'La sala no tiene vocero: a la mesa solo sube lo que escribís vos. Las propuestas que estaban pendientes quedaron descartadas.'],
+    ['rules', spokesperson('Ana')],
+    ['rules', 'La sala no tiene vocero: a la mesa solo sube lo que escribís vos.'],
+  ]);
+});
+
+test('con la instalación en inglés, cada aviso del vocero y de las propuestas para la mesa queda escrito en inglés', async (t) => {
+  t.after(() => setLanguage('es'));
+  setLanguage('en');
+  const spokesperson = (name: string) => `${name} is the spokesperson: it proposes messages for the table. Nothing goes up unless you send it.`;
+  assert.deepEqual(await tableTold(t), [
+    ['rules', spokesperson('Ana')],
+    ['raise_decline', "You discarded Ana's proposal for the table."],
+    ['rules', `${spokesperson('Beto')} The pending proposal was discarded.`],
+    ['rules', 'The room has no spokesperson: only what you write goes up to the table. The pending proposals were discarded.'],
+    ['rules', spokesperson('Ana')],
+    ['rules', 'The room has no spokesperson: only what you write goes up to the table.'],
+  ]);
+});
+
+async function declinedWithoutProposer(t: TestContext, language: InstallLanguage): Promise<string> {
+  setLanguage(language);
+  const { agents, rooms, room, db, ana } = await inRoom(t);
+  rooms.join(room.id, agents.createGuest('Mesa', room.id, true).id);
+  rooms.setSpokesperson(room.id, ana);
+  const { seq } = rooms.proposeRaise(room.id, ana, 'Uno');
+  db.prepare('DELETE FROM room_agents WHERE room_id = ? AND agent_id = ?').run(room.id, ana);
+  rooms.declineRaise(room.id, seq);
+  return rooms.eventsSince(room.id, 0).at(-1)!.body!;
+}
+
+test('si quien propuso ya no figura en la sala, el aviso del descarte lo dice sin nombrarlo, en el idioma de la instalación', async (t) => {
+  t.after(() => setLanguage('es'));
+  assert.equal(await declinedWithoutProposer(t, 'es'), 'Descartaste la propuesta de un agente para la mesa.');
+  assert.equal(await declinedWithoutProposer(t, 'en'), "You discarded an agent's proposal for the table.");
 });
