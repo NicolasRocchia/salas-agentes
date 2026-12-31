@@ -535,6 +535,30 @@ test('en una sala archivada un externo lee, pero no cambia nada: ni sale, ni ret
   assert.equal((await ana.call('room_leave')).error, undefined);
 });
 
+for (const [round, rules, status, called] of [
+  ['en el tope', { maxAgentMessagesPerRound: 1 }, 'limit', false],
+  ['con la ronda llena', { maxAgentMessagesPerRound: 1 }, 'idle', false],
+  ['con lugar en la ronda', { maxAgentMessagesPerRound: 2 }, 'idle', true],
+  ['sin tope', { maxAgentMessagesPerRound: 1, unlimited: true }, 'idle', true],
+] as const) {
+  test(`${round}, aplicar ${called ? 'convoca' : 'no convoca'} al externo que edita`, async (t) => {
+    const { ana, request, say, changes, room, rooms, events } = await setUp(t);
+    await request('PUT', 'repo/editor', { agentId: ana.id });
+    rooms.setRules(room.id, rules);
+    say('@Ana cambialo');
+    const { revision } = await ana.call('repo_read', { path: 'a.txt' });
+    await ana.call('repo_edit', { path: 'a.txt', revision, old_text: 'hola', new_text: 'chau', reason });
+    await ana.call('read');
+    assert.ok((await ana.call('send', { body: 'listo' })).seq);
+    if (status === 'limit') assert.match((await ana.call('send', { body: 'otra cosa' })).error, /tope/);
+    assert.equal(rooms.find(room.id).status, status);
+
+    assert.equal((await request('POST', 'changes/apply', { token: changes.token(room.id) })).status, 200);
+    assert.deepEqual(events('repo_apply').at(-1)!.called, called ? [ana.id] : []);
+    assert.equal((await ana.call('wait', { timeout: 0 })).events.length > 0, called);
+  });
+}
+
 test('con una ronda a ciegas abierta, aplicar no convoca al externo ni le muestra las respuestas', async (t) => {
   const { ana, request, say, changes, room, rooms, adapter, addAgent, events } = await setUp(t);
   await request('PUT', 'repo/editor', { agentId: ana.id });
