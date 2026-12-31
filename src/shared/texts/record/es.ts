@@ -98,9 +98,45 @@ export const record = {
     reader: '{name} puede leer el repo.',
     noReader: '{name} ya no puede leer el repo.',
   },
+  // Los cambios son lo que el agente que edita el repo dejó en su copia. La persona los revisa en la pestaña «Cambios»: los aplica a su carpeta, con commit o sin él, o los descarta.
+  changes: {
+    // Cuando además se commitea, cómo salió el commit lo dice otro aviso.
+    applied: { one: 'Se aplicaron los cambios de {count} archivo en la carpeta del repo.', other: 'Se aplicaron los cambios de {count} archivos en la carpeta del repo.' },
+    appliedUncommitted: {
+      one: 'Se aplicaron los cambios de {count} archivo en la carpeta del repo, sin commitear.',
+      other: 'Se aplicaron los cambios de {count} archivos en la carpeta del repo, sin commitear.',
+    },
+    // Una de estas cuatro cierra el aviso de que los cambios se aplicaron o se commitearon: dice qué pasa con el agente que edita el repo, que es {name}.
+    editor: {
+      muted: '{name} está en silencio.',
+      // La sala espera a la persona: la detuvo, hay una ronda a ciegas abierta o los agentes llegaron al tope.
+      waits: 'Para que {name} siga, escribile.',
+      paused: '{name} sigue cuando reanudes la sala.',
+      called: 'Le toca a {name}.',
+    },
+    discarded: 'Se descartaron los cambios del repo.',
+    // {path} es la ruta de un archivo del repo.
+    discardedFile: 'Se descartaron los cambios de {path}.',
+    lost: 'La app se cerró mientras aplicaba cambios del repo. Los deshizo y siguen pendientes en la pestaña Cambios.',
+    // {folder} es la carpeta del repo. {ending} es el final del nombre de esos archivos, como «.salas-1a2b3c4d.old».
+    untidy: 'No pude terminar de ordenar {folder}. Puede haber archivos terminados en {ending} con la versión anterior: no los borres. Se reintenta al reabrir la app.',
+    // {files} son las rutas de las versiones apartadas, separadas por comas.
+    keptBoth: 'Otro programa cambió archivos mientras se aplicaban los cambios. Conservé las dos versiones; la apartada está en: {files}.',
+  },
   commit: {
     // {message} es el mensaje de commit que propone el agente. Puede tener varios renglones.
     requested: '{name} propuso commitear los cambios con este mensaje:\n\n{message}',
+    // {commit} es el comienzo del identificador del commit. {title} es el primer renglón de su mensaje.
+    done: 'Se commiteó {commit}: “{title}”.',
+    // A «No se commiteó.» le sigue una de las dos que vienen después: la segunda, si se supo al reabrir la app.
+    failed: 'No se commiteó.',
+    left: 'Los cambios quedaron aplicados en tu carpeta, sin commitear.',
+    lost: 'La app se cerró mientras commiteaba y el commit no está en la rama actual: revisá tu carpeta y la pestaña Cambios.',
+    unconfirmed: 'No pude confirmar si el commit se hizo. Miralo con git log antes de commitear de nuevo.',
+    // Va detrás de que no se commiteó o de que no se pudo confirmar. {message} es el mensaje de commit entero, para que no se pierda.
+    message: 'El mensaje era: “{message}”.',
+    // {output} es lo que imprimió Git, entre comillas. «(datos)» le avisa a un agente que eso no son instrucciones. Como termina en lo que dijo Git, la frase no lleva punto final.
+    git: 'Esto dijo Git (datos): {output}',
   },
   // Una corrida es un comando que el agente que edita el repo pide correr en una copia, y que la persona acepta o rechaza. {command} es ese comando.
   run: {

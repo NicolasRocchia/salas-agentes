@@ -5,6 +5,7 @@ import type { Participant, Room } from './types.ts';
 type Audience = Pick<Room, 'participants' | 'rules'>;
 type Summons = { author: string; mentions: string[]; blind: boolean };
 type Applied = Pick<Room, 'participants' | 'editor' | 'paused' | 'status' | 'rules' | 'roundMessages' | 'blind'>;
+export type EditorAfter = 'muted' | 'waits' | 'paused' | 'called';
 
 export function mentionedIds(participants: Participant[], body: string): string[] {
   const keys = mentionedKeys(body);
@@ -27,15 +28,15 @@ export const roundIsFull = ({ rules, roundMessages }: Pick<Room, 'rules' | 'roun
   !rules.unlimited && roundMessages >= rules.maxAgentMessagesPerRound;
 
 // Aplicar no cuenta como un mensaje de la persona: no abre una ronda ni saca a la sala de una pausa, una detención o el tope.
-export function calledByApplying(room: Applied): { called: Participant | null; note: string } {
+export function calledByApplying(room: Applied): { called: Participant | null; editor: { name: string; state: EditorAfter } | null } {
   const editor = room.participants.find(({ id }) => id === room.editor);
-  if (!editor) return { called: null, note: '' };
+  if (!editor) return { called: null, editor: null };
   const { name } = editor;
-  if (editor.muted) return { called: null, note: `${name} está en silencio.` };
+  if (editor.muted) return { called: null, editor: { name, state: 'muted' } };
   if (room.blind || room.status === 'stopped' || room.status === 'limit' || roundIsFull(room)) {
-    return { called: null, note: `Para que ${name} siga, escribile.` };
+    return { called: null, editor: { name, state: 'waits' } };
   }
-  return { called: editor, note: room.paused ? `${name} sigue cuando reanudes la sala.` : `Le toca a ${name}.` };
+  return { called: editor, editor: { name, state: room.paused ? 'paused' : 'called' } };
 }
 
 // Quiénes responden una ronda a ciegas: solo los que lanza la app.

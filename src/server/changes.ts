@@ -7,6 +7,7 @@ import { HUMAN_ID, SYSTEM_ID } from './db.ts';
 import { refusal, type RequestError } from './errors.ts';
 import { commitFiles, commitOutcome, headOf, requireCommittable, uncommitted, type CommitResult } from './git.ts';
 import { cleanUp, hash, inspect, missingFolders, publish, rollBack, type Publication, type Step } from './publish.ts';
+import { record, sentences } from './recordText.ts';
 import { requireNotBlind, requireOpen, type Rooms, type RepoAccess } from './rooms.ts';
 
 const MAX_EDITS = 100;
@@ -35,9 +36,9 @@ interface Edit extends Entry {
   seen: string | null;
 }
 
-function callEditor(room: Room): { called: string[]; note: string } {
-  const { called, note } = calledByApplying(room);
-  return { called: called ? [called.id] : [], note: note && ` ${note}` };
+function callEditor(room: Room): { called: string[]; note: string | false } {
+  const { called, editor } = calledByApplying(room);
+  return { called: called ? [called.id] : [], note: editor !== null && record().changes.editor[editor.state]({ name: editor.name }) };
 }
 
 function requireMessage(text: string): string {
@@ -258,15 +259,15 @@ export class Changes {
         this.#db.prepare('DELETE FROM repo_changes WHERE room_id = ?').run(roomId);
         this.#db.prepare(`UPDATE repo_publications SET state = 'applied' WHERE id = ?`).run(publication.id);
         this.#touch(roomId);
-        const count = steps.length === 1 ? '1 archivo' : `${steps.length} archivos`;
-        const body = `Se aplicaron los cambios de ${count} en la carpeta del repo`;
+        const { applied, appliedUncommitted } = record().changes;
+        const count = steps.length;
         const files = steps.map(({ path }) => path);
-        if (committing) return { type: 'repo_apply', author: HUMAN_ID, body: `${body}.`, details: { files } };
+        if (committing) return { type: 'repo_apply', author: HUMAN_ID, body: applied({ count }), details: { files } };
         const { called, note } = callEditor(room);
         return {
           type: 'repo_apply',
           author: HUMAN_ID,
-          body: `${body}, sin commitear.${note}`,
+          body: sentences(appliedUncommitted({ count }), note),
           details: { files, called },
         };
       });
@@ -291,7 +292,7 @@ export class Changes {
       return {
         type: 'repo_discard',
         author: HUMAN_ID,
-        body: path === undefined ? 'Se descartaron los cambios del repo.' : `Se descartaron los cambios de ${path}.`,
+        body: path === undefined ? record().changes.discarded : record().changes.discardedFile({ path }),
       };
     });
   }
@@ -304,12 +305,7 @@ export class Changes {
     }[];
     for (const { roomId, state, plan } of pending) {
       const finished = this.#finish(roomId, JSON.parse(plan), state);
-      if (finished && state === 'applying') {
-        this.#rooms.addNotice(
-          roomId,
-          'La app se cerró mientras aplicaba cambios del repo. Los deshizo y siguen pendientes en la pestaña Cambios.',
-        );
-      }
+      if (finished && state === 'applying') this.#rooms.addNotice(roomId, record().changes.lost);
     }
     this.#recoverCommits();
   }
@@ -337,19 +333,17 @@ export class Changes {
 
   // La anotación se borra junto con el aviso: si la app se cae antes, al reabrir se revisa de nuevo.
   #tellCommit(id: string, roomId: string, message: string, result: CommitResult, recovered = false): void {
-    const where = recovered
-      ? 'La app se cerró mientras commiteaba y el commit no está en la rama actual: revisá tu carpeta y la pestaña Cambios.'
-      : 'Los cambios quedaron aplicados en tu carpeta, sin commitear.';
-    const kept = ` El mensaje era: “${message}”.`;
-    const said = result.state !== 'done' && result.output ? ` Esto dijo Git (datos): ${JSON.stringify(result.output)}` : '';
+    const told = record().commit;
+    const kept = told.message({ message });
+    const said = result.state !== 'done' && result.output && told.git({ output: JSON.stringify(result.output) });
     this.#rooms.change(roomId, (room) => {
       this.#db.prepare('DELETE FROM repo_commits WHERE id = ?').run(id);
-      const { called, note } = recovered ? { called: [], note: '' } : callEditor(room);
+      const { called, note } = recovered ? { called: [], note: false as const } : callEditor(room);
       if (result.state === 'done') {
         return {
           type: 'repo_commit',
           author: HUMAN_ID,
-          body: `Se commiteó ${result.oid.slice(0, 7)}: “${message.split('\n')[0]}”.${note}`,
+          body: sentences(told.done({ commit: result.oid.slice(0, 7), title: message.split('\n')[0]! }), note),
           details: { called },
         };
       }
@@ -358,8 +352,8 @@ export class Changes {
         author: SYSTEM_ID,
         body:
           result.state === 'failed'
-            ? `No se commiteó. ${where}${kept}${said}${note}`
-            : `No pude confirmar si el commit se hizo. Miralo con git log antes de commitear de nuevo.${kept}${said}${note}`,
+            ? sentences(told.failed, recovered ? told.lost : told.left, kept, said, note)
+            : sentences(told.unconfirmed, kept, said, note),
         details: { called },
       };
     });
@@ -387,19 +381,11 @@ export class Changes {
       kept = state === 'applied' ? cleanUp(publication) : rollBack(publication);
     } catch (error) {
       console.error('No se pudo terminar de ordenar el repo:', error);
-      this.#rooms.addNotice(
-        roomId,
-        `No pude terminar de ordenar ${publication.root}. Puede haber archivos terminados en .salas-${publication.id}.old con la versión anterior: no los borres. Se reintenta al reabrir la app.`,
-      );
+      this.#rooms.addNotice(roomId, record().changes.untidy({ folder: publication.root, ending: `.salas-${publication.id}.old` }));
       return false;
     }
     this.#db.prepare('DELETE FROM repo_publications WHERE id = ?').run(publication.id);
-    if (kept.length > 0) {
-      this.#rooms.addNotice(
-        roomId,
-        `Otro programa cambió archivos mientras se aplicaban los cambios. Conservé las dos versiones; la apartada está en: ${kept.join(', ')}.`,
-      );
-    }
+    if (kept.length > 0) this.#rooms.addNotice(roomId, record().changes.keptBoth({ files: kept.join(', ') }));
     return true;
   }
 

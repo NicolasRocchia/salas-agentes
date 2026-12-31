@@ -68,8 +68,33 @@ export const record: Shape<typeof original> = {
     reader: '{name} can read the repo.',
     noReader: '{name} can no longer read the repo.',
   },
+  changes: {
+    applied: { one: 'The changes to {count} file were applied to the repo folder.', other: 'The changes to {count} files were applied to the repo folder.' },
+    appliedUncommitted: {
+      one: 'The changes to {count} file were applied to the repo folder, without committing.',
+      other: 'The changes to {count} files were applied to the repo folder, without committing.',
+    },
+    editor: {
+      muted: '{name} is muted.',
+      waits: 'Write to {name} so it can keep going.',
+      paused: '{name} keeps going when you resume the room.',
+      called: "It's {name}'s turn.",
+    },
+    discarded: 'The changes to the repo were discarded.',
+    discardedFile: 'The changes to {path} were discarded.',
+    lost: "The app closed while it was applying changes to the repo. It undid them, and they're still pending in the Changes tab.",
+    untidy: "Salas couldn't finish tidying up {folder}. There may be files ending in {ending} with the previous version: don't delete them. It tries again when the app is reopened.",
+    keptBoth: 'Another program changed files while the changes were being applied. Both versions were kept; the one set aside is in: {files}.',
+  },
   commit: {
     requested: '{name} proposed committing the changes with this message:\n\n{message}',
+    done: 'Committed {commit}: “{title}”.',
+    failed: "The commit wasn't made.",
+    left: 'The changes are still applied in your folder, uncommitted.',
+    lost: "The app closed while it was committing, and the commit isn't on the current branch: check your folder and the Changes tab.",
+    unconfirmed: "Salas couldn't confirm whether the commit was made. Check with git log before committing again.",
+    message: 'The message was: “{message}”.',
+    git: 'This is what Git said (data): {output}',
   },
   run: {
     requested: '{name} asked to run “{command}”: {reason}',
