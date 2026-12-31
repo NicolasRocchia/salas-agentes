@@ -34,9 +34,13 @@ function relocate(path: string, places: Pair[]): string | null {
 async function copyLink([from, to]: Pair, places: Pair[]): Promise<void> {
   const target = resolve(dirname(from), await readlink(from));
   const stats = await stat(target).catch(() => null);
-  if (stats?.isFile()) await copyFile(target, to);
-  if (!stats?.isDirectory()) return;
   const copy = relocate(target, places);
+  if (stats?.isFile()) {
+    // Un programa de .bin carga lo suyo por rutas relativas: copiado suelto no arranca. En Windows npm no los enlaza, y crear esos enlaces pide permisos.
+    if (copy && process.platform !== 'win32') await symlink(copy, to);
+    else await copyFile(target, to);
+  }
+  if (!stats?.isDirectory()) return;
   // Un enlace al original dejaría que la corrida escriba fuera de la copia.
   if (!copy) throw refusal(409, 'run_link_outside', { from, target });
   await symlink(copy, to, 'junction');
