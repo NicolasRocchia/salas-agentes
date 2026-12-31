@@ -275,6 +275,8 @@ const en: typeof es = {
 };
 const shown = (announced: Announcement[]) => announced.map(({ title, body }) => [title, body]);
 
+const REACHED = { es: 'Los agentes llegaron al tope de la ronda: 1.', en: "The agents reached the round's cap: 1." };
+
 for (const [language, phrases, earlier, earlierPhrases] of [['es', es, 'en', en], ['en', en, 'es', es]] as const) {
   test(`con la pantalla en ${language}, cada aviso sale en ese idioma y lo que trae de la sala queda como se escribió`, async (t) => {
     t.after(() => setLanguage('es'));
@@ -333,7 +335,7 @@ for (const [language, phrases, earlier, earlierPhrases] of [['es', es, 'en', en]
     await tick();
     assert.deepEqual(shown(announced), [
       [phrases.wrote, 'Pruebas\nPrimero'],
-      [phrases.limit, 'Los agentes llegaron al tope de la ronda: 1.'],
+      [phrases.limit, REACHED[language]],
     ]);
   });
 

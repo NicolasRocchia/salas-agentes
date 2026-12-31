@@ -1,0 +1,135 @@
+import assert from 'node:assert/strict';
+import { test, type TestContext } from 'node:test';
+import { setLanguage } from '../src/shared/texts/index.ts';
+import type { RoomRules } from '../src/shared/types.ts';
+import { until } from './helpers.ts';
+import { setUp } from './moderator-setup.ts';
+
+type Told = [type: string, body: string];
+
+async function inRoom(t: TestContext) {
+  const set = await setUp(t);
+  const { agents, rooms, room } = set;
+  const ana = set.addAgent('Ana');
+  const beto = set.addAgent('Beto');
+  const external = agents.idByToken(agents.create('Externo').token)!;
+  rooms.join(room.id, external);
+  const told = (...kinds: string[]) =>
+    rooms
+      .eventsSince(room.id, 0)
+      .filter(({ type }) => kinds.includes(type))
+      .map(({ type, body }): Told => [type, body!]);
+  return { ...set, ana, beto, external, told };
+}
+
+async function rulesTold(t: TestContext): Promise<Told[]> {
+  const { rooms, room, moderator, adapter, external, say, ended, told } = await inRoom(t);
+  const rule = (changes: Partial<RoomRules>) => moderator.setRules(room.id, changes, 'window');
+  const post = (body: string) => rooms.postMessage({ roomId: room.id, author: external, body, clientId: crypto.randomUUID() });
+
+  rule({ responders: 'all' });
+  rule({ responders: 'mentioned' });
+  rule({ metasalaLiftsLimit: true });
+  rule({ metasalaLiftsLimit: false });
+  rule({ unlimited: true, maxAgentMessagesPerRound: 1 });
+  rule({ unlimited: false });
+  rule({ maxAgentMessagesPerRound: 3 });
+  rule({ unlimited: true });
+  rule({ maxAgentMessagesPerRound: 2 });
+  rule({ unlimited: false, maxAgentMessagesPerRound: 4 });
+  rule({ responders: 'all', unlimited: true, metasalaLiftsLimit: true, maxAgentMessagesPerRound: 1 });
+  rule({ responders: 'mentioned', metasalaLiftsLimit: false });
+
+  say('@Externo hola');
+  post('uno');
+  post('dos');
+  rule({ unlimited: false });
+  assert.throws(() => post('tres'), { code: 'post_limit' });
+  rule({ maxAgentMessagesPerRound: 5 });
+
+  say('@Externo otra');
+  post('cuatro');
+  rule({ maxAgentMessagesPerRound: 1 });
+  assert.throws(() => post('cinco'), { code: 'post_limit' });
+  rooms.setPaused(room.id, true);
+  rule({ unlimited: true });
+  rooms.setPaused(room.id, false);
+
+  let finish = () => {};
+  adapter.scripts.push(
+    async (turn) => void (await turn.say('primera')),
+    async (turn) => {
+      await new Promise<void>((resolve) => (finish = resolve));
+      await turn.say('segunda');
+    },
+  );
+  rooms.postMessage({ roomId: room.id, author: 'human', body: '¿Qué opinan?', clientId: crypto.randomUUID(), blind: true });
+  await until(() => adapter.turns.length === 2);
+  rule({ unlimited: false });
+  finish();
+  await ended(2);
+
+  return told('rules', 'pause', 'resume');
+}
+
+test('cada aviso de las reglas y del tope de la ronda queda entero en el registro', async (t) => {
+  const uncapped = 'Sin tope: los agentes pueden seguir sin esperarte hasta que pauses, detengas o vuelvas a poner el tope.';
+  assert.deepEqual(await rulesTold(t), [
+    ['rules', 'Cada mensaje tuyo convoca a todos por turnos, aunque menciones a alguien.'],
+    ['rules', 'Responde solo el mencionado.'],
+    ['rules', 'Con la ronda llena, los agentes igual responden a lo que baje de la mesa.'],
+    ['rules', 'Con la ronda llena, los agentes esperan a que escribas para responder a lo que baje de la mesa.'],
+    ['rules', `${uncapped} El máximo de mensajes de agentes antes de esperarte pasó de 6 a 1, para cuando vuelvas a poner el tope.`],
+    ['rules', 'Volvió el tope: la sala te espera después de 1 mensaje de agentes.'],
+    ['rules', 'El máximo de mensajes de agentes antes de esperarte pasó de 1 a 3.'],
+    ['rules', uncapped],
+    ['rules', 'El máximo de mensajes de agentes antes de esperarte pasó de 3 a 2, para cuando vuelvas a poner el tope.'],
+    ['rules', 'Volvió el tope: la sala te espera después de 4 mensajes de agentes.'],
+    [
+      'rules',
+      `Cada mensaje tuyo convoca a todos por turnos, aunque menciones a alguien. ${uncapped} Con la ronda llena, los agentes igual responden a lo que baje de la mesa. El máximo de mensajes de agentes antes de esperarte pasó de 4 a 1, para cuando vuelvas a poner el tope.`,
+    ],
+    ['rules', 'Responde solo el mencionado. Con la ronda llena, los agentes esperan a que escribas para responder a lo que baje de la mesa.'],
+    ['rules', 'Volvió el tope: la sala te espera después de 1 mensaje de agentes. Esta ronda ya llegó a ese número: el próximo agente espera a que escribas.'],
+    ['pause', 'Los agentes llegaron al tope de la ronda: 1.'],
+    ['rules', 'El máximo de mensajes de agentes antes de esperarte pasó de 1 a 5. La sala ya no espera que escribas.'],
+    ['rules', 'El máximo de mensajes de agentes antes de esperarte pasó de 5 a 1. Esta ronda ya llegó a ese número: el próximo agente espera a que escribas.'],
+    ['pause', 'Los agentes llegaron al tope de la ronda: 1.'],
+    ['pause', 'Sala en pausa.'],
+    ['rules', `${uncapped} Cuando reanudes, la sala sigue.`],
+    ['resume', 'Fin de la pausa.'],
+    ['rules', 'Volvió el tope: la sala te espera después de 1 mensaje de agentes. Esta ronda ya llegó a ese número: cuando termine la ronda a ciegas, el próximo agente espera a que escribas.'],
+  ]);
+});
+
+test('con la instalación en inglés, cada aviso de las reglas y del tope de la ronda queda escrito en inglés', async (t) => {
+  t.after(() => setLanguage('es'));
+  setLanguage('en');
+  const uncapped = 'No cap: the agents can keep going without waiting for you until you pause, stop, or set the cap again.';
+  assert.deepEqual(await rulesTold(t), [
+    ['rules', 'Each of your messages gives every agent the floor, one after another, even if you mention one.'],
+    ['rules', 'Only agents that are mentioned answer.'],
+    ['rules', 'With the round full, the agents still answer what comes down from the table.'],
+    ['rules', 'With the round full, the agents wait for you to write before they answer what comes down from the table.'],
+    ['rules', `${uncapped} The maximum number of messages from the agents before they wait for you went from 6 to 1, for when you set the cap again.`],
+    ['rules', 'The cap is back: the room waits for you after 1 message from the agents.'],
+    ['rules', 'The maximum number of messages from the agents before they wait for you went from 1 to 3.'],
+    ['rules', uncapped],
+    ['rules', 'The maximum number of messages from the agents before they wait for you went from 3 to 2, for when you set the cap again.'],
+    ['rules', 'The cap is back: the room waits for you after 4 messages from the agents.'],
+    [
+      'rules',
+      `Each of your messages gives every agent the floor, one after another, even if you mention one. ${uncapped} With the round full, the agents still answer what comes down from the table. The maximum number of messages from the agents before they wait for you went from 4 to 1, for when you set the cap again.`,
+    ],
+    ['rules', 'Only agents that are mentioned answer. With the round full, the agents wait for you to write before they answer what comes down from the table.'],
+    ['rules', 'The cap is back: the room waits for you after 1 message from the agents. This round has already reached that number: the next agent waits for you to write.'],
+    ['pause', "The agents reached the round's cap: 1."],
+    ['rules', 'The maximum number of messages from the agents before they wait for you went from 1 to 5. The room is no longer waiting for you to write.'],
+    ['rules', 'The maximum number of messages from the agents before they wait for you went from 5 to 1. This round has already reached that number: the next agent waits for you to write.'],
+    ['pause', "The agents reached the round's cap: 1."],
+    ['pause', 'Room paused.'],
+    ['rules', `${uncapped} When you resume, the room continues.`],
+    ['resume', 'Room resumed.'],
+    ['rules', 'The cap is back: the room waits for you after 1 message from the agents. This round has already reached that number: once the blind round is over, the next agent waits for you to write.'],
+  ]);
+});

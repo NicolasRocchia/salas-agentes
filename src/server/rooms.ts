@@ -291,35 +291,15 @@ function takePage(
 }
 
 function describeRules(before: RoomRules, after: RoomRules): string {
-  const changes: string[] = [];
-  if (before.responders !== after.responders) {
-    changes.push(
-      after.responders === 'all'
-        ? 'Cada mensaje tuyo convoca a todos por turnos, aunque menciones a alguien.'
-        : 'Responde solo el mencionado.',
-    );
-  }
+  const told = record().rules;
+  const [former, max] = [before.maxAgentMessagesPerRound, after.maxAgentMessagesPerRound];
   const limitBack = before.unlimited && !after.unlimited;
-  if (before.unlimited !== after.unlimited) {
-    const max = after.maxAgentMessagesPerRound;
-    changes.push(
-      after.unlimited
-        ? 'Sin tope: los agentes pueden seguir sin esperarte hasta que pauses, detengas o vuelvas a poner el tope.'
-        : `Volvió el tope: la sala te espera después de ${max} ${max === 1 ? 'mensaje' : 'mensajes'} de agentes.`,
-    );
-  }
-  if (before.metasalaLiftsLimit !== after.metasalaLiftsLimit) {
-    changes.push(
-      after.metasalaLiftsLimit
-        ? 'Con la ronda llena, los agentes igual responden a lo que baje de la mesa.'
-        : 'Con la ronda llena, los agentes esperan a que escribas para responder a lo que baje de la mesa.',
-    );
-  }
-  if (before.maxAgentMessagesPerRound !== after.maxAgentMessagesPerRound && !limitBack) {
-    const later = after.unlimited ? ', para cuando vuelvas a poner el tope' : '';
-    changes.push(`El máximo de mensajes de agentes antes de esperarte pasó de ${before.maxAgentMessagesPerRound} a ${after.maxAgentMessagesPerRound}${later}.`);
-  }
-  return changes.join(' ');
+  return sentences(
+    before.responders !== after.responders && (after.responders === 'all' ? told.everyone : told.mentioned),
+    before.unlimited !== after.unlimited && (after.unlimited ? told.uncapped : told.capped({ count: max })),
+    before.metasalaLiftsLimit !== after.metasalaLiftsLimit && (after.metasalaLiftsLimit ? told.tableAnswered : told.tableWaits),
+    former !== max && !limitBack && (after.unlimited ? told.maxForLater : told.max)({ former, max }),
+  );
 }
 
 export function requireOpen(turn: RepoAccess): void {
@@ -1122,15 +1102,14 @@ export class Rooms {
       this.#db.prepare('UPDATE rooms SET rules = ? WHERE id = ?').run(JSON.stringify(rules), roomId);
       const { roundMessages } = room;
       const lifted = room.status === 'limit' && !roundIsFull({ rules, roundMessages });
+      const { full, fullAfterBlind, freedPaused, freed } = record().rules;
       if (!lifted) {
         const capped = roundIsFull({ rules, roundMessages }) && !roundIsFull({ rules: room.rules, roundMessages });
-        const after = this.#blindRounds.has(roomId) ? 'cuando termine la ronda a ciegas, el próximo' : 'el próximo';
-        const note = capped ? ` Esta ronda ya llegó a ese número: ${after} agente espera a que escribas.` : '';
-        return { type: 'rules', author: HUMAN_ID, body: `${body}${note}`, details: { via } };
+        const waits = capped && (this.#blindRounds.has(roomId) ? fullAfterBlind : full);
+        return { type: 'rules', author: HUMAN_ID, body: sentences(body, waits), details: { via } };
       }
       this.#setStatus(roomId, room.turn ? 'running' : 'idle');
-      const next = room.paused ? 'Cuando reanudes, la sala sigue.' : 'La sala ya no espera que escribas.';
-      return { type: 'rules', author: HUMAN_ID, body: `${body} ${next}`, details: { via, wakes: this.#freed(roomId) } };
+      return { type: 'rules', author: HUMAN_ID, body: sentences(body, room.paused ? freedPaused : freed), details: { via, wakes: this.#freed(roomId) } };
     });
   }
 
@@ -1447,7 +1426,7 @@ export class Rooms {
       roomId: id,
       type: 'pause',
       author: SYSTEM_ID,
-      body: `Los agentes llegaron al tope de la ronda: ${rules.maxAgentMessagesPerRound}.`,
+      body: record().room.limit({ max: rules.maxAgentMessagesPerRound }),
     });
   }
 

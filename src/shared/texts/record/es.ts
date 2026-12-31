@@ -7,6 +7,28 @@ export const record = {
     paused: 'Sala en pausa.',
     resumed: 'Fin de la pausa.',
     stopped: 'Sala detenida.',
+    // El tope es cuántos mensajes pueden mandar los agentes en una ronda antes de que la sala espere a la persona. {max} es ese número.
+    limit: 'Los agentes llegaron al tope de la ronda: {max}.',
+  },
+  // Lo que cambió la persona en las reglas de la sala. Las frases le hablan a ella. Un aviso lleva, una detrás de otra, las de todo lo que cambió.
+  rules: {
+    // Quiénes responden cuando escribe la persona.
+    everyone: 'Cada mensaje tuyo convoca a todos por turnos, aunque menciones a alguien.',
+    mentioned: 'Responde solo el mencionado.',
+    uncapped: 'Sin tope: los agentes pueden seguir sin esperarte hasta que pauses, detengas o vuelvas a poner el tope.',
+    capped: { one: 'Volvió el tope: la sala te espera después de {count} mensaje de agentes.', other: 'Volvió el tope: la sala te espera después de {count} mensajes de agentes.' },
+    // La mesa es donde conversan varias salas: lo que se dice ahí baja a cada una. La ronda está llena cuando los agentes llegaron al tope.
+    tableAnswered: 'Con la ronda llena, los agentes igual responden a lo que baje de la mesa.',
+    tableWaits: 'Con la ronda llena, los agentes esperan a que escribas para responder a lo que baje de la mesa.',
+    max: 'El máximo de mensajes de agentes antes de esperarte pasó de {former} a {max}.',
+    // La sala está sin tope, y el número queda guardado.
+    maxForLater: 'El máximo de mensajes de agentes antes de esperarte pasó de {former} a {max}, para cuando vuelvas a poner el tope.',
+    // Una de las dos que siguen cierra el aviso cuando la ronda ya había alcanzado el número nuevo.
+    full: 'Esta ronda ya llegó a ese número: el próximo agente espera a que escribas.',
+    fullAfterBlind: 'Esta ronda ya llegó a ese número: cuando termine la ronda a ciegas, el próximo agente espera a que escribas.',
+    // Una de las dos que siguen cierra el aviso cuando el cambio destraba una sala que esperaba a la persona. La primera, si además está en pausa.
+    freedPaused: 'Cuando reanudes, la sala sigue.',
+    freed: 'La sala ya no espera que escribas.',
   },
   person: {
     // La persona cambió el nombre con el que figura en sus salas. Queda escrito en cada una.
