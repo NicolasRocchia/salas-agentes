@@ -38,6 +38,8 @@ Qué cambió en cada versión de Salas, escrito para quien la usa. La más nueva
 - Si Git no termina a tiempo al commitear, el aviso muestra el final de lo que había impreso, como cuando el commit falla. Antes lo mostraba entero, por largo que fuera.
 - Con la PC muy cargada o un repo enorme, Git ahora tiene 15 segundos para contestar, en lugar de 5. Si no llega, Salas dice eso y que pruebes de nuevo. Antes daba otro motivo, como que la carpeta no era un repo o que todavía no tenía commits, y a un agente le podía llegar "Error interno del servidor".
 - En un aviso de Windows, una bandera, una familia de emojis o una letra con la tilde escrita como un signo aparte cuentan como un solo carácter y ya no quedan por la mitad.
+- En la pestaña **Documento**, los nombres de los archivos de **Respaldos** salían con una letra por renglón. Ahora se leen, con sus botones debajo.
+- Con la ventana angosta y el zoom subido, **Cerrar** se pisaba con **Cambios** en el panel, y las pestañas **Sala** y **Mesa** no entraban cuando tenían varias marcas. Ahora lo que no entra baja de renglón.
 
 ## 0.9.0 - 2026-12-22
 
