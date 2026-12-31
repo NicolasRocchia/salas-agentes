@@ -190,18 +190,25 @@ test('en el escritorio, lo que no va al catálogo está a la vista, archivo por 
   assert.deepEqual(Object.fromEntries(loose.filter(([, texts]) => texts.length > 0)), together(LOGS, NOT_SHOWN, NAMES));
 });
 
-// Del servidor, los archivos que ya escriben el registro desde el catálogo. Lo que les queda afuera va a la consola, también el error que no llega a la sala.
+// El servidor y lo que comparte con la pantalla. Lo que va a la consola lo lee quien desarrolla, también el error que no llega a la sala.
 const SERVER_LOGS = {
   'src/server/changes.ts': ['No se pudo commitear:', 'No se pudieron aplicar los cambios:', 'No se pudo revisar un commit interrumpido:', 'No se pudo comparar con el último commit:', 'No se pudo terminar de ordenar el repo:'],
+  'src/server/connections.ts': [' no es una ruta completa'],
   'src/server/documents.ts': ['No se pudo leer el archivo.', 'No se pudo actualizar ', 'No se pudo revisar '],
+  'src/server/door.ts': ['Falló la entrada para otras salas:'],
   'src/server/git.ts': ['No es una carpeta.', 'No se pudo listar el repo:', 'git ', ' falló: ', 'La respuesta de git cat-file llegó incompleta.', 'La respuesta de git cat-file llegó incompleta.'],
+  'src/server/mcp-route.ts': ['Falló un pedido MCP:'],
   'src/server/moderator.ts': ['No se pudo iniciar un turno:', 'Falló un turno:', 'No se pudo registrar el final de un turno:', 'No se pudo iniciar el turno siguiente:', 'El adaptador ', ' terminó sin resultado.'],
   'src/server/publish.ts': [' cambió mientras se aplicaba.'],
   'src/server/rooms.ts': ['El turno no se puede iniciar.', 'El aviso ', ' no va en un evento ', ', o le falta un valor.', 'No se pudo avisar a una conexión:'],
   'src/server/runs.ts': ['No se pudo registrar el final de una corrida:', 'No se pudo preparar una corrida:', 'No se pudo borrar una carpeta temporal:'],
+  'src/server/server.ts': ['No se pudo abrir la entrada para agentes remotos en el puerto '],
 };
-// Así empieza un aviso guardado antes de llevar su dato: se lo reconoce por ese comienzo, que no sigue a la frase del catálogo.
-const STORED = { 'src/server/rooms.ts': ['Fin de la ronda a ciegas'] };
+// Así empieza o termina un aviso guardado antes de llevar su dato: se lo reconoce por eso, que no sigue a la frase del catálogo.
+const STORED = {
+  'src/server/rooms.ts': ['Fin de la ronda a ciegas'],
+  'src/shared/passes.ts': [' pasó: no tiene nada que agregar.', ' terminó su turno sin responder.'],
+};
 // Lo que se le pasa a Git y lo que se lee de su salida va igual en cualquier idioma.
 const GIT_WORDS = { 'src/server/git.ts': ['-C', '-C', 'HEAD:', 'HEAD^{commit}', '--format=%P%x00%B', 'core.sparseCheckout', ' missing'] };
 // Lo que se le pasa a un programa o a Windows va igual en cualquier idioma.
@@ -209,19 +216,56 @@ const PROGRAM_WORDS = {
   'src/server/adapters/claude-code.ts': ['Bearer ${', '--allowedTools'],
   'src/server/command.ts': ['ProgramFiles(x86)', 'C:\\Windows', 'System32', ' 65001>nul & '],
 };
-// El nombre de un programa no se traduce.
-const PROGRAM_NAMES = { 'src/server/adapters/claude-code.ts': ['Claude Code'], 'src/server/adapters/codex.ts': ['Codex CLI', 'Codex'] };
+// El nombre de un programa, de un modelo o de quien hace Salas no se traduce.
+const PROGRAM_NAMES = {
+  'src/server/adapters/claude-code.ts': ['Claude Code'],
+  'src/server/adapters/codex.ts': ['Codex CLI', 'Codex'],
+  'src/shared/adapters.ts': ['Claude Code', 'Claude', 'Fable', 'Opus', 'Sonnet', 'Haiku', 'Codex', 'Codex', 'GPT-6-Astra', 'GPT-5.6-Luna'],
+  'src/shared/network.ts': ['Pelatech'],
+};
+// Lo que se escribe en una terminal va igual en cualquier idioma.
+const SERVER_COMMANDS = {
+  'src/server/agente.ts': ['  claude mcp remove salas', '  claude mcp add --transport http salas http://', '/mcp --header "Authorization: Bearer '],
+  'src/shared/adapters.ts': ['irm https://claude.ai/install.ps1 | iex', 'powershell -ExecutionPolicy ByPass -c "irm https://chatgpt.com/codex/install.ps1 | iex"', 'npm install -g @openai/codex'],
+};
+// Patrones, direcciones, encabezados, etiquetas de idioma y marcas de un formato de archivo: no son frases.
+const NOT_PHRASES = {
+  'src/server/adapters/connection.ts': ["^Error: No MCP server named '", "' found\\.\\s*$"],
+  'src/server/agents.ts': ['^[\\p{L}\\p{N}_-]{1,'],
+  'src/server/attachments.ts': ['fcTL', 'VP8 ', 'VP8 '],
+  'src/server/bridge.ts': ['application/json, text/event-stream', 'Bearer '],
+  'src/server/remote.ts': ['Retry-After'],
+  'src/server/update.ts': ['https://api.github.com/repos/NicolasRocchia/salas-agentes/releases/latest'],
+  'src/shared/formats.ts': ['es-AR', 'es-AR'],
+  'src/shared/network.ts': ['https://github.com/NicolasRocchia/salas-agentes/releases/latest'],
+};
 // Un error del protocolo MCP: lo recibe el programa del agente, y va en inglés como los del SDK.
 const PROTOCOL_ERRORS = { 'src/server/wait-tasks.ts': ['Failed to retrieve task: Task not found'] };
 // Las constantes con las que un archivo arma sus consultas se nombran una por una. El detector no toma nada por SQL por cómo se usa: escondería un texto que además se muestre.
 const QUERIES: Record<string, string[]> = {
+  'src/server/metasalas.ts': ['SELECT'],
   'src/server/rooms.ts': ['CALLED', 'CALLS_AGENTS', 'ENDS_BLIND', 'FOR_AGENTS', 'READS_REPO', 'SELECT_EVENT', 'SELECT_ROOM', 'SELECT_RUN', 'WAKES', 'WAKES_AGENTS', 'WOKEN'],
 };
 
-test('en los archivos del servidor que ya escriben desde el catálogo el registro y lo que lee un agente, lo que queda afuera está a la vista', () => {
-  const adapters = ['src/server/adapters/claude-code.ts', 'src/server/adapters/cli-process.ts', 'src/server/adapters/codex.ts'];
-  const record = ['src/server/changes.ts', 'src/server/command.ts', 'src/server/documents.ts', 'src/server/git.ts', 'src/server/moderator.ts', 'src/server/publish.ts', 'src/server/recordText.ts', 'src/server/rooms.ts', 'src/server/runs.ts'];
-  const forAgents = ['src/server/agentText.ts', 'src/server/describe.ts', 'src/server/mcp.ts', 'src/server/prompt.ts', 'src/server/repo-edit.ts', 'src/server/repo.ts', 'src/server/tool-result.ts', 'src/server/wait-tasks.ts'];
-  const loose = [...adapters, ...record, ...forAgents].map((path) => [path, looseTexts(path, read(path), QUERIES[path]).sort()] as const);
-  assert.deepEqual(Object.fromEntries(loose.filter(([, texts]) => texts.length > 0)), together(SERVER_LOGS, STORED, GIT_WORDS, PROGRAM_WORDS, PROGRAM_NAMES, PROTOCOL_ERRORS));
+// No se recorren, se miran a mano: lo que más tienen es lo que el detector no distingue de una frase.
+const BY_HAND = {
+  'src/server/adapters/find-program.ts': 'un guion de PowerShell',
+  'src/server/app.ts': 'encabezados, rutas y patrones de HTTP',
+  'src/server/db.ts': 'el SQL de las migraciones',
+  'src/server/open-chat.ts': 'un guion de PowerShell',
+  'src/server/tunnel.ts': 'un guion de PowerShell',
+};
+
+test('en el servidor y en lo que comparte con la pantalla, lo que no va al catálogo está a la vista, archivo por archivo y con su motivo', () => {
+  const inFolders = ['src/server', 'src/shared'].flatMap((folder) => filesIn(join(ROOT, folder)).map((name) => `${folder}/${name}`));
+  const ours = inFolders.filter((path) => !path.startsWith('src/shared/texts/'));
+  assert.deepEqual(ours.filter((path) => !isCode(path)), []);
+  assert.deepEqual(Object.keys(BY_HAND).filter((path) => !ours.includes(path)), []);
+  const walked = ours.filter((path) => !Object.hasOwn(BY_HAND, path));
+  assert.ok(walked.length > 60);
+  const loose = walked.map((path) => [path, looseTexts(path, read(path), QUERIES[path]).sort()] as const);
+  assert.deepEqual(
+    Object.fromEntries(loose.filter(([, texts]) => texts.length > 0)),
+    together(SERVER_LOGS, STORED, GIT_WORDS, PROGRAM_WORDS, PROGRAM_NAMES, PROTOCOL_ERRORS, SERVER_COMMANDS, NOT_PHRASES),
+  );
 });
