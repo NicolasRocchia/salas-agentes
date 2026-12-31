@@ -32,7 +32,7 @@ function readyAdapter(states: AdapterStates | null): AdapterId | null {
 export function Welcome({ trial, problem, onTry, onCreated }: WelcomeProps) {
   const texts = useTexts();
   const t = texts.welcome;
-  const [name, setName] = useState('Primera sala');
+  const [name, setName] = useState(t.firstRoom);
   const [states, setStates] = useState<AdapterStates | null>(null);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);

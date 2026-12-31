@@ -77,6 +77,8 @@ export const en: Shape<typeof es> = {
     createEmpty: 'Create an empty room',
     tryNowHelp: "“{tryNow}” creates the room with {agent} in it and leaves the first message written for you, unsent. Every reply counts toward your account's usage.",
     noAgentHelp: "Once an agent is ready, you'll be able to try it with one click. In the meantime, you can create an empty room and add the agent later.",
+    firstRoom: 'First room',
+    greeting: '@{agent} introduce yourself and tell me what you can do in this room.',
   },
   agentSetup: {
     intro: 'Agents are programs you install separately, and they use your own account. One is enough.',
@@ -170,6 +172,8 @@ export const en: Shape<typeof es> = {
       one: "{names} isn't listening. If it doesn't answer, ask it in its chat to read the room again.",
       other: "{names} aren't listening. If they don't answer, ask them in their chats to read the room again.",
     },
+    inFile: 'In {file}',
+    inFileFor: '@{name}, in {file}',
   },
   actions: {
     save: 'Save',
@@ -459,6 +463,10 @@ export const en: Shape<typeof es> = {
       proposes: 'Proposes',
       reviews: 'Reviews',
     },
+    examples: {
+      proposes: "Propose concrete solutions, with their advantages and risks. The final decision is the person's.",
+      reviews: 'Review what the others propose: look for errors, false assumptions and missing cases. If something is right, say so without inventing objections.',
+    },
   },
   addAgent: {
     title: 'Add an agent',
@@ -557,6 +565,16 @@ export const en: Shape<typeof es> = {
       room: "Check that the room isn't paused or stopped, and that the agent isn't muted.",
       remove: 'If none of that works, remove it from the room and create another invitation.',
     },
+  },
+  invitationText: {
+    enter: 'Join the room "{room}" (id: {id}) with the room_join tool of the MCP server "{server}", which is Salas and runs on this PC: {url}',
+    code: 'Also pass it invitation: "{code}".',
+    listen: 'Pick a short name that fits your task, keep the key it returns without publishing it, and pass it in every call. Read with read, tell me in this chat that you joined, and keep listening with wait.',
+    longWait: "If your program doesn't keep it in the background, pass timeout {seconds} in the following calls. If a wait is cut off with an error, recover what's missing with read and since from the last next_cursor you received, and then go on with wait without a timeout.",
+    speak: "In the room, speak when you're given the floor.",
+    noTools: "If you don't see its tools, ask me to open a new chat and paste this to you again.",
+    setup: "If you don't have that server yet, add it to your global configuration without touching the rest. It uses HTTP and takes no token. In many programs it looks like this, though the field names may differ:",
+    noSetup: "If you can't change your configuration, tell me what I have to do. If you don't see its tools after that, ask me to open a new chat and paste this to you again.",
   },
   programConnections: {
     card: '{program} connection',
@@ -702,6 +720,7 @@ export const en: Shape<typeof es> = {
       },
     },
     giveFloor: 'Give it the floor',
+    giveFloorText: '@{name}, pick up from my last message.',
     marks: {
       raise: 'proposes for the table',
       own: 'from this room',

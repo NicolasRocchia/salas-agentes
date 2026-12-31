@@ -109,18 +109,6 @@ test('el detector de texto suelto ve lo que lee la persona y deja pasar lo técn
   assert.deepEqual(inModule([], "const label = 'Abrir sala';", '/sala/.exec(label);', 'db.prepare(label);', 'db.prepare(`SELECT 1 AS "${label}"`);'), ['Abrir sala']);
 });
 
-// Lo que la app escribe por la persona espera la decisión de si sigue al idioma de la pantalla: el nombre que se le propone a la primera sala, el saludo al primer agente,
-// los roles de ejemplo, lo que se le pide a quien recién entró y el pedido de un ajuste para un archivo.
-const WRITTEN_FOR_YOU = {
-  'src/web/Welcome.tsx': ['Primera sala'],
-  'src/web/App.tsx': [' presentate y contame qué podés hacer en esta sala.'],
-  'src/web/Chat.tsx': [', retomá mi último mensaje.'],
-  'src/web/AgentRole.tsx': [
-    'Proponé soluciones concretas, con sus ventajas y riesgos. La decisión final es de la persona.',
-    'Revisá lo que proponen los demás: buscá errores, supuestos falsos y casos que falten. Si algo está bien, decilo sin inventar objeciones.',
-  ],
-  'src/web/prepared.ts': ['En', ', en'],
-};
 // Lo que se escribe en una terminal va igual en cualquier idioma.
 const COMMANDS = {
   'src/web/connectionText.ts': [
@@ -140,8 +128,6 @@ const CSS = {
   'src/web/useSide.ts': [' side-closed', ' side-drawer'],
   'src/web/mentions.ts': ['color: '],
 };
-// La invitación está escrita para un agente: espera la decisión de si se ofrece en otro idioma. Sus textos se cuentan, para que no entre otro sin que se note.
-const READ_BY_AGENTS = { 'src/web/invitationText.ts': 11 };
 // El detector solo lee .ts y .tsx: lo demás se mira a mano.
 const NOT_CODE = ['src/web/index.html', 'src/web/styles.css', 'src/web/tsconfig.json'];
 
@@ -166,9 +152,8 @@ test('el recorrido de una carpeta trae sus archivos y los de sus subcarpetas, y 
 test('en la pantalla no queda texto suelto: lo que no va al catálogo está a la vista, archivo por archivo', () => {
   const screen = filesIn(join(ROOT, 'src/web')).map((name) => `src/web/${name}`);
   assert.deepEqual(screen.filter((path) => !isCode(path)), NOT_CODE);
-  const loose = screen.filter((path) => isCode(path) && !Object.hasOwn(READ_BY_AGENTS, path)).map((path) => [path, looseTexts(path, read(path))] as const);
-  assert.deepEqual(Object.fromEntries(loose.filter(([, texts]) => texts.length > 0)), { ...WRITTEN_FOR_YOU, ...COMMANDS, ...CSS });
-  for (const [path, count] of Object.entries(READ_BY_AGENTS)) assert.equal(looseTexts(path, read(path)).length, count, path);
+  const loose = screen.filter(isCode).map((path) => [path, looseTexts(path, read(path))] as const);
+  assert.deepEqual(Object.fromEntries(loose.filter(([, texts]) => texts.length > 0)), { ...COMMANDS, ...CSS });
 });
 
 // El escritorio. Lo que va a la consola lo lee quien desarrolla.

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type MouseEvent } from 'react';
 import type { AdapterId } from '../shared/adapters.ts';
+import { texts } from '../shared/texts/index.ts';
 import { createFirstRoom, Refusal } from './api.ts';
 import { Chat, type ChatHandle } from './Chat.tsx';
 import { writeCommitDrafts } from './draft.ts';
@@ -85,7 +86,7 @@ export function App() {
       if (!mountedRef.current) return;
       if (!roomsRef.current?.some(({ id }) => id === room.id)) addRooms([room]);
       if (room.participants.some(({ name }) => name === agentName)) {
-        setGreeting({ roomId: room.id, text: `@${agentName} presentate y contame qué podés hacer en esta sala.` });
+        setGreeting({ roomId: room.id, text: texts().welcome.greeting({ agent: agentName }) });
       }
       setSelectedId(room.id);
       location.hash = room.id;

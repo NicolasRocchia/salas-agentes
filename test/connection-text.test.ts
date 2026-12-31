@@ -187,3 +187,51 @@ test('la invitación corta solo saca la explicación para configurar el servidor
   assert.match(full, /mcpServers/);
   assert.doesNotMatch(short, /mcpServers|configuración/);
 });
+
+test('la invitación sale entera en el idioma de la pantalla', (t) => {
+  t.after(() => setLanguage('es'));
+  const base = { room: { id: 'sala-1', name: 'Prueba' }, target, code: 'codigo-1' };
+  const written = () => [invitationText({ ...base, short: true }), invitationText({ ...base, short: false, longWait: true })];
+  const config = JSON.stringify({ mcpServers: { salas: { url: target.url } } }, null, 2);
+  assert.deepEqual(written(), [
+    [
+      `Entrá a la sala "Prueba" (id: sala-1) con la tool room_join del servidor MCP "salas", que es Salas y corre en esta PC: ${target.url}`,
+      'Pasale también invitation: "codigo-1".',
+      'Elegí un nombre corto según tu tarea, guardá la key que te devuelve sin publicarla y pasala en cada llamada. Leé con read, avisame en este chat que entraste y quedate escuchando con wait. En la sala, hablá cuando te convoquen.',
+      '',
+      'Si no ves sus tools, pedime que abra un chat nuevo y te pegue esto otra vez.',
+    ].join('\n'),
+    [
+      `Entrá a la sala "Prueba" (id: sala-1) con la tool room_join del servidor MCP "salas", que es Salas y corre en esta PC: ${target.url}`,
+      'Pasale también invitation: "codigo-1".',
+      'Elegí un nombre corto según tu tarea, guardá la key que te devuelve sin publicarla y pasala en cada llamada. Leé con read, avisame en este chat que entraste y quedate escuchando con wait. Si tu programa no la deja en segundo plano, pedí timeout 240 en las siguientes. Si una espera se corta con error, recuperá lo que falte con read y since desde el último next_cursor que recibiste, y después seguí con wait sin timeout. En la sala, hablá cuando te convoquen.',
+      '',
+      'Si todavía no tenés ese servidor, agregalo a tu configuración global sin tocar el resto. Usa HTTP y no lleva token. En muchos programas es así, aunque los nombres de los campos pueden cambiar:',
+      '',
+      config,
+      '',
+      'Si no podés cambiar tu configuración, decime qué tengo que hacer. Si después no ves sus tools, pedime que abra un chat nuevo y te pegue esto otra vez.',
+    ].join('\n'),
+  ]);
+  setLanguage('en');
+  assert.deepEqual(written(), [
+    [
+      `Join the room "Prueba" (id: sala-1) with the room_join tool of the MCP server "salas", which is Salas and runs on this PC: ${target.url}`,
+      'Also pass it invitation: "codigo-1".',
+      "Pick a short name that fits your task, keep the key it returns without publishing it, and pass it in every call. Read with read, tell me in this chat that you joined, and keep listening with wait. In the room, speak when you're given the floor.",
+      '',
+      "If you don't see its tools, ask me to open a new chat and paste this to you again.",
+    ].join('\n'),
+    [
+      `Join the room "Prueba" (id: sala-1) with the room_join tool of the MCP server "salas", which is Salas and runs on this PC: ${target.url}`,
+      'Also pass it invitation: "codigo-1".',
+      "Pick a short name that fits your task, keep the key it returns without publishing it, and pass it in every call. Read with read, tell me in this chat that you joined, and keep listening with wait. If your program doesn't keep it in the background, pass timeout 240 in the following calls. If a wait is cut off with an error, recover what's missing with read and since from the last next_cursor you received, and then go on with wait without a timeout. In the room, speak when you're given the floor.",
+      '',
+      "If you don't have that server yet, add it to your global configuration without touching the rest. It uses HTTP and takes no token. In many programs it looks like this, though the field names may differ:",
+      '',
+      config,
+      '',
+      "If you can't change your configuration, tell me what I have to do. If you don't see its tools after that, ask me to open a new chat and paste this to you again.",
+    ].join('\n'),
+  ]);
+});

@@ -79,6 +79,9 @@ export const es = {
     // {tryNow} es el nombre del botón: lo de tryNow.
     tryNowHelp: '«{tryNow}» crea la sala con {agent} adentro y te deja escrito el primer mensaje, sin enviarlo. Cada respuesta gasta uso de tu cuenta.',
     noAgentHelp: 'Cuando haya un agente listo vas a poder probar con un clic. Mientras tanto podés crear una sala vacía y sumar el agente después.',
+    // Lo que la app deja escrito por la persona: el nombre que le propone a su primera sala y el mensaje con que saluda al agente, que es {agent}.
+    firstRoom: 'Primera sala',
+    greeting: '@{agent} presentate y contame qué podés hacer en esta sala.',
   },
   agentSetup: {
     intro: 'Los agentes son programas que instalás aparte y usan tu propia cuenta. Con uno alcanza.',
@@ -180,6 +183,10 @@ export const es = {
       one: '{names} no está escuchando. Si no contesta, pedile en su chat que vuelva a leer la sala.',
       other: '{names} no están escuchando. Si no contestan, pediles en sus chats que vuelvan a leer la sala.',
     },
+    // Lo que la app deja escrito en el campo cuando la persona pide un ajuste para un archivo. {file} es su ruta, con los dos puntos que le siguen.
+    inFile: 'En {file}',
+    // Lo mismo, cuando el mensaje todavía no nombra al agente que edita, que es {name}.
+    inFileFor: '@{name}, en {file}',
   },
   actions: {
     save: 'Guardar',
@@ -513,6 +520,11 @@ export const es = {
       proposes: 'Propone',
       reviews: 'Revisa',
     },
+    // El rol que deja escrito cada botón: le habla al agente.
+    examples: {
+      proposes: 'Proponé soluciones concretas, con sus ventajas y riesgos. La decisión final es de la persona.',
+      reviews: 'Revisá lo que proponen los demás: buscá errores, supuestos falsos y casos que falten. Si algo está bien, decilo sin inventar objeciones.',
+    },
   },
   // El diálogo «Sumar un agente». {program} es el nombre del programa, como Claude Code; {name}, el nombre con que el agente queda en la sala.
   addAgent: {
@@ -628,6 +640,22 @@ export const es = {
       room: 'Mirá que la sala no esté en pausa ni detenida, y que el agente no esté silenciado.',
       remove: 'Si nada de eso alcanza, quitalo de la sala y creá otra invitación.',
     },
+  },
+  // La invitación que la persona copia y pega en el chat de un agente: le habla al agente, en nombre de ella. Los nombres de las tools y de sus campos no se traducen.
+  invitationText: {
+    // Las tres primeras van siempre, una por renglón. {room} es el nombre de la sala; {server}, el nombre con que el programa conoce a Salas; {url}, su dirección.
+    enter: 'Entrá a la sala "{room}" (id: {id}) con la tool room_join del servidor MCP "{server}", que es Salas y corre en esta PC: {url}',
+    code: 'Pasale también invitation: "{code}".',
+    listen: 'Elegí un nombre corto según tu tarea, guardá la key que te devuelve sin publicarla y pasala en cada llamada. Leé con read, avisame en este chat que entraste y quedate escuchando con wait.',
+    // Sigue a listen solo en el programa donde wait puede quedar en segundo plano. {seconds} es un plazo en segundos, sin unidad.
+    longWait: 'Si tu programa no la deja en segundo plano, pedí timeout {seconds} en las siguientes. Si una espera se corta con error, recuperá lo que falte con read y since desde el último next_cursor que recibiste, y después seguí con wait sin timeout.',
+    // Cierra ese renglón.
+    speak: 'En la sala, hablá cuando te convoquen.',
+    // El final, cuando el programa ya tiene configurado a Salas.
+    noTools: 'Si no ves sus tools, pedime que abra un chat nuevo y te pegue esto otra vez.',
+    // El final, cuando puede no tenerlo: entre las dos va la configuración, que no se traduce.
+    setup: 'Si todavía no tenés ese servidor, agregalo a tu configuración global sin tocar el resto. Usa HTTP y no lleva token. En muchos programas es así, aunque los nombres de los campos pueden cambiar:',
+    noSetup: 'Si no podés cambiar tu configuración, decime qué tengo que hacer. Si después no ves sus tools, pedime que abra un chat nuevo y te pegue esto otra vez.',
   },
   // La tarjeta de cada programa: dice si está conectado a Salas y deja conectarlo. {program} es su nombre, como Claude Code.
   programConnections: {
@@ -802,6 +830,8 @@ export const es = {
       },
     },
     giveFloor: 'Darle la palabra',
+    // Lo que ese botón deja escrito en el campo. {name} es el agente que entró y todavía no habló.
+    giveFloorText: '@{name}, retomá mi último mensaje.',
     // Al lado de quien escribe, en cada mensaje. Van en minúscula: siguen al nombre y a la hora.
     marks: {
       raise: 'propone para la mesa',

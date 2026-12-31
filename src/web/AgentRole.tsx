@@ -5,13 +5,7 @@ import { Dialog } from './Dialog.tsx';
 import { useAction } from './useAction.ts';
 import { useTexts } from './useTexts.ts';
 
-const PRESETS = [
-  { id: 'proposes', role: 'Proponé soluciones concretas, con sus ventajas y riesgos. La decisión final es de la persona.' },
-  {
-    id: 'reviews',
-    role: 'Revisá lo que proponen los demás: buscá errores, supuestos falsos y casos que falten. Si algo está bien, decilo sin inventar objeciones.',
-  },
-] as const;
+const PRESETS = ['proposes', 'reviews'] as const;
 
 interface AgentRoleProps {
   roomId: string;
@@ -38,8 +32,8 @@ export function AgentRole({ roomId, agent, onClose }: AgentRoleProps) {
         <h2 id="role-title">{agents.roleOf({ name: agent.name })}</h2>
         <p className="muted">{t.help}</p>
         <div className="row">
-          {PRESETS.map(({ id, role: preset }) => (
-            <button key={id} type="button" className="small" onClick={() => setDraft(preset)}>{t.presets[id]}</button>
+          {PRESETS.map((id) => (
+            <button key={id} type="button" className="small" onClick={() => setDraft(t.examples[id])}>{t.presets[id]}</button>
           ))}
         </div>
         <label htmlFor="role-text">{t.label}</label>

@@ -311,12 +311,11 @@ test('un chat existente: la invitación se copia, se espera y el agente entra, e
 
   fails = true;
   await copy();
-  await said(
-    speak,
-    look,
-    flow('Copiar otra vez', false, 'No se pudo copiar. Copiala a mano y pegala en tu chat. Esperando que entre…', { fallback: written(room, false) }),
-    flow('Copy again', false, "Couldn't copy it. Copy it by hand and paste it into your chat. Waiting for it to join…", { fallback: written(room, false) }),
-  );
+  assert.deepEqual(look(), flow('Copiar otra vez', false, 'No se pudo copiar. Copiala a mano y pegala en tu chat. Esperando que entre…', { fallback: written(room, false) }));
+  await speak('en');
+  assert.deepEqual(look(), flow('Copy again', false, "Couldn't copy it. Copy it by hand and paste it into your chat. Waiting for it to join…", { fallback: written(room, false) }));
+  assert.ok(look().fallback!.startsWith('Join the room "Plan de obra" (id: existente) with the room_join tool'));
+  await speak('es');
   assert.equal(copied.length, 2);
   const field = container.querySelector('textarea')!;
   assert.deepEqual([field.className, field.getAttribute('rows'), field.hasAttribute('readonly')], ['invitation-text mono', '6', true]);
@@ -424,7 +423,7 @@ test('una invitación que vence, se pierde o no se puede crear dice qué pasó y
   assert.deepEqual(look(), flow('Copiar otra vez', false, 'Invitación copiada. Pegala en tu chat. Esperando que entre…'));
 });
 
-test('la invitación se acorta para el programa elegido, aunque se elija mientras se prepara, y no cambia con el idioma', async (t) => {
+test('la invitación se acorta para el programa elegido, aunque se elija mientras se prepara, y sale en el idioma de la pantalla', async (t) => {
   const speak = following(t);
   const room = place('donde');
   const net = network(t);
@@ -453,14 +452,16 @@ test('la invitación se acorta para el programa elegido, aunque se elija mientra
   await copy();
   await choose(select(), '');
   await copy();
+  const inSpanish = [written(room, true), written(room, true, true), written(room, false)];
   await speak('en');
   await copy();
   await choose(select(), 'claude-code');
   await copy();
 
-  assert.deepEqual(copied, [written(room, true), written(room, true, true), written(room, false), written(room, false), written(room, true, true)]);
-  assert.equal(new Set(copied).size, 3);
-  for (const text of copied) assert.ok(text.startsWith('Entrá a la sala "Plan de obra" (id: donde) con la tool room_join'), text);
+  assert.deepEqual(copied, [...inSpanish, written(room, false), written(room, true, true)]);
+  assert.equal(new Set(copied).size, 5);
+  for (const text of inSpanish) assert.ok(text.startsWith('Entrá a la sala "Plan de obra" (id: donde) con la tool room_join'), text);
+  for (const text of copied.slice(3)) assert.ok(text.startsWith('Join the room "Plan de obra" (id: donde) with the room_join tool'), text);
   assert.equal(net.asked('POST /api/rooms/donde/invitations').length, 1);
 });
 

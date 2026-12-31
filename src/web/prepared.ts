@@ -1,5 +1,6 @@
 import { mentionedKeys, nameKey } from '../shared/names.ts';
 import { newMentions } from '../shared/recipients.ts';
+import { texts } from '../shared/texts/index.ts';
 
 // Lo que otra parte de la pantalla deja escrito en el campo: una mención, o un ajuste para un archivo.
 export type Prepared = { mention: string } | { name: string; path: string };
@@ -12,6 +13,7 @@ export function prepare(draft: string, item: Prepared): string {
   const named = mentionedKeys(draft).includes(nameKey(item.name));
   const file = `\`${item.path}\`: `;
   if (named && draft.endsWith(file)) return draft;
-  const request = `${named ? 'En' : `@${item.name}, en`} ${file}`;
+  const { inFile, inFileFor } = texts().composer;
+  const request = named ? inFile({ file }) : inFileFor({ name: item.name, file });
   return draft.trim() === '' ? request : `${draft.trimEnd()}\n${request}`;
 }

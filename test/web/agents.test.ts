@@ -178,7 +178,7 @@ test('silenciar y dejar hablar piden lo suyo', async (t) => {
   assert.deepEqual(calls, ['PATCH /api/rooms/plan/agents/ana {"muted":true}', 'PATCH /api/rooms/plan/agents/beto {"muted":false}']);
 });
 
-test('el diálogo de rol cambia con el idioma sin perder lo escrito, y el rol de ejemplo queda como está', async (t) => {
+test('el diálogo de rol cambia con el idioma sin perder lo escrito, y el rol de ejemplo sale en el idioma de la pantalla', async (t) => {
   const proposes = 'Proponé soluciones concretas, con sus ventajas y riesgos. La decisión final es de la persona.';
   const reviews = 'Revisá lo que proponen los demás: buscá errores, supuestos falsos y casos que falten. Si algo está bien, decilo sin inventar objeciones.';
   const calls = network(t, ['PATCH /api/rooms/plan/agents/ana']);
@@ -206,6 +206,12 @@ test('el diálogo de rol cambia con el idioma sin perder lo escrito, y el rol de
   assert.deepEqual([field.value, document.activeElement], ['Anotá lo que se decide.', field]);
 
   const [first, second] = dialog.querySelectorAll<HTMLButtonElement>('.small');
+  await act(async () => second!.click());
+  assert.equal(field.value, 'Review what the others propose: look for errors, false assumptions and missing cases. If something is right, say so without inventing objections.');
+  await act(async () => first!.click());
+  assert.equal(field.value, "Propose concrete solutions, with their advantages and risks. The final decision is the person's.");
+  await speak('es');
+  assert.equal(field.value, "Propose concrete solutions, with their advantages and risks. The final decision is the person's.");
   await act(async () => second!.click());
   assert.equal(field.value, reviews);
   await act(async () => first!.click());

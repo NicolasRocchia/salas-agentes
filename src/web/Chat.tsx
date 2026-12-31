@@ -359,7 +359,7 @@ export function Chat({ ref, room, events: allEvents, reviewing, pendingShown, si
                   onRetry={canRetry(room, events, event) ? () => retryTurn(room.id, event.turn!.id) : null}
                   onAddress={
                     newcomers.has(event.seq)
-                      ? () => setPrepared((before) => [...before, { mention: greetingFor(event) }])
+                      ? () => setPrepared((before) => [...before, { mention: t.giveFloorText({ name: event.authorName }) }])
                       : null
                   }
                   forYou={isForYou(event, answeredUpTo)}
@@ -413,8 +413,6 @@ function isNewcomer({ participants }: Room, events: RoomEvent[], { type, seq, au
     !events.some((event) => event.seq > seq && event.author === author)
   );
 }
-
-const greetingFor = ({ authorName }: RoomEvent) => `@${authorName}, retomá mi último mensaje.`;
 
 function canRetry(
   { status, participants, queue, blind: round }: Room,

@@ -178,10 +178,6 @@ test('en el escritorio, que aloja al servidor, solo llegan al catálogo por su c
   );
 });
 
-test('la invitación todavía no llega al catálogo: es para un agente y va en el idioma de la instalación, no en el que muestra la pantalla', () => {
-  assert.deepEqual(fromCatalog(reached([join(ROOT, 'src/web/invitationText.ts')]).files), []);
-});
-
 // Lo que escribe con el idioma en curso. Si corre mientras se carga un módulo, deja fijo el idioma de ese momento, que es anterior al de la instalación.
 const FOLLOW_LANGUAGE = ['refusal', 'texts', 'currentLanguage', 'documentLanguage', 'displayFormats'];
 // Llaman en el acto a la función que reciben.
