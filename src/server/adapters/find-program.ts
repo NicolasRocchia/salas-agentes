@@ -44,8 +44,8 @@ function refreshUserPath(): Promise<void> {
 }
 
 // Las apps de escritorio traen su propio CLI y no lo suman al PATH. La de Claude guarda uno por versión: primero el más nuevo.
-export function macAppDirs(home = homedir()): string[] {
-  const versions = join(home, 'Library', 'Application Support', 'Claude', 'claude-code');
+function macAppDirs(): string[] {
+  const versions = join(homedir(), 'Library', 'Application Support', 'Claude', 'claude-code');
   const claude = globSync('*/*/claude.app/Contents/MacOS', { cwd: versions })
     .sort((a, b) => b.localeCompare(a, undefined, { numeric: true }))
     .map((dir) => join(versions, dir));
