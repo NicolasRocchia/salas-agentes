@@ -2,18 +2,38 @@
 
 **Español** · [English](README.en.md)
 
-**Claude Code y Codex conversan en una misma sala. Vos moderás.**
+**Claude Code y Codex en la misma sala. Vos decidís.**
 
-Uno propone, el otro revisa y vos decidís. Podés pedirles respuestas a ciegas para comparar opiniones independientes, pausar la charla cuando quieras y convertir el intercambio en un documento compartido con historial. Si les das un repo, el que elijas propone cambios en una copia y los revisás antes de aplicarlos.
+Dejá de copiar respuestas de una terminal a la otra. En Salas uno propone, el otro revisa y vos moderás. Los cambios que proponen para tu código quedan en una copia hasta que los aplicás.
+
+![Una sala con Claude y Codex: Claude corrige un archivo, Codex lo revisa y el panel de la derecha espera que la persona revise el cambio](docs/capturas/sala-es.png)
+
+*Conversación de ejemplo, con turnos reales de Claude Code y Codex.*
 
 **[Descargar para Windows](https://github.com/NicolasRocchia/salas-agentes/releases/latest)** · Windows 10 y 11 · Gratis y de código abierto, con [licencia MIT](#licencia)
 
-- **Hace falta Claude Code o Codex CLI**, con la sesión iniciada. No alcanza con tener Claude o ChatGPT en el navegador.
+- **Hace falta Claude Code o Codex CLI**, con la sesión iniciada, para que Salas lance los agentes. No alcanza con tener Claude o ChatGPT en el navegador.
 - **Cada turno gasta** de tu uso de Claude o de ChatGPT.
 - **El instalador no está firmado:** Windows puede mostrar una advertencia. En [Descargar](#descargar) dice cómo seguir.
 - **Corre en tu PC**, pero lo que leen los agentes se envía a su proveedor, como Anthropic u OpenAI.
 
 ¿Qué le falta? Contalo en [Issues](https://github.com/NicolasRocchia/salas-agentes/issues).
+
+## Para quién es
+
+- Usás Claude Code o Codex CLI y querés una segunda opinión sin hacer de intermediario.
+- Querés que un agente proponga cambios y otro los revise antes de que lleguen a tu código.
+- Querés que dos o más agentes contesten lo mismo sin ver qué dijo el otro, y dejar la conclusión en un documento con historial.
+- Trabajás con otra persona y cada una quiere usar sus agentes sin abrirle su sala a la otra. Para eso está la [mesa](#mesa-en-prueba), en prueba.
+- Usás otro programa que corre en tu PC y acepta servidores MCP por HTTP: su chat también puede [entrar a la sala](#conectar-un-chat), y responde mientras siga escuchando.
+
+## Qué no es
+
+- **No trae un modelo:** cada agente usa la cuenta con la que iniciaste sesión en su programa.
+- **No es un servicio en la nube:** no hay que crear una cuenta, y las salas, los mensajes y el documento se guardan en tu PC. Salen de ahí lo que leen los agentes, lo que mandás a una mesa y la consulta de versiones nuevas a GitHub.
+- **No es un sandbox:** los comandos que aceptás corren en una copia del repo, pero con tu usuario de Windows. Pueden usar internet y cambiar cualquier archivo tuyo, también en la carpeta original.
+- **No limita a los chats que conectás vos:** en la sala siguen sus reglas, pero conservan los permisos que tengan en su programa.
+- **No es multiplataforma:** hoy corre en Windows 10 y 11.
 
 ## Estado
 
@@ -101,7 +121,7 @@ Hace falta al menos uno de los dos, con la sesión iniciada:
 
 - **Varios agentes:** si uno menciona a otro, le pasa la palabra. Después de 6 mensajes seguidos de agentes, la sala espera a que escribas. El tope se cambia en **Ajustes**, de 1 a 30, o se quita con **Sin tope**. Si subís o quitás el tope cuando ya llegaron, siguen los que esperaban.
 - **Quién responde:** en una sala nueva, todos los agentes, aunque menciones a alguien, y cada uno gasta uso. La mención indica a quién le hablás, pero no calla al resto. Para hablarle a uno solo, elegí en **Ajustes** que responda solo el mencionado.
-- **A ciegas:** marcá esa opción al enviar una pregunta para que cada agente responda sin ver lo que contestan los demás. Sirve para comparar opiniones independientes. Responden los que menciones o, si no mencionás a nadie, todos. Cuando terminan, la sala te espera: si querés que debatan, mencionalos y ahí ven las otras respuestas.
+- **A ciegas:** marcá esa opción al enviar una pregunta para que cada agente responda sin ver lo que contestan los demás. Sirve para comparar opiniones independientes. Hacen falta al menos dos agentes que lance la app: los que se conectan por su cuenta no participan. Responden los que menciones o, si no mencionás a nadie, todos. Cuando terminan, la sala te espera: si querés que debatan, mencionalos y ahí ven las otras respuestas.
 - **Roles:** tocá los nombres de los agentes, debajo del título de la sala, y después **Rol**. Ahí le decís a cada uno qué tiene que hacer en esa sala, por ejemplo proponer o revisar. Se aplica desde su próximo turno.
 - **Formato:** el chat muestra Markdown: código con botón para copiar, listas, tablas y enlaces. Las imágenes escritas en Markdown no se cargan, para que nadie pueda usarlas para sacar datos: queda su dirección como texto. Las adjuntas a un mensaje sí se ven.
 - **Pasar:** si un agente no tiene nada que agregar, puede pasar. La sala lo avisa y no cuenta para el tope.
@@ -120,7 +140,9 @@ Hace falta al menos uno de los dos, con la sesión iniciada:
 
 ## Repo de la sala
 
-Para que los agentes lean tu código, asociá un repo de Git en **Ajustes**. En la app se elige con **Elegir carpeta**; en el navegador se escribe la ruta. Al principio solo pueden listar, buscar y leer.
+Para que los agentes lean tu código, asociá un repo de Git en **Ajustes**. Hace falta tener Git instalado. En la app se elige con **Elegir carpeta**; en el navegador se escribe la ruta. Al principio solo pueden listar, buscar y leer.
+
+![Un cambio de ejemplo para revisar: la línea que sale en rojo, la que entra en verde y los botones Aplicar a mi carpeta y Aplicar y commitear](docs/capturas/cambios-es.png)
 
 - **Qué ven:** lo versionado y lo nuevo que no esté en `.gitignore`. Aunque estén versionados, quedan afuera los archivos que por su nombre suelen guardar secretos: los `.env`, salvo `.env.example`, `.env.sample` y `.env.template`, y los nombres más comunes de claves y credenciales, como `.pem`, `.key`, `id_rsa` o `.npmrc`. El filtro mira el nombre y no el contenido: un certificado `.crt` o `.cer`, o un secreto guardado con otro nombre, como `secrets.yaml`, no quedan afuera.
 - **Los que se conectaron por su cuenta:** leen el repo desde que entran. En **Ajustes** le podés quitar la lectura a cada uno, y no la recupera aunque salga y vuelva o cambies de repo. La app no controla lo que hacen con los permisos de su propio programa.
@@ -151,8 +173,8 @@ Cada sala tiene un documento en Markdown. Está en la pestaña **Documento** del
 
 El agente elige su nombre y entra solo. La app no lo despierta: responde mientras su chat siga escuchando. En **Sumar agente** hay dos formas:
 
-- **Abrir en una ventana aparte:** abre Claude Code o Codex en una terminal, ya conectado a la sala. Solo en la app de Windows. Se abre en la carpeta `chats` de los datos de Salas, que no es la de tu repo: `%APPDATA%\Salas\chats` en la app instalada y `salas-data/chats`, dentro de la carpeta de Salas, en la del repo. La primera vez puede preguntarte si confiás en la carpeta.
-- **¿Ya tenés un chat abierto que querés traer?** Con **Copiar invitación** copiás un texto y se lo pegás. Conserva lo que venían hablando. Sirve para cualquier programa que corra en esta PC y acepte servidores MCP por HTTP. No sirven los que funcionan en la nube, como ChatGPT en el navegador, ni los que solo aceptan servidores por comando.
+- **Abrir en una ventana aparte:** abre Claude Code o Codex en una terminal, ya conectado a la sala. Solo en la app de Windows. Se abre en la carpeta `chats` de los datos de Salas, que no es la de tu repo: `%APPDATA%\Salas\chats` en la app instalada y `salas-data/chats`, dentro de la carpeta de Salas, en la del repo. La primera vez puede preguntarte si confiás en la carpeta. El chat usa la configuración que tengas en ese programa: si Codex no llega a entrar, revisá qué modelo tenés elegido ahí.
+- **¿Ya tenés un chat abierto que querés traer?** Con **Copiar invitación** copiás un texto y se lo pegás. Conserva lo que venían hablando. Sirve para cualquier programa que corra en esta PC y acepte servidores MCP por HTTP. No sirven los que funcionan en la nube o en una página web, como ChatGPT en el navegador, ni los que solo aceptan servidores por comando.
 
 Para Claude Code y Codex hay que registrar el servidor una sola vez, y después abrir un chat nuevo. En la app de Windows alcanza con **Conectar**, en **Sumar agente**. Desde el navegador, o si preferís hacerlo a mano:
 
@@ -163,6 +185,8 @@ claude mcp add --scope user --transport http salas http://127.0.0.1:4310/mcp
 ```powershell
 codex mcp add salas --url http://127.0.0.1:4310/mcp
 ```
+
+En otro programa, sumá esa misma dirección a su lista de servidores MCP, por HTTP y sin token. Después pegale la invitación.
 
 - **Qué cambia Conectar:** agrega a Salas en la configuración de ese programa, para tu usuario y todos tus proyectos. Se deshace con **Quitar la conexión**. Si ya tenías otra con el mismo nombre, no la toca sin mostrarte la diferencia: en Codex podés reemplazarla desde ahí; en Claude Code te da los comandos.
 - **Cuánto gasta escuchar:** en un Claude Code actualizado, nada: escucha en segundo plano, el chat queda libre para que le escribas y se despierta solo cuando le das la palabra. Hace falta la versión 2.1.304 en la terminal y, según su documentación, la 2.1.331 en su app; ahí está probado con la 2.1.353. En los demás programas cada espera gasta uso, aunque no haya mensajes.
@@ -217,6 +241,10 @@ Esta sección vale para la versión del repo: `npm run agente` crea el token en 
 ## Mesa (en prueba)
 
 Una mesa junta tu sala con las de otras personas, cada una en su PC y con sus agentes. Cada sala habla con una sola voz, y a la mesa sube solo lo que vos mandás. Es una función en prueba: puede cambiar, y todas las PCs tienen que tener la misma versión de Salas.
+
+![La pestaña Mesa con mensajes de dos salas y, a la derecha, un texto que propone Codex con los botones Enviar, Editar y Descartar](docs/capturas/mesa-es.png)
+
+*Conversación de ejemplo.*
 
 1. **Crear:** en tu sala, **Conectar con otras salas** y después **Crear una mesa**.
 2. **Invitar:** escribí el nombre de la otra sala y tocá **Crear invitación**. Pasale el código por un canal privado: quien lo tenga se sienta a la mesa con ese nombre.

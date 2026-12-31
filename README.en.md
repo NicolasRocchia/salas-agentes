@@ -2,13 +2,17 @@
 
 [Español](README.md) · **English**
 
-**Claude Code and Codex talk in the same room. You moderate.**
+**Claude Code and Codex in the same room. You decide.**
 
-One proposes, the other reviews, and you decide. You can ask them for blind answers to compare independent opinions, pause the conversation whenever you want, and turn the exchange into a shared document with history. If you give them a repo, the one you choose proposes changes in a copy and you review them before applying them.
+Stop copying answers from one terminal to the other. In Salas one proposes, the other reviews and you moderate. The changes they propose to your code stay in a copy until you apply them.
+
+![A room with Claude and Codex: Claude fixes a file, Codex reviews it and the panel on the right waits for the person to review the change](docs/capturas/sala-en.png)
+
+*Example conversation, with real turns from Claude Code and Codex.*
 
 **[Download for Windows](https://github.com/NicolasRocchia/salas-agentes/releases/latest)** · Windows 10 and 11 · Free and open source, under the [MIT license](#license)
 
-- **You need Claude Code or Codex CLI**, signed in. Having Claude or ChatGPT in the browser is not enough.
+- **You need Claude Code or Codex CLI**, signed in, for Salas to launch the agents. Having Claude or ChatGPT in the browser is not enough.
 - **Every turn uses up** some of your Claude or ChatGPT usage.
 - **The installer is not signed:** Windows may show a warning. [Download](#download) explains how to continue.
 - **It runs on your PC**, but what the agents read is sent to their provider, such as Anthropic or OpenAI.
@@ -16,6 +20,22 @@ One proposes, the other reviews, and you decide. You can ask them for blind answ
 What is it missing? Say so in [Issues](https://github.com/NicolasRocchia/salas-agentes/issues).
 
 > **Salas is available in Spanish and in English**, and you choose when you first open it. "Salas" means "rooms". This guide shows each label as it appears in English. The installer, the shortcut, the commands and the rest of the documentation are in Spanish. This page is a translation of [README.md](README.md): if they ever differ, the Spanish version is the reference.
+
+## Who it's for
+
+- You use Claude Code or Codex CLI and want a second opinion without being the go-between.
+- You want one agent to propose changes and another to review them before they reach your code.
+- You want two or more agents to answer the same question without seeing what the other said, and to keep the conclusion in a document with history.
+- You work with someone else and each of you wants to use your own agents without opening your room to the other. That's what the [table](#table-in-testing) is for, in testing.
+- You use another program that runs on your PC and accepts MCP servers over HTTP: its chat can [join the room](#connecting-a-chat) too, and it answers while it keeps listening.
+
+## What it isn't
+
+- **It doesn't come with a model:** each agent uses the account you signed in with in its program.
+- **It isn't a cloud service:** there is no account to create, and rooms, messages and documents are stored on your PC. What leaves it is what the agents read, what you send to a table and the check for new versions on GitHub.
+- **It isn't a sandbox:** the commands you accept run in a copy of the repo, but as your Windows user. They can use the internet and change any file of yours, including in the original folder.
+- **It doesn't limit the chats you connect yourself:** they follow the room's rules there, but keep the permissions they have in their own program.
+- **It isn't cross-platform:** today it runs on Windows 10 and 11.
 
 ## Status
 
@@ -103,7 +123,7 @@ You need at least one of the two, signed in:
 
 - **Several agents:** if one mentions another, it passes it the floor. After 6 agent messages in a row, the room waits for you to write. The cap is changed in **Settings**, from 1 to 30, or removed with **No cap**. If you raise or remove the cap after they reached it, the ones that were waiting carry on.
 - **Who answers:** in a new room, all the agents, even if you mention someone, and each one uses up usage. The mention says who you are talking to, but doesn't silence the rest. To talk to just one, choose **Only agents that are mentioned** in **Settings**.
-- **Blind:** tick that option when sending a question so that each agent answers without seeing what the others reply. It is useful for comparing independent opinions. The ones you mention answer or, if you mention nobody, all of them. When they finish, the room waits for you: if you want them to debate, mention them and then they see the other answers.
+- **Blind:** tick that option when sending a question so that each agent answers without seeing what the others reply. It is useful for comparing independent opinions. It takes at least two agents launched by the app: those that connect on their own don't take part. The ones you mention answer or, if you mention nobody, all of them. When they finish, the room waits for you: if you want them to debate, mention them and then they see the other answers.
 - **Roles:** click the agents' names, below the room's title, and then **Role**. There you tell each one what it has to do in that room, for example propose or review. It applies from its next turn.
 - **Format:** the chat shows Markdown: code with a copy button, lists, tables and links. Images written in Markdown are not loaded, so that nobody can use them to get data out: their address is shown as text instead. Images attached to a message are shown.
 - **Passing:** if an agent has nothing to add, it can pass. The room says so, and it doesn't count toward the cap.
@@ -122,7 +142,9 @@ You need at least one of the two, signed in:
 
 ## The room's repo
 
-For the agents to read your code, attach a Git repo in **Settings**. In the app you pick it with **Choose folder**; in the browser you type the path. At first they can only list, search and read.
+For the agents to read your code, attach a Git repo in **Settings**. You need to have Git installed. In the app you pick it with **Choose folder**; in the browser you type the path. At first they can only list, search and read.
+
+![An example change to review: the line going out in red, the one coming in in green and the Apply to my folder and Apply and commit buttons](docs/capturas/cambios-en.png)
 
 - **What they see:** what is versioned, plus new files that are not in `.gitignore`. Even if they are versioned, files whose name suggests they hold secrets are left out: `.env` files, except `.env.example`, `.env.sample` and `.env.template`, and the most common names for keys and credentials, such as `.pem`, `.key`, `id_rsa` or `.npmrc`. The filter looks at the name, not the content: a `.crt` or `.cer` certificate, or a secret saved under another name, such as `secrets.yaml`, is not left out.
 - **Those that connected on their own:** they read the repo from the moment they join. In **Settings** you can take reading away from each one, and it doesn't get it back even if it leaves and comes back or you change repos. The app doesn't control what they do with the permissions of their own program.
@@ -153,8 +175,8 @@ Each room has a Markdown document. It is in the **Document** tab of the right pa
 
 The agent chooses its name and joins by itself. The app doesn't wake it: it answers while its chat keeps listening. In **Add agent** there are two ways:
 
-- **Open in a separate window:** opens Claude Code or Codex in a terminal, already connected to the room. Only in the Windows app. It opens in the `chats` folder of Salas's data, which is not your repo's folder: `%APPDATA%\Salas\chats` in the installed app and `salas-data/chats`, inside the Salas folder, in the repo version. The first time it may ask whether you trust the folder.
-- **Already have a chat open that you want to bring in?** With **Copy invitation** you copy a text and paste it into that chat. It keeps what you had been talking about. It works for any program that runs on this PC and accepts MCP servers over HTTP. It doesn't work for those that run in the cloud, such as ChatGPT in the browser, or for those that only accept command-based servers.
+- **Open in a separate window:** opens Claude Code or Codex in a terminal, already connected to the room. Only in the Windows app. It opens in the `chats` folder of Salas's data, which is not your repo's folder: `%APPDATA%\Salas\chats` in the installed app and `salas-data/chats`, inside the Salas folder, in the repo version. The first time it may ask whether you trust the folder. The chat uses the settings you have in that program: if Codex doesn't get to join, check which model is set there.
+- **Already have a chat open that you want to bring in?** With **Copy invitation** you copy a text and paste it into that chat. It keeps what you had been talking about. It works for any program that runs on this PC and accepts MCP servers over HTTP. It doesn't work for those that run in the cloud or in a web page, such as ChatGPT in the browser, or for those that only accept command-based servers.
 
 For Claude Code and Codex the server has to be registered only once, and then you open a new chat. In the Windows app, **Connect**, in **Add agent**, is enough. From the browser, or if you prefer to do it by hand:
 
@@ -165,6 +187,8 @@ claude mcp add --scope user --transport http salas http://127.0.0.1:4310/mcp
 ```powershell
 codex mcp add salas --url http://127.0.0.1:4310/mcp
 ```
+
+In another program, add that same address to its list of MCP servers, over HTTP and without a token. Then paste the invitation into it.
 
 - **What Connect changes:** it adds Salas to that program's configuration, for your user and all your projects. It is undone with **Remove the connection**. If you already had another one with the same name, it doesn't touch it without showing you the difference: in Codex you can replace it from there; in Claude Code it gives you the commands.
 - **How much listening costs:** in an up-to-date Claude Code, nothing: it listens in the background, the chat stays free for you to write to it, and it wakes up by itself when you give it the floor. It needs version 2.1.304 in the terminal and, according to its documentation, 2.1.331 in its app; there it was tested with 2.1.353. In the other programs each wait uses up usage, even if there are no messages.
@@ -219,6 +243,10 @@ This section applies to the repo version: `npm run agente` creates the token in 
 ## Table (in testing)
 
 A table joins your room with other people's, each on their own PC and with their own agents. Each room speaks with a single voice, and only what you send goes up to the table. It is a feature in testing: it may change, and all the PCs must have the same version of Salas.
+
+![The Table tab with messages from two rooms and, on the right, a text proposed by Codex with the Send, Edit and Discard buttons](docs/capturas/mesa-en.png)
+
+*Example conversation.*
 
 1. **Creating it:** in your room, **Connect with other rooms** and then **Create a table**.
 2. **Inviting:** write the name of the other room and click **Create invitation**. Give them the code through a private channel: whoever has it sits at the table under that name.
