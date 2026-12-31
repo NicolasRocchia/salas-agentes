@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { refusal } from '../errors.ts';
+import { record, sentences } from '../recordText.ts';
 import type { AdapterEvent, AgentAdapter, Detection, TurnRequest, TurnResult } from './adapter.ts';
 import {
   askStatus,
@@ -140,10 +141,13 @@ export class ClaudeCodeAdapter implements AgentAdapter {
 
 function readResult(final: Message | undefined, exit: Awaited<ReturnType<CliProcess['exit']>>): TurnResult {
   const { exitCode, stderr, startProblem } = exit;
-  if (startProblem) return { ok: false, error: `No pude iniciar Claude Code. ${startProblem}.`, exitCode };
+  const told = record().program;
+  if (startProblem) return { ok: false, error: sentences(told.notStarted({ program: PROGRAM }), startProblem), exitCode };
   if (!final) {
-    const reason = stderr || `código de salida ${exitCode}`;
-    return { ok: false, error: `Claude Code terminó sin dar un resultado: ${reason}`, exitCode };
+    const error = stderr
+      ? told.noResult({ program: PROGRAM, said: stderr })
+      : told.noResultCode({ program: PROGRAM, code: String(exitCode) });
+    return { ok: false, error, exitCode };
   }
   const base = {
     exitCode,
@@ -154,9 +158,7 @@ function readResult(final: Message | undefined, exit: Awaited<ReturnType<CliProc
   const detail = final.errors?.join(' ') || final.result || final.subtype;
   return {
     ok: false,
-    error: NEEDS_LOGIN.test(detail)
-      ? 'Claude Code no tiene la sesión iniciada: abrí una terminal, corré "claude" y usá /login.'
-      : `Claude Code devolvió un error: ${detail}`,
+    error: NEEDS_LOGIN.test(detail) ? told.claudeLoggedOut : told.failed({ program: PROGRAM, said: String(detail) }),
     sessionLost: /No conversation found/i.test(detail),
     ...base,
   };

@@ -2,13 +2,15 @@ import { text } from 'node:stream/consumers';
 
 const args = process.argv.slice(2);
 const print = (message) => console.log(JSON.stringify(message));
+const scene = args.find((arg) => arg.startsWith('--escena='))?.slice('--escena='.length);
 
 if (args.includes('--version')) {
   console.log(process.env.FAKE_VERSION ?? 'codex-cli 0.153.4');
   process.exit();
 }
 
-const prompt = await text(process.stdin);
+const sent = await text(process.stdin);
+const prompt = scene ?? sent;
 if (prompt === 'muere') process.exit(401);
 if (prompt === 'perdida') {
   console.error('Error: thread/resume failed: no rollout found for thread id x');
@@ -24,6 +26,9 @@ else if (prompt === 'falla') {
   process.exitCode = 1;
 } else if (prompt === 'sin login') {
   print({ type: 'turn.failed', error: { message: 'unexpected status 401 Unauthorized' } });
+  process.exitCode = 1;
+} else if (prompt === 'lista') {
+  print({ type: 'turn.failed', error: { message: ['uno', 'dos'] } });
   process.exitCode = 1;
 } else {
   const say = (text) => print({ type: 'item.completed', item: { id: 'item_1', type: 'agent_message', text } });

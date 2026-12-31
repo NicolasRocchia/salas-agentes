@@ -11,7 +11,7 @@ const phrasesIn = (node: Message | Catalog, path = ''): string[] =>
   typeof node === 'string' || isForms(node) ? [path] : Object.entries(node).flatMap(([key, child]) => phrasesIn(child, path ? `${path}.${key}` : key));
 
 function written(language: InstallLanguage): Record<string, string | string[]> {
-  const { room, rules, person, agent, ask, blind, message, turn, repo, changes, document, commit, run, table } = textsOf(language).record;
+  const { room, rules, person, agent, ask, blind, message, turn, program, repo, changes, document, commit, run, table } = textsOf(language).record;
   const [file, aside, kept] = ['documento.md', 'documento.md.salas-1a2b-3c4d5e6f.old', 'documento.md.salas-1a2b-3c4d5e6f.nuevo'];
   const command = 'npm test';
   const several = ['Ana', 'Beto', 'Caro'];
@@ -58,6 +58,16 @@ function written(language: InstallLanguage): Record<string, string | string[]> {
     'turn.kept': turn.kept,
     'turn.internal': turn.internal({ name: 'Ana' }),
     'turn.retried': turn.retried({ name: 'Ana' }),
+    'program.notStarted': program.notStarted({ program: 'Claude Code' }),
+    'program.noWorkdir': program.noWorkdir({ folder: 'C:\\Salas\\sala' }),
+    'program.missing': program.missing({ command: 'C:\\Salas\\claude.exe' }),
+    'program.notOpened': program.notOpened({ command: 'C:\\Salas\\claude.exe', detail: 'EACCES' }),
+    'program.noResult': program.noResult({ program: 'Claude Code', said: 'falló {todo}' }),
+    'program.noResultCode': program.noResultCode({ program: 'Claude Code', code: '3' }),
+    'program.failed': program.failed({ program: 'Codex', said: 'falló {todo}' }),
+    'program.failedCode': program.failedCode({ program: 'Codex', code: '3' }),
+    'program.claudeLoggedOut': program.claudeLoggedOut,
+    'program.codexLoggedOut': program.codexLoggedOut,
     'repo.readable': repo.readable({ repo: 'C:\\Salas\\repo' }),
     'repo.unreadable': repo.unreadable,
     'repo.editor': repo.editor({ name: 'Ana' }),
@@ -157,6 +167,16 @@ test('cada frase del registro queda fija, entera, en español y en inglés', () 
     'turn.kept': 'Lo que ya había editado quedó guardado.',
     'turn.internal': 'No se pudo completar el turno de Ana por un error interno.',
     'turn.retried': 'Reintento del turno de Ana.',
+    'program.notStarted': 'No pude iniciar Claude Code.',
+    'program.noWorkdir': 'Falta la carpeta de trabajo de la sala: C:\\Salas\\sala.',
+    'program.missing': 'No existe el programa C:\\Salas\\claude.exe.',
+    'program.notOpened': 'No se pudo abrir C:\\Salas\\claude.exe (EACCES).',
+    'program.noResult': 'Claude Code terminó sin dar un resultado: falló {todo}',
+    'program.noResultCode': 'Claude Code terminó sin dar un resultado: código de salida 3',
+    'program.failed': 'Codex devolvió un error: falló {todo}',
+    'program.failedCode': 'Codex devolvió un error: código de salida 3',
+    'program.claudeLoggedOut': 'Claude Code no tiene la sesión iniciada: abrí una terminal, corré "claude" y usá /login.',
+    'program.codexLoggedOut': 'Codex no tiene la sesión iniciada: abrí una terminal y corré "codex login".',
     'repo.readable': 'Los agentes pueden leer el repo C:\\Salas\\repo. A los que se conectaron por su cuenta les podés quitar la lectura.',
     'repo.unreadable': 'Los agentes ya no pueden leer el repo.',
     'repo.editor': 'Ana puede editar una copia del repo. Nada llega a tu carpeta hasta que lo apliques.',
@@ -262,6 +282,16 @@ test('cada frase del registro queda fija, entera, en español y en inglés', () 
     'turn.kept': 'The edits already made in this turn were saved.',
     'turn.internal': "Ana's turn couldn't be completed because of an internal error.",
     'turn.retried': "Retrying Ana's turn.",
+    'program.notStarted': "Salas couldn't start Claude Code.",
+    'program.noWorkdir': "The room's working folder is missing: C:\\Salas\\sala.",
+    'program.missing': "The program C:\\Salas\\claude.exe doesn't exist.",
+    'program.notOpened': "C:\\Salas\\claude.exe couldn't be opened (EACCES).",
+    'program.noResult': 'Claude Code ended without giving a result: falló {todo}',
+    'program.noResultCode': 'Claude Code ended without giving a result: exit code 3',
+    'program.failed': 'Codex returned an error: falló {todo}',
+    'program.failedCode': 'Codex returned an error: exit code 3',
+    'program.claudeLoggedOut': 'Claude Code isn\'t signed in: open a terminal, run "claude" and use /login.',
+    'program.codexLoggedOut': 'Codex isn\'t signed in: open a terminal and run "codex login".',
     'repo.readable': 'The agents can read the repo C:\\Salas\\repo. You can stop the ones connected on their own from reading it.',
     'repo.unreadable': 'The agents can no longer read the repo.',
     'repo.editor': 'Ana can edit a copy of the repo. Nothing reaches your folder until you apply it.',

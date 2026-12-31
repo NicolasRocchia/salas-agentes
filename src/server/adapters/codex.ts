@@ -5,6 +5,7 @@ import { dirname, join } from 'node:path';
 import { promisify } from 'node:util';
 import { isModelName } from '../../shared/adapters.ts';
 import { refusal } from '../errors.ts';
+import { record, sentences } from '../recordText.ts';
 import type { AdapterEvent, AgentAdapter, Detection, TurnRequest, TurnResult } from './adapter.ts';
 import {
   askStatus,
@@ -21,6 +22,7 @@ import { locate, programDirs } from './find-program.ts';
 const MIN_VERSION = '0.153.4';
 const NEEDS_LOGIN = /not logged in|codex login|401|unauthorized|authenticat|sign in/i;
 const PROGRAM = 'Codex CLI';
+const SHORT_NAME = 'Codex';
 const notFound = () => refusal(409, 'program_not_found', { program: PROGRAM, command: 'codex' });
 
 // Codex lee siempre el AGENTS.md global: no hay opción para apagarlo.
@@ -227,17 +229,19 @@ function readResult(
   finalText: string,
   { exitCode, stderr, startProblem }: Awaited<ReturnType<CliProcess['exit']>>,
 ): TurnResult {
-  if (startProblem) return { ok: false, error: `No pude iniciar Codex. ${startProblem}.`, exitCode };
+  const told = record().program;
+  if (startProblem) return { ok: false, error: sentences(told.notStarted({ program: SHORT_NAME }), startProblem), exitCode };
   if (completed) {
     const { input_tokens, cached_input_tokens, output_tokens } = completed.usage ?? {};
     return { ok: true, finalText, exitCode, usage: { input_tokens, cached_input_tokens, output_tokens } };
   }
   const said = describeFailure(failure) || stderr;
+  const explained = said
+    ? told.failed({ program: SHORT_NAME, said: String(said) })
+    : told.failedCode({ program: SHORT_NAME, code: String(exitCode) });
   return {
     ok: false,
-    error: NEEDS_LOGIN.test(said)
-      ? 'Codex no tiene la sesión iniciada: abrí una terminal y corré "codex login".'
-      : `Codex devolvió un error: ${said || `código de salida ${exitCode}`}`,
+    error: NEEDS_LOGIN.test(said) ? told.codexLoggedOut : explained,
     sessionLost: /no rollout found/i.test(said),
     exitCode,
   };

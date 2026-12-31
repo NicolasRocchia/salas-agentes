@@ -86,6 +86,24 @@ export const record = {
     // La persona pidió repetir un turno que había fallado.
     retried: 'Reintento del turno de {name}.',
   },
+  // Por qué el programa de un agente no pudo responder. Cada una va detrás de «{name} no pudo responder.», como otra oración.
+  // {program} es el nombre del programa, como «Claude Code», y no se traduce.
+  program: {
+    // Después va, como otra oración, una de las tres que siguen. {folder} y {command} son rutas de la PC.
+    notStarted: 'No pude iniciar {program}.',
+    noWorkdir: 'Falta la carpeta de trabajo de la sala: {folder}.',
+    missing: 'No existe el programa {command}.',
+    // {detail} es el código con que el sistema explicó el error, como «EACCES», o su mensaje si no trae código. Llega tal cual, sin traducir.
+    notOpened: 'No se pudo abrir {command} ({detail}).',
+    // {said} es lo que el programa imprimió o devolvió, tal como llegó: por eso no lleva punto después. {code} es el código con que terminó.
+    noResult: '{program} terminó sin dar un resultado: {said}',
+    noResultCode: '{program} terminó sin dar un resultado: código de salida {code}',
+    failed: '{program} devolvió un error: {said}',
+    failedCode: '{program} devolvió un error: código de salida {code}',
+    // Lo que va entre comillas se escribe tal cual en una terminal, y /login, dentro de Claude Code.
+    claudeLoggedOut: 'Claude Code no tiene la sesión iniciada: abrí una terminal, corré "claude" y usá /login.',
+    codexLoggedOut: 'Codex no tiene la sesión iniciada: abrí una terminal y corré "codex login".',
+  },
   // El repo es una carpeta de la PC de la persona que los agentes pueden leer. Las frases le hablan a ella.
   repo: {
     // {repo} es la ruta de esa carpeta. Los que se conectaron por su cuenta son los agentes que no lanzó la app.

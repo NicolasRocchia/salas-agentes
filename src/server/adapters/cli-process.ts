@@ -2,6 +2,7 @@ import { execFile, spawn, type ChildProcessWithoutNullStreams } from 'node:child
 import { existsSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 import { promisify } from 'node:util';
+import { record } from '../recordText.ts';
 import type { TurnRequest, TurnResult } from './adapter.ts';
 
 const DETECT_TIMEOUT_MS = 10_000;
@@ -17,10 +18,11 @@ export interface Program {
 
 export type Message = Record<string, any>;
 
-function describeStartProblem(error: NodeJS.ErrnoException, command: string, workdir: string): string {
-  if (!existsSync(workdir)) return `Falta la carpeta de trabajo de la sala: ${workdir}`;
-  if (error.code === 'ENOENT') return `No existe el programa ${command}`;
-  return `No se pudo abrir ${command} (${error.code ?? error.message})`;
+export function describeStartProblem(error: NodeJS.ErrnoException, command: string, workdir: string): string {
+  const told = record().program;
+  if (!existsSync(workdir)) return told.noWorkdir({ folder: workdir });
+  if (error.code === 'ENOENT') return told.missing({ command });
+  return told.notOpened({ command, detail: error.code ?? error.message });
 }
 
 export class CliProcess {

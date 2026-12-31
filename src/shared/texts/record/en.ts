@@ -60,6 +60,18 @@ export const record: Shape<typeof original> = {
     internal: "{name}'s turn couldn't be completed because of an internal error.",
     retried: "Retrying {name}'s turn.",
   },
+  program: {
+    notStarted: "Salas couldn't start {program}.",
+    noWorkdir: "The room's working folder is missing: {folder}.",
+    missing: "The program {command} doesn't exist.",
+    notOpened: "{command} couldn't be opened ({detail}).",
+    noResult: '{program} ended without giving a result: {said}',
+    noResultCode: '{program} ended without giving a result: exit code {code}',
+    failed: '{program} returned an error: {said}',
+    failedCode: '{program} returned an error: exit code {code}',
+    claudeLoggedOut: 'Claude Code isn\'t signed in: open a terminal, run "claude" and use /login.',
+    codexLoggedOut: 'Codex isn\'t signed in: open a terminal and run "codex login".',
+  },
   repo: {
     readable: 'The agents can read the repo {repo}. You can stop the ones connected on their own from reading it.',
     unreadable: 'The agents can no longer read the repo.',
