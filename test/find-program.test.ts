@@ -3,7 +3,7 @@ import { chmodSync, mkdirSync, writeFileSync } from 'node:fs';
 import { delimiter, isAbsolute, join } from 'node:path';
 import { test } from 'node:test';
 import { findCodex } from '../src/server/adapters/codex.ts';
-import { locate, macAppDirs, programDirs } from '../src/server/adapters/find-program.ts';
+import { locate, programDirs } from '../src/server/adapters/find-program.ts';
 import { onEnd, tempDir } from './helpers.ts';
 
 test('busca en el PATH y descarta las carpetas relativas', (t) => {
@@ -34,13 +34,17 @@ test('busca en el PATH guardado solo si el programa no apareció antes', async (
   assert.ok(!searched[2]!.includes(dir));
 });
 
-test('en Mac encuentra el Claude Code que trae la app, primero el más nuevo', { skip: process.platform === 'win32' }, (t) => {
+test('en Mac busca el Claude Code que trae la app, primero el más nuevo', { skip: process.platform !== 'darwin' }, (t) => {
   const home = tempDir(t);
+  const before = process.env.HOME;
+  onEnd(t, () => (process.env.HOME = before));
+  process.env.HOME = home;
+  const own = () => [...programDirs()].filter((dir) => dir.startsWith(home));
   const place = (version: string) =>
     join(home, 'Library/Application Support/Claude/claude-code', version, 'abc/claude.app/Contents/MacOS');
+  assert.deepEqual(own(), [join(home, '.local/bin')]);
   for (const version of ['2.1.99', '2.1.355', '2.1.100']) mkdirSync(place(version), { recursive: true });
-  assert.deepEqual(macAppDirs(home).filter((dir) => dir.startsWith(home)), ['2.1.355', '2.1.100', '2.1.99'].map(place));
-  assert.ok(!macAppDirs(join(home, 'vacía')).some((dir) => dir.startsWith(home)));
+  assert.deepEqual(own(), [join(home, '.local/bin'), ...['2.1.355', '2.1.100', '2.1.99'].map(place)]);
 });
 
 test('fuera de Windows encuentra Codex sin extensión', { skip: process.platform === 'win32' }, (t) => {
