@@ -98,6 +98,7 @@ export async function copyRepo(
   await forEach(entries.values(), signal, async ({ path, content }) => {
     if (content === null) return rm(join(target, path), { force: true });
     await mkdir(dirname(join(target, path)), { recursive: true });
-    await writeFile(join(target, path), content);
+    const original = await stat(join(root, path)).catch(() => null);
+    await writeFile(join(target, path), content, { mode: original?.mode });
   });
 }
