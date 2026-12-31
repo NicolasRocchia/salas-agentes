@@ -1,5 +1,5 @@
 // Lo que Salas deja escrito en el registro de una sala: lo lee la persona en la charla y lo leen los agentes. Se escribe una sola vez y no se rehace.
-// Cada frase es una oración entera. Cuando un aviso lleva más de una, van una detrás de otra.
+// Cada frase es una oración entera, o más de una cuando siempre van juntas. Cuando un aviso lleva más de una frase, van una detrás de otra.
 export const record = {
   room: {
     renamed: 'La sala «{former}» ahora se llama «{name}».',
