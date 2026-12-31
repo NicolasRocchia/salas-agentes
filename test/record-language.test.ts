@@ -132,24 +132,25 @@ function takenFromCatalog(file: string): Record<string, string> {
   return Object.fromEntries(each.filter(([loaded]) => fromCatalog([loaded]).length > 0 && !ORIGINALS.includes(loaded)));
 }
 
-test('en el servidor, solo llegan al catálogo por su cuenta quien le dice el idioma a la pantalla, la migración que anota el original, quien resuelve el idioma de la instalación, quien escribe los rechazos con código, quien escribe el registro y quien le escribe a un agente', () => {
+test('en el servidor, solo llegan al catálogo por su cuenta quien le dice el idioma a la pantalla, quien abre la base, quien resuelve el idioma de la instalación, quien escribe los rechazos con código, quien escribe el registro, quien le escribe a un agente y los dos comandos de la terminal', () => {
   const server = sourcesIn('src/server');
   const { files, byHand } = reached(server);
   assert.ok(files.includes('src/shared/formats.ts'));
   assert.deepEqual(
     server.filter((file) => takesPhrases(file, server)).map(named),
-    ['src/server/agentText.ts', 'src/server/app.ts', 'src/server/db.ts', 'src/server/errors.ts', 'src/server/installation.ts', 'src/server/recordText.ts'],
+    ['src/server/agente.ts', 'src/server/agentText.ts', 'src/server/app.ts', 'src/server/db.ts', 'src/server/errors.ts', 'src/server/installation.ts', 'src/server/main.ts', 'src/server/recordText.ts'],
     'Lo demás del servidor no toma frases por su cuenta. Los avisos del registro se los pide a quien lo escribe, y lo que lee un agente, a quien le escribe.',
   );
   assert.deepEqual(
-    ['src/server/agentText.ts', 'src/server/app.ts', 'src/server/db.ts', 'src/server/errors.ts', 'src/server/recordText.ts'].map(takenFromCatalog),
-    [{ [SWITCH]: 'texts' }, { [SWITCH]: 'currentLanguage' }, { [SWITCH]: 'ORIGINAL' }, { [SWITCH]: 'texts' }, { [SWITCH]: 'LANGUAGES,currentLanguage,texts' }],
-    'De esos seis, dos toman un dato cada uno: el idioma en curso y el original. Frases toman quien resuelve el idioma, quien le escribe a un agente, quien escribe los rechazos y quien escribe el registro, que además pide el idioma en curso para los formatos.',
+    ['src/server/agentText.ts', 'src/server/agente.ts', 'src/server/app.ts', 'src/server/db.ts', 'src/server/errors.ts', 'src/server/main.ts', 'src/server/recordText.ts'].map(takenFromCatalog),
+    [{ [SWITCH]: 'texts' }, { [SWITCH]: 'texts' }, { [SWITCH]: 'currentLanguage' }, { [SWITCH]: 'ORIGINAL,texts' }, { [SWITCH]: 'texts' }, { [SWITCH]: 'texts' }, { [SWITCH]: 'LANGUAGES,currentLanguage,texts' }],
+    'De esos ocho, uno toma solo un dato: el idioma en curso. Frases toman quien resuelve el idioma, quien le escribe a un agente, los dos comandos de la terminal, quien abre la base, que además anota el original, quien escribe los rechazos y quien escribe el registro, que además pide el idioma en curso para los formatos.',
   );
+  const partsTaken = (file: string) => [...new Set(read(file).match(/\btexts\(\)\.\w+/g))];
   assert.deepEqual(
-    ['src/server/agentText.ts', 'src/server/errors.ts', 'src/server/recordText.ts'].map((file) => read(file).match(/\btexts\(\)[.\w]*/g)),
-    [['texts().forAgents'], ['texts().errors'], ['texts().record']],
-    'Quien le escribe a un agente toma del catálogo solo esas frases; quien escribe los rechazos, solo las de los errores, y quien escribe el registro, solo las suyas.',
+    ['src/server/agentText.ts', 'src/server/agente.ts', 'src/server/db.ts', 'src/server/errors.ts', 'src/server/main.ts', 'src/server/recordText.ts'].map(partsTaken),
+    [['texts().forAgents'], ['texts().terminal'], ['texts().database'], ['texts().errors'], ['texts().terminal'], ['texts().record']],
+    'Cada uno toma del catálogo solo su parte: lo que lee un agente, lo que se lee en la terminal, lo que no deja abrir la base, los rechazos y el registro.',
   );
   const askedFormats = /\b(displayFormats|setDisplayLanguage|formatsFor)\b/;
   assert.deepEqual(
@@ -183,7 +184,17 @@ const FOLLOW_LANGUAGE = ['refusal', 'texts', 'currentLanguage', 'documentLanguag
 // Llaman en el acto a la función que reciben.
 const RUNS_ITS_ARGUMENT = ['map', 'flatMap', 'filter', 'forEach', 'reduce', 'reduceRight', 'some', 'every', 'find', 'findIndex', 'findLast', 'findLastIndex', 'sort', 'toSorted', 'from', 'replace', 'replaceAll'];
 // Puntos de entrada: resuelven el idioma antes de escribir. Ese orden se mira a mano.
-const ADOPT_FIRST = ['src/desktop/main.ts: openDesktop', 'src/server/agente.ts: Agents', 'src/server/main.ts: startServer'];
+const ADOPT_FIRST = [
+  'src/desktop/main.ts: openDesktop',
+  'src/server/agente.ts: Agents',
+  'src/server/agente.ts: db',
+  'src/server/agente.ts: openDatabase',
+  'src/server/agente.ts: texts',
+  'src/server/agente.ts: texts',
+  'src/server/main.ts: startServer',
+  'src/server/main.ts: texts',
+  'src/server/main.ts: texts',
+];
 const WRAPS = /^(ParenthesizedExpression|TSAsExpression|TSSatisfiesExpression|TSNonNullExpression|ChainExpression)$/;
 
 interface Unit {

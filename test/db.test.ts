@@ -5,7 +5,8 @@ import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { Worker } from 'node:worker_threads';
-import { INSTALLED_HELP, openDatabase } from '../src/server/db.ts';
+import { openDatabase } from '../src/server/db.ts';
+import { setLanguage } from '../src/shared/texts/index.ts';
 import { onEnd, openRooms, tempDir, until } from './helpers.ts';
 
 function versionOf(path: string): number {
@@ -151,7 +152,7 @@ test('instalada, los errores hablan de instalar otra versión y no de git', (t) 
   const opened = openRooms(newer);
   opened.db.exec('PRAGMA user_version = 99');
   opened.db.close();
-  assert.throws(() => openDatabase(join(newer, 'salas.db'), INSTALLED_HELP), (error: Error) => {
+  assert.throws(() => openDatabase(join(newer, 'salas.db'), 'installed'), (error: Error) => {
     assert.match(error.message, /Instalá la versión nueva de Salas/);
     assert.doesNotMatch(error.message, /git pull/);
     return true;
@@ -159,9 +160,24 @@ test('instalada, los errores hablan de instalar otra versión y no de git', (t) 
 
   const failing = tempDir(t);
   oldBase(failing, true);
-  assert.throws(() => openDatabase(join(failing, 'salas.db'), INSTALLED_HELP), (error: Error) => {
+  assert.throws(() => openDatabase(join(failing, 'salas.db'), 'installed'), (error: Error) => {
     assert.match(error.message, /instalá la versión anterior de Salas/);
     assert.doesNotMatch(error.message, /versión anterior del código/);
     return true;
   });
+});
+
+test('con la instalación en inglés, lo que no deja abrir la base se dice en inglés', (t) => {
+  t.after(() => setLanguage('es'));
+  const newer = tempDir(t);
+  const opened = openRooms(newer);
+  opened.db.exec('PRAGMA user_version = 99');
+  opened.db.close();
+  const failing = tempDir(t);
+  oldBase(failing, true);
+
+  setLanguage('en');
+  assert.throws(() => openDatabase(join(newer, 'salas.db')), /newer version.+Update with git pull and npm install.+respaldos/);
+  assert.throws(() => openDatabase(join(newer, 'salas.db'), 'installed'), /Install the new version of Salas/);
+  assert.throws(() => openDatabase(join(failing, 'salas.db'), 'installed'), /couldn't be updated.+install the previous version of Salas.+-wal and -shm/);
 });

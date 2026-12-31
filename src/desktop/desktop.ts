@@ -3,7 +3,6 @@ import { existsSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { app, BrowserWindow, dialog, Menu, Notification, shell } from 'electron';
 import { AlertLevels } from '../server/alert-levels.ts';
-import { INSTALLED_HELP, REPO_HELP } from '../server/db.ts';
 import { adoptSavedLanguage, LanguageNotChosen } from '../server/installation.ts';
 import { projectRoot } from '../server/paths.ts';
 import { isPortInUse, startServer } from '../server/server.ts';
@@ -55,7 +54,7 @@ export function openDesktop({ dataDir, port, remotePort }: DesktopOptions): void
         openLocalChats: process.platform === 'win32',
         windowKey,
         alertLevels,
-        versionHelp: app.isPackaged ? INSTALLED_HELP : REPO_HELP,
+        versionHelp: app.isPackaged ? 'installed' : 'code',
         chooseLanguage: (offered) => askLanguage(dialog, opened, APP_NAME, offered, app.getPreferredSystemLanguages()),
         ...(app.isPackaged && {
           appVersion: app.getVersion(),

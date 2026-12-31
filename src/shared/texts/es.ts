@@ -1189,6 +1189,46 @@ export const es = {
     // La base quedó en un idioma que esta versión no trae.
     unknown: 'Salas está configurada en un idioma que esta versión no trae. Instalá una versión más nueva.',
   },
+  // Cuando Salas no puede abrir su base. Sale en la caja de error del escritorio o en la terminal.
+  database: {
+    // La base es de una versión más nueva que el programa. {backups} es la carpeta de los respaldos.
+    // Las que terminan en FromCode son para quien corre Salas desde el código, y las que terminan en Installed, para la app instalada.
+    newerFromCode: 'La base fue creada por una versión más nueva de salas-agentes. Actualizá con git pull y npm install, o usá un respaldo de {backups}.',
+    newerInstalled: 'La base fue creada por una versión más nueva de salas-agentes. Instalá la versión nueva de Salas, o usá un respaldo de {backups}.',
+    // {reason} es lo que informó el sistema, como llegó.
+    backupFailed: 'No se pudo respaldar la base antes de actualizarla, así que quedó como estaba: {reason}',
+    // {backup} es el archivo del respaldo y {path}, el de la base. -wal y -shm son terminaciones de archivos: van igual.
+    updateFailedFromCode:
+      'No se pudo actualizar la base: {reason}. Quedó un respaldo de antes en {backup}. Para volver: cerrá Salas, volvé a la versión anterior del código, reemplazá {path} por el respaldo y borrá los archivos -wal y -shm que estén al lado.',
+    updateFailedInstalled:
+      'No se pudo actualizar la base: {reason}. Quedó un respaldo de antes en {backup}. Para volver: cerrá Salas, instalá la versión anterior de Salas, reemplazá {path} por el respaldo y borrá los archivos -wal y -shm que estén al lado.',
+  },
+  // Lo que se lee en una terminal al correr Salas desde el código.
+  terminal: {
+    // {url} es la dirección para abrir Salas en el navegador.
+    serving: 'Salas en {url}',
+    portInUse: 'El puerto {port} ya está en uso. ¿La app ya está abierta?',
+    // El comando npm run agente. Los comandos y sus opciones van igual en todos los idiomas; los nombres de ejemplo se pueden cambiar.
+    agent: {
+      // Cada renglón tiene un comando y, después de los espacios, lo que hace.
+      usage: `Uso:
+  npm run agente -- Claude                  crea el agente
+  npm run agente -- Claude --nuevo-token    reemplaza su token
+  npm run agente -- Ana --invitado Sala     crea un invitado de otra sala, que solo entra a esa
+  npm run agente -- Ana --invitado Sala --convoca   además, lo que escriba les da la palabra a los agentes de esa sala
+Con --remoto, el token también sirve para conectarse desde otra PC.`,
+      created: 'Agente creado: {name}',
+      guestCreated: 'Invitado creado: {name}',
+      renewed: 'Token nuevo para {name}',
+      // Debajo va el token.
+      remoteSteps: 'Cargá este token en la configuración del agente remoto, sin pegarlo en un chat:',
+      // "Authorization: Bearer <token>" va igual.
+      remoteHeader: 'Tiene que mandarlo en el encabezado "Authorization: Bearer <token>". Los demás pasos están en el README.',
+      // Debajo va el comando que lo conecta.
+      localSteps: 'Conectalo desde la carpeta donde abrís Claude Code:',
+      once: 'El token no se vuelve a mostrar. Usá un agente distinto por cada sesión.',
+    },
+  },
   errors,
   forAgents,
   record,

@@ -1,7 +1,7 @@
 import { mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { ORIGINAL } from '../shared/texts/index.ts';
+import { ORIGINAL, texts } from '../shared/texts/index.ts';
 
 export const HUMAN_ID = 'human';
 export const SYSTEM_ID = 'system';
@@ -247,22 +247,10 @@ function schemaVersion(db: DatabaseSync): number {
   return Number(db.prepare('PRAGMA user_version').get()?.user_version);
 }
 
-export interface VersionHelp {
-  update: string;
-  previous: string;
-}
+// Cambiar de versión se explica distinto a quien corre Salas desde el código y a quien la instaló.
+export type VersionHelp = 'code' | 'installed';
 
-export const REPO_HELP: VersionHelp = {
-  update: 'Actualizá con git pull y npm install',
-  previous: 'volvé a la versión anterior del código',
-};
-
-export const INSTALLED_HELP: VersionHelp = {
-  update: 'Instalá la versión nueva de Salas',
-  previous: 'instalá la versión anterior de Salas',
-};
-
-export function openDatabase(path: string, help: VersionHelp = REPO_HELP): DatabaseSync {
+export function openDatabase(path: string, help: VersionHelp = 'code'): DatabaseSync {
   const db = new DatabaseSync(path, { timeout: BUSY_TIMEOUT_MS });
   // Sin recursive_triggers, INSERT OR REPLACE borra eventos sin disparar events_no_delete.
   db.exec(`
@@ -272,12 +260,12 @@ export function openDatabase(path: string, help: VersionHelp = REPO_HELP): Datab
   `);
 
   const backups = join(dirname(path), 'respaldos');
+  const installed = help === 'installed';
   const current = schemaVersion(db);
   if (current > MIGRATIONS.length) {
     db.close();
-    throw new Error(
-      `La base fue creada por una versión más nueva de salas-agentes. ${help.update}, o usá un respaldo de ${backups}.`,
-    );
+    const { newerInstalled, newerFromCode } = texts().database;
+    throw new Error((installed ? newerInstalled : newerFromCode)({ backups }));
   }
   if (current === MIGRATIONS.length) return db;
 
@@ -287,9 +275,7 @@ export function openDatabase(path: string, help: VersionHelp = REPO_HELP): Datab
       saved = backUp(db, backups, current);
     } catch (error) {
       db.close();
-      throw new Error(`No se pudo respaldar la base antes de actualizarla, así que quedó como estaba: ${messageOf(error)}`, {
-        cause: error,
-      });
+      throw new Error(texts().database.backupFailed({ reason: messageOf(error) }), { cause: error });
     }
   }
   const existing = current > 0;
@@ -306,10 +292,8 @@ export function openDatabase(path: string, help: VersionHelp = REPO_HELP): Datab
   } catch (error) {
     db.close();
     if (!saved) throw error;
-    throw new Error(
-      `No se pudo actualizar la base: ${messageOf(error)}. Quedó un respaldo de antes en ${saved}. Para volver: cerrá Salas, ${help.previous}, reemplazá ${path} por el respaldo y borrá los archivos -wal y -shm que estén al lado.`,
-      { cause: error },
-    );
+    const { updateFailedInstalled, updateFailedFromCode } = texts().database;
+    throw new Error((installed ? updateFailedInstalled : updateFailedFromCode)({ reason: messageOf(error), backup: saved, path }), { cause: error });
   }
   if (migrated) return db;
   db.close();

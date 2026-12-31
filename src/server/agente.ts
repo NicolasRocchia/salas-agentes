@@ -2,18 +2,12 @@ import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { HOST, PORT } from '../shared/network.ts';
+import { texts } from '../shared/texts/index.ts';
 import { Agents } from './agents.ts';
 import { openDatabase } from './db.ts';
 import { RequestError } from './errors.ts';
-import { adoptLanguage, languageFromEnvironment, LanguageNotChosen } from './installation.ts';
+import { adoptLanguage, adoptSavedLanguage, languageFromEnvironment, LanguageNotChosen } from './installation.ts';
 import { dataDir } from './paths.ts';
-
-const USAGE = `Uso:
-  npm run agente -- Claude                  crea el agente
-  npm run agente -- Claude --nuevo-token    reemplaza su token
-  npm run agente -- Ana --invitado Sala     crea un invitado de otra sala, que solo entra a esa
-  npm run agente -- Ana --invitado Sala --convoca   además, lo que escriba les da la palabra a los agentes de esa sala
-Con --remoto, el token también sirve para conectarse desde otra PC.`;
 
 function readArguments() {
   try {
@@ -29,36 +23,36 @@ function readArguments() {
   }
 }
 
+const path = join(dataDir, 'salas.db');
+// Cómo se usa el comando, o por qué no abre la base, lo dice en el idioma de la instalación.
+adoptSavedLanguage(path);
 const options = readArguments();
 if (!options) {
-  console.error(USAGE);
+  console.error(texts().terminal.agent.usage);
   process.exit(1);
 }
 
 mkdirSync(dataDir, { recursive: true });
-const db = openDatabase(join(dataDir, 'salas.db'));
+const db = openDatabase(path);
 try {
   await adoptLanguage(db, languageFromEnvironment);
+  const say = texts().terminal.agent;
   const agents = new Agents(db);
   const { name, token } = options.renew
     ? agents.renewToken(options.name, options.remote)
     : options.guestOf !== undefined
       ? agents.createGuest(options.name, options.guestOf, options.convenes)
       : agents.create(options.name, options.remote);
+  const done = options.renew ? say.renewed : options.guestOf !== undefined ? say.guestCreated : say.created;
   const steps = options.remote
-    ? `Cargá este token en la configuración del agente remoto, sin pegarlo en un chat:
-
-  ${token}
-
-Tiene que mandarlo en el encabezado "Authorization: Bearer <token>". Los demás pasos están en el README.`
-    : `Conectalo desde la carpeta donde abrís Claude Code:
-${options.renew ? '\n  claude mcp remove salas' : ''}
-  claude mcp add --transport http salas http://${HOST}:${PORT}/mcp --header "Authorization: Bearer ${token}"`;
-  console.log(`${options.renew ? 'Token nuevo para' : options.guestOf !== undefined ? 'Invitado creado:' : 'Agente creado:'} ${name}
-
-${steps}
-
-El token no se vuelve a mostrar. Usá un agente distinto por cada sesión.`);
+    ? [say.remoteSteps, '', `  ${token}`, '', say.remoteHeader]
+    : [
+        say.localSteps,
+        '',
+        ...(options.renew ? ['  claude mcp remove salas'] : []),
+        `  claude mcp add --transport http salas http://${HOST}:${PORT}/mcp --header "Authorization: Bearer ${token}"`,
+      ];
+  console.log([done({ name }), '', ...steps, '', say.once].join('\n'));
 } catch (error) {
   if (!(error instanceof RequestError || error instanceof LanguageNotChosen)) throw error;
   console.error(error.message);

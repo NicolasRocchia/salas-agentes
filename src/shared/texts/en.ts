@@ -1012,6 +1012,34 @@ export const en: Shape<typeof es> = {
     missing: 'No language chosen yet. To use Salas in English, start with {setting}. You choose only once.',
     unknown: "Salas is set to a language this version doesn't include. Install a newer version.",
   },
+  database: {
+    newerFromCode: 'The database was created by a newer version of salas-agentes. Update with git pull and npm install, or use a backup from {backups}.',
+    newerInstalled: 'The database was created by a newer version of salas-agentes. Install the new version of Salas, or use a backup from {backups}.',
+    backupFailed: "The database couldn't be backed up before updating it, so it was left as it was: {reason}",
+    updateFailedFromCode:
+      "The database couldn't be updated: {reason}. A backup from before is in {backup}. To go back: close Salas, return to the previous version of the code, replace {path} with the backup and delete the -wal and -shm files next to it.",
+    updateFailedInstalled:
+      "The database couldn't be updated: {reason}. A backup from before is in {backup}. To go back: close Salas, install the previous version of Salas, replace {path} with the backup and delete the -wal and -shm files next to it.",
+  },
+  terminal: {
+    serving: 'Salas at {url}',
+    portInUse: 'Port {port} is already in use. Is the app already open?',
+    agent: {
+      usage: `Usage:
+  npm run agente -- Claude                  creates the agent
+  npm run agente -- Claude --nuevo-token    replaces its token
+  npm run agente -- Ana --invitado Room     creates a guest from another room, which only joins that one
+  npm run agente -- Ana --invitado Room --convoca   also, what it writes gives the floor to that room's agents
+With --remoto, the token also works for connecting from another PC.`,
+      created: 'Agent created: {name}',
+      guestCreated: 'Guest created: {name}',
+      renewed: 'New token for {name}',
+      remoteSteps: "Put this token in the remote agent's configuration, without pasting it into a chat:",
+      remoteHeader: 'It has to send it in the "Authorization: Bearer <token>" header. The remaining steps are in the README.',
+      localSteps: 'Connect it from the folder where you open Claude Code:',
+      once: "The token isn't shown again. Use a different agent for each session.",
+    },
+  },
   errors,
   forAgents,
   record,

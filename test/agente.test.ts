@@ -85,7 +85,19 @@ test('la variable elige el idioma una sola vez: después vale el guardado, aunqu
 
 test('con un solo idioma ofrecido el comando no pide nada: crea el agente y la instalación queda en ese idioma', (t) => {
   const copy = codeApart(t);
-  const { status, stderr } = command(copy, ['Ana']);
+  const { status, stdout, stderr } = command(copy, ['Ana'], { SALAS_IDIOMAS_OFRECIDOS: 'es' });
   assert.deepEqual([status, stderr], [0, '']);
+  assert.match(stdout, /^Agente creado: Ana\n\nConectalo desde la carpeta donde abrís Claude Code:\n\n  claude mcp add /);
   assert.deepEqual(installed(copy), { language: ['es'], agents: ['Ana'] });
+});
+
+test('lo que el comando escribe en la terminal sale en el idioma de la instalación, y sin una todavía, en español', (t) => {
+  const copy = codeApart(t);
+  const usage = () => command(copy, []).stderr.split('\n')[0];
+  assert.equal(usage(), 'Uso:');
+
+  const created = command(copy, ['Ana'], { ...BOTH, SALAS_IDIOMA: 'en' });
+  assert.match(created.stdout, /^Agent created: Ana\n\nConnect it from the folder where you open Claude Code:\n\n  claude mcp add /);
+  assert.equal(usage(), 'Usage:');
+  assert.match(command(copy, ['Ana']).stderr, /^"Ana" already exists\./);
 });
