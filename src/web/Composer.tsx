@@ -268,7 +268,7 @@ export function Composer({ room, compact, takesFocus, prepared, onPreparedUsed, 
         aria-label={isCalled ? t.mentionCalling({ name }) : t.mention({ name })}
         onClick={() => mention(name)}
       >
-        <Dot state={chipOf(room, agent).dot === 'away' ? 'away' : 'on'} color={color} />
+        <Dot state={chipOf(room, agent, now).dot === 'away' ? 'away' : 'on'} color={color} />
         {name}
         {isCalled && <span aria-hidden="true">✓</span>}
       </button>

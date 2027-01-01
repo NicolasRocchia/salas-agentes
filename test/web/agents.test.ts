@@ -54,7 +54,7 @@ const inSpanish = {
   rows: [
     ['Ana', 'Codex. Pensando', ...actionsOf('Ana')],
     ['Beto', 'Claude Code. En silencio', ...actionsOf('Beto', 'Dejar hablar')],
-    ['Dora', 'Conectado por su cuenta. Edita el repo. Sin escuchar, última actividad hace 3 min', ...actionsOf('Dora')],
+    ['Dora', 'Conectado por su cuenta. Edita el repo. Activo hace 3 min', ...actionsOf('Dora')],
   ],
   last: 'Sumar agente',
 };
@@ -67,7 +67,7 @@ const inEnglish = {
   rows: [
     ['Ana', 'Codex. Thinking', ...actionsInEnglish('Ana')],
     ['Beto', 'Claude Code. Muted', ...actionsInEnglish('Beto', 'Unmute')],
-    ['Dora', 'Connected on its own. Edits the repo. Not listening, last active 3 min ago', ...actionsInEnglish('Dora')],
+    ['Dora', 'Connected on its own. Edits the repo. Active 3 min ago', ...actionsInEnglish('Dora')],
   ],
   last: 'Add agent',
 };
@@ -107,6 +107,52 @@ test('con más de tres agentes el botón dice cuántos son, sin marcas', async (
   assert.deepEqual([button.className, button.querySelector('.agent-chips')], ['agents-button', null]);
   await speak('en');
   assert.deepEqual(said(), ['4 agents: Ana, Beto, Dora, and Eva', '4 agents: Ana, Beto, Dora, and Eva']);
+});
+
+test('si uno que se conectó por su cuenta no tiene actividad, la cabecera lo nombra y su fila copia un mensaje para que vuelva', async (t) => {
+  network(t);
+  const copied: string[] = [];
+  t.mock.method(navigator.clipboard, 'writeText', async (text: string) => void copied.push(text));
+  const speak = following(t);
+  const press = patient(t);
+  const silent = { waiting: false, lastContactAt: new Date(Date.now() - 3 * 3_600_000).toISOString() };
+  const external = (name: string, fields: Partial<Participant> = {}) => agent(name, { adapter: 'external', presence: silent, ...fields });
+  const shown = (participants: Participant[], fields: object = {}) => mount(t, listOf(room(participants, { name: 'Plan', ...fields })));
+  const copiesOf = (container: Element) => rowsOf(container).map((row) => row.querySelector(':scope > span > button')?.getAttribute('aria-label') ?? null);
+
+  const { container } = await shown([...three(), external('Eva')]);
+  const header = container.querySelector('.agents-button')!;
+  const button = rowsOf(container)[3]!.querySelector(':scope > span > button')!;
+  assert.deepEqual([header.getAttribute('aria-label'), header.textContent], Array(2).fill('4 agentes · Eva, sin actividad hace 3 h'));
+  assert.deepEqual(copiesOf(container), [null, null, null, 'Copiar mensaje para que vuelva Eva']);
+  assert.equal(button.textContent, 'Copiar mensaje para que vuelva');
+  await press(button);
+  await settled();
+  assert.equal(copied.length, 1);
+  assert.match(copied[0]!, /^Volvé a la sala "Plan" \(id: plan\) de Salas, donde figurás como Eva\./);
+  assert.deepEqual([button.textContent, button.getAttribute('aria-label')], ['Copiado. Pegalo en su chat', null]);
+
+  await speak('en');
+  assert.equal(header.textContent, '4 agents · Eva, inactive for 3 h');
+  assert.equal(button.textContent, 'Copied. Paste it into its chat');
+  await speak('es');
+
+  const others = [external('Mudo', { muted: true }), external('Invitada', { guest: true }), external('Mesa', { guest: true, convenes: true })];
+  assert.deepEqual(copiesOf((await shown(others)).container), [null, null, null]);
+  assert.deepEqual(copiesOf((await shown([external('Eva')], { archived: true })).container), [null]);
+});
+
+test('con tres agentes o menos, los nombres de la cabecera empiezan por el que falta', async (t) => {
+  network(t);
+  const speak = following(t);
+  const silent = { waiting: false, lastContactAt: null };
+  const names = async (fields: object = {}) =>
+    (await mount(t, listOf(room([agent('Ana'), agent('Eva', { adapter: 'external', presence: silent })], fields)))).container.querySelector('.agents-names')!;
+  const shown = await names();
+  assert.equal(shown.textContent, 'Eva (sin actividad) y Ana');
+  assert.equal((await names({ archived: true })).textContent, 'Ana y Eva');
+  await speak('en');
+  assert.equal(shown.textContent, 'Eva (inactive) and Ana');
 });
 
 test('con uno o dos agentes la etiqueta del botón nombra a cada uno con su estado', async (t) => {

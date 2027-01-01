@@ -1,10 +1,11 @@
 import { useId, useRef, useState, type KeyboardEvent } from 'react';
-import { displayFormats } from '../shared/formats.ts';
 import type { Participant, Room } from '../shared/types.ts';
 import { AddAgentDialog } from './AddAgent.tsx';
 import { AgentRole } from './AgentRole.tsx';
-import { chipOf, describeAgent, describeRemoval } from './agentState.ts';
+import { chipOf, describeAgent, describeCount, describeNames, describeRemoval, isMissing } from './agentState.ts';
 import { removeAgent, setMuted } from './api.ts';
+import { comeBackText } from './comeBackText.ts';
+import { CopyButton } from './CopyButton.tsx';
 import { Dot } from './Glyph.tsx';
 import { useAction } from './useAction.ts';
 import { useNow } from './useNow.ts';
@@ -23,10 +24,10 @@ export function Agents({ room, agents }: { room: Room; agents: Participant[] }) 
   const ignoreUnsettled = useSettledClicks(listRef);
   const now = useNow();
   const t = useTexts().agents;
-  const names = agents.map(({ name }) => name);
-  const counted = agents.length > MAX_UNCOUNTED && t.counted({ count: agents.length, names });
-  // Con más de tres no entran: queda el texto, que dice cuántos son.
-  const chips = counted ? [] : agents.map((agent) => ({ agent, ...chipOf(room, agent) }));
+  const counted = agents.length > MAX_UNCOUNTED;
+  const names = counted ? describeCount(room, agents, now) : describeNames(room, agents, now);
+  // Con más de tres no entran: queda el texto, que dice cuántos son y quién falta.
+  const chips = counted ? [] : agents.map((agent) => ({ agent, ...chipOf(room, agent, now) }));
   const states = chips.map(({ agent, tag }) => (tag ? t.withState({ name: agent.name, state: tag }) : agent.name));
   const editing = agents.find(({ id }) => id === editingId);
   if (editingId && !editing) setEditingId(null);
@@ -51,7 +52,7 @@ export function Agents({ room, agents }: { room: Room; agents: Participant[] }) 
         <div className="chat-agents">
           <button
             className={chips.length > 0 ? 'agents-button with-chips' : 'agents-button'}
-            aria-label={counted || t.label({ count: states.length, states })}
+            aria-label={counted ? names : t.label({ count: states.length, states })}
             title={t.open}
             popoverTarget={LIST_ID}
           >
@@ -66,7 +67,7 @@ export function Agents({ room, agents }: { room: Room; agents: Participant[] }) 
                 ))}
               </span>
             )}
-            <span className="agents-names">{counted || displayFormats().list(names)}</span>
+            <span className="agents-names">{names}</span>
             <svg aria-hidden="true" width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" strokeWidth="1.4">
               <path d="M1.5 3.5 5 7l3.5-3.5" />
             </svg>
@@ -132,6 +133,7 @@ function AgentRow({ room, agent, now, removing, onRemove, onKeep, onRole, onRemo
   const questionId = useId();
   const t = useTexts().agents;
   const { name } = agent;
+  const canComeBack = !agent.guest && isMissing(room, agent, now);
 
   return (
     <li>
@@ -139,7 +141,12 @@ function AgentRow({ room, agent, now, removing, onRemove, onKeep, onRole, onRemo
       {removing ? (
         <span id={questionId} className="removing"><strong>{t.removeQuestion({ name })}</strong> {describeRemoval(room, agent)}</span>
       ) : (
-        <span>{describeAgent(room, agent, now)}</span>
+        <span>
+          {describeAgent(room, agent, now)}
+          {canComeBack && (
+            <CopyButton plain text={comeBackText(room, name)} label={t.comeBack} name={t.comeBackOf({ name })} done={t.comeBackCopied} />
+          )}
+        </span>
       )}
       <div className="agent-actions">
         {removing && (

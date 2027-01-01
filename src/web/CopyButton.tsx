@@ -6,11 +6,14 @@ const FEEDBACK_MS = 2000;
 interface CopyButtonProps {
   text: string;
   label: string;
+  name?: string;
+  done?: string;
   title?: string;
   small?: boolean;
+  plain?: boolean;
 }
 
-export function CopyButton({ text, label, title, small }: CopyButtonProps) {
+export function CopyButton({ text, label, name, done, title, small, plain }: CopyButtonProps) {
   const t = useTexts().copy;
   const [result, setResult] = useState<'done' | 'failed' | null>(null);
 
@@ -30,8 +33,8 @@ export function CopyButton({ text, label, title, small }: CopyButtonProps) {
   };
 
   return (
-    <button className={small ? 'small' : 'secondary'} onClick={copy} title={title}>
-      <span aria-live="polite">{result === 'done' ? t.done : result === 'failed' ? t.failed : label}</span>
+    <button className={plain ? 'plain' : small ? 'small' : 'secondary'} onClick={copy} title={title} aria-label={result ? undefined : name}>
+      <span aria-live="polite">{result === 'done' ? done ?? t.done : result === 'failed' ? t.failed : label}</span>
     </button>
   );
 }

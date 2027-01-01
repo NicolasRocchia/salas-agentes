@@ -4,6 +4,7 @@ import type { AdapterId } from '../src/shared/adapters.ts';
 import type { ProgramConnection } from '../src/shared/connections.ts';
 import { setLanguage, texts, type Language } from '../src/shared/texts/index.ts';
 import { canShorten, canWaitLonger, commandFor, describeConnection, describeDifference } from '../src/web/connectionText.ts';
+import { comeBackText } from '../src/web/comeBackText.ts';
 import { invitationText } from '../src/web/invitationText.ts';
 
 const target = { name: 'salas', url: 'http://127.0.0.1:4310/mcp' };
@@ -186,6 +187,24 @@ test('la invitación corta solo saca la explicación para configurar el servidor
   }
   assert.match(full, /mcpServers/);
   assert.doesNotMatch(short, /mcpServers|configuración/);
+});
+
+test('el mensaje para que un agente vuelva le pide seguir con la key que ya tiene, en el idioma de la pantalla', (t) => {
+  t.after(() => setLanguage('es'));
+  const written = () => comeBackText({ id: 'sala-1', name: 'Prueba' }, 'Codex').split('\n');
+  assert.deepEqual(written(), [
+    'Volvé a la sala "Prueba" (id: sala-1) de Salas, donde figurás como Codex. Entrá con la tool room_join y la key que ya tenés, sin name. Si tu conexión lleva un token propio, entrá sin key.',
+    'Después leé con read, avisame en este chat que volviste y quedate escuchando con wait.',
+    '',
+    'Si ya no tenés la key o no ves las tools de Salas, decímelo. No entres con otro nombre.',
+  ]);
+  setLanguage('en');
+  assert.deepEqual(written(), [
+    'Come back to the room "Prueba" (id: sala-1) in Salas, where you are Codex. Join with the room_join tool and the key you already have, without name. If your connection has its own token, join without the key.',
+    "Then read with read, tell me in this chat that you're back, and keep listening with wait.",
+    '',
+    "If you no longer have the key or don't see the Salas tools, tell me. Don't join under another name.",
+  ]);
 });
 
 test('la invitación sale entera en el idioma de la pantalla', (t) => {

@@ -477,6 +477,15 @@ export const es = {
   agents: {
     // En el botón de la cabecera, cuando son más de tres. {names} son sus nombres.
     counted: { other: '{count} agentes: {names}' },
+    // Ese mismo botón cuando falta alguno. {missing} es una de las frases de missing.
+    countedMissing: { other: '{count} agentes · {missing}' },
+    missing: {
+      // {span} es una de las frases de span.
+      one: '{name}, sin actividad hace {span}',
+      // Si no llamó ni una vez desde que se abrió Salas: no se sabe hace cuánto.
+      oneSinceOpening: '{name}, sin actividad',
+      several: { other: '{count} sin actividad' },
+    },
     // Para quien usa lector de pantalla, cuando son hasta tres. De cada uno, {states} lleva el nombre o, si tiene estado, lo de withState.
     label: { other: 'Agentes: {states}' },
     // {state} es una de las frases de chip.
@@ -492,7 +501,7 @@ export const es = {
       queued: 'en cola',
       permit: 'espera tu permiso',
       edits: 'edita',
-      away: 'sin escuchar',
+      missing: 'sin actividad',
     },
     // De cada agente, en la lista: de dónde viene, si edita el repo y cómo está. Se juntan con «. », por eso van sin punto final.
     guest: 'Invitado de otra sala. Lee todo lo que se escribe acá',
@@ -505,13 +514,16 @@ export const es = {
       first: 'Primero en la cola',
       queued: 'En cola',
       permit: 'Espera tu permiso',
-      waiting: 'En espera',
-      waitingMention: 'Esperando mención',
-      away: 'Sin escuchar',
+      // De uno que inicia la app, según quién responde en la sala: todos, o solo los mencionados.
+      startsOnTurn: 'Se inicia cuando le toca',
+      startsOnMention: 'Se inicia cuando lo mencionan',
+      // De uno que se conectó por su cuenta. La actividad son sus llamadas a Salas: puede estar trabajando sin llamar.
       listening: 'Escuchando',
-      awayNoActivity: 'Sin escuchar, sin actividad registrada',
       // {ago} es una de las frases de ago.
-      awaySince: 'Sin escuchar, última actividad {ago}',
+      activeAgo: 'Activo {ago}',
+      // {span} es una de las frases de span.
+      missingFor: 'Sin actividad en Salas hace {span}',
+      missingSinceOpening: 'Sin actividad desde que se abrió Salas',
     },
     ago: {
       underMinute: 'hace menos de 1 min',
@@ -519,6 +531,16 @@ export const es = {
       hours: { other: 'hace {count} h' },
       days: { one: 'hace {count} día', other: 'hace {count} días' },
     },
+    span: {
+      minutes: { other: '{count} min' },
+      hours: { other: '{count} h' },
+      days: { one: '{count} día', other: '{count} días' },
+    },
+    // El botón que copia comeBackText, en la fila de uno sin actividad.
+    comeBack: 'Copiar mensaje para que vuelva',
+    comeBackOf: 'Copiar mensaje para que vuelva {name}',
+    // Lo que dice el botón un momento después.
+    comeBackCopied: 'Copiado. Pegalo en su chat',
     mute: 'Silenciar',
     muteOf: 'Silenciar a {name}',
     unmute: 'Dejar hablar',
@@ -686,6 +708,13 @@ export const es = {
     // El final, cuando puede no tenerlo: entre las dos va la configuración, que no se traduce.
     setup: 'Si todavía no tenés ese servidor, agregalo a tu configuración global sin tocar el resto. Usa HTTP y no lleva token. En muchos programas es así, aunque los nombres de los campos pueden cambiar:',
     noSetup: 'Si no podés cambiar tu configuración, decime qué tengo que hacer. Si después no ves sus tools, pedime que abra un chat nuevo y te pegue esto otra vez.',
+  },
+  // El mensaje que la persona copia y pega en el chat de un agente que dejó de llamar a Salas: le habla al agente, en nombre de ella. Los nombres de las tools y de sus campos no se traducen.
+  comeBackText: {
+    // {room} es el nombre de la sala; {name}, el del agente en ella.
+    enter: 'Volvé a la sala "{room}" (id: {id}) de Salas, donde figurás como {name}. Entrá con la tool room_join y la key que ya tenés, sin name. Si tu conexión lleva un token propio, entrá sin key.',
+    listen: 'Después leé con read, avisame en este chat que volviste y quedate escuchando con wait.',
+    trouble: 'Si ya no tenés la key o no ves las tools de Salas, decímelo. No entres con otro nombre.',
   },
   // La tarjeta de cada programa: dice si está conectado a Salas y deja conectarlo. {program} es su nombre, como Claude Code.
   programConnections: {
