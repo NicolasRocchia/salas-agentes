@@ -112,7 +112,7 @@ Antes de la 0.5.0, la versión del repo y la instalada se presentaban igual ante
 
 - **Abrir:** doble clic en **Salas (proyecto)**. Prepara la interfaz y arranca el servidor: los cambios del código se ven al reabrir.
 - **Cerrar:** se apaga todo. Si un agente está respondiendo, pregunta antes.
-- **Avisos:** si la ventana no está al frente, Windows avisa cuando un agente te pide algo o quiere correr un comando, y cuando terminan, fallan o llegan al tope. De un agente que entró por su cuenta avisa su primera respuesta, si lo nombraste. Un clic en el aviso abre esa sala. En **Ajustes**, arriba de la charla, elegís para cada sala si querés todos, solo los que te necesitan o ninguno.
+- **Avisos:** si la ventana no está al frente, Windows avisa cuando un agente te pide algo, quiere correr un comando o deja cambios listos para aplicar, y cuando terminan, fallan o llegan al tope. De un agente que entró por su cuenta avisa su primera respuesta, si lo nombraste. Un clic en el aviso abre esa sala. En **Ajustes**, arriba de la charla, elegís para cada sala si querés todos, solo los que te necesitan o ninguno.
 - **Si movés la carpeta del proyecto:** volvé a crear el acceso directo.
 
 También se puede usar en el navegador, en http://127.0.0.1:4310, con `npm start`. Las dos formas usan los mismos datos, pero no se pueden abrir a la vez.
@@ -167,6 +167,7 @@ Para que los agentes lean tu código, asociá un repo de Git en **Ajustes**. Hac
 - **Qué consultaron:** al final de cada turno podés desplegar la lista de archivos.
 - **Editar:** en **Ajustes**, elegí un agente en **Quién puede editar**. Puede ser uno que lanza la app o uno conectado por su cuenta. Crea, modifica y borra archivos en una copia, y los demás solo leen y revisan. Tu carpeta no cambia hasta que revisás los cambios y tocás **Aplicar a mi carpeta**.
 - **Revisar los cambios:** **Revisar**, en **Te toca**, los abre a un costado de la charla, así podés seguir conversando mientras los mirás. Arriba van los que conviene mirar bien: los que están en conflicto, los que se borran, los que ejecutan otras herramientas y los que ya tenían cambios tuyos. **Pedir ajuste** deja escrito en el cuadro de texto el nombre del agente y el del archivo. Si el agente cambia algo mientras tanto, te avisa y no se aplica nada hasta que lo veas.
+- **Cuándo aplicar:** el agente que edita te dice si los cambios ya están listos o si les falta algo, como una revisión. Cuando están listos, **Te toca** lo muestra con lo que traen. Mientras diga que no, no te llama; a los 15 minutos sin novedades sí, por si el agente se fue. Si cambia algo después de darlos por listos, te lo dice. Es un aviso del agente, no un permiso: podés revisar y aplicar cuando quieras.
 - **Commitear:** **Aplicar a mi carpeta** no commitea. **Aplicar y commitear…** te muestra el mensaje y, cuando confirmás, suma además un commit con esos archivos en tu rama actual, sin push y con los hooks del repo.
 - **Correr tests:** cuando el editor quiera correr un comando, como `npm test`, te lo pide en **Te toca**: ahí lo aceptás o lo rechazás. El resultado le vuelve para que corrija. Los últimos que aceptaste los podés repetir con **Probar**, en **Cambios**.
 - **Riesgo de correr código:** corre en una copia, pero con tu usuario. Puede acceder a tus archivos y a internet, así que leé el comando y revisá los cambios antes de aceptar.
