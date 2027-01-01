@@ -65,13 +65,14 @@ Hay veintiuna tools: ocho para la sala en la etapa 1, dos para el documento en l
 | `repo_list` | Repo | `path` y `cursor` opcionales | Archivos que se pueden leer, con `next_cursor` y `has_more` |
 | `repo_search` | Repo | `query`, `path` y `cursor` opcionales | Archivo, línea y fragmento de cada coincidencia |
 | `repo_read` | Repo | `path`, `from_line` opcional | Contenido, con `next_line` y `has_more`. Si se puede editar, también la `revision` |
-| `repo_changes` | Repo | `path` opcional | Los archivos con cambios pendientes, o el diff de uno |
+| `repo_changes` | Repo | `path` opcional | Los archivos con cambios pendientes, su `revision` y si están listos, o el diff de uno |
 | `repo_run_result` | Repo | `id` opcional | Cómo terminó una de las últimas tres corridas y el final de su salida |
 | `repo_edit` | Edición | `path`, `revision`, `old_text`, `new_text`, `reason` | `revision` nueva, o rechazo si el archivo cambió o el texto no es único |
 | `repo_create` | Edición | `path`, `content`, `reason` | `revision`, o rechazo si ya existe |
 | `repo_delete` | Edición | `path`, `revision`, `reason` | Confirmación, o rechazo si el archivo cambió |
 | `repo_run` | Edición | `command`, `reason` | Confirmación del pedido. El resultado llega en otro turno |
 | `repo_commit` | Edición | `message` | Confirmación de la propuesta. No commitea: decide la persona |
+| `repo_ready` | Edición | `ready`, `note` y, para darlos por listos, la `revision` de `repo_changes` | Confirmación, o rechazo si los cambios ya no son los que leyó |
 | `mesa_propose` | Mesa | `text` | Confirmación de la propuesta. No manda nada a la mesa: decide la persona |
 
 - **Identidad de los que lanza la app:** un token por turno, en el encabezado HTTP, que vive solo en memoria.
@@ -123,6 +124,7 @@ CREATE TABLE rooms (
   commit_message TEXT,                   -- mensaje de commit que propuso el editor, o NULL
   commit_by TEXT REFERENCES agents(id),  -- quién lo propuso
   commit_version INTEGER,                -- el repo_version para el que vale la propuesta
+  changes_mark TEXT,                     -- JSON: si el editor dio los cambios por listos, su nota, quién, cuándo y para qué repo_version, o NULL
   meta INTEGER NOT NULL DEFAULT 0,       -- 1 si es la sala oculta de una mesa
   spokesperson TEXT REFERENCES agents(id), -- el agente que propone textos para la mesa, o NULL
   created_at TEXT NOT NULL
@@ -154,7 +156,7 @@ CREATE TABLE room_agents (
 CREATE TABLE events (
   seq INTEGER PRIMARY KEY AUTOINCREMENT,
   room_id TEXT NOT NULL REFERENCES rooms(id),
-  type TEXT NOT NULL,                    -- message | join | leave | turn_start | turn_end | pause | resume | stop | retry | mute | unmute | rules | repo | repo_edit | repo_apply | repo_discard | commit_request | repo_commit | run_request | run_reject | run_start | run_end | role | notice | doc_patch | raise | raise_request | raise_decline | error
+  type TEXT NOT NULL,                    -- message | join | leave | turn_start | turn_end | pause | resume | stop | retry | mute | unmute | rules | repo | repo_edit | repo_apply | repo_discard | repo_ready | commit_request | repo_commit | run_request | run_reject | run_start | run_end | role | notice | doc_patch | raise | raise_request | raise_decline | error
   author TEXT NOT NULL REFERENCES agents(id),
   body TEXT,
   meta TEXT,                             -- JSON: menciones, a quién convoca, a quién deja publicar, turno, ronda a ciegas, comando, código de salida, duración, costo, de qué sala de la mesa viene, datos del aviso
@@ -435,6 +437,7 @@ Se descartó clonar el repo y usar `git apply`. El clon se desincroniza cuando l
 - **Conflictos entre agentes:** cada archivo tiene una `revision` que se obtiene leyéndolo, y `old_text` tiene que ser único.
 - **Límites:** 100 ediciones por turno, o el cupo de un externo, y 200 archivos y 10 MB pendientes por sala.
 - **Lo que ve cada agente:** todos los turnos traen la lista de cambios pendientes. Las ediciones no van una por una en los mensajes nuevos.
+- **Listos o no:** con `repo_ready`, el editor dice si los cambios ya se pueden aplicar o si les falta algo, con una nota de una línea. Darlos por listos exige la `revision` que leyó, así vale para lo que miró y no para lo que llegó después; cualquier edición o descarte lo vence. Se borra al cambiar de editor, aunque después vuelva el mismo, y cuando no queda nada pendiente. Es un aviso y no un control: no habilita ni frena **Aplicar**, no convoca a nadie y no reemplaza la revisión de la persona.
 - **Aplicar:** solo sin un turno en curso, y solo si los cambios son los que la persona estaba viendo. Si algún archivo cambió en la carpeta desde que se editó, no se aplica nada. No se commitea, salvo que la persona elija **Aplicar y commitear**.
 - **Aviso al editor:** al aplicar, la sala le da la palabra al agente que edita, y solo a él. Con **Aplicar y commitear** lo convoca el resultado del commit, para que sepa cómo terminó. No cuenta como un mensaje de la persona: no abre una ronda, no repone cupos y no saca a la sala de una pausa, una detención o el tope. Si el editor no puede responder, el aviso lo dice. Con una ronda a ciegas abierta no convoca a nadie. Como cualquier convocatoria, vale hasta el próximo mensaje de la persona.
 - **Cómo se escribe:** cada archivo se aparta con un cambio de nombre, se compara con lo esperado y recién entonces se pone el nuevo, sin pisar nada que haya aparecido. Es síncrono, así que no se cruza con otra sala ni con una edición.
@@ -594,7 +597,7 @@ Tres columnas: las salas, el chat y el panel de la sala, con lo que espera a la 
 - **Al volver a una sala:** una línea marca el primer mensaje nuevo desde la última visita. Si quedó más arriba de lo que se ve, **↑ Ir a lo nuevo** lleva hasta ahí. Se va al tocarlo o al ver la línea, y no vuelve en esa visita. Una línea tapada por un lateral, un menú o un diálogo no cuenta como vista.
 - **Al leer más arriba:** un botón lleva al final cuando hay mensajes nuevos, un agente está pensando o corre un comando, y dice qué es. La pausa y el tope no lo muestran: pueden durar horas, y taparía la charla todo ese tiempo.
 - **Para vos:** el mensaje que menciona a la persona se resalta hasta que ella responde.
-- **Te toca:** la primera pestaña del panel junta lo que espera a la persona: la corrida que pide permiso, los pedidos de los agentes y los archivos para aplicar, en ese orden. El número dice cuántas cosas son. El permiso muestra el comando entero, el motivo y los archivos, con **Correr** y **Rechazar**. Si los archivos son más de 8, quedan a la vista los que cambian lo que se ejecuta y el resto se despliega. Cada pedido tiene **Responder**, que prepara la mención en el campo, **Ver**, que lleva a su mensaje, y **Listo**, que lo cierra. Los archivos solo tienen **Revisar**, porque se aprueban mirando. Mientras el editor está en su turno no los cuenta, porque todavía puede cambiarlos.
+- **Te toca:** la primera pestaña del panel junta lo que espera a la persona: la corrida que pide permiso, los pedidos de los agentes y los archivos para aplicar, en ese orden. El número dice cuántas cosas son. El permiso muestra el comando entero, el motivo y los archivos, con **Correr** y **Rechazar**. Si los archivos son más de 8, quedan a la vista los que cambian lo que se ejecuta y el resto se despliega. Cada pedido tiene **Responder**, que prepara la mención en el campo, **Ver**, que lleva a su mensaje, y **Listo**, que lo cierra. Los archivos solo tienen **Revisar**, porque se aprueban mirando, y debajo lo que dijo quien los editó: **Listos para aplicar**, con su nota, o que cambiaron después de darlos por listos. Mientras el editor está en su turno no los cuenta, porque todavía puede cambiarlos. Tampoco si avisó que no están listos: quedan en gris, con **Ver**, y vuelven a contar a los 15 minutos sin novedades, porque quien se conectó por su cuenta pudo irse sin avisar.
 - **Cuando Te toca no se ve:** con el panel oculto o en otra pestaña, una línea sobre el campo de mensaje, **Te toca a vos**, resume lo que espera y lleva ahí. Con la pestaña a la vista no se repite.
 - **Revisar cambios:** ocupa la ventana, con la charla en una columna al costado: 400 px, o 320 si la ventana tiene 1240 o menos. No es un diálogo, porque la charla tiene que seguir funcionando. Se llega desde **Revisar**, en **Te toca**, desde **Ver cambios**, en un permiso, y desde la pestaña **Cambios**. Al cerrar, el foco vuelve a donde estaba. Mientras está abierta no se abren las salas ni el panel. Con 900 px o menos hay dos vistas, **Archivos** y **Charla**, y la charla tapada no se da por leída.
 - **Qué archivos se abren:** con 3 o menos, todos. Con más, los primeros 3 de **Para mirar bien**: los que están en conflicto, los que se borran, los que ejecutan otras herramientas y los que ya tenían cambios de la persona, en ese orden. El resto va plegado, con el motivo, las líneas que suma y las que quita. No hay marca de «revisado»: abrir un archivo no prueba que se leyó.
@@ -651,6 +654,7 @@ La app de escritorio avisa lo que pasa en las salas mientras su ventana no está
 | Un agente manda un pedido con `ask` | «Ana te pide algo», con el pedido y la sala | sí |
 | Un agente quiere correr un comando | «Ana pide permiso para correr un comando», con la sala | sí |
 | El vocero propone un texto para la mesa | «Ana propone mandar a la mesa», con el texto y la sala | sí |
+| El editor da los cambios por listos | «Ana dejó cambios listos para aplicar», con su nota y la sala | sí |
 | Un externo contesta al último mensaje de la persona, que lo nombra | «Vigia escribió», una sola vez por mensaje de la persona | no |
 | Termina la charla o falla un agente | el nombre de la sala y lo último que se dijo | no |
 | La sala llega al tope | «Sala: llegó al tope de mensajes» | no |
