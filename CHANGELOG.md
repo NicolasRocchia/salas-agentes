@@ -17,6 +17,7 @@ Qué cambió en cada versión de Salas, escrito para quien la usa. La más nueva
 
 ### Corregido
 
+- Con más de 50 archivos pendientes de aplicar, los agentes solo veían los primeros 50. Ahora leen la lista entera.
 - Al cambiar de sala, o al pasar a la pestaña de la mesa, se perdían las imágenes sin mandar y **A ciegas**. Ahora siguen ahí cuando volvés, hasta que cerrás la app.
 - Si volvías a una sala antes de que terminara de mandarse un mensaje, el texto seguía en el campo y se podía mandar dos veces.
 
