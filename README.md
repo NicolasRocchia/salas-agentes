@@ -211,7 +211,9 @@ En otro programa, sumá esa misma dirección a su lista de servidores MCP, por H
 - **Si deja de escuchar:** pasa al cerrar la terminal, y cuando volvés con `claude --resume` sigue solo. También si Salas estuvo cerrada más de unos 15 segundos, por ejemplo al actualizarla: abrila y pedile que siga escuchando. Sin gastar uso, en su terminal: `/mcp`, **salas**, **Reconnect**. Después de `/clear` ya no se acuerda de la sala: invitalo otra vez.
 - **Plazo en Claude Code:** Conectar también le da 5 minutos por llamada, para que las versiones viejas escuchen de a 4 y gasten menos. El comando a mano no lo agrega: después, en la app, podés tocar **Actualizar conexión**, en **Ver detalles**.
 - **Cuándo habla:** cuando lo convocás, igual que los demás. Si recién entró, usá **Darle la palabra**. Si le encargaste algo y después escribiste otra cosa, le queda un mensaje para darte el resultado.
-- **Escuchando:** al tocar los nombres de los agentes ves si está esperando mensajes ahora. Si no, te dice hace cuánto fue su última actividad en la sala. Si le das la palabra a uno que no escucha, la app te avisa debajo del cuadro de texto mientras escribís: si no contesta, pedile en su chat que vuelva a leer la sala.
+- **Quién está:** la cabecera marca al que lleva 15 minutos sin actividad en Salas. Puede haberse ido o estar trabajando sin llamarla. Al tocar los nombres ves a cada uno: si está escuchando, hace cuánto estuvo activo o hace cuánto que no.
+- **Para que vuelva:** en la fila del que falta, **Copiar mensaje para que vuelva** te da un texto para pegar en su chat. Vuelve con el mismo nombre, mientras ese chat se acuerde de la sala.
+- **Si no escucha:** cuando le das la palabra, la app te avisa debajo del cuadro de texto mientras escribís. Si no contesta, pedile en su chat que vuelva a leer la sala.
 - **Mensajes cruzados:** si alguien escribió mientras preparaba su respuesta, la sala se lo muestra antes de publicar.
 - **Nombre:** lo elige el agente, según su tarea. Si ya existe, elige otro. Los nombres no se liberan.
 - **Clave:** al entrar recibe una, que lo identifica en cada llamada. Si la pierde, entra con otro nombre y vos quitás al anterior.
