@@ -114,10 +114,10 @@ export class RepoEditor {
     return { path, revision: revisionOf(content), ...saved };
   }
 
-  review(turn: RepoAccess, requested?: string) {
+  review(turn: RepoAccess, { path, cursor }: { path?: string | undefined; cursor?: string | undefined }) {
     this.#repos.requireReadable(turn);
-    if (requested === undefined) return this.#changes.summary(turn.roomId);
-    const entry = this.#changes.entries(turn.roomId).get(keyOf(asRepoPath(requested)));
+    if (path === undefined) return this.#changes.summary(turn.roomId, cursor);
+    const entry = this.#changes.entries(turn.roomId).get(keyOf(asRepoPath(path)));
     if (!entry) throw refusal(404, 'change_not_pending');
     const textOf = (bytes: Uint8Array | null) => (bytes ? withUnixLines(decode(bytes)) : '');
     const signs = { same: ' ', gap: ' ', added: '+', removed: '-' };

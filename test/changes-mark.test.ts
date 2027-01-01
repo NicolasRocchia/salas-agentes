@@ -99,6 +99,24 @@ test('lo que dijo quien edita se va si pasa a editar otro, si se va de la sala o
   assert.equal(state(), null);
 });
 
+test('con más archivos de los que entran en una respuesta, la lista sigue, y la revision llega con el final', async (t) => {
+  const { inTurn, edit, room, db } = await setUp(t, { 'a.ts': 'a\n' });
+  const paths = Array.from({ length: 120 }, (_, index) => `src/${String(index).padStart(3, '0')}.ts`);
+  const add = db.prepare(`INSERT INTO repo_changes (room_id, path_key, path, content, authors, reason) VALUES (?, ?, ?, x'61', '[]', 'porque sí')`);
+  for (const path of paths) add.run(room.id, path, path);
+  await inTurn(async (turn) => {
+    const parts = [await turn.call('repo_changes', {})];
+    for (let cursor; (cursor = parts.at(-1)!.next_cursor); ) parts.push(await turn.call('repo_changes', { cursor }));
+    assert.deepEqual(parts.flatMap(({ files }) => files.map(({ path }: { path: string }) => path)), paths);
+    assert.deepEqual(parts.map(({ files, more, revision }) => [files.length, more, revision !== undefined]), [[50, 70, false], [50, 20, false], [20, 0, true]]);
+    assert.deepEqual(await turn.call('repo_ready', { ready: true, note: 'Los 120', revision: parts[2]!.revision }), { next: REPLIES.markedReady });
+
+    await edit(turn, 'a.ts', 'a', 'A');
+    assert.equal((await turn.call('repo_changes', { cursor: parts[0]!.next_cursor })).error, ERRORS.changes_list_moved);
+    assert.equal((await turn.call('repo_changes', { cursor: '50' })).error, ERRORS.repo_cursor_invalid);
+  });
+});
+
 test('mientras no están listos, cada edición corre la hora desde la que se cuenta', async (t) => {
   const { inTurn, edit, rooms, room } = await setUp(t, { 'a.ts': 'a\n' });
   const at = () => rooms.find(room.id).changesMark!.at;

@@ -331,13 +331,13 @@ export function createMcpEndpoint({ agents, rooms, documents, repos, editor, run
       'repo_changes',
       {
         description: say.tools.repoChanges,
-        inputSchema: z.object({ ...who, path: repoPath.optional() }),
+        inputSchema: z.object({ ...who, path: repoPath.optional(), cursor: repoCursor }),
         _meta: LONG_RESULT,
       },
-      ({ path, ...from }) =>
+      ({ path, cursor, ...from }) =>
         answer(() => {
           const access = accessOf(from, 'read');
-          return noting(access, 'repo_changes', path === undefined ? null : asRepoPath(path), () => editor.review(access, path));
+          return noting(access, 'repo_changes', path === undefined ? null : asRepoPath(path), () => editor.review(access, { path, cursor }));
         }),
     );
 

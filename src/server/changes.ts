@@ -85,6 +85,13 @@ const toStep = ({ path, base, content }: Entry): Step => ({
   after: content && hash(content),
 });
 
+function resumeAt(cursor: string, version: number): number {
+  const parts = /^(\d+):(\d+)$/.exec(cursor);
+  if (!parts) throw refusal(400, 'repo_cursor_invalid');
+  if (Number(parts[1]) !== version) throw refusal(409, 'changes_list_moved');
+  return Number(parts[2]);
+}
+
 function conflictIn(root: string, step: Step): RequestError | null {
   const found = inspect(root, step);
   return found && refusal(409, found);
@@ -103,20 +110,25 @@ export class Changes {
     return new Map(this.#rows(roomId).map(({ path, base, content }) => [keyOf(path), { path, base, content }]));
   }
 
-  summary(roomId: string) {
+  // La revision va con el final de la lista: quien la tiene recibió todos los archivos. El cursor lleva la versión, para que no cambien en el medio.
+  summary(roomId: string, cursor?: string) {
     const names = this.#names(roomId);
     const rows = this.#rows(roomId);
     const { repoVersion, changesMark } = this.#rooms.find(roomId);
+    const from = cursor === undefined ? 0 : resumeAt(cursor, repoVersion);
+    const next = from + MAX_SUMMARY;
+    const more = Math.max(0, rows.length - next);
     return {
-      revision: String(repoVersion),
+      ...(more === 0 && { revision: String(repoVersion) }),
       ...(changesMark && { ready: changesMark.state === 'ready' }),
-      files: rows.slice(0, MAX_SUMMARY).map((row) => ({
+      files: rows.slice(from, next).map((row) => ({
         path: row.path,
         change: kindOf(row),
         by: row.authors.map((id) => names.get(id) ?? id),
         reason: row.reason,
       })),
-      more: Math.max(0, rows.length - MAX_SUMMARY),
+      more,
+      ...(more > 0 && { next_cursor: `${repoVersion}:${next}` }),
     };
   }
 
