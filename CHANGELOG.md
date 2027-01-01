@@ -8,6 +8,7 @@ Qué cambió en cada versión de Salas, escrito para quien la usa. La más nueva
 
 - En Mac, Salas corre desde el repo y en el navegador, con `npm start`. Encuentra Claude Code y Codex aunque estén solo dentro de sus apps de escritorio, y los agentes pueden leer tu repo, editarlo y pedir comandos. El instalador, la ventana propia y abrir un chat en una ventana aparte siguen siendo solo para Windows, y la mesa no está probada en Mac.
 - El agente que edita te dice si los cambios ya están listos para aplicar o si todavía les falta algo. **Te toca** y Windows te avisan cuando están listos, y mientras no lo estén no te llaman.
+- La cabecera de la sala marca al agente que se conectó por su cuenta y lleva 15 minutos sin actividad en Salas. En su fila, **Copiar mensaje para que vuelva** te da el texto para pegar en su chat.
 - Podés archivar una sala, con el botón **⋯** de su fila. La detiene y la saca de la lista, sin borrar nada: queda en **Archivadas**, al final, y **Restaurar** la trae de vuelta.
 
 ### Cambiado
