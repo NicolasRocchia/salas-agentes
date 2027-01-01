@@ -101,6 +101,7 @@ const STEPS: Record<StepTool, (t: Texts['steps'], target: string | null) => Did>
   repo_run_result: (t) => t.repoRunResult,
   repo_run: (t) => t.repoRun,
   repo_commit: (t) => t.repoCommit,
+  repo_ready: (t) => t.repoReady,
   repo_edit: (t, path) => ({ write: t.repoEdit, target: path }),
   repo_create: (t, path) => ({ write: t.repoCreate, target: path }),
   repo_delete: (t, path) => ({ write: t.repoDelete, target: path }),

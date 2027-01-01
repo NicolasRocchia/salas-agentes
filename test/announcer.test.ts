@@ -247,6 +247,46 @@ test('lo que se dice en una mesa no avisa: ya baja a la sala de cada uno', async
   assert.deepEqual(announced, []);
 });
 
+test('los cambios listos para aplicar avisan una vez, y los que todavía no están no avisan', async (t) => {
+  const { adapter, rooms, db, room, ana, say, ended, joinExternal, announced } = await setUp(t);
+  const vigia = joinExternal('Vigia');
+  const mark = (by: string, ready: boolean, note: string) =>
+    rooms.change(room.id, ({ repoVersion }) => {
+      const saved = { by, ready, note, version: repoVersion, at: new Date().toISOString() };
+      db.prepare('UPDATE rooms SET editor = ?, changes_mark = ? WHERE id = ?').run(by, JSON.stringify(saved), room.id);
+      return { type: 'repo_ready', author: by, body: note, details: {} };
+    });
+  say('@Vigia mirá esto');
+  mark(vigia.id, false, 'Falta una revisión');
+  assert.deepEqual(announced, []);
+  mark(vigia.id, true, 'El envío se cobra aparte');
+  const notice = (name: string, body: string) =>
+    ({ roomId: room.id, replaces: `${room.id} cambios`, needsPerson: true, title: `${name} dejó cambios listos para aplicar`, body: `${body}\nPruebas` });
+  assert.deepEqual(announced.splice(0), [notice('Vigia', 'El envío se cobra aparte')]);
+
+  adapter.scripts.push(async (turn) => {
+    mark(ana, true, 'Cambia el total');
+    await turn.call('pass', {});
+  });
+  say('@Ana seguí');
+  await ended(1);
+  await tick();
+  await tick();
+  assert.deepEqual(announced.splice(0), [notice('Ana', 'Cambia el total')], 'el final de esa charla no avisa de nuevo');
+
+  adapter.scripts.push(async (turn) => {
+    mark(ana, true, 'Cambia el resumen');
+    await turn.say('Cambié el resumen.');
+  });
+  say('@Ana una más');
+  await ended(2);
+  await until(() => announced.length === 2);
+  assert.deepEqual(announced, [
+    notice('Ana', 'Cambia el resumen'),
+    { roomId: room.id, replaces: room.id, needsPerson: false, title: 'Pruebas', body: 'Ana: Cambié el resumen.' },
+  ]);
+});
+
 test('el texto de un aviso se corta a los 200 caracteres, contados como se ven', async (t) => {
   const { say, joinExternal, announced } = await setUp(t);
   const vigia = joinExternal('Vigia');
@@ -280,6 +320,7 @@ const es = {
   raise: 'Ana propone mandar a la mesa',
   run: 'Ana pide permiso para correr un comando',
   ask: 'Vigia te pide algo',
+  ready: 'Ana dejó cambios listos para aplicar',
   wrote: 'Vigia escribió',
   limit: 'Pruebas: llegó al tope de mensajes',
   ended: 'Los agentes terminaron.',
@@ -288,6 +329,7 @@ const en: typeof es = {
   raise: 'Ana proposes sending a message to the table',
   run: 'Ana asks for permission to run a command',
   ask: 'Vigia asks you for something',
+  ready: 'Ana left changes ready to apply',
   wrote: 'Vigia replied',
   limit: 'Pruebas: message cap reached',
   ended: 'The agents have finished.',
@@ -300,7 +342,7 @@ for (const [language, phrases, earlier, earlierPhrases] of [['es', es, 'en', en]
   test(`con la pantalla en ${language}, cada aviso sale en ese idioma y lo que trae de la sala queda como se escribió`, async (t) => {
     t.after(() => setLanguage('es'));
     setLanguage(language);
-    const { adapter, rooms, room, ana, say, ended, setRule, joinExternal, announced } = await setUp(t);
+    const { adapter, rooms, db, room, ana, say, ended, setRule, joinExternal, announced } = await setUp(t);
     const vigia = joinExternal('Vigia');
     const told: Omit<Announcement, 'replaces'>[] = [];
     const sofar = (...more: [title: string, body: string, needsPerson: boolean][]) => {
@@ -330,16 +372,23 @@ for (const [language, phrases, earlier, earlierPhrases] of [['es', es, 'en', en]
     await until(() => announced.length === 5);
     sofar(['Pruebas', phrases.ended, false]);
 
+    const at = new Date().toISOString();
+    rooms.change(room.id, ({ repoVersion }) => {
+      db.prepare('UPDATE rooms SET editor = ?, changes_mark = ? WHERE id = ?').run(ana, JSON.stringify({ by: ana, ready: true, note: 'Suma el **envío**', version: repoVersion, at }), room.id);
+      return { type: 'repo_ready', author: ana, body: 'Suma el envío', details: {} };
+    });
+    sofar([phrases.ready, 'Suma el **envío**\nPruebas', true]);
+
     setRule('maxAgentMessagesPerRound', 1);
     adapter.scripts.push(async (turn) => void (await turn.say('@Beto seguí')));
     say('@Ana una más');
-    await until(() => announced.length === 6);
+    await until(() => announced.length === 7);
     await ended(3);
     await tick();
     await tick();
     sofar([phrases.limit, 'Ana: @Beto seguí', false]);
     const replaced = announced.map(({ replaces }) => replaces);
-    assert.deepEqual(replaced.map((tag) => replaced.indexOf(tag)), [0, 1, 2, 3, 0, 0], 'las respuestas, el final y el tope comparten aviso; cada pedido tiene el suyo');
+    assert.deepEqual(replaced.map((tag) => replaced.indexOf(tag)), [0, 1, 2, 3, 0, 5, 0], 'las respuestas, el final y el tope comparten aviso; cada pedido tiene el suyo');
   });
 
   test(`con la pantalla en ${language}, el tope de una sala sin charla abierta se avisa con lo que dice el registro`, async (t) => {

@@ -57,6 +57,7 @@ export type EventType =
   | 'repo_edit'
   | 'repo_apply'
   | 'repo_discard'
+  | 'repo_ready'
   | 'commit_request'
   | 'raise'
   | 'raise_request'
@@ -112,6 +113,7 @@ export const STEP_TOOLS = [
   'repo_run_result',
   'repo_run',
   'repo_commit',
+  'repo_ready',
   'repo_edit',
   'repo_create',
   'repo_delete',
@@ -162,6 +164,15 @@ export interface CommitProposal {
   by: string;
 }
 
+// Lo que dijo quien edita sobre los cambios pendientes. changed: los dio por listos y después cambiaron.
+export interface ChangesMark {
+  state: 'ready' | 'preparing' | 'changed';
+  by: string;
+  note: string | null;
+  // Cuándo lo dijo. Si no están listos, la última vez que los tocó.
+  at: string;
+}
+
 export interface Ask {
   seq: number;
   agentId: string;
@@ -203,6 +214,7 @@ export interface Room {
   commands: string[];
   run: Run | null;
   proposal: CommitProposal | null;
+  changesMark: ChangesMark | null;
   asks: Ask[];
   // Desde qué evento la sala está en su mesa actual. Lo de una mesa anterior queda en el registro, pero no es parte de esta.
   linkedSince: number | null;

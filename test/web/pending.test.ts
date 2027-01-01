@@ -34,6 +34,15 @@ const es = {
   files: 'Archivos para aplicar',
   filesToApply: (count: number) => `${count} ${count === 1 ? 'archivo' : 'archivos'} para aplicar`,
   review: 'Revisar',
+  ready: {
+    files: (count: number) => (count === 1 ? 'Listo para aplicar: 1\u00a0archivo' : `Listos para aplicar: ${count}\u00a0archivos`),
+    by: (name: string, count: number, minutes: number) => `${name} ${count === 1 ? 'lo marcó como listo' : 'los marcó como listos'} hace ${minutes} min.`,
+    preparing: 'Archivos que todavía no están listos',
+    count: (count: number) => `${count}\u00a0${count === 1 ? 'archivo' : 'archivos'}`,
+    notYet: (name: string, count: number) => `${name} avisa que todavía no ${count === 1 ? 'está listo' : 'están listos'}.`,
+    stalled: (name: string, count: number, minutes: number) => `${name} avisó que todavía no ${count === 1 ? 'está listo' : 'están listos'}. Última novedad: hace ${minutes} min.`,
+    changed: (count: number): string => (count === 1 ? 'Cambió después de marcarlo como listo.' : 'Cambiaron después de marcarlos como listos.'),
+  },
   empty: 'Nada por ahora. Acá aparecen los comandos para aprobar, los pedidos y las propuestas de los agentes, y los archivos para aplicar.',
   ignored: 'No se tomó el clic: la lista recién se abrió o cambió. Fijate y volvé a tocar.',
   someAgent: 'Un agente',
@@ -85,6 +94,15 @@ const en: Said = {
   files: 'Files to apply',
   filesToApply: (count) => `${count} ${count === 1 ? 'file' : 'files'} to apply`,
   review: 'Review',
+  ready: {
+    files: (count) => `Ready to apply: ${count}\u00a0${count === 1 ? 'file' : 'files'}`,
+    by: (name, count, minutes) => `${name} marked ${count === 1 ? 'it' : 'them'} as ready ${minutes} min ago.`,
+    preparing: "Files that aren't ready yet",
+    count: (count) => `${count}\u00a0${count === 1 ? 'file' : 'files'}`,
+    notYet: (name, count) => `${name} says ${count === 1 ? "it isn't" : "they aren't"} ready yet.`,
+    stalled: (name, count, minutes) => `${name} said ${count === 1 ? "it isn't" : "they aren't"} ready yet. Last update: ${minutes} min ago.`,
+    changed: (count) => `${count === 1 ? 'It' : 'They'} changed after being marked as ready.`,
+  },
   empty: 'Nothing for now. Commands to approve, requests and proposals from agents, and files to apply show up here.',
   ignored: 'The click was ignored: the list just opened or changed. Check it and click again.',
   someAgent: 'An agent',
@@ -265,7 +283,9 @@ const raiseOf = (P: Said, name: string, { text, at: when }: Ask) =>
     ),
   );
 const allDone = (P: Said, busy = false) => within('div.pending-all', `button.plain${commits(busy)} "${P.doneAll}"`);
-const filesOf = (P: Said, count: number) => within(`section.pending-files[tabindex="-1"][aria-label="${P.files}"]`, `span "${P.filesToApply(count)}"`, `button.secondary "${P.review}"`);
+const marked = (about: string, note?: string) => within('p.changes-mark', ...(note ? [`bdi "${note}"`] : []), `span.muted "${about}"`);
+const filesOf = (P: Said, count: number, ...mark: Lines[]) =>
+  within(`section.pending-files[tabindex="-1"][aria-label="${P.files}"]`, within('div', `span "${P.filesToApply(count)}"`, ...mark), `button.secondary "${P.review}"`);
 const tab = (...below: (string | Lines)[]): Lines => [...within('div.pending', ...below), NOTICE];
 
 test('la pestaña «Te toca» muestra cada pedido, propuesta y archivo en el idioma de la pantalla', async (t) => {
@@ -314,6 +334,37 @@ test('la pestaña «Te toca» muestra cada pedido, propuesta y archivo en el idi
   await click(named(es.doneAll));
   await said(speak, shown, (P) => tab(...all(P), alertOf(P.told.room_not_found)), parts);
   net.asked(closing(7, 9));
+});
+
+test('los archivos dicen si quien los editó los dio por listos, y los que no lo están no esperan a la persona', async (t) => {
+  stopClock(t);
+  const speak = following(t);
+  network(t);
+  const { shown, parts, calls, named, arrive } = await stage(t, room());
+  const note = 'El envío se cobra aparte';
+  const files = (pendingChanges: number, state: NonNullable<Room['changesMark']>['state'], minutes: number) =>
+    room({ pendingChanges, changesMark: { state, by: 'Ana', note: state === 'changed' ? null : note, at: new Date(Date.now() - minutes * 60_000).toISOString() } });
+
+  for (const count of [12, 1]) {
+    await arrive(files(count, 'ready', 5));
+    await said(speak, shown, (P) => tab(within(
+      `section.pending-files[tabindex="-1"][aria-label="${P.files}"]`,
+      within('div', `strong "${P.ready.files(count)}"`, marked(P.ready.by('Ana', count, 5), note)),
+      `button.secondary "${P.review}"`,
+    )), parts);
+    await arrive(files(count, 'preparing', 14));
+    await said(speak, shown, (P) => tab(within(
+      `section.pending-files[tabindex="-1"][aria-label="${P.ready.preparing}"]`,
+      within('div.muted', `span "${P.ready.count(count)}"`, marked(P.ready.notYet('Ana', count), note)),
+      `button.plain "${P.see}"`,
+    )), parts);
+    await press(named(es.see));
+    assert.deepEqual(calls.splice(0), ['revisar null']);
+    await arrive(files(count, 'preparing', 15));
+    await said(speak, shown, (P) => tab(filesOf(P, count, marked(P.ready.stalled('Ana', count, 15), note))), parts);
+    await arrive(files(count, 'changed', 1));
+    await said(speak, shown, (P) => tab(filesOf(P, count, marked(P.ready.changed(count)))), parts);
+  }
 });
 
 test('un clic sobre lo que recién apareció no cuenta, y el aviso lo dice en el idioma de la pantalla', async (t) => {

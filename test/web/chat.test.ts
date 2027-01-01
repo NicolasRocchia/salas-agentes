@@ -16,7 +16,7 @@ const room = (participants: Participant[], fields: Partial<Room> = {}): Room => 
   id: 'plan', name: 'Plan de obra', status: 'idle', paused: false,
   rules: { responders: 'mentioned', maxAgentMessagesPerRound: 3, unlimited: false, metasalaLiftsLimit: false },
   roundMessages: 0, participants, colors: {}, turn: null, blind: null, queue: [], repo: null, absentReaders: [], editor: null,
-  commands: [], run: null, proposal: null, asks: [], linkedSince: null, spokesperson: null, raises: [], repoVersion: 0,
+  commands: [], run: null, proposal: null, changesMark: null, asks: [], linkedSince: null, spokesperson: null, raises: [], repoVersion: 0,
   pendingChanges: 0, documentVersion: 0, lastMessageSeq: 0, lastMentionSeq: 0, createdAt: '2026-12-01T12:00:00.000Z', ...fields,
 });
 

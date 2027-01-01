@@ -231,6 +231,9 @@ const MIGRATIONS: Migration[] = [
   `
   ALTER TABLE rooms ADD COLUMN archived INTEGER NOT NULL DEFAULT 0;
   `,
+  `
+  ALTER TABLE rooms ADD COLUMN changes_mark TEXT;
+  `,
 ];
 
 // work es síncrono: con una promesa, el COMMIT llegaría antes de que termine.

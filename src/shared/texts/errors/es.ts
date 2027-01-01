@@ -423,6 +423,8 @@ export const errors = {
   edit_turn_full: { other: 'Llegaste a {count} ediciones en este turno. Respondé con send.' },
   edit_pending_changed: 'No se guardó: el archivo cambió. Leelo de nuevo con repo_read.',
   edit_too_many_pending: 'No se guardó: hay demasiados cambios pendientes. Pedile a la persona que los aplique.',
+  // Cuando quiere marcarlos como listos para aplicar. repo_changes es una herramienta y revision, un valor que devuelve.
+  ready_unseen: 'No se guardó: para marcarlos como listos, leé la lista con repo_changes y pasá su revision. Si ya la habías leído, cambió: leela de nuevo.',
   // Lo que lee el agente que edita el repo cuando propone un mensaje de commit y no se puede.
   commit_request_turn_over: 'Ya terminaste este turno: no se propuso.',
   commit_request_not_editor: 'Solo quien edita el repo puede proponer un commit.',

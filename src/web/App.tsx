@@ -15,6 +15,7 @@ import { RoomPanel } from './RoomPanel.tsx';
 import { GO_TO_KEY, isKey, NEXT_WAITING_KEY, SIDES_KEY } from './shortcuts.ts';
 import { unreadOf } from './unread.ts';
 import { useLiveRooms } from './useLiveRooms.ts';
+import { useNow } from './useNow.ts';
 import { usePanelTab } from './usePanelTab.ts';
 import { useReads } from './useReads.ts';
 import { useMedia, useSide } from './useSide.ts';
@@ -56,7 +57,8 @@ export function App() {
   const listed = own.filter(({ archived }) => !archived);
   const activeRoom = trial ? undefined : (rooms?.find((room) => room.id === selectedId) ?? listed[0]);
   const activeId = activeRoom?.id;
-  const pending = activeRoom && yourTurnOf(activeRoom);
+  const now = useNow();
+  const pending = activeRoom && yourTurnOf(activeRoom, now);
   const { tab, pick } = usePanelTab(activeId, pending ? pendingKeys(pending) : []);
   const chatRef = useRef<ChatHandle>(null);
   const [review, setReview] = useState<OpenReview | null>(null);

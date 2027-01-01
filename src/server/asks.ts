@@ -4,8 +4,10 @@ import { refusal } from './errors.ts';
 
 export const MAX_ASK_CHARS = 140;
 
+export const oneLine = (text: string): string => text.replace(/\p{Bidi_Control}/gu, '').replace(/[\s\p{Cc}]+/gu, ' ').trim();
+
 export function normalizeAsk(text: string): string {
-  const ask = text.replace(/\p{Bidi_Control}/gu, '').replace(/[\s\p{Cc}]+/gu, ' ').trim();
+  const ask = oneLine(text);
   if (!/[^\s\p{Cf}\p{Default_Ignorable_Code_Point}]/u.test(ask)) throw refusal(400, 'ask_empty');
   const { length } = [...ask];
   if (length > MAX_ASK_CHARS) throw refusal(400, 'ask_too_long', { length, max: MAX_ASK_CHARS });

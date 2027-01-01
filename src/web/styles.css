@@ -322,6 +322,8 @@ button.inbox:focus-visible { outline-offset: -2px; }
 .pending section { display: flex; flex-direction: column; gap: 10px; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
 .pending section:focus-visible { outline-offset: -2px; }
 .pending .pending-files { flex-direction: row; align-items: center; justify-content: space-between; gap: 12px; }
+.pending-files > button { flex: none; }
+.changes-mark { display: flex; flex-direction: column; margin: 0; overflow-wrap: anywhere; }
 .pending-all { padding: 0 12px; border-bottom: 1px solid var(--line); }
 .pending-actions { display: flex; flex-wrap: wrap; gap: 4px 8px; }
 .voices { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }

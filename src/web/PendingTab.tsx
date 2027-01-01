@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState, type MouseEvent } from 'react';
 import type { Room } from '../shared/types.ts';
 import { closeAsks } from './api.ts';
+import { ChangesMark } from './ChangesMark.tsx';
 import { isSecondClick } from './clicks.ts';
 import { describeMoment } from './days.ts';
 import { RunRequest } from './RunRequest.tsx';
@@ -28,13 +29,13 @@ function sectionWithFocus(list: HTMLElement | null): number | null {
 }
 
 export function PendingTab({ room, reviewing, onAnswer, onShowMessage, onReview }: PendingTabProps) {
-  const { pendingTab: t } = useTexts();
+  const { pendingTab: t, yourTurn } = useTexts();
   const { busy, problem, run: act } = useAction();
   const today = useToday();
   const listRef = useRef<HTMLDivElement>(null);
   const noticeRef = useRef<HTMLParagraphElement>(null);
   const pending = yourTurnOf(room);
-  const { run, asks, raises, files } = pending;
+  const { run, asks, raises, files, ready, preparing } = pending;
   const shown = pendingKeys(pending).join();
   // La revisión tapa la lista: lo que cambió mientras tanto recién se ve al volver.
   const isSettled = useSettling(listRef, `${reviewing}`);
@@ -105,12 +106,24 @@ export function PendingTab({ room, reviewing, onAnswer, onShowMessage, onReview 
         )}
         {files > 0 && (
           <section className="pending-files" aria-label={t.files} tabIndex={-1}>
-            <span>{describeFiles(files)}</span>
+            <div>
+              {ready ? <strong>{describeFiles(pending)}</strong> : <span>{describeFiles(pending)}</span>}
+              <ChangesMark room={room} />
+            </div>
             <button className="secondary" onClick={() => onReview(null)}>{t.review}</button>
           </section>
         )}
+        {preparing > 0 && (
+          <section className="pending-files" aria-label={t.filesPreparing} tabIndex={-1}>
+            <div className="muted">
+              <span>{yourTurn.counts.files({ count: preparing })}</span>
+              <ChangesMark room={room} />
+            </div>
+            <button className="plain" onClick={() => onReview(null)}>{t.see}</button>
+          </section>
+        )}
         {problem && <p className="error" role="alert">{problem}</p>}
-        {shown === '' && <p className="muted">{t.empty}</p>}
+        {shown === '' && preparing === 0 && <p className="muted">{t.empty}</p>}
       </div>
       {/* Afuera de la lista: adentro correría los botones y contaría como otro cambio. */}
       <p className="pending-ignored" role="status" ref={noticeRef}>

@@ -8,6 +8,7 @@ import { forAgents } from './agentText.ts';
 import { SHELL_NAME } from './command.ts';
 import { MAX_ASK_CHARS } from './asks.ts';
 import { MAX_ATTACHMENTS } from './attachments.ts';
+import { MAX_NOTE_CHARS } from './changes-mark.ts';
 import { describeAsk, describeEvents, describeRun, kindOf } from './describe.ts';
 import { MAX_NAME_CHARS, type Agents } from './agents.ts';
 import type { Documents } from './documents.ts';
@@ -267,6 +268,7 @@ export function createMcpEndpoint({ agents, rooms, documents, repos, editor, run
       registerEditTools(server, fields, own, () => turn);
       registerRunTool(server, own, () => turn);
       registerCommitTool(server, own, () => turn);
+      registerReadyTool(server, own, () => turn);
     }
 
     return server;
@@ -402,6 +404,29 @@ export function createMcpEndpoint({ agents, rooms, documents, repos, editor, run
           editor.propose(access, message);
           rooms.noteStep(access, { tool: 'repo_commit', target: null });
           return { next: say.replies.commitProposed };
+        }),
+    );
+  };
+
+  const registerReadyTool = (server: McpServer, who: Who, accessOf: AccessOf) => {
+    const say = forAgents();
+    server.registerTool(
+      'repo_ready',
+      {
+        description: say.tools.repoReady,
+        inputSchema: z.object({
+          ...who,
+          ready: z.boolean().describe(say.fields.ready),
+          note: z.string().max(MAX_NOTE_CHARS).regex(/\S/, say.missing.note).describe(say.fields.readyNote({ max: MAX_NOTE_CHARS })),
+          revision: z.string().optional().describe(say.fields.readyRevision),
+        }),
+      },
+      ({ ready, note, revision, ...from }) =>
+        answer(() => {
+          const access = accessOf(from, 'edit');
+          editor.mark(access, { ready, note, revision });
+          rooms.noteStep(access, { tool: 'repo_ready', target: null });
+          return { next: ready ? say.replies.markedReady : say.replies.markedNotReady };
         }),
     );
   };
@@ -701,6 +726,7 @@ export function createMcpEndpoint({ agents, rooms, documents, repos, editor, run
     registerEditTools(server, fields, { room, key }, accessOf);
     registerRunTool(server, { room, key }, accessOf);
     registerCommitTool(server, { room, key }, accessOf);
+    registerReadyTool(server, { room, key }, accessOf);
 
     server.registerTool(
       'doc_read',

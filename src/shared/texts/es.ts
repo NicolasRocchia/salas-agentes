@@ -56,6 +56,7 @@ export const es = {
     repoRunResult: 'leyó el resultado de una corrida',
     repoRun: 'pidió correr un comando',
     repoCommit: 'propuso un commit',
+    repoReady: 'avisó si los cambios están listos',
     repoEdit: 'editó {target}',
     repoCreate: 'creó {target}',
     repoDelete: 'borró {target}',
@@ -263,14 +264,29 @@ export const es = {
       files: { one: '{count}\u00a0archivo', other: '{count}\u00a0archivos' },
     },
     files: { one: '{count} archivo para aplicar', other: '{count} archivos para aplicar' },
+    // Cuando el agente que edita los marcó como listos.
+    filesReady: { one: 'Listo para aplicar: {count}\u00a0archivo', other: 'Listos para aplicar: {count}\u00a0archivos' },
     run: '{name} pide permiso para correr un comando',
     ask: '{name} te pide: {text}',
     asks: { other: '{count} pedidos: {names}' },
     raise: '{name} propone mandar a la mesa',
     raises: { other: '{count} propuestas para la mesa' },
     filesWaiting: 'hay archivos para aplicar',
-    // {summary} junta con «. » lo que te espera: run, ask o asks, raise o raises y filesWaiting.
+    filesReadyWaiting: 'hay archivos listos para aplicar',
+    // {summary} junta con «. » lo que te espera: run, ask o asks, raise o raises y filesWaiting o filesReadyWaiting.
     announce: 'Te toca a vos: {summary}',
+  },
+  // Lo que dijo el agente que edita el repo, {name}, sobre los cambios sin aplicar. La forma depende de cuántos archivos son. {ago} es una de las frases de agents.ago.
+  changesMark: {
+    ready: { one: '{name} lo marcó como listo {ago}.', other: '{name} los marcó como listos {ago}.' },
+    preparing: { one: '{name} avisa que todavía no está listo.', other: '{name} avisa que todavía no están listos.' },
+    // Avisó que no estaban listos y hace rato que no los toca. {ago} es cuándo fue lo último que hizo con ellos.
+    stalled: {
+      one: '{name} avisó que todavía no está listo. Última novedad: {ago}.',
+      other: '{name} avisó que todavía no están listos. Última novedad: {ago}.',
+    },
+    // Los había marcado como listos y después se editó o se descartó algo.
+    changed: { one: 'Cambió después de marcarlo como listo.', other: 'Cambiaron después de marcarlos como listos.' },
   },
   // La pestaña «Te toca»: lo que espera una respuesta de la persona. {name} es el agente que lo pidió o lo propuso.
   pendingTab: {
@@ -289,6 +305,7 @@ export const es = {
     // Va en negrita. Debajo va el texto que propone.
     proposes: '{name} propone mandar a la mesa:',
     files: 'Archivos para aplicar',
+    filesPreparing: 'Archivos que todavía no están listos',
     review: 'Revisar',
     empty: 'Nada por ahora. Acá aparecen los comandos para aprobar, los pedidos y las propuestas de los agentes, y los archivos para aplicar.',
     // Un clic sobre un botón que acaba de aparecer o de correrse no cuenta: pudo ir a otro.
@@ -1159,6 +1176,7 @@ export const es = {
       raise: '{name} propone mandar a la mesa',
       run: '{name} pide permiso para correr un comando',
       ask: '{name} te pide algo',
+      ready: '{name} dejó cambios listos para aplicar',
       // La primera respuesta de un agente conectado por su cuenta a lo que escribió la persona.
       wrote: '{name} escribió',
       limit: '{room}: llegó al tope de mensajes',

@@ -375,9 +375,35 @@ test('el permiso sobre un repo no muestra lo que se corrió en otro', async (t) 
 const newFile = (root: string) => ({ root, path: 'b.txt', base: null, seen: null, content: Buffer.from('b'), reason });
 const USES = [
   ['edit', 'save', 'repo_create', { path: 'b.txt', content: 'b', reason }],
+  ['edit', 'save', 'repo_ready', { ready: false, note: 'Falta algo' }],
   ['commit', 'commit_request', 'repo_commit', { message: 'cambios' }],
   ['run', 'run_request', 'repo_run', { command: 'npm test', reason }],
 ] as const;
+
+test('quien se conectó por su cuenta y edita avisa si los cambios están listos; los demás leen lo que dijo, y nadie más puede decirlo', async (t) => {
+  const { ana, beto, request, rooms, room, say, allow } = await setUp(t);
+  await allow(beto.id);
+  say('@Ana y @Beto miren esto');
+  const mark = { ready: false, note: 'Falta la revisión' };
+  assert.equal((await ana.call('repo_ready', mark)).error, texts().errors.repo_not_editor);
+  await request('PUT', 'repo/editor', { agentId: ana.id });
+  assert.equal((await ana.call('repo_ready', mark)).error, texts().errors.changes_none);
+
+  const { next, ...saved } = await ana.call('repo_create', { path: 'b.txt', content: 'b', reason });
+  assert.deepEqual([next, Object.keys(saved)], [undefined, ['path', 'revision']]);
+  assert.deepEqual(await ana.call('repo_ready', mark), { next: texts().forAgents.replies.markedNotReady });
+  const { revision, ready, files } = await beto.call('repo_changes');
+  assert.deepEqual([ready, files.length], [false, 1]);
+  assert.equal((await beto.call('repo_ready', { ready: true, note: 'Listo', revision })).error, texts().errors.repo_not_editor);
+  assert.match((await ana.call('repo_ready', { ready: true, note: 'x'.repeat(201), revision })).error, /200/);
+
+  await beto.call('read');
+  assert.deepEqual(await ana.call('repo_ready', { ready: true, note: 'Suma un archivo', revision }), { next: texts().forAgents.replies.markedReady });
+  const { events } = await beto.call('read');
+  assert.deepEqual(events.map(({ type, body }: Json) => [type, body]), [['repo_ready', 'Ana marcó los cambios como listos para aplicar: Suma un archivo']]);
+  assert.equal((await beto.call('repo_changes')).ready, true);
+  assert.equal(rooms.find(room.id).changesMark?.state, 'ready');
+});
 
 test('lo que frena a quien edita el repo le dice qué no se hizo: guardar, proponer un commit o pedir una corrida', async (t) => {
   const { ana, request, rooms, room, say, setRule, addAgent, adapter, ended } = await setUp(t);
@@ -426,7 +452,7 @@ test('el tope queda registrado cuando quien edita el repo quiere guardar, propon
   const { ana, request, rooms, room, say, setRule } = await setUp(t);
   await request('PUT', 'repo/editor', { agentId: ana.id });
   setRule('maxAgentMessagesPerRound', 1);
-  for (const [use] of USES) {
+  for (const use of new Set(USES.map(([use]) => use))) {
     say('@Ana seguí');
     await ana.call('read');
     assert.equal((await ana.call('send', { body: 'entra', client_id: use })).published, true);
@@ -518,6 +544,7 @@ test('en una sala archivada un externo lee, pero no cambia nada: ni sale, ni ret
     ['mesa_propose', { text: 'hola' }],
     ['doc_patch', { section: 'Idea', content: 'x', reason }],
     ['repo_edit', { path: 'a.txt', revision, old_text: 'hola', new_text: 'chau', reason }],
+    ['repo_ready', { ready: false, note: 'Falta algo' }],
     ['repo_create', { path: 'b.txt', content: 'b', reason }],
     ['repo_delete', { path: 'a.txt', revision, reason }],
     ['repo_run', { command: 'npm test', reason }],

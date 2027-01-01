@@ -116,6 +116,7 @@ const STEPS: Record<StepTool, [target: string | null, es: string | null, en: str
   repo_run_result: [[null, 'leyó el resultado de una corrida', 'read the result of a command']],
   repo_run: [[null, 'pidió correr un comando', 'asked to run a command']],
   repo_commit: [[null, 'propuso un commit', 'proposed a commit']],
+  repo_ready: [[null, 'avisó si los cambios están listos', 'said whether the changes are ready']],
   repo_edit: [['src/cache.ts', 'editó [src/cache.ts]', 'edited [src/cache.ts]'], [null, null, null]],
   repo_create: [['src/cache.ts', 'creó [src/cache.ts]', 'created [src/cache.ts]'], [null, null, null]],
   repo_delete: [['src/cache.ts', 'borró [src/cache.ts]', 'deleted [src/cache.ts]'], [null, null, null]],

@@ -1,5 +1,6 @@
 import { AskLog, normalizeAsk } from './asks.ts';
 import { Attachments, type PreparedImage } from './attachments.ts';
+import { markOf } from './changes-mark.ts';
 import { roomColors } from './colors.ts';
 import { ExternalActivity } from './external-activity.ts';
 import { ExternalQuotas, type QuotaFreeze, type QuotaResource } from './external-quotas.ts';
@@ -152,7 +153,7 @@ const SELECT_ROOM = `
   SELECT id, name, status, paused, rules, repo, editor, spokesperson, repo_version AS repoVersion, meta, archived,
          (SELECT COUNT(*) FROM repo_changes WHERE room_id = rooms.id) AS pendingChanges, created_at AS createdAt,
          CASE WHEN commit_version = repo_version THEN commit_message END AS commitMessage,
-         (SELECT name FROM agents WHERE id = commit_by) AS commitBy
+         (SELECT name FROM agents WHERE id = commit_by) AS commitBy, changes_mark AS savedMark
   FROM rooms`;
 export const SELECT_RUN = `
   SELECT r.id, r.repo, r.command, r.state, r.requested_by AS requestedBy, a.name AS requesterName, r.reason,
@@ -446,7 +447,7 @@ export class Rooms {
       this.#db
         .prepare('UPDATE room_agents SET present = 0, session_id = NULL WHERE room_id = ? AND agent_id = ?')
         .run(roomId, agentId);
-      this.#db.prepare('UPDATE rooms SET editor = NULL WHERE id = ? AND editor = ?').run(roomId, agentId);
+      this.#db.prepare('UPDATE rooms SET editor = NULL, changes_mark = NULL WHERE id = ? AND editor = ?').run(roomId, agentId);
       this.#db.prepare('UPDATE rooms SET spokesperson = NULL WHERE id = ? AND (spokesperson = ? OR ?)').run(roomId, agentId, Number(agent.convenes === true));
       this.#db
         .prepare(`UPDATE repo_runs SET state = 'withdrawn' WHERE room_id = ? AND requested_by = ? AND state = 'pending'`)
@@ -1158,7 +1159,7 @@ export class Rooms {
       if (room.editor === agentId) return null;
       if (!room.repo) throw refusal(409, 'repo_not_set');
       if (room.participants.some(({ id, guest }) => id === agentId && guest)) throw refusal(400, 'editor_is_guest');
-      this.#db.prepare('UPDATE rooms SET editor = ? WHERE id = ?').run(agentId, roomId);
+      this.#db.prepare('UPDATE rooms SET editor = ?, changes_mark = NULL WHERE id = ?').run(agentId, roomId);
       for (const id of [room.editor, agentId]) if (id) this.saveSession(roomId, id, null);
       const name = room.participants.find(({ id }) => id === agentId)?.name;
       return {
@@ -1767,11 +1768,12 @@ export class Rooms {
   }
 
   #toRoom(row: unknown): Room {
-    const { commitMessage, commitBy, meta, archived, ...room } = row as Omit<Room, 'metasala' | 'archived' | 'paused' | 'rules' | 'roundMessages' | 'colors' | 'participants' | 'turn' | 'blind' | 'queue' | 'documentVersion' | 'lastMessageSeq' | 'lastMentionSeq' | 'commands' | 'run' | 'proposal' | 'asks'> & {
+    const { commitMessage, commitBy, savedMark, meta, archived, ...room } = row as Omit<Room, 'metasala' | 'archived' | 'paused' | 'rules' | 'roundMessages' | 'colors' | 'participants' | 'turn' | 'blind' | 'queue' | 'documentVersion' | 'lastMessageSeq' | 'lastMentionSeq' | 'commands' | 'run' | 'proposal' | 'changesMark' | 'asks'> & {
       paused: number;
       rules: string;
       commitMessage: string | null;
       commitBy: string | null;
+      savedMark: string | null;
       meta: number;
       archived: number;
     };
@@ -1820,6 +1822,7 @@ export class Rooms {
       commands: this.#acceptedCommands(room.id, room.repo),
       run: run ?? null,
       proposal: commitMessage !== null && commitBy !== null ? { message: commitMessage, by: commitBy } : null,
+      changesMark: markOf(savedMark, room.repoVersion, participants),
       asks: this.#asks.open(room.id),
       linkedSince,
       raises: linkedSince === null ? [] : this.#openRaises(room.id, linkedSince, room.spokesperson),

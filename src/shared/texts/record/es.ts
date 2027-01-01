@@ -135,6 +135,9 @@ export const record = {
       paused: '{name} sigue cuando reanudes la sala.',
       called: 'Le toca a {name}.',
     },
+    // Lo que dijo el agente que edita, {name}, sobre los cambios pendientes. Terminan en {note}, lo que escribió él, así que no llevan punto final.
+    ready: '{name} marcó los cambios como listos para aplicar: {note}',
+    notReady: '{name} avisó que los cambios todavía no están listos: {note}',
     discarded: 'Se descartaron los cambios del repo.',
     // {path} es la ruta de un archivo del repo.
     discardedFile: 'Se descartaron los cambios de {path}.',

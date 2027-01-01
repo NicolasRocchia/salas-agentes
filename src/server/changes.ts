@@ -3,6 +3,8 @@ import type { DatabaseSync } from 'node:sqlite';
 import { calledByApplying } from '../shared/recipients.ts';
 import { MAX_COMMIT_CHARS, type ChangeKind, type PendingChange, type PendingChanges, type Room } from '../shared/types.ts';
 import { isUnambiguous } from '../shared/unambiguous.ts';
+import { oneLine } from './asks.ts';
+import type { SavedMark } from './changes-mark.ts';
 import { HUMAN_ID, SYSTEM_ID } from './db.ts';
 import { refusal, type RequestError } from './errors.ts';
 import { commitFiles, commitOutcome, headOf, requireCommittable, uncommitted, type CommitResult } from './git.ts';
@@ -28,6 +30,12 @@ export interface Entry {
 interface Row extends Entry {
   authors: string[];
   reason: string;
+}
+
+export interface Mark {
+  ready: boolean;
+  note: string;
+  revision?: string | undefined;
 }
 
 interface Edit extends Entry {
@@ -98,7 +106,10 @@ export class Changes {
   summary(roomId: string) {
     const names = this.#names(roomId);
     const rows = this.#rows(roomId);
+    const { repoVersion, changesMark } = this.#rooms.find(roomId);
     return {
+      revision: String(repoVersion),
+      ...(changesMark && { ready: changesMark.state === 'ready' }),
       files: rows.slice(0, MAX_SUMMARY).map((row) => ({
         path: row.path,
         change: kindOf(row),
@@ -137,10 +148,12 @@ export class Changes {
   }
 
   // Todo lo que decide va después del último await: en el medio pudo cambiar el turno, el repo o el archivo.
-  record(turn: RepoAccess, edit: Edit): void {
+  // Devuelve si los cambios estaban marcados como listos: con esta edición, dejan de estarlo.
+  record(turn: RepoAccess, edit: Edit): { wasReady: boolean } {
     // Lanza si quien pidió perdió la credencial mientras se preparaba la edición: ese pedido no anota el tope.
     if (!turn.id) this.#rooms.noteRepoLimit(turn.roomId, turn.agentId, () => void turn.problem?.());
     let charge = () => {};
+    let wasReady = false;
     this.#rooms.change(turn.roomId, (room) => {
       requireOpen(turn);
       if (turn.answered || turn.passed) throw refusal(409, 'edit_turn_over');
@@ -170,6 +183,10 @@ export class Changes {
           )
           .run(turn.roomId, keyOf(edit.path), edit.path, base, edit.content, JSON.stringify(authors), edit.reason);
       }
+      wasReady = room.changesMark?.state === 'ready';
+      if (room.changesMark?.state === 'preparing') {
+        this.#db.prepare(`UPDATE rooms SET changes_mark = json_set(changes_mark, '$.at', ?) WHERE id = ?`).run(new Date().toISOString(), room.id);
+      }
       this.#touch(turn.roomId);
       return {
         type: 'repo_edit',
@@ -181,6 +198,30 @@ export class Changes {
       charge();
       turn.repoEdits++;
       if (turn.id) turn.repoChanged.add(edit.path);
+    });
+    return { wasReady };
+  }
+
+  mark(turn: RepoAccess, { ready, note: text, revision }: Mark): void {
+    const note = oneLine(text);
+    this.#rooms.change(turn.roomId, (room) => {
+      requireOpen(turn);
+      requireNotBlind(turn);
+      if (turn.answered || turn.passed) throw refusal(409, 'edit_turn_over');
+      if (room.editor !== turn.agentId) throw refusal(409, 'repo_not_editor');
+      if (this.#rooms.hasOutsideText(room.id)) throw refusal(409, 'turn_save_outside');
+      if (room.pendingChanges === 0) throw refusal(409, 'changes_none');
+      if (ready && revision !== String(room.repoVersion)) throw refusal(409, 'ready_unseen');
+      if (ready && room.changesMark?.state === 'ready' && room.changesMark.note === note) return null;
+      const mark: SavedMark = { by: turn.agentId, ready, note, version: room.repoVersion, at: new Date().toISOString() };
+      this.#db.prepare('UPDATE rooms SET changes_mark = ? WHERE id = ?').run(JSON.stringify(mark), room.id);
+      const told = record().changes;
+      return {
+        type: 'repo_ready',
+        author: turn.agentId,
+        body: (ready ? told.ready : told.notReady)({ name: turn.agentName, note }),
+        details: { turnId: turn.id },
+      };
     });
   }
 
@@ -412,7 +453,13 @@ export class Changes {
   }
 
   #touch(roomId: string): void {
-    this.#db.prepare('UPDATE rooms SET repo_version = repo_version + 1 WHERE id = ?').run(roomId);
+    this.#db
+      .prepare(
+        `UPDATE rooms SET repo_version = repo_version + 1,
+           changes_mark = CASE WHEN EXISTS (SELECT 1 FROM repo_changes WHERE room_id = rooms.id) THEN changes_mark END
+         WHERE id = ?`,
+      )
+      .run(roomId);
   }
 
   #stateOf(id: string): string | undefined {

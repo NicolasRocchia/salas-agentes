@@ -44,8 +44,8 @@ function newBase(t: TestContext) {
 function earlierBase(t: TestContext, fill: (dir: string) => { db: DatabaseSync } = (dir) => ({ db: openDatabase(join(dir, 'salas.db')) })) {
   const dir = tempDir(t);
   const { db } = fill(dir);
-  const earlier = versionOf(db) - 2;
-  db.exec(`ALTER TABLE rooms DROP COLUMN archived; DROP TABLE settings; PRAGMA user_version = ${earlier}`);
+  const earlier = versionOf(db) - 3;
+  db.exec(`ALTER TABLE rooms DROP COLUMN changes_mark; ALTER TABLE rooms DROP COLUMN archived; DROP TABLE settings; PRAGMA user_version = ${earlier}`);
   db.close();
   return { dir, path: join(dir, 'salas.db'), earlier };
 }

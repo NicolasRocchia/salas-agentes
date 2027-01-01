@@ -164,7 +164,7 @@ const LOGS = {
 };
 // Nadie lo lee: la marca con la que un aviso reemplaza a otro, el XML que lo arma, el código que corre en la página y las carpetas de Windows.
 const NOT_SHOWN = {
-  'src/desktop/announcer.ts': [' propuesta de ', ' corrida', ' pedido de '],
+  'src/desktop/announcer.ts': [' propuesta de ', ' cambios', ' corrida', ' pedido de '],
   'src/desktop/desktop.ts': ['location.hash = '],
   'src/desktop/shortcut.ts': ['Microsoft', 'Windows', 'Start Menu', 'Programs'],
   'src/desktop/toast.ts': ['<toast launch="sala=', '"><visual><binding template="ToastGeneric"><text>'],

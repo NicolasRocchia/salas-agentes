@@ -6,7 +6,7 @@ import { openDatabase, transaction } from '../src/server/db.ts';
 import { MAX_RESPONSE_BYTES, sizeOf } from '../src/server/response.ts';
 import { Rooms } from '../src/server/rooms.ts';
 import { setLanguage, texts } from '../src/shared/texts/index.ts';
-import { announce, isAskOpen, pendingKeys, rowSummary, summarize, yourTurnOf } from '../src/web/yourTurn.ts';
+import { announce, describeMark, isAskOpen, pendingKeys, rowSummary, summarize, yourTurnOf } from '../src/web/yourTurn.ts';
 import { refusalOf } from './helpers.ts';
 import { setUp as setUpRoom, type Json } from './moderator-setup.ts';
 
@@ -298,7 +298,7 @@ test('una transacción deshecha no deja un pedido, aunque se reutilice su seq', 
 test('la línea sobre el campo resume lo que espera a la persona', () => {
   const participants = [{ id: 'ana', name: 'Ana' }, { id: 'beto', name: 'Beto' }] as never;
   const ask = (seq: number, agentId: string, text: string) => ({ seq, agentId, text, at: '' });
-  const room = { participants, asks: [], raises: [], pendingChanges: 0, editor: 'ana', turn: null, run: null };
+  const room = { participants, asks: [], raises: [], pendingChanges: 0, changesMark: null, editor: 'ana', turn: null, run: null };
   assert.equal(summarize(yourTurnOf(room)), '');
   assert.equal(announce(yourTurnOf(room)), '');
   assert.equal(summarize(yourTurnOf({ ...room, pendingChanges: 1 })), '1 archivo para aplicar');
@@ -320,7 +320,7 @@ test('la línea sobre el campo resume lo que espera a la persona', () => {
 test('la lista de salas dice primero lo que frena a un agente', () => {
   const participants = [{ id: 'ana', name: 'Ana' }] as never;
   const asks = [1, 2].map((seq) => ({ seq, agentId: 'ana', text: 'x', at: '' }));
-  const room = { participants, asks: [], raises: [], pendingChanges: 0, editor: 'ana', turn: null, run: null };
+  const room = { participants, asks: [], raises: [], pendingChanges: 0, changesMark: null, editor: 'ana', turn: null, run: null };
   const run = (state: 'pending' | 'running') => ({ state }) as never;
   assert.equal(rowSummary(room), null);
   assert.equal(rowSummary({ ...room, run: run('running') }), null);
@@ -328,12 +328,37 @@ test('la lista de salas dice primero lo que frena a un agente', () => {
   assert.equal(rowSummary({ ...room, run: run('pending'), asks, pendingChanges: 3 }), '1\u00a0permiso · 2\u00a0pedidos · 3\u00a0archivos');
 });
 
+test('los cambios que no están listos esperan a la persona recién a los 15 minutos sin novedades', () => {
+  const now = Date.parse('2027-01-01T12:00:00.000Z');
+  const mark = (state: 'ready' | 'preparing' | 'changed', minutes: number) =>
+    ({ state, by: 'Ana', note: null, at: new Date(now - minutes * 60_000).toISOString() });
+  const room = { participants: [] as never, asks: [], raises: [], pendingChanges: 9, changesMark: null, editor: 'ana', turn: null, run: null };
+  const seen = (over: object) => {
+    const marked = { ...room, ...over };
+    const { files, preparing } = yourTurnOf(marked, now);
+    return [files, preparing, pendingKeys(yourTurnOf(marked, now)).join(), describeMark(marked, now)];
+  };
+  assert.deepEqual(seen({}), [9, 0, 'files', null]);
+  assert.deepEqual(seen({ changesMark: mark('preparing', 14.9) }), [0, 9, '', 'Ana avisa que todavía no están listos.']);
+  assert.deepEqual(seen({ changesMark: mark('preparing', 15) }), [9, 0, 'files', 'Ana avisó que todavía no están listos. Última novedad: hace 15 min.']);
+  assert.deepEqual(seen({ changesMark: mark('ready', 60) }), [9, 0, 'files-ready', 'Ana los marcó como listos hace 1 h.']);
+  assert.deepEqual(seen({ changesMark: mark('changed', 1) }), [9, 0, 'files', 'Cambiaron después de marcarlos como listos.']);
+  assert.deepEqual(seen({ changesMark: mark('preparing', 1), turn: { id: 't', agentId: 'ana', startedAt: '' } }), [0, 0, '', 'Ana avisa que todavía no están listos.']);
+  assert.deepEqual(seen({ changesMark: mark('ready', 1), pendingChanges: 0 }), [0, 0, '', null]);
+
+  const ready = { ...room, changesMark: mark('ready', 1) };
+  assert.equal(summarize(yourTurnOf(ready, now)), 'Listos para aplicar: 9\u00a0archivos');
+  assert.equal(announce(yourTurnOf(ready, now)), 'Te toca a vos: hay archivos listos para aplicar');
+  assert.equal(summarize(yourTurnOf({ ...ready, pendingChanges: 1 }, now)), 'Listo para aplicar: 1\u00a0archivo');
+  assert.equal(summarize(yourTurnOf({ ...room, changesMark: mark('preparing', 1) }, now)), '');
+});
+
 test('en inglés, lo que espera a la persona se dice con las palabras del glosario', (t) => {
   t.after(() => setLanguage('es'));
   setLanguage('en');
   const participants = [{ id: 'ana', name: 'Ana' }, { id: 'beto', name: 'Beto' }, { id: 'caro', name: 'Caro' }] as never;
   const ask = (seq: number, agentId: string, text: string) => ({ seq, agentId, text, at: '' });
-  const room = { participants, asks: [], raises: [], pendingChanges: 0, editor: 'ana', turn: null, run: null };
+  const room = { participants, asks: [], raises: [], pendingChanges: 0, changesMark: null, editor: 'ana', turn: null, run: null };
   const asking = { ...room, pendingChanges: 9, asks: [ask(1, 'ana', 'Pick A or B')], run: { id: 'corrida', state: 'pending', requesterName: 'Beto' } as never };
   assert.equal(summarize(yourTurnOf(asking)), 'Beto asks for permission to run a command · Ana asks you: Pick A or B · 9 files to apply');
   assert.equal(announce(yourTurnOf(asking)), 'Your turn: Beto asks for permission to run a command. Ana asks you: Pick A or B. There are files to apply');

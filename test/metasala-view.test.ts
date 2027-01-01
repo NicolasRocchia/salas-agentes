@@ -93,7 +93,7 @@ test('lo que se leyó en la sala antes de entrar a una mesa sigue visto después
 test('una propuesta del vocero cuenta entre lo que espera a la persona', () => {
   const participants = [{ id: 'ana', name: 'Ana' }] as never;
   const raises = [{ seq: 7, agentId: 'ana', text: 'SQLite', at: '' }];
-  const room = { participants, asks: [], raises, pendingChanges: 0, editor: null, turn: null, run: null };
+  const room = { participants, asks: [], raises, pendingChanges: 0, changesMark: null, editor: null, turn: null, run: null };
   assert.equal(summarize(yourTurnOf(room)), 'Ana propone mandar a la mesa');
   assert.equal(rowSummary(room), '1\u00a0propuesta');
   assert.deepEqual(pendingKeys(yourTurnOf(room)), ['mesa-7']);

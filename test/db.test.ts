@@ -22,7 +22,7 @@ function oldBase(dir: string, keepLast = false): { latest: number; roomId: strin
   const { db, rooms } = openRooms(dir);
   const roomId = rooms.create('Pruebas').id;
   const latest = Number(db.prepare('PRAGMA user_version').get()?.user_version);
-  if (!keepLast) db.exec('ALTER TABLE rooms DROP COLUMN archived');
+  if (!keepLast) db.exec('ALTER TABLE rooms DROP COLUMN changes_mark');
   db.exec(`PRAGMA user_version = ${latest - 1}`);
   db.close();
   return { latest, roomId };
@@ -89,7 +89,7 @@ test('si una migración falla, la base queda como estaba, y el error dice dónde
   const { latest } = oldBase(dir, true);
   // Quedan dos por correr: la primera pasa y la segunda choca con la columna que ya está.
   const earlier = new DatabaseSync(path);
-  earlier.exec(`DROP TABLE settings; PRAGMA user_version = ${latest - 2}`);
+  earlier.exec(`ALTER TABLE rooms DROP COLUMN archived; PRAGMA user_version = ${latest - 2}`);
   earlier.close();
 
   assert.throws(() => openDatabase(path), (error: Error) => {
@@ -102,7 +102,7 @@ test('si una migración falla, la base queda como estaba, y el error dice dónde
   const kept = new DatabaseSync(path);
   onEnd(t, () => kept.close());
   assert.equal(Number(kept.prepare('PRAGMA user_version').get()?.user_version), latest - 2);
-  assert.deepEqual(kept.prepare("SELECT name FROM sqlite_master WHERE name = 'settings'").all(), []);
+  assert.deepEqual(kept.prepare("SELECT name FROM pragma_table_info('rooms') WHERE name = 'archived'").all(), []);
 });
 
 function openedApart(path: string): Promise<string> {
@@ -131,7 +131,7 @@ test('si otro proceso migra la base mientras este la respalda, no la migra otra 
     const apart = openedApart(path);
     // Con el respaldo hecho, el otro ya leyó la versión anterior y espera para escribir.
     await until(() => existsSync(join(dir, 'respaldos')) && readdirSync(join(dir, 'respaldos')).length === 1);
-    ahead.exec(`ALTER TABLE rooms ADD COLUMN archived INTEGER NOT NULL DEFAULT 0; PRAGMA user_version = ${latest + beyond}; COMMIT`);
+    ahead.exec(`ALTER TABLE rooms ADD COLUMN changes_mark TEXT; PRAGMA user_version = ${latest + beyond}; COMMIT`);
     ahead.close();
 
     assert.match(await apart, said);

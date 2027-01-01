@@ -1,5 +1,6 @@
 import { displayFormats } from '../shared/formats.ts';
 import type { Room } from '../shared/types.ts';
+import { ChangesMark } from './ChangesMark.tsx';
 import { LastRun } from './LastRun.tsx';
 import { describeProblem } from './problems.ts';
 import { useChanges } from './useChanges.ts';
@@ -21,6 +22,7 @@ export function ChangesTab({ room, onReview }: { room: Room; onReview: () => voi
         <p className="muted">
           {files.length > 0 ? t.tab.unapplied({ count: files.length }) : editor ? t.tab.noneAskEditor({ name: editor }) : t.tab.none}
         </p>
+        <ChangesMark room={room} />
         {files.length > 0 && room.proposal && <p className="muted">{t.tab.proposed({ name: room.proposal.by })}</p>}
       </div>
       {files.length > 0 && (

@@ -3,7 +3,7 @@ import { dirname, join } from 'node:path';
 import { diffLines } from '../shared/diff.ts';
 import { isUnambiguous } from '../shared/unambiguous.ts';
 import { forAgents } from './agentText.ts';
-import { revisionOf, stateOf, type Changes } from './changes.ts';
+import { revisionOf, stateOf, type Changes, type Mark } from './changes.ts';
 import { refusal } from './errors.ts';
 import { isIgnored, isLink } from './git.ts';
 import { composed, keyOf, LEFTOVER, resolveFolder } from './publish.ts';
@@ -62,8 +62,12 @@ export class RepoEditor {
     const found = await this.#open(turn, change.path, change.revision);
     const content = encode(replaceOnce(decode(found.bytes), change.old_text, change.new_text));
     if (Buffer.compare(content, found.bytes) === 0) throw refusal(409, 'edit_unchanged');
-    this.#changes.record(turn, { ...found, content, reason: change.reason });
-    return { path: found.path, revision: revisionOf(content) };
+    return { path: found.path, revision: revisionOf(content), ...this.#save(turn, { ...found, content, reason: change.reason }) };
+  }
+
+  mark(turn: RepoAccess, mark: Mark): void {
+    this.#repos.requireEditable(turn);
+    this.#changes.mark(turn, mark);
   }
 
   propose(turn: RepoAccess, message: string): void {
@@ -74,8 +78,7 @@ export class RepoEditor {
   async remove(turn: RepoAccess, change: Change & { revision: string }) {
     const found = await this.#open(turn, change.path, change.revision);
     decode(found.bytes);
-    this.#changes.record(turn, { ...found, content: null, reason: change.reason });
-    return { path: found.path, deleted: true };
+    return { path: found.path, deleted: true, ...this.#save(turn, { ...found, content: null, reason: change.reason }) };
   }
 
   async create(turn: RepoAccess, change: Change & { content: string }) {
@@ -100,7 +103,7 @@ export class RepoEditor {
     if (await isIgnored(root, path)) throw refusal(409, 'edit_git_ignored');
 
     const content = encode(withUnixLines(change.content));
-    this.#changes.record(turn, {
+    const saved = this.#save(turn, {
       root,
       path: own?.path ?? path,
       base: null,
@@ -108,7 +111,7 @@ export class RepoEditor {
       content,
       reason: change.reason,
     });
-    return { path, revision: revisionOf(content) };
+    return { path, revision: revisionOf(content), ...saved };
   }
 
   review(turn: RepoAccess, requested?: string) {
@@ -131,6 +134,11 @@ export class RepoEditor {
       diff: shown,
       ...(shown !== diff && { truncated: true, note: diffCut }),
     };
+  }
+
+  #save(turn: RepoAccess, change: Parameters<Changes['record']>[1]): { next?: string } {
+    const { wasReady } = this.#changes.record(turn, change);
+    return wasReady ? { next: forAgents().replies.noLongerReady } : {};
   }
 
   async #open(turn: RepoAccess, requested: string, revision: string) {

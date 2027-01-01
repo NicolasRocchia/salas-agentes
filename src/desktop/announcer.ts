@@ -2,7 +2,7 @@ import { HUMAN_ID, SYSTEM_ID } from '../server/db.ts';
 import type { Rooms } from '../server/rooms.ts';
 import { firstVisible, wholeWithin } from '../shared/formats.ts';
 import { texts } from '../shared/texts/index.ts';
-import type { ActiveTurn, RoomEvent } from '../shared/types.ts';
+import type { ActiveTurn, EventType, RoomEvent } from '../shared/types.ts';
 
 export interface Announcement {
   roomId: string;
@@ -18,6 +18,7 @@ interface Chat {
   lastAnnounced: boolean;
 }
 
+const ANNOUNCED = new Set<EventType>(['message', 'run_request', 'raise_request', 'repo_ready']);
 const MAX_BODY_CHARS = 200;
 const MAX_READ_CHARS = 2_000;
 
@@ -53,7 +54,7 @@ export function watchRooms(rooms: Pick<Rooms, 'find' | 'subscribe' | 'isFirstRep
 
   const announceEvent = (event: RoomEvent) => {
     const { roomId, type, author, authorName, body, ask, blind } = event;
-    const { name, participants, metasala } = rooms.find(roomId);
+    const { name, participants, metasala, changesMark } = rooms.find(roomId);
     // Lo que se dice en una mesa ya baja a la sala privada: avisar acá lo duplicaría.
     if (metasala) return;
     const { notices } = texts().desktop;
@@ -63,6 +64,13 @@ export function watchRooms(rooms: Pick<Rooms, 'find' | 'subscribe' | 'isFirstRep
     }
     if (type === 'run_request') {
       announce({ roomId, replaces: `${roomId} corrida`, needsPerson: true, title: notices.run({ name: authorName }), body: name });
+      return;
+    }
+    if (type === 'repo_ready') {
+      if (changesMark?.state !== 'ready') return;
+      announce({ roomId, replaces: `${roomId} cambios`, needsPerson: true, title: notices.ready({ name: authorName }), body: `${changesMark.note}\n${name}` });
+      const chat = running.get(roomId);
+      if (chat?.turn.agentId === author) chat.lastAnnounced = true;
       return;
     }
     const isExternal = participants.some(({ id, adapter }) => id === author && adapter === 'external');
@@ -106,7 +114,7 @@ export function watchRooms(rooms: Pick<Rooms, 'find' | 'subscribe' | 'isFirstRep
     if (event.author === HUMAN_ID) return;
     const chat = running.get(event.roomId);
     if (chat) follow(chat, event);
-    if (event.type === 'message' || event.type === 'run_request' || event.type === 'raise_request') announceEvent(event);
+    if (ANNOUNCED.has(event.type)) announceEvent(event);
     else if (event.type === 'pause' && event.author === SYSTEM_ID) announceLimit(event);
   });
 

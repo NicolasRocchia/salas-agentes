@@ -24,6 +24,8 @@ const es = {
   noneAskEditor: (name: string) => `No hay cambios pendientes. Pedile a ${name} que modifique algo del repo.`,
   unapplied: (count: number) => `${count} ${count === 1 ? 'archivo' : 'archivos'} sin aplicar. Tu carpeta sigue igual.`,
   proposed: (name: string) => `${name} propuso un mensaje para commitearlos.`,
+  notReady: (name: string) => `${name} avisa que todavía no está listo.`,
+  notReadyAll: (name: string) => `${name} avisa que todavía no están listos.`,
   kinds: { created: 'Nuevo', modified: 'Modificado', deleted: 'Borrado' } as Record<ChangeKind, string>,
   and: (names: string[]) => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} ${/^h?i/i.test(names.at(-1)!) ? 'e' : 'y'} ${names.at(-1)}`),
   tabSensitive: 'Otras herramientas lo ejecutan u obedecen: revisalo bien',
@@ -117,6 +119,8 @@ const en: Said = {
   noneAskEditor: (name) => `There are no pending changes. Ask ${name} to change something in the repo.`,
   unapplied: (count) => `${count} ${count === 1 ? 'file' : 'files'} with unapplied changes. Your folder is unchanged.`,
   proposed: (name) => `${name} proposed a commit message for these changes.`,
+  notReady: (name) => `${name} says it isn't ready yet.`,
+  notReadyAll: (name) => `${name} says they aren't ready yet.`,
   kinds: { created: 'New', modified: 'Modified', deleted: 'Deleted' },
   and: (names) => (names.length < 2 ? names.join('') : names.length === 2 ? names.join(' and ') : `${names.slice(0, -1).join(', ')}, and ${names.at(-1)}`),
   tabSensitive: 'Other tools run this file or follow its instructions: review it carefully',
@@ -352,6 +356,14 @@ test('la pestaña «Cambios» dice lo que hay pendiente en el idioma de la panta
   await press(open());
   assert.equal(reviews(), 1);
   net.asked();
+
+  const changesMark = { state: 'preparing' as const, by: 'Ana', note: 'Falta una revisión', at: new Date().toISOString() };
+  net.now = view([REST]);
+  await arrive(room({ repoVersion: 6, pendingChanges: 1, changesMark }));
+  await said(speak, shown, (P) => [
+    ...within('div', `h2 "${P.title}"`, `p.muted "${P.unapplied(1)}"`, within('p.changes-mark', 'bdi "Falta una revisión"', `span.muted "${P.notReady('Ana')}"`)),
+    ...tab(P, [], [tabRow(P, REST)]).slice(2),
+  ]);
 });
 
 async function reviewStage(t: TestContext, first: Room, fromRun: string | null = null) {
@@ -811,6 +823,9 @@ test('el pie dice qué va a pasar al aplicar, al commitear y al descartar en el 
     await arrive(quiet);
     await said(speak, foot, (P) => footOf(tells(P.foot.applies(effect(P))), choices(P)));
   }
+  const changesMark = { state: 'preparing' as const, by: 'Ana', note: 'Falta una revisión', at: new Date().toISOString() };
+  await arrive(room({ pendingChanges: 2, changesMark }));
+  await said(speak, foot, (P) => footOf(within('p.changes-mark', 'bdi "Falta una revisión"', `span.muted "${P.notReadyAll('Ana')}"`), tells(P.foot.appliesAndTells(effect(P), 'Ana')), choices(P)));
   await arrive(room());
 
   await click(button(2));

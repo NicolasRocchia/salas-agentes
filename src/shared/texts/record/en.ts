@@ -94,6 +94,8 @@ export const record: Shape<typeof original> = {
       paused: '{name} keeps going when you resume the room.',
       called: "It's {name}'s turn.",
     },
+    ready: '{name} marked the changes as ready to apply: {note}',
+    notReady: "{name} said the changes aren't ready yet: {note}",
     discarded: 'The changes to the repo were discarded.',
     discardedFile: 'The changes to {path} were discarded.',
     lost: "The app closed while it was applying changes to the repo. It undid them, and they're still pending in the Changes tab.",

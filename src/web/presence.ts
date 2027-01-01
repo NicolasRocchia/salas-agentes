@@ -5,7 +5,7 @@ const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 
-function describeAgo(ms: number): string {
+export function describeAgo(ms: number): string {
   const { ago } = texts().agents;
   if (ms < MINUTE) return ago.underMinute;
   if (ms < HOUR) return ago.minutes({ count: Math.floor(ms / MINUTE) });

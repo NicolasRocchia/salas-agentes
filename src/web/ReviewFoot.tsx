@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { calledByApplying } from '../shared/recipients.ts';
 import { MAX_COMMIT_CHARS, type PendingChanges, type Room } from '../shared/types.ts';
+import { ChangesMark } from './ChangesMark.tsx';
 import { readCommitDrafts, writeCommitDrafts, type CommitDraft, type CommitDrafts } from './draft.ts';
 import { describeEffect, describeNews, laterProposal, type Stop } from './review.ts';
 import { Rich } from './Rich.tsx';
@@ -79,6 +80,7 @@ export function ReviewFoot({ room, shown, view, stop, busy, problem, onRefresh, 
 
   return (
     <footer ref={footRef} className="review-foot" onKeyDown={onKeyDown}>
+      {mode !== 'discard' && <ChangesMark room={room} />}
       {mode === 'commit' && (
         <>
           <label htmlFor="commit-message">
