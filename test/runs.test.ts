@@ -308,7 +308,7 @@ test('cortar termina con todo lo que lanzó la corrida, no despierta a nadie y d
   await inTurn((turn) => ask(turn, SLOW));
   assert.equal((await answer('approve')).body.run.state, 'running');
   const first = await pids();
-  assert.match((await start()).body.message, /Ya hay una corrida/);
+  assert.match((await start()).body.message, /Ya hay un comando en curso/);
   await answer('cut');
   await finished();
   assert.equal(run().state, 'cut');
@@ -443,10 +443,10 @@ const GONE = { message: 'Ese pedido ya no está vigente.', code: 'run_request_go
 const REQUEST_STALE = { message: 'Los cambios ya no son los del pedido. Pedile al agente que lo haga de nuevo.', code: 'run_request_stale' };
 const SEEN_STALE = { message: 'Los cambios ya no son los que estabas viendo. Revisalos de nuevo.', code: 'changes_stale' };
 const NOT_ACCEPTED = { message: 'Todavía no aceptaste ese comando para este repo.', code: 'run_command_not_accepted' };
-const WAITING = { message: 'Primero respondé el pedido de corrida del agente.', code: 'run_request_waiting' };
+const WAITING = { message: 'Primero respondé el pedido del agente para correr un comando.', code: 'run_request_waiting' };
 const CLOSING = { message: 'La app se está cerrando.', code: 'app_closing' };
 const BLIND = { message: 'Primero tiene que terminar la ronda a ciegas.', code: 'blind_round_running' };
-const busyIn = (room: string) => ({ message: `Ya hay una corrida en curso en la sala ${room}.`, code: 'run_busy', values: { room } });
+const busyIn = (room: string) => ({ message: `Ya hay un comando en curso en la sala ${room}.`, code: 'run_busy', values: { room } });
 
 async function refusing(t: TestContext) {
   const started = await setUp(t, { 'prueba.cjs': 'console.log("ok")' });
@@ -589,7 +589,7 @@ test('cada rechazo de Probar llega con su código, y gana el que se mira primero
 
 test('la salida se pide por sala y con el id de la corrida, y cortar no alcanza a otra corrida ni a la de otra sala', async (t) => {
   const { request, start, accepted, finished, run, pids, unchanged, refused, elsewhere, rooms, runs } = await refusing(t);
-  const MISSING = { message: 'Esa corrida no existe.', code: 'run_missing' };
+  const MISSING = { message: 'Ese comando no existe.', code: 'run_missing' };
   accepted(TEST, SLOW);
   assert.equal((await start()).status, 200);
   await finished();

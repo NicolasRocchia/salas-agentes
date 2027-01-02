@@ -618,8 +618,8 @@ test('cada error de Salas se escribe en el idioma de la pantalla, también en el
     'Ese pedido ya no está vigente.',
     'Los cambios ya no son los del pedido. Pedile al agente que lo haga de nuevo.',
     'Todavía no aceptaste ese comando para este repo.',
-    'Primero respondé el pedido de corrida del agente.',
-    'Esa corrida no existe.',
+    'Primero respondé el pedido del agente para correr un comando.',
+    'Ese comando no existe.',
     'La app se está cerrando.',
   ]);
   assert.deepEqual(runs.map((code) => onScreen(refusal(409, code).problem)), [
@@ -627,12 +627,12 @@ test('cada error de Salas se escribe en el idioma de la pantalla, también en el
     'The changes are no longer the ones in the request. Ask the agent to make a new request.',
     "You haven't accepted that command for this repo yet.",
     "First, respond to the agent's request to run a command.",
-    "That run doesn't exist.",
+    "That command doesn't exist.",
     'The app is closing.',
   ]);
   const busy = refusal(409, 'run_busy', { room: 'Plan' }).problem;
-  assert.equal(busy.message, 'Ya hay una corrida en curso en la sala Plan.');
-  assert.equal(onScreen(busy), 'A run is already in progress in the room Plan.');
+  assert.equal(busy.message, 'Ya hay un comando en curso en la sala Plan.');
+  assert.equal(onScreen(busy), 'A command is already running in the room Plan.');
   const settings = [
     'repo_path_not_absolute', 'repo_folder_not_found', 'repo_folder_not_trusted', 'repo_folder_not_git', 'changes_pending', 'repo_not_set',
     'editor_not_agent', 'editor_is_guest', 'reader_is_guest', 'reader_is_launched', 'reader_is_editor', 'spokesperson_not_agent',
@@ -1027,7 +1027,7 @@ test('cada error de Salas se escribe en el idioma de la pantalla, también en el
     'En una ronda a ciegas no se edita ni se piden corridas. Respondé con send.',
     'Ya hay una ronda a ciegas en curso.',
     'Para empezar una ronda a ciegas, esperá a que terminen los turnos o detené la sala.',
-    'Para empezar una ronda a ciegas, esperá a que termine la corrida.',
+    'Para empezar una ronda a ciegas, esperá a que termine el comando en curso.',
     'Una ronda a ciegas necesita al menos dos agentes que lance la app y no estén en silencio. Mencionalos, o no menciones a nadie para convocar a todos.',
     'El tope por ronda es 2 y convocaste a 3 agentes. Subilo en las reglas de la sala.',
     '"Grok" no está en la sala. Participantes: Nico, Ana.',
@@ -1058,7 +1058,7 @@ test('cada error de Salas se escribe en el idioma de la pantalla, también en el
     "In a blind round you can't edit or request runs. Reply with send.",
     'A blind round is already in progress.',
     'To start a blind round, wait for the turns to finish or stop the room.',
-    'To start a blind round, wait for the run to finish.',
+    'To start a blind round, wait for the command to finish.',
     "A blind round needs at least two agents launched by the app that aren't muted. Mention them, or mention no one to call them all.",
     "The round's cap is 2 and you called 3 agents. Raise it in the room's rules.",
     '"Grok" isn\'t in the room. Participants: Nico, Ana.',

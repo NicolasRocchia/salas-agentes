@@ -68,7 +68,7 @@ const es = {
     changes_stale: 'Los cambios ya no son los que estabas viendo. Revisalos de nuevo.',
     app_closing: 'La app se está cerrando.',
     blind_round_running: 'Primero tiene que terminar la ronda a ciegas.',
-    run_busy: 'Ya hay una corrida en curso en la sala Otra.',
+    run_busy: 'Ya hay un comando en curso en la sala Otra.',
   },
 };
 
@@ -129,7 +129,7 @@ const en: Said = {
     changes_stale: 'The changes are no longer the ones you were looking at. Check them again.',
     app_closing: 'The app is closing.',
     blind_round_running: 'The blind round has to finish first.',
-    run_busy: 'A run is already in progress in the room Otra.',
+    run_busy: 'A command is already running in the room Otra.',
   },
 };
 

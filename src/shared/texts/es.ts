@@ -53,7 +53,7 @@ export const es = {
     repoRead: 'leyó {target}',
     repoChanges: 'revisó los cambios pendientes',
     repoChangesOf: 'revisó los cambios de {target}',
-    repoRunResult: 'leyó el resultado de una corrida',
+    repoRunResult: 'leyó el resultado de un comando',
     repoRun: 'pidió correr un comando',
     repoCommit: 'propuso un commit',
     repoReady: 'avisó si los cambios están listos',
@@ -168,7 +168,7 @@ export const es = {
     blindReasons: {
       turnsLeft: 'hay turnos sin terminar',
       turn: 'hay un turno en curso',
-      run: 'hay una corrida en curso',
+      run: 'hay un comando en curso',
       fewAgents: 'hacen falta 2 agentes de la app',
       fewUnmuted: 'hacen falta 2 agentes de la app sin silenciar',
     },
@@ -354,9 +354,9 @@ export const es = {
     // Sigue al nombre de un archivo, después de un punto medio. Va en minúscula y sin punto final.
     sensitive: 'puede cambiar lo que se ejecuta: revisalo bien',
   },
-  // «Corridas», en la pestaña «Cambios»: cómo terminó el último comando y los que se pueden volver a correr. {command} es el comando.
+  // «Comandos», en la pestaña «Cambios»: cómo terminó el último comando y los que se pueden volver a correr. {command} es el comando.
   lastRun: {
-    title: 'Corridas',
+    title: 'Comandos',
     try: 'Probar {command}',
     accepted: 'Los últimos comandos que aceptaste. Corren en una copia con los cambios, con tu usuario.',
     result: {
@@ -367,7 +367,7 @@ export const es = {
       cut: '{command} se cortó.',
       lost: '{command} se interrumpió al cerrarse la app.',
     },
-    // Lo mismo, cuando los cambios ya no son los de esa corrida.
+    // Lo mismo, cuando los cambios ya no son los que había al correrlo.
     resultBefore: {
       passed: '{command} terminó sin error, con una versión anterior de los cambios.',
       failed: '{command} terminó con error, con una versión anterior de los cambios.',
@@ -905,7 +905,7 @@ export const es = {
       readFiles: 'Leyó',
       changedFiles: 'Cambió en la copia',
       commitMessage: 'Mensaje de commit que propuso',
-      runRequest: 'Corrida que pidió',
+      runRequest: 'Comando que pidió',
     },
     retryTurn: 'Reintentar',
     // Al lado de un aviso que no llegó desde la ventana de la app: la marca y lo que explica al pasar el mouse.

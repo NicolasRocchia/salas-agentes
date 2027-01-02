@@ -13,7 +13,7 @@ type Refused = Parameters<typeof refusal> extends [number, ...infer Call] ? Call
 type Lines = string[];
 
 const es = {
-  title: 'Corridas',
+  title: 'Comandos',
   try: 'Probar ',
   accepted: 'Los últimos comandos que aceptaste. Corren en una copia con los cambios, con tu usuario.',
   result: {
@@ -39,13 +39,13 @@ const es = {
   retry: 'Volver a intentar',
   told: {
     room_not_found: 'No existe esa sala.\nSalas disponibles:\n- Otra (un-id)',
-    run_missing: 'Esa corrida no existe.',
+    run_missing: 'Ese comando no existe.',
     changes_stale: 'Los cambios ya no son los que estabas viendo. Revisalos de nuevo.',
     run_command_not_accepted: 'Todavía no aceptaste ese comando para este repo.',
-    run_request_waiting: 'Primero respondé el pedido de corrida del agente.',
+    run_request_waiting: 'Primero respondé el pedido del agente para correr un comando.',
     app_closing: 'La app se está cerrando.',
     blind_round_running: 'Primero tiene que terminar la ronda a ciegas.',
-    run_busy: 'Ya hay una corrida en curso en la sala Otra.',
+    run_busy: 'Ya hay un comando en curso en la sala Otra.',
   },
 };
 
@@ -55,7 +55,7 @@ type Ended = keyof Said['result'];
 const BEFORE = '"With an earlier version of the changes, "';
 
 const en: Said = {
-  title: 'Runs',
+  title: 'Commands',
   try: 'Try ',
   accepted: 'The latest commands you accepted. They run in a copy with the changes, under your user account.',
   result: {
@@ -81,13 +81,13 @@ const en: Said = {
   retry: 'Try again',
   told: {
     room_not_found: "That room doesn't exist.\nAvailable rooms:\n- Otra (un-id)",
-    run_missing: "That run doesn't exist.",
+    run_missing: "That command doesn't exist.",
     changes_stale: 'The changes are no longer the ones you were looking at. Check them again.',
     run_command_not_accepted: "You haven't accepted that command for this repo yet.",
     run_request_waiting: "First, respond to the agent's request to run a command.",
     app_closing: 'The app is closing.',
     blind_round_running: 'The blind round has to finish first.',
-    run_busy: 'A run is already in progress in the room Otra.',
+    run_busy: 'A command is already running in the room Otra.',
   },
 };
 
@@ -190,7 +190,7 @@ const output = (P: Said, open = false, printed?: string, problem?: string) =>
 const tryOf = (P: Said, command: string, off = false) => within(`button.secondary.run-command${off ? '[disabled=""]' : ''}`, `"${P.try}"`, codeOf(command));
 const alertOf = (problem: string) => `p.error[role="alert"] "${problem}"`;
 
-test('las corridas dicen cómo terminó el último comando, en el idioma de la pantalla', async (t) => {
+test('«Comandos» dice cómo terminó el último, en el idioma de la pantalla', async (t) => {
   const speak = following(t);
   network(t);
   const { shown, parts, arrive } = await stage(t, room());
@@ -213,7 +213,7 @@ test('las corridas dicen cómo terminó el último comando, en el idioma de la p
   }
 });
 
-test('la salida de una corrida se pide al abrirla y, una vez leída, no se vuelve a pedir; lo que falla se lee en el idioma de la pantalla', async (t) => {
+test('la salida de un comando se pide al abrirla y, una vez leída, no se vuelve a pedir; lo que falla se lee en el idioma de la pantalla', async (t) => {
   const speak = following(t);
   const net = network(t);
   const { shown, parts, arrive, open, retry } = await stage(t, room({ run: run('r1', 'broken') }));

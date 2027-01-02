@@ -112,7 +112,7 @@ export const errors = {
   // Lo que ve la persona cuando pide una ronda a ciegas y no puede empezar. {limit} es el tope de mensajes por ronda de la sala: un número.
   blind_round_already: 'Ya hay una ronda a ciegas en curso.',
   blind_round_turns_running: 'Para empezar una ronda a ciegas, esperá a que terminen los turnos o detené la sala.',
-  blind_round_run_running: 'Para empezar una ronda a ciegas, esperá a que termine la corrida.',
+  blind_round_run_running: 'Para empezar una ronda a ciegas, esperá a que termine el comando en curso.',
   blind_round_too_few: 'Una ronda a ciegas necesita al menos dos agentes que lance la app y no estén en silencio. Mencionalos, o no menciones a nadie para convocar a todos.',
   blind_round_over_limit: { other: 'El tope por ronda es {limit} y convocaste a {count} agentes. Subilo en las reglas de la sala.' },
   // Al publicar. {name} es el nombre mencionado, como se escribió; {names}, los participantes, separados por comas.
@@ -347,10 +347,10 @@ export const errors = {
   run_request_gone: 'Ese pedido ya no está vigente.',
   run_request_stale: 'Los cambios ya no son los del pedido. Pedile al agente que lo haga de nuevo.',
   run_command_not_accepted: 'Todavía no aceptaste ese comando para este repo.',
-  run_request_waiting: 'Primero respondé el pedido de corrida del agente.',
+  run_request_waiting: 'Primero respondé el pedido del agente para correr un comando.',
   // {room} es el nombre de la sala donde está corriendo.
-  run_busy: 'Ya hay una corrida en curso en la sala {room}.',
-  run_missing: 'Esa corrida no existe.',
+  run_busy: 'Ya hay un comando en curso en la sala {room}.',
+  run_missing: 'Ese comando no existe.',
   // Lo que lee un agente cuando pide una corrida y no se puede. {max} es el máximo de caracteres del comando: un número, como 300.
   run_request_turn_over: 'Ya terminaste este turno: no se pidió.',
   run_request_not_editor: 'Solo quien edita el repo puede pedir una corrida.',

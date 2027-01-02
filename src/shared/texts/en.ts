@@ -156,7 +156,7 @@ export const en: Shape<typeof es> = {
     blindReasons: {
       turnsLeft: 'there are unfinished turns',
       turn: 'a turn is in progress',
-      run: 'a run is in progress',
+      run: 'a command is running',
       fewAgents: 'at least 2 agents launched by the app are required',
       fewUnmuted: 'at least 2 unmuted agents launched by the app are required',
     },
@@ -310,7 +310,7 @@ export const en: Shape<typeof es> = {
     sensitive: 'can change what gets run: review it carefully',
   },
   lastRun: {
-    title: 'Runs',
+    title: 'Commands',
     try: 'Try {command}',
     accepted: 'The latest commands you accepted. They run in a copy with the changes, under your user account.',
     result: {

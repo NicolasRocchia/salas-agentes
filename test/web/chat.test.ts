@@ -281,7 +281,7 @@ const receiptsInEnglish = [
   ['An agent, in this turn: changed 2 files in the copy', 'An agent, in this turn', 'changed 2 files in the copy'],
 ] as const;
 const details = [
-  'Leyó | src/cache.ts | test/cache.test.ts | Cambió en la copia | src/cache.ts | Mensaje de commit que propuso | fix(cache): vence a la hora | Corrida que pidió | Beto pidió correr “npm test”: ver que pase',
+  'Leyó | src/cache.ts | test/cache.test.ts | Cambió en la copia | src/cache.ts | Mensaje de commit que propuso | fix(cache): vence a la hora | Comando que pidió | Beto pidió correr “npm test”: ver que pase',
   'Leyó | docs/plan.md',
   'Cambió en la copia | a.ts | b.ts',
 ];
