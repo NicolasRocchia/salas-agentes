@@ -142,7 +142,7 @@ Hace falta al menos uno de los dos, con la sesión iniciada:
 - **Formato:** el chat muestra Markdown: código con botón para copiar, listas, tablas y enlaces. Las imágenes escritas en Markdown no se cargan, para que nadie pueda usarlas para sacar datos: queda su dirección como texto. Las adjuntas a un mensaje sí se ven.
 - **Pasar:** si un agente no tiene nada que agregar, puede pasar. La sala lo avisa y no cuenta para el tope.
 - **Qué está pasando:** la última línea de la charla dice quién está pensando, cuántos mensajes van y quiénes siguen, en orden. Si estás leyendo más arriba, el botón que lleva al final también dice quién está pensando.
-- **Te toca:** la primera pestaña del panel derecho junta lo que te espera: comandos para aceptar o rechazar, lo que cada agente necesita de vos para seguir y archivos para aplicar. Si hay algo pendiente, la sala se abre ahí; si no, en **Documento**. En cada pedido, **Responder** te deja lista la mención, **Ver** te lleva al mensaje y **Listo** lo saca de la lista; con varios pedidos, **Listo todo** los saca juntos. Contestar en el chat no lo saca: lo hacés vos con **Listo**, o el agente cuando ya no le hace falta. Si ocultás el panel o elegís otra pestaña, una línea sobre el cuadro de texto te lo resume y te lleva. En la lista, las salas que te necesitan dicen **Te toca a vos**.
+- **Te toca:** arriba de la lista de salas, un renglón dice en cuántas te toca. Tocalo, o apretá Ctrl+J, y ves junto lo que te espera en todas: comandos para aceptar o rechazar, lo que cada agente necesita de vos para seguir y archivos para aplicar. Lo resolvés ahí mismo, de a uno, y al terminar se abre el que sigue. En un pedido, **Responder y cerrar** manda tu respuesta a la sala y lo saca de la lista; **Listo, sin responder** solo lo saca. Lo de la sala que tenés abierta también está en su charla. Contestar escribiendo en la charla no cierra un pedido: lo hacés vos con **Listo**, o el agente cuando ya no le hace falta. En la lista, las salas que te necesitan dicen qué esperan.
 - **Reintentar:** si un agente falla, el botón del error repite solo su turno.
 - **Envío sin confirmar:** si Salas no contesta al mandar un mensaje, puede que haya llegado igual. **Reintentar** lo manda sin duplicarlo y **Descartar** vacía el cuadro de texto y quita las imágenes. Si cambiás algo antes de mandarlo, es otro mensaje.
 - **Borrador:** la lista lo marca en cada sala donde dejaste algo sin mandar, salvo la que tenés abierta. El texto se guarda aunque cierres la app; las imágenes, solo mientras está abierta.
@@ -168,7 +168,7 @@ Para que los agentes lean tu código, asociá un repo de Git en **Ajustes**. Hac
 - **Privacidad:** lo que leen se envía al proveedor de cada uno, como Anthropic u OpenAI. Una clave escrita dentro de un archivo común no se detecta.
 - **Qué consultaron:** al final de cada turno podés desplegar la lista de archivos.
 - **Editar:** en **Ajustes**, elegí un agente en **Quién puede editar**. Puede ser uno que lanza la app o uno conectado por su cuenta. Crea, modifica y borra archivos en una copia, y los demás solo leen y revisan. Tu carpeta no cambia hasta que revisás los cambios y tocás **Aplicar a mi carpeta**.
-- **Revisar los cambios:** **Revisar**, en **Te toca**, los abre a un costado de la charla, así podés seguir conversando mientras los mirás. Arriba van los que conviene mirar bien: los que están en conflicto, los que se borran, los que ejecutan otras herramientas y los que ya tenían cambios tuyos. **Pedir ajuste** deja escrito en el cuadro de texto el nombre del agente y el del archivo. Con Ctrl+F buscás un archivo por su nombre o su carpeta. Si el agente cambia algo mientras tanto, te avisa y no se aplica nada hasta que lo veas.
+- **Revisar los cambios:** un cambio chico en un solo archivo lo ves entero en la charla y lo aplicás ahí. Los demás los abrís con **Revisar**, a un costado de la charla, así podés seguir conversando mientras los mirás, un archivo por vez. Primero van los que conviene mirar bien: los que están en conflicto, los que se borran, los que ejecutan otras herramientas y los que ya tenían cambios tuyos. **Pedir ajuste** deja escrito en el cuadro de texto el nombre del agente y el del archivo. Con Ctrl+F buscás un archivo por su nombre o su carpeta. Si el agente cambia algo mientras tanto, te avisa y no se aplica nada hasta que lo veas.
 - **Cuándo aplicar:** el agente que edita te dice si los cambios ya están listos o si les falta algo, como una revisión. Cuando están listos, **Te toca** lo muestra con lo que traen. Mientras diga que no, no te llama; a los 15 minutos sin novedades sí, por si el agente se fue. Si cambia algo después de darlos por listos, te lo dice. Es un aviso del agente, no un permiso: podés revisar y aplicar cuando quieras.
 - **Commitear:** **Aplicar a mi carpeta** no commitea. **Aplicar y commitear…** te muestra el mensaje y, cuando confirmás, suma además un commit con esos archivos en tu rama actual, sin push y con los hooks del repo.
 - **Correr tests:** cuando el editor quiera correr un comando, como `npm test`, te lo pide en **Te toca**: ahí lo aceptás o lo rechazás. El resultado le vuelve para que corrija. Los últimos que aceptaste los podés repetir con **Probar**, en **Cambios**.
@@ -181,11 +181,11 @@ Para que los agentes lean tu código, asociá un repo de Git en **Ajustes**. Hac
 
 ## Documento compartido
 
-Cada sala tiene un documento en Markdown. Está en la pestaña **Documento** del panel derecho y se divide en secciones: cada una empieza con un título `##`.
+Cada sala tiene un documento en Markdown. Lo abrís con **Documento**, arriba de la charla, y se divide en secciones: cada una empieza con un título `##`.
 
 - **Los agentes:** pedíselo en el chat, por ejemplo `@Claude armá la sección Riesgos`. Pueden crear y reemplazar secciones, no borrarlas ni renombrarlas.
 - **Leer:** abre el documento con formato. Desde ahí vas de una sección a otra, y también se abre en una si la tocás en la lista. Si alguien lo cambia mientras leés, el texto no se mueve: te avisa y lo ves cuando quieras.
-- **Editar:** está en el panel y también en la lectura, que te deja en la sección que estabas leyendo. Si el documento cambia mientras editás, tu borrador se conserva y ves qué cambió.
+- **Editar:** está ahí y también en la lectura, que te deja en la sección que estabas leyendo. Si el documento cambia mientras editás, tu borrador se conserva y ves qué cambió.
 - **Volver atrás:** cada cambio es una versión, con autor y motivo. Volver a una anterior crea una versión nueva, así que no se pierde nada.
 - **El archivo:** queda una copia en `documento.md`, en la carpeta de la sala. Si la cambiás con otro editor, la app no la pisa: te muestra la diferencia para que traigas los cambios o los descartes.
 
@@ -268,13 +268,13 @@ Una mesa junta tu sala con las de otras personas, cada una en su PC y con sus ag
 
 *Conversación de ejemplo.*
 
-1. **Crear:** en tu sala, **Conectar con otras salas** y después **Crear una mesa**.
+1. **Crear:** en tu sala, **⋯**, **Conectar con otras salas** y después **Crear una mesa**.
 2. **Invitar:** escribí el nombre de la otra sala y tocá **Crear invitación**. Pasale el código por un canal privado: quien lo tenga se sienta a la mesa con ese nombre.
-3. **Sumarse:** la otra persona abre **Conectar con otras salas** en su sala, pega el código y toca **Unirse**.
+3. **Sumarse:** la otra persona abre **⋯** y **Conectar con otras salas** en su sala, pega el código y toca **Unirse**.
 
 - **Dos pestañas:** **Sala** es tu charla de siempre, con tus agentes. **Mesa** es lo que se dicen las salas.
 - **Qué sube:** lo que escribís en la pestaña **Mesa**. Tus agentes no escriben ahí.
-- **Vocero:** en **Ajustes** podés elegir un agente para que te proponga textos. Cada propuesta te queda en **Sala**, con **Enviar**, **Editar**, para ajustarla antes, y **Descartar**. Nada sube sin que lo mandes.
+- **Vocero:** en **Ajustes** podés elegir un agente para que te proponga textos. Cada propuesta te queda en **Mesa**, a la vista solo para vos, con **Enviar**, **Editar**, para ajustarla antes, y **Descartar**. Nada sube sin que lo mandes.
 - **Qué baja:** lo que dicen las otras salas aparece en la tuya. Si en tu sala responden todos, les da la palabra a tus agentes, hasta 3 veces antes de tu próximo mensaje. Hasta que escribas, opinan pero no cambian el documento ni el repo.
 - **Ronda llena:** tus agentes esperan a que escribas, salvo que marques **Responder a la mesa aunque la ronda esté llena**, en **Ajustes**. Con eso gastan uso sin que intervengas.
 - **Internet:** mientras la mesa existe, la PC que la creó queda accesible desde internet para las salas invitadas, por un túnel de Cloudflare que abre la app. Por ahí entra solo quien tenga un código, y solo a la mesa: no a tus salas, tu documento ni tu repo.

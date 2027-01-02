@@ -144,7 +144,7 @@ You need at least one of the two, signed in:
 - **Format:** the chat shows Markdown: code with a copy button, lists, tables and links. Images written in Markdown are not loaded, so that nobody can use them to get data out: their address is shown as text instead. Images attached to a message are shown.
 - **Passing:** if an agent has nothing to add, it can pass. The room says so, and it doesn't count toward the cap.
 - **What is going on:** the last line of the conversation says who is thinking, how many messages there are so far and who comes next, in order. If you are reading further up, the button that takes you to the end also says who is thinking.
-- **Your turn:** the first tab of the right panel gathers what is waiting for you: commands to accept or reject, what each agent needs from you to continue, and files to apply. If something is pending, the room opens there; if not, on **Document**. On each request, **Reply** leaves the mention ready, **View** takes you to the message and **Done** removes it from the list; with several requests, **Mark all as done** removes them together. Answering in the chat doesn't remove it: you do that with **Done**, or the agent does when it no longer needs it. If you hide the panel or choose another tab, a line above the text box sums it up and takes you there. In the list, the rooms that need you say **Your turn**.
+- **Your turn:** above the list of rooms, a line says in how many it's your turn. Click it, or press Ctrl+J, and you see together what is waiting for you in all of them: commands to accept or reject, what each agent needs from you to continue, and files to apply. You deal with it right there, one at a time, and when you finish the next one opens. On a request, **Reply and close** sends your answer to the room and removes it from the list; **Done, no reply** just removes it. What is waiting in the room you have open is also in its conversation. Answering by writing in the chat doesn't close a request: you do that with **Done**, or the agent does when it no longer needs it. In the list, the rooms that need you say what they're waiting for.
 - **Retry:** if an agent fails, that button on the error repeats only its turn.
 - **Not confirmed:** if Salas doesn't respond when you send a message, it may have arrived anyway. **Retry** sends it without duplicating it, and **Discard** empties the text box and removes the images. If you change anything before sending it, it's a different message.
 - **Draft:** the list shows it on each room where you left something unsent, except the one you have open. The text is kept even if you close the app; the images, only while it is open.
@@ -170,7 +170,7 @@ For the agents to read your code, attach a Git repo in **Settings**. You need to
 - **Privacy:** what they read is sent to each one's provider, such as Anthropic or OpenAI. A key written inside an ordinary file is not detected.
 - **What they looked at:** at the end of each turn you can unfold the list of files.
 - **Editing:** in **Settings**, choose an agent in **Who can edit**. It can be one the app launches or one connected on its own. It creates, modifies and deletes files in a copy, and the others only read and review. Your folder doesn't change until you review the changes and click **Apply to my folder**.
-- **Reviewing the changes:** **Review**, in **Your turn**, opens them beside the conversation, so you can keep talking while you look at them. At the top go the ones worth a careful look: those in conflict, those being deleted, those that other tools run and those that already had changes of yours. **Ask for a fix** leaves the agent's name and the file's name written in the text box. With Ctrl+F you find a file by its name or its folder. If the agent changes something in the meantime, it tells you and nothing is applied until you see it.
+- **Reviewing the changes:** a small change to a single file is shown whole in the conversation, and you apply it there. You open the rest with **Review**, beside the conversation, so you can keep talking while you look at them, one file at a time. First go the ones worth a careful look: those in conflict, those being deleted, those that other tools run and those that already had changes of yours. **Ask for a fix** leaves the agent's name and the file's name written in the text box. With Ctrl+F you find a file by its name or its folder. If the agent changes something in the meantime, it tells you and nothing is applied until you see it.
 - **When to apply:** the agent that edits tells you whether the changes are ready or something is missing, such as a review. When they're ready, **Your turn** shows it with what they bring. While it says they aren't, **Your turn** doesn't ask for your attention; after 15 minutes with no news it does, in case the agent left. If something changes after they were marked as ready, it tells you. It's a notice from the agent, not a permission: you can review and apply whenever you want.
 - **Committing:** **Apply to my folder** doesn't commit. **Apply and commit…** shows you the message and, when you confirm, also adds a commit with those files on your current branch, without pushing and with the repo's hooks.
 - **Running tests:** when the editor wants to run a command, such as `npm test`, it asks you in **Your turn**: there you accept or reject it. The result goes back to it so it can fix things. The last ones you accepted can be repeated with **Try**, in **Changes**.
@@ -183,11 +183,11 @@ For the agents to read your code, attach a Git repo in **Settings**. You need to
 
 ## Shared document
 
-Each room has a Markdown document. It is in the **Document** tab of the right panel and is divided into sections: each one starts with a `##` heading.
+Each room has a Markdown document. You open it with **Document**, above the conversation, and it is divided into sections: each one starts with a `##` heading.
 
 - **The agents:** ask them in the chat, for example `@Claude write the Risks section`. They can create and replace sections, not delete or rename them.
 - **Read:** opens the document with formatting. From there you go from one section to another, and it also opens on a section if you click it in the list. If someone changes it while you read, the text doesn't move: it tells you, and you see the change whenever you want.
-- **Edit:** it is in the panel and also in the reading view, which leaves you in the section you were reading. If the document changes while you edit, your draft is kept and you see what changed.
+- **Edit:** it is there and also in the reading view, which leaves you in the section you were reading. If the document changes while you edit, your draft is kept and you see what changed.
 - **Going back:** each change is a version, with author and reason. Going back to an earlier one creates a new version, so nothing is lost.
 - **The file:** a copy is kept in `documento.md`, in the room's folder. If you change it with another editor, the app doesn't overwrite it: it shows you the difference so you can bring the changes in or discard them.
 
@@ -270,13 +270,13 @@ A table joins your room with other people's, each on their own PC and with their
 
 *Example conversation.*
 
-1. **Creating it:** in your room, **Connect with other rooms** and then **Create a table**.
+1. **Creating it:** in your room, **⋯**, **Connect with other rooms** and then **Create a table**.
 2. **Inviting:** write the name of the other room and click **Create invitation**. Give them the code through a private channel: whoever has it sits at the table under that name.
-3. **Joining:** the other person opens **Connect with other rooms** in their room, pastes the code and clicks **Join**.
+3. **Joining:** the other person opens **⋯** and **Connect with other rooms** in their room, pastes the code and clicks **Join**.
 
 - **Two tabs:** **Room** is your usual conversation, with your agents. **Table** is what the rooms say to each other.
 - **What goes up:** what you write in the **Table** tab. Your agents don't write there.
-- **Spokesperson:** in **Settings** you can choose an agent as spokesperson, to propose texts to you. Each proposal stays in **Room**, with **Send**, **Edit**, to adjust it first, and **Discard**. Nothing goes up unless you send it.
+- **Spokesperson:** in **Settings** you can choose an agent as spokesperson, to propose texts to you. Each proposal stays in **Table**, visible only to you, with **Send**, **Edit**, to adjust it first, and **Discard**. Nothing goes up unless you send it.
 - **What comes down:** what the other rooms say appears in yours. If your room is set for everyone to answer, it gives your agents the floor, up to 3 times before your next message. Until you write, they give their opinion but don't change the document or the repo.
 - **Full round:** your agents wait for you to write, unless you tick **Answer the table even if the round is full**, in **Settings**. With that on, they spend usage without you stepping in.
 - **Internet:** while the table exists, the PC that created it is reachable from the internet for the invited rooms, through a Cloudflare tunnel that the app opens. Only someone with a code gets in that way, and only to the table: not to your rooms, your document or your repo.
