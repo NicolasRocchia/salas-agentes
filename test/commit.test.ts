@@ -252,7 +252,7 @@ test('si aplicar falla y tampoco se puede deshacer, lo dice con su código y que
 
   new Changes(db, rooms).recover();
   assert.deepEqual([left(), onDisk('src/a.ts'), (await view()).files.length], [[0, 0, 4, 1], 'a\n', 1]);
-  assert.deepEqual(told().slice(2), Array(2).fill('La app se cerró mientras aplicaba cambios del repo. Los deshizo y siguen pendientes en la pestaña Cambios.'));
+  assert.deepEqual(told().slice(2), Array(2).fill('La app se cerró mientras aplicaba cambios del repo. Los deshizo y siguen pendientes en Cambios.'));
 });
 
 test('un renombre preparado no deja recrear el archivo de origen dentro del commit', async (t) => {

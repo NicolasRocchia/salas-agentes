@@ -185,7 +185,7 @@ test('cada aviso de un commit queda entero en el registro', async (t) => {
     ['notice', `${left} El mensaje era: “feat: suma un archivo”. Esto dijo Git (datos): "Git no terminó en 15 segundos." Le toca a Ana.`],
     ['repo_apply', 'Se aplicaron los cambios de 1 archivo en la carpeta del repo.'],
     ['repo_commit', 'Se commiteó 1a2b3c4: “feat: con la sala detenida”. Para que Ana siga, escribile.'],
-    ['notice', 'No se commiteó. La app se cerró mientras commiteaba y el commit no está en la rama actual: revisá tu carpeta y la pestaña Cambios. El mensaje era: “feat: a medias\n\nCon su cuerpo.”.'],
+    ['notice', 'No se commiteó. La app se cerró mientras commiteaba y el commit no está en la rama actual: revisá tu carpeta y Cambios. El mensaje era: “feat: a medias\n\nCon su cuerpo.”.'],
     ['repo_commit', 'Se commiteó 1a2b3c4: “feat: a medias”.'],
     ['notice', 'No pude confirmar si el commit se hizo. Miralo con git log antes de commitear de nuevo. El mensaje era: “feat: a medias\n\nCon su cuerpo.”.'],
   ]);
@@ -212,7 +212,7 @@ test('con la instalación en inglés, cada aviso de un commit queda escrito en i
     ['notice', `${left} The message was: “feat: suma un archivo”. This is what Git said (data): "Git didn't finish in 15 seconds." It's Ana's turn.`],
     ['repo_apply', 'The changes to 1 file were applied to the repo folder.'],
     ['repo_commit', 'Committed 1a2b3c4: “feat: con la sala detenida”. Write to Ana so it can keep going.'],
-    ['notice', "The commit wasn't made. The app closed while it was committing, and the commit isn't on the current branch: check your folder and the Changes tab. The message was: “feat: a medias\n\nCon su cuerpo.”."],
+    ['notice', "The commit wasn't made. The app closed while it was committing, and the commit isn't on the current branch: check your folder and Changes. The message was: “feat: a medias\n\nCon su cuerpo.”."],
     ['repo_commit', 'Committed 1a2b3c4: “feat: a medias”.'],
     ['notice', "Salas couldn't confirm whether the commit was made. Check with git log before committing again. The message was: “feat: a medias\n\nCon su cuerpo.”."],
   ]);
@@ -260,7 +260,7 @@ async function reopenedTold(t: TestContext): Promise<Told[]> {
 }
 
 test('cada aviso de lo que quedó a medias al aplicar cambios queda entero en el registro', async (t) => {
-  const lost = 'La app se cerró mientras aplicaba cambios del repo. Los deshizo y siguen pendientes en la pestaña Cambios.';
+  const lost = 'La app se cerró mientras aplicaba cambios del repo. Los deshizo y siguen pendientes en Cambios.';
   assert.deepEqual(await reopenedTold(t), [
     ['notice', lost],
     ['notice', 'Otro programa cambió archivos mientras se aplicaban los cambios. Conservé las dos versiones; la apartada está en: a.txt.salas-dddd4444.old.'],
@@ -273,7 +273,7 @@ test('cada aviso de lo que quedó a medias al aplicar cambios queda entero en el
 test('con la instalación en inglés, cada aviso de lo que quedó a medias al aplicar cambios queda escrito en inglés', async (t) => {
   t.after(() => setLanguage('es'));
   setLanguage('en');
-  const lost = "The app closed while it was applying changes to the repo. It undid them, and they're still pending in the Changes tab.";
+  const lost = "The app closed while it was applying changes to the repo. It undid them, and they're still pending in Changes.";
   assert.deepEqual(await reopenedTold(t), [
     ['notice', lost],
     ['notice', 'Another program changed files while the changes were being applied. Both versions were kept; what was set aside is in: a.txt.salas-dddd4444.old.'],

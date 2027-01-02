@@ -206,7 +206,7 @@ test('cada frase del registro queda fija, entera, en español y en inglés', () 
     'changes.notReady': 'Ana avisó que los cambios todavía no están listos: Falta una revisión',
     'changes.discarded': 'Se descartaron los cambios del repo.',
     'changes.discardedFile': 'Se descartaron los cambios de src/a.ts.',
-    'changes.lost': 'La app se cerró mientras aplicaba cambios del repo. Los deshizo y siguen pendientes en la pestaña Cambios.',
+    'changes.lost': 'La app se cerró mientras aplicaba cambios del repo. Los deshizo y siguen pendientes en Cambios.',
     'changes.untidy':
       'No pude terminar de ordenar C:\\Salas\\repo. Puede haber archivos terminados en .salas-1a2b3c4d.old con la versión anterior: no los borres. Se reintenta al reabrir la app.',
     'changes.keptBoth':
@@ -230,7 +230,7 @@ test('cada frase del registro queda fija, entera, en español y en inglés', () 
     'commit.done': 'Se commiteó 1a2b3c4: “fix: un título”.',
     'commit.failed': 'No se commiteó.',
     'commit.left': 'Los cambios quedaron aplicados en tu carpeta, sin commitear.',
-    'commit.lost': 'La app se cerró mientras commiteaba y el commit no está en la rama actual: revisá tu carpeta y la pestaña Cambios.',
+    'commit.lost': 'La app se cerró mientras commiteaba y el commit no está en la rama actual: revisá tu carpeta y Cambios.',
     'commit.unconfirmed': 'No pude confirmar si el commit se hizo. Miralo con git log antes de commitear de nuevo.',
     'commit.message': 'El mensaje era: “fix: un título\n\nY un cuerpo.”.',
     'commit.git': 'Esto dijo Git (datos): "el lint no pasa\\n"',
@@ -330,7 +330,7 @@ test('cada frase del registro queda fija, entera, en español y en inglés', () 
     'changes.notReady': "Ana said the changes aren't ready yet: Falta una revisión",
     'changes.discarded': 'The changes to the repo were discarded.',
     'changes.discardedFile': 'The changes to src/a.ts were discarded.',
-    'changes.lost': "The app closed while it was applying changes to the repo. It undid them, and they're still pending in the Changes tab.",
+    'changes.lost': "The app closed while it was applying changes to the repo. It undid them, and they're still pending in Changes.",
     'changes.untidy':
       "Salas couldn't finish tidying up C:\\Salas\\repo. There may be files ending in .salas-1a2b3c4d.old with the previous version: don't delete them. It tries again when the app is reopened.",
     'changes.keptBoth':
@@ -354,7 +354,7 @@ test('cada frase del registro queda fija, entera, en español y en inglés', () 
     'commit.done': 'Committed 1a2b3c4: “fix: un título”.',
     'commit.failed': "The commit wasn't made.",
     'commit.left': 'The changes are still applied in your folder, uncommitted.',
-    'commit.lost': "The app closed while it was committing, and the commit isn't on the current branch: check your folder and the Changes tab.",
+    'commit.lost': "The app closed while it was committing, and the commit isn't on the current branch: check your folder and Changes.",
     'commit.unconfirmed': "Salas couldn't confirm whether the commit was made. Check with git log before committing again.",
     'commit.message': 'The message was: “fix: un título\n\nY un cuerpo.”.',
     'commit.git': 'This is what Git said (data): "el lint no pasa\\n"',
