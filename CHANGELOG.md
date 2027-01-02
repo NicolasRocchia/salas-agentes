@@ -10,13 +10,23 @@ Qué cambió en cada versión de Salas, escrito para quien la usa. La más nueva
 - El agente que edita te dice si los cambios ya están listos para aplicar o si todavía les falta algo. **Te toca** y Windows te avisan cuando están listos, y mientras no lo estén no te llaman.
 - La cabecera de la sala marca al agente que se conectó por su cuenta y lleva 15 minutos sin actividad en Salas. En su fila, **Copiar mensaje para que vuelva** te da el texto para pegar en su chat.
 - Podés archivar una sala, con el botón **⋯** de su fila. La detiene y la saca de la lista, sin borrar nada: queda en **Archivadas**, al final, y **Restaurar** la trae de vuelta.
+- La revisión de cambios tiene un buscador de archivos, por nombre o por carpeta. **Ctrl+F** te lleva ahí; si estás en la charla, sigue buscando en los mensajes.
+- La lista de salas marca **Borrador** donde dejaste un texto o una imagen sin mandar.
 
 ### Cambiado
 
 - Mencionar a un agente limita quién responde: contestan solo los que mencionás, también en las salas donde responden todos. Antes contestaba igual el resto, y cada uno gastaba uso. Sin menciones, siguen respondiendo todos.
+- Cuando volvés a la ventana después de instalar un programa o de iniciar sesión, Salas lo comprueba sola. Antes tenías que tocar **Volver a comprobar**.
+- **Corridas**, en la pestaña **Cambios**, pasa a llamarse **Comandos**. En inglés, **Runs** es **Commands** y **Blind** es **Blind answers**.
+- **A ciegas** aparece solo en las salas donde se puede usar: las que tienen al menos dos agentes que lanza la app.
+- Si archivás todas las salas, la pantalla te lleva a las archivadas o a crear otra. Antes mostraba la bienvenida, como si Salas estuviera recién instalada.
 
 ### Corregido
 
+- Si no se sabía si un mensaje había llegado, el aviso desaparecía al cambiar de sala. Ahora sigue ahí, con **Reintentar**, que no lo duplica, y **Descartar**.
+- Cuando no se podían leer los cambios, el documento o la salida de un comando, la app no decía por qué ni cómo seguir. Ahora da el motivo y un botón para volver a intentar.
+- En **Ajustes**, si escribís un máximo de mensajes que no vale, un aviso te lo dice. Antes volvía al número anterior sin explicación.
+- Al buscar en la charla con la ventana muy baja, el resultado podía no verse. Ahora el campo de mensaje le deja su lugar hasta que terminás de buscar.
 - Con más de 50 archivos pendientes de aplicar, los agentes solo veían los primeros 50. Ahora leen la lista entera.
 - Al cambiar de sala, o al pasar a la pestaña de la mesa, se perdían las imágenes sin mandar y **A ciegas**. Ahora siguen ahí cuando volvés, hasta que cerrás la app.
 - Si volvías a una sala antes de que terminara de mandarse un mensaje, el texto seguía en el campo y se podía mandar dos veces.
