@@ -20,6 +20,7 @@ test('con la revisión abierta, Ctrl+F busca un archivo y lo deja a la vista; co
   await page.getByRole('tab', { name: 'Cambios' }).click();
   await page.getByRole('button', { name: 'Revisar y aplicar' }).click();
   await eventually(async () => assert.ok(await isFocused(page, '#review-title')));
+  await page.locator('.file-search').waitFor();
 
   await page.keyboard.press('Control+f');
   assert.ok(await isFocused(page, '.file-search input'));

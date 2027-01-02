@@ -89,6 +89,8 @@ test('con la ventana baja, lo que quedó sin confirmar le deja lugar a la charla
   await page.route('**/messages', (route) => route.abort());
   await page.locator('input[type=file]').setInputFiles([PICTURE]);
   await page.locator('#message').fill('¿llegó?');
+  const send = page.getByRole('button', { name: 'Enviar' });
+  await eventually(async () => assert.ok(await send.isEnabled()));
   await page.keyboard.press('Enter');
   const discard = page.getByRole('button', { name: 'Descartar' });
   await discard.waitFor();
@@ -97,7 +99,6 @@ test('con la ventana baja, lo que quedó sin confirmar le deja lugar a la charla
   assert.ok(chat.height > 100, `a la charla le quedan ${chat.height} px`);
   assert.ok(last.y + last.height <= 480, 'Descartar no entra en la ventana');
 
-  const send = page.getByRole('button', { name: 'Enviar' });
   assert.equal(await send.isVisible(), false);
   await page.locator('#message').pressSequentially('!');
   await eventually(async () => assert.equal(await send.isVisible(), true));
