@@ -128,7 +128,9 @@ export const en: Shape<typeof es> = {
   composer: {
     oneImageTooLarge: 'One of the images is over 5 MB.',
     uploadFailed: "The image couldn't be uploaded.",
-    sendFailed: "The message couldn't be sent. Try again.",
+    unconfirmed: "Not confirmed: the message may have arrived. If you retry, it won't be duplicated.",
+    resend: 'Retry',
+    discard: 'Discard',
     messageFull: "It doesn't fit: the message is already at the maximum length.",
     label: 'Your message',
     placeholder: 'Write to the room…',

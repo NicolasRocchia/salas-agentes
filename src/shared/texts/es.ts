@@ -135,7 +135,10 @@ export const es = {
   composer: {
     oneImageTooLarge: 'Una imagen pasa de 5 MB.',
     uploadFailed: 'No se pudo subir la imagen.',
-    sendFailed: 'No se pudo enviar. Probá de nuevo.',
+    // Salas no contestó, y el mensaje pudo haberse guardado igual. Le siguen los botones resend y discard, que vacía el campo.
+    unconfirmed: 'Envío sin confirmar: puede que haya llegado. Si lo reintentás, no se duplica.',
+    resend: 'Reintentar',
+    discard: 'Descartar',
     messageFull: 'No entra: el mensaje ya tiene el largo máximo.',
     label: 'Tu mensaje',
     placeholder: 'Escribí a la sala…',

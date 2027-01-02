@@ -5,12 +5,12 @@ import { mentionedIds, newMentions, recipientsOf } from '../shared/recipients.ts
 import type { Texts } from '../shared/texts/index.ts';
 import { MAX_MESSAGE_CHARS, type Participant, type Room } from '../shared/types.ts';
 import { chipOf } from './agentState.ts';
-import { postMessage, uploadImage } from './api.ts';
+import { postMessage, Refusal, uploadImage } from './api.ts';
 import { describeChip, describeQuiet, describeRecipients } from './audience.ts';
 import { complete, completionAt } from './completion.ts';
 import { Completions } from './Completions.tsx';
 import { Dot } from './Glyph.tsx';
-import { changeUnsent, messageKey, useUnsent, type PendingImage } from './draft.ts';
+import { changeUnsent, messageKey, useUnsent, type Attempt, type PendingImage } from './draft.ts';
 import { prepare, type Prepared } from './prepared.ts';
 import { Rich } from './Rich.tsx';
 import { useNow } from './useNow.ts';
@@ -24,15 +24,8 @@ const IMAGE_TYPES = 'image/png,image/jpeg,image/webp,image/gif';
 // Fuera del componente, como las imágenes: cambiar de sala no corta una subida, y al volver se la puede quitar.
 const uploads = new Map<string, AbortController>();
 
-interface Attempt {
-  body: string;
-  clientId: string;
-  blind: boolean;
-  attachments: string[];
-}
-
-// El envío sin confirmar de cada sala: repetirlo, también después de cambiar de sala y volver, conserva el clientId, porque el primero pudo haberse guardado.
-const attempts = new Map<string, Attempt>();
+const ROOM_ARCHIVED = 'room_archived' satisfies keyof Texts['errors'];
+const saysArchived = (kept: Kept) => kept !== '' && 'error' in kept && kept.error instanceof Refusal && kept.error.problem?.code === ROOM_ARCHIVED;
 
 const COMPLETIONS_ID = 'completions';
 
@@ -66,21 +59,27 @@ export function Composer({ room, compact, takesFocus, prepared, onPreparedUsed, 
   }, []);
   const texts = useTexts();
   const { composer: t, keys, problems } = texts;
-  const { images, blind, sending, sent, problem: kept } = useUnsent(roomId);
+  const { images, blind, sending, emptied, problem: kept, unconfirmed } = useUnsent(roomId);
   const problem = shown(texts, kept);
   const setProblem = (next: Kept) => changeUnsent(roomId, () => ({ problem: next }));
   const setImages = (change: (images: PendingImage[]) => PendingImage[]) => changeUnsent(roomId, ({ images }) => ({ images: change(images) }));
-  const [emptied, setEmptied] = useState(sent);
-  if (emptied !== sent) {
-    setEmptied(sent);
+  const [seen, setSeen] = useState(emptied);
+  if (seen !== emptied) {
+    setSeen(emptied);
     setDraft('');
   }
-  // Al salir de la sala se va el aviso que ya se vio. El de algo que falla después queda hasta volver.
-  useEffect(() => () => setProblem(''), []);
+  // Al salir de la sala se va el aviso que ya se vio. El de algo que falla después queda hasta volver, salvo el de una sala archivada: si el campo está a la vista, ya la restauraron.
+  useLayoutEffect(() => {
+    if (saysArchived(kept)) setProblem('');
+    return () => setProblem('');
+  }, []);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const uploading = images.some(({ id }) => id === null);
   const canSend = (draft.trim() !== '' || images.length > 0) && !uploading && !sending;
+  // Si cambió algo, mandarlo es otro mensaje.
+  const isRepeat =
+    unconfirmed !== null && unconfirmed.body === draft && unconfirmed.blind === blind && String(unconfirmed.attachments) === String(images.map(({ id }) => id));
 
   const addImages = (files: File[]): boolean => {
     const chosen = files.filter(({ type }) => type.startsWith('image/'));
@@ -223,24 +222,24 @@ export function Composer({ room, compact, takesFocus, prepared, onPreparedUsed, 
     return true;
   };
 
+  const empty = (body: string) => {
+    // Otra ventana pudo guardar ahí su propio borrador.
+    if (localStorage.getItem(messageKey(roomId)) === body) localStorage.setItem(messageKey(roomId), '');
+    for (const { preview } of images) URL.revokeObjectURL(preview);
+    changeUnsent(roomId, ({ emptied }) => ({ images: [], blind: false, sending: false, emptied: emptied + 1, problem: '', unconfirmed: null }));
+  };
+
   const send = async () => {
     if (!canSend) return;
-    const attachments = images.map(({ id }) => id!);
-    const previous = attempts.get(roomId);
-    const repeated = previous?.body === draft && previous.blind === blind && String(previous.attachments) === String(attachments);
-    const attempt = repeated ? previous : { body: draft, clientId: crypto.randomUUID(), blind, attachments };
-    attempts.set(roomId, attempt);
+    const attempt: Attempt = isRepeat ? unconfirmed : { body: draft, clientId: crypto.randomUUID(), blind, attachments: images.map(({ id }) => id!) };
     changeUnsent(roomId, () => ({ sending: true, problem: '' }));
     onSend();
     try {
       await postMessage(roomId, attempt);
-      attempts.delete(roomId);
-      // Otra ventana pudo guardar ahí su propio borrador.
-      if (localStorage.getItem(messageKey(roomId)) === attempt.body) localStorage.setItem(messageKey(roomId), '');
-      for (const { preview } of images) URL.revokeObjectURL(preview);
-      changeUnsent(roomId, ({ sent }) => ({ images: [], blind: false, sending: false, sent: sent + 1 }));
+      empty(attempt.body);
     } catch (error) {
-      changeUnsent(roomId, () => ({ sending: false, problem: error instanceof TypeError ? { say: ({ composer }) => composer.sendFailed } : { error } }));
+      // Un rechazo habla solo de este envío: si era un reintento, el primero sigue sin confirmar.
+      changeUnsent(roomId, () => ({ sending: false, ...(error instanceof Refusal ? { problem: { error } } : { unconfirmed: attempt }) }));
     }
   };
 
@@ -277,7 +276,7 @@ export function Composer({ room, compact, takesFocus, prepared, onPreparedUsed, 
 
   return (
     <form
-      className="composer"
+      className={isRepeat ? 'composer unconfirmed' : 'composer'}
       onSubmit={(event: FormEvent) => {
         event.preventDefault();
         void send();
@@ -388,6 +387,24 @@ export function Composer({ room, compact, takesFocus, prepared, onPreparedUsed, 
         </p>
       )}
       {quiet && <p className="muted quiet-agents" role="status">{quiet}</p>}
+      {isRepeat && !sending && (
+        <div className="failed" role="alert">
+          <p className="error">{t.unconfirmed}</p>
+          <div className="failed-actions">
+            <button type="submit" className="secondary" onClick={() => inputRef.current?.focus()}>{t.resend}</button>
+            <button
+              type="button"
+              className="plain"
+              onClick={() => {
+                empty(draft);
+                inputRef.current?.focus();
+              }}
+            >
+              {t.discard}
+            </button>
+          </div>
+        </div>
+      )}
       {problem && <p className="error" role="alert">{problems.textKept({ problem })}</p>}
     </form>
   );

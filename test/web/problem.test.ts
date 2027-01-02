@@ -21,12 +21,12 @@ async function noticeOf(t: TestContext, kept: Kept) {
 }
 
 test('un aviso que ya está a la vista cambia con el idioma, sin volver a guardarlo', async (t) => {
-  const { said, speak } = await noticeOf(t, { say: ({ composer }) => composer.sendFailed });
-  assert.equal(said(), 'No se pudo enviar. Probá de nuevo.');
+  const { said, speak } = await noticeOf(t, { say: ({ composer }) => composer.uploadFailed });
+  assert.equal(said(), 'No se pudo subir la imagen.');
   await speak('en');
-  assert.equal(said(), "The message couldn't be sent. Try again.");
+  assert.equal(said(), "The image couldn't be uploaded.");
   await speak('es');
-  assert.equal(said(), 'No se pudo enviar. Probá de nuevo.');
+  assert.equal(said(), 'No se pudo subir la imagen.');
 });
 
 test('el rechazo de un pedido que ya está a la vista también cambia con el idioma', async (t) => {

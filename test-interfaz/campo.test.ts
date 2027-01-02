@@ -4,6 +4,8 @@ import { closeBrowser, eventually, isFocused, openSalas } from './setup.ts';
 
 after(closeBrowser);
 
+const PICTURE = { name: 'foto.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64') };
+
 test('un mensaje sale con Enter, se ve en la charla y deja el campo vacío', async (t) => {
   const { newRoom, open, bodies } = await openSalas(t);
   const { id } = newRoom('Pruebas', ['Ana']);
@@ -35,7 +37,7 @@ test('Enter apretado no manda el mensaje', async (t) => {
   assert.deepEqual(bodies(id), ['todavía no, ahora']);
 });
 
-test('si el envío falla, el texto queda y el reintento no lo duplica', async (t) => {
+test('si no se supo si el mensaje llegó, el texto queda y reintentarlo no lo duplica', async (t) => {
   const { newRoom, open, bodies } = await openSalas(t);
   const { id } = newRoom('Pruebas', ['Ana']);
   const page = await open(id);
@@ -46,11 +48,59 @@ test('si el envío falla, el texto queda y el reintento no lo duplica', async (t
   }, { times: 1 });
   await page.locator('#message').fill('una sola vez');
   await page.keyboard.press('Enter');
-  await page.getByRole('alert').filter({ hasText: 'Tu texto sigue acá.' }).waitFor();
+  await page.getByRole('alert').filter({ hasText: 'Envío sin confirmar' }).waitFor();
   assert.equal(await page.locator('#message').inputValue(), 'una sola vez');
-  await page.locator('#message').press('Enter');
+  await page.getByRole('button', { name: 'Reintentar' }).click();
   await eventually(async () => assert.equal(await page.locator('#message').inputValue(), ''));
   assert.deepEqual(bodies(id), ['una sola vez']);
+});
+
+test('si archivan la sala justo antes del reintento, al restaurarla sigue sin confirmar y no se duplica', async (t) => {
+  const { newRoom, open, bodies, moderator } = await openSalas(t);
+  const { id } = newRoom('Pruebas', ['Ana']);
+  const page = await open(id);
+  await page.route('**/messages', async (route) => {
+    await route.fetch();
+    await route.abort();
+  }, { times: 1 });
+  await page.locator('#message').fill('una sola vez');
+  await page.keyboard.press('Enter');
+  const retry = page.getByRole('button', { name: 'Reintentar' });
+  await retry.waitFor();
+  const refused = page.waitForResponse((response) => response.url().endsWith('/messages') && response.status() === 409);
+  await page.route('**/messages', async (route) => {
+    moderator.archive(id, true);
+    await route.continue();
+  }, { times: 1 });
+  await retry.click();
+  await refused;
+  await page.locator('.archived').getByRole('button', { name: 'Restaurar' }).click();
+  await retry.waitFor();
+  assert.equal(await page.getByText('La sala está archivada').count(), 0);
+  await retry.click();
+  await eventually(async () => assert.equal(await page.locator('#message').inputValue(), ''));
+  assert.deepEqual(bodies(id), ['una sola vez']);
+});
+
+test('con la ventana baja, lo que quedó sin confirmar le deja lugar a la charla hasta que se cambia', async (t) => {
+  const { newRoom, open } = await openSalas(t);
+  const { id } = newRoom('Pruebas', ['Ana', 'Beto', 'Caro', 'Dani', 'Eva']);
+  const page = await open(id, { width: 480, height: 480 });
+  await page.route('**/messages', (route) => route.abort());
+  await page.locator('input[type=file]').setInputFiles([PICTURE]);
+  await page.locator('#message').fill('¿llegó?');
+  await page.keyboard.press('Enter');
+  const discard = page.getByRole('button', { name: 'Descartar' });
+  await discard.waitFor();
+  const chat = (await page.locator('#chat-messages').boundingBox())!;
+  const last = (await discard.boundingBox())!;
+  assert.ok(chat.height > 100, `a la charla le quedan ${chat.height} px`);
+  assert.ok(last.y + last.height <= 480, 'Descartar no entra en la ventana');
+
+  const send = page.getByRole('button', { name: 'Enviar' });
+  assert.equal(await send.isVisible(), false);
+  await page.locator('#message').pressSequentially('!');
+  await eventually(async () => assert.equal(await send.isVisible(), true));
 });
 
 test('al volver a una sala mientras sale un mensaje, el campo espera y se vacía, y lo que se escribe después no se pierde', async (t) => {

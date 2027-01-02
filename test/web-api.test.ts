@@ -175,10 +175,10 @@ test('lo que la pantalla guarda de un problema se escribe en el idioma de cada m
   setLanguage('en');
   assert.deepEqual([own, counted, refused].map((kept) => shown(texts(), kept)), ['One of the images is over 5 MB.', 'Up to 4 images per message.', 'The image is over 5 MB.']);
   assert.deepEqual(
-    [texts().composer.uploadFailed, texts().composer.sendFailed, texts().composer.messageFull, texts().welcome.unconfirmed],
+    [texts().composer.uploadFailed, texts().composer.unconfirmed, texts().composer.messageFull, texts().welcome.unconfirmed],
     [
       "The image couldn't be uploaded.",
-      "The message couldn't be sent. Try again.",
+      "Not confirmed: the message may have arrived. If you retry, it won't be duplicated.",
       "It doesn't fit: the message is already at the maximum length.",
       "Salas couldn't confirm that the room was created. Retry.",
     ],

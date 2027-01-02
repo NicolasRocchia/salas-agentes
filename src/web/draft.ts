@@ -89,18 +89,27 @@ export interface PendingImage {
   id: string | null;
 }
 
+export interface Attempt {
+  body: string;
+  clientId: string;
+  blind: boolean;
+  attachments: string[];
+}
+
 interface Unsent {
   images: PendingImage[];
   blind: boolean;
   sending: boolean;
-  // Cuántos salieron: al sumar uno se vacía el campo que esté a la vista, aunque no sea el que lo mandó.
-  sent: number;
+  // Cuántas veces se vació: al sumar una se vacía el campo que esté a la vista, aunque no sea el que mandó el mensaje.
+  emptied: number;
   problem: Kept;
+  // El envío que quedó sin respuesta: repetirlo conserva el clientId, porque el primero pudo haberse guardado.
+  unconfirmed: Attempt | null;
 }
 
 // Vive en la memoria: una imagen no entra en localStorage. Sigue ahí al cambiar de sala o de pestaña, no al cerrar la app.
 const unsent = new Map<string, Unsent>();
-const NOTHING_UNSENT: Unsent = { images: [], blind: false, sending: false, sent: 0, problem: '' };
+const NOTHING_UNSENT: Unsent = { images: [], blind: false, sending: false, emptied: 0, problem: '', unconfirmed: null };
 
 export const useUnsent = (roomId: string) => useSyncExternalStore(watch, () => unsent.get(roomId) ?? NOTHING_UNSENT);
 

@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
 import { act, createElement } from 'react';
+import { refusal } from '../../src/server/errors.ts';
 import type { Room } from '../../src/shared/types.ts';
-import { following, mount, readable, settled, typeInto, web } from './mount.ts';
+import { following, mount, outline, readable, settled, typeInto, web } from './mount.ts';
 
 const { Composer } = await web<typeof import('../../src/web/Composer.tsx')>('Composer.tsx');
 
@@ -176,6 +177,16 @@ test('al volver a la sala siguen las imágenes sin mandar, también la que estab
   assert.deepEqual([other.images(), blindIn(other.container).checked], [[], false]);
 });
 
+const noticeIn = (root: ParentNode) => [...root.querySelectorAll('[role="alert"]')].flatMap((each) => outline(each));
+const UNCONFIRMED = [
+  'div.failed[role="alert"]',
+  '  p.error "Envío sin confirmar: puede que haya llegado. Si lo reintentás, no se duplica."',
+  '  div.failed-actions',
+  '    button.secondary[type="submit"] "Reintentar"',
+  '    button.plain[type="button"] "Descartar"',
+];
+const REFUSED = 'p.error[role="alert"] "Primero tiene que terminar la ronda a ciegas. Tu texto sigue acá."';
+
 async function backBeforeAnswer(t: TestContext) {
   t.after(() => localStorage.clear());
   const { container, unmount, uploads, composer } = await composerWith(t, ['a.png'], roomWith(agent('Ana'), agent('Beto')));
@@ -188,11 +199,24 @@ async function backBeforeAnswer(t: TestContext) {
   const send = (root: ParentNode) => act(() => root.querySelector('form')!.requestSubmit());
   await send(container);
   await unmount();
-  const back = (await mount(t, composer())).container;
+  const { container: back, unmount: leave } = await mount(t, composer());
   const field = back.querySelector('textarea')!;
   return {
     back,
+    field,
+    leave,
+    composer,
     sent,
+    ids: () => sent.map(({ body }) => JSON.parse(body).clientId as string),
+    lose: async () => {
+      sent.at(-1)!.fail(new TypeError('Failed to fetch'));
+      await settled();
+    },
+    refuse: async (code: 'blind_round_running' | 'room_archived' = 'blind_round_running') => {
+      sent.at(-1)!.answer(Response.json(refusal(409, code).problem, { status: 409 }));
+      await settled();
+    },
+    press: (text: string) => act(() => [...back.querySelectorAll('button')].find((button) => button.textContent === text)!.click()),
     send: () => send(back),
     written: () => [field.value, picturesIn(back), blindIn(back).checked],
     locked: () => [field.readOnly, blindIn(back).disabled, back.querySelector<HTMLButtonElement>('[aria-label="Quitar imagen"]')?.disabled],
@@ -210,18 +234,90 @@ test('si se vuelve a la sala antes de que termine el envío, el mensaje espera c
   assert.deepEqual([written(), locked()], [['', [], false], [false, false, undefined]]);
 });
 
-test('si el envío falla después de volver a la sala, el aviso lo dice y repetirlo manda el mismo mensaje, no otro', async (t) => {
-  const { back, sent, send, written, locked } = await backBeforeAnswer(t);
-  sent[0]!.fail(new TypeError('Failed to fetch'));
-  await settled();
+test('si no se supo si el mensaje llegó, el aviso sigue al volver a la sala, y Reintentar manda el mismo, no otro', async (t) => {
+  const { back, field, sent, written, locked, lose, press } = await backBeforeAnswer(t);
+  await lose();
   assert.deepEqual([written(), locked()], [['Hola', ['Imagen para enviar'], true], [false, false, false]]);
-  assert.equal(back.querySelector('[role="alert"]')?.textContent, 'No se pudo enviar. Probá de nuevo. Tu texto sigue acá.');
+  assert.deepEqual(noticeIn(back), UNCONFIRMED);
+
+  field.blur();
+  await press('Reintentar');
+  assert.deepEqual([sent.length, sent[1]!.body, noticeIn(back)], [2, sent[0]!.body, []]);
+  assert.equal(document.activeElement, field);
+  await lose();
+  assert.deepEqual(noticeIn(back), UNCONFIRMED);
+  await press('Reintentar');
+  sent[2]!.answer(Response.json({}));
+  await settled();
+  assert.deepEqual([written(), noticeIn(back)], [['', [], false], []]);
+});
+
+test('un mensaje sin confirmar sigue sin confirmar aunque se cambie de sala otra vez, y Descartar vacía el campo', async (t) => {
+  const { back, leave, composer, lose } = await backBeforeAnswer(t);
+  await lose();
+  assert.deepEqual(noticeIn(back), UNCONFIRMED);
+  await leave();
+  const { container } = await mount(t, composer());
+  assert.deepEqual(noticeIn(container), UNCONFIRMED);
+
+  const field = container.querySelector('textarea')!;
+  await act(() => [...container.querySelectorAll('button')].find(({ textContent }) => textContent === 'Descartar')!.click());
+  assert.deepEqual([field.value, picturesIn(container), noticeIn(container)], ['', [], []]);
+  assert.equal(document.activeElement, field);
+});
+
+test('si se cambia lo que quedó sin confirmar, sale como otro mensaje; si vuelve a ser igual, es el mismo', async (t) => {
+  const { back, field, ids, send, lose } = await backBeforeAnswer(t);
+  await lose();
+  await typeInto(field, 'Hola a todos');
+  assert.deepEqual(noticeIn(back), []);
+  await typeInto(field, 'Hola');
+  assert.deepEqual(noticeIn(back), UNCONFIRMED);
+  await act(() => blindIn(back).click());
+  assert.deepEqual(noticeIn(back), []);
 
   await send();
-  assert.equal(sent[1]!.body, sent[0]!.body);
-  sent[1]!.answer(Response.json({}));
-  await settled();
-  assert.deepEqual(written(), ['', [], false]);
+  const [first, second] = ids();
+  assert.notEqual(second, first);
+});
+
+test('si Salas rechaza el mensaje, dice por qué sin ofrecer repetirlo, y el que sigue es otro', async (t) => {
+  const { back, ids, send, refuse } = await backBeforeAnswer(t);
+  await refuse();
+  assert.deepEqual(noticeIn(back), [REFUSED]);
+  await send();
+  const [first, second] = ids();
+  assert.notEqual(second, first);
+});
+
+test('un rechazo posterior no dice qué pasó con el primer envío: sigue sin confirmar y repetirlo es el mismo mensaje', async (t) => {
+  const { back, field, ids, send, press, lose, refuse, written } = await backBeforeAnswer(t);
+  await lose();
+  await press('Reintentar');
+  await refuse();
+  assert.deepEqual(noticeIn(back), [...UNCONFIRMED, REFUSED]);
+
+  await typeInto(field, 'Hola a todos');
+  await send();
+  await refuse();
+  assert.deepEqual(noticeIn(back), [REFUSED]);
+  await typeInto(field, 'Hola');
+  await press('Reintentar');
+  const [first, retried, other, last] = ids();
+  assert.deepEqual([retried, last], [first, first]);
+  assert.notEqual(other, first);
+
+  await refuse();
+  await press('Descartar');
+  assert.deepEqual([written(), noticeIn(back)], [['', [], false], []]);
+});
+
+test('al volver a una sala restaurada no queda dicho que está archivada', async (t) => {
+  const { leave, composer, refuse } = await backBeforeAnswer(t);
+  await leave();
+  await refuse('room_archived');
+  const { container } = await mount(t, composer());
+  assert.deepEqual([container.querySelector('textarea')!.value, noticeIn(container)], ['Hola', []]);
 });
 
 for (const [when, returnsFirst] of [['antes', false], ['después', true]] as const) {
