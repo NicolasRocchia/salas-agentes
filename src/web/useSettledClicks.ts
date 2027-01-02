@@ -50,6 +50,8 @@ export function useSettling(listRef: RefObject<HTMLElement | null>, version = ''
 export function useSettledClicks(listRef: RefObject<HTMLElement | null>, version?: string) {
   const isSettled = useSettling(listRef, version);
   return (event: MouseEvent) => {
-    if (!isSettled()) event.stopPropagation();
+    if (isSettled()) return;
+    event.stopPropagation();
+    event.preventDefault();
   };
 }
