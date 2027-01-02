@@ -4,7 +4,7 @@ import { act, createElement } from 'react';
 import { refusal } from '../../src/server/errors.ts';
 import { ADAPTER_IDS, type AdapterId } from '../../src/shared/adapters.ts';
 import type { AdapterStatus, Room } from '../../src/shared/types.ts';
-import { following, mount, settled, typeInto, web } from './mount.ts';
+import { comeBack, following, mount, settled, typeInto, web } from './mount.ts';
 
 const { AddAgentDialog } = await web<typeof import('../../src/web/AddAgent.tsx')>('AddAgent.tsx');
 
@@ -287,6 +287,25 @@ test('mientras comprueba los programas lo dice, y si no puede ofrece volver a in
   await press(button('Volver a intentar'));
   assert.equal(says('codex')[1], '✓ Listo');
   assert.equal(around().includes('No pude revisar tus programas. Volver a intentar'), false);
+});
+
+test('al volver a la ventana se comprueban de nuevo los programas si alguno no estaba listo, salvo mientras suma', async (t) => {
+  const { net, says, add } = await stage(t, { 'claude-code': ready(), codex: ready(false) });
+  const asked = () => net.sent.filter((call) => call === 'GET /api/adapters').length;
+  let finish!: (response: Response) => void;
+  net.added = () => new Promise((resolve) => (finish = resolve));
+  await act(async () => add('claude-code').click());
+  await comeBack();
+  assert.equal(asked(), 1);
+  await act(async () => finish(Response.json({ message: 'No anda.' }, { status: 500 })));
+
+  await comeBack();
+  assert.deepEqual([asked(), says('codex')[1]], [2, 'Falta iniciar sesión']);
+  net.states = { 'claude-code': ready(), codex: ready() };
+  await comeBack();
+  assert.deepEqual([asked(), says('codex')[1]], [3, '✓ Listo']);
+  await comeBack();
+  assert.equal(asked(), 3);
 });
 
 test('mientras consulta cómo conectar un chat lo dice, y si no puede ofrece volver a intentar', async (t) => {

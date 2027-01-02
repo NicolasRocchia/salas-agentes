@@ -6,9 +6,16 @@ import { fetchAdapterStates } from './api.ts';
 import { CopyButton } from './CopyButton.tsx';
 import { describeProblem } from './problems.ts';
 import { Rich } from './Rich.tsx';
+import { useReturn } from './useReturn.ts';
 import { useTexts } from './useTexts.ts';
 
 export type AdapterStates = Record<AdapterId, AdapterStatus>;
+
+export const allReady = (states: AdapterStates | null) =>
+  states !== null && ADAPTER_IDS.every((id) => {
+    const status = states[id];
+    return status.ok && status.loggedIn === true;
+  });
 
 export function AgentSetup({ onStates }: { onStates?: (states: AdapterStates | null) => void }) {
   const t = useTexts().agentSetup;
@@ -48,6 +55,10 @@ export function AgentSetup({ onStates }: { onStates?: (states: AdapterStates | n
       mountedRef.current = false;
     };
   }, [check]);
+
+  useReturn(() => {
+    if (!allReady(states)) void check();
+  });
 
   return (
     <div className="setup">

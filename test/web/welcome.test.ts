@@ -6,7 +6,7 @@ import { ADAPTERS, type AdapterId } from '../../src/shared/adapters.ts';
 import type { AdapterStatus } from '../../src/shared/types.ts';
 import type { AdapterStates } from '../../src/web/AgentSetup.tsx';
 import type { Trial } from '../../src/web/Welcome.tsx';
-import { following, mount, readable, settled, typeInto, web } from './mount.ts';
+import { comeBack, following, mount, readable, settled, typeInto, web } from './mount.ts';
 
 const { Welcome } = await web<typeof import('../../src/web/Welcome.tsx')>('Welcome.tsx');
 
@@ -255,6 +255,30 @@ test('la bienvenida cambia de idioma mientras comprueba y con cada estado de los
     }
   }
   assert.deepEqual(calls, steps.map(() => 'GET /api/adapters?sin_modelos'));
+});
+
+test('al volver a la ventana se comprueban de nuevo los agentes, hasta que los dos están listos', async (t) => {
+  const first = Promise.withResolvers<AdapterStates>();
+  const both = (codex: AdapterStatus): AdapterStates => ({ 'claude-code': installed('2.1.304'), codex });
+  const calls = network(t, first.promise, null, both(installed('0.130.0', null)), both(installed('0.130.0')));
+  const { container } = await mount(t, welcome());
+  const shown = () => [...container.querySelectorAll('.setup-state, .setup > .error')].map(({ textContent }) => textContent);
+
+  await comeBack();
+  assert.equal(calls.length, 1, 'con una consulta en curso no se suma otra');
+  first.resolve(both(missing));
+  await settled();
+  assert.deepEqual(shown(), ['Listo · versión 2.1.304', 'No lo encontré']);
+  for (const expected of [
+    ['No pude comprobar qué tenés instalado. Probá de nuevo.'],
+    ['Listo · versión 2.1.304', 'Instalado'],
+    ['Listo · versión 2.1.304', 'Listo · versión 0.130.0'],
+  ]) {
+    await comeBack();
+    assert.deepEqual(shown(), expected);
+  }
+  await comeBack();
+  assert.equal(calls.length, 4);
 });
 
 test('el formulario de la bienvenida cambia de idioma sin perder el nombre escrito, y el aviso de que no se creó tapa al que le llega', async (t) => {

@@ -5,11 +5,12 @@ import type { Texts } from '../shared/texts/index.ts';
 import type { AdapterStatus, Participant, Room } from '../shared/types.ts';
 import { freeName, isTaken, sameName, type Names } from './agentNames.ts';
 import { addAgent, fetchAdapters, fetchChatOptions, fetchRooms, Refusal, tell, type ChatOptions } from './api.ts';
-import { AdapterHelp, stateClass } from './AgentSetup.tsx';
+import { AdapterHelp, allReady, stateClass } from './AgentSetup.tsx';
 import { ExistingChat, NewChat } from './ConnectChat.tsx';
 import { Dialog } from './Dialog.tsx';
 import { describeProblem } from './problems.ts';
 import { Rich } from './Rich.tsx';
+import { useReturn } from './useReturn.ts';
 import { useTexts } from './useTexts.ts';
 
 type Adapters = Record<AdapterId, AdapterStatus>;
@@ -95,6 +96,10 @@ export function AddAgentDialog({ room, onClose }: { room: Room; onClose: () => v
       mountedRef.current = false;
     };
   }, []);
+
+  useReturn(() => {
+    if (!checking && !busy && !allReady(adapters)) void check();
+  });
 
   const add = async (agent: NewAgent) => {
     if (busy) return;

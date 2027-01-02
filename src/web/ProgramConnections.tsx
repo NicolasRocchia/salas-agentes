@@ -7,6 +7,7 @@ import { commandFor, describeConnection, describeDifference, type Target } from 
 import { CopyButton } from './CopyButton.tsx';
 import { Dialog } from './Dialog.tsx';
 import { Rich } from './Rich.tsx';
+import { useReturn } from './useReturn.ts';
 import { useTexts } from './useTexts.ts';
 
 type Conflict = Extract<Connection, { state: 'different' }>;
@@ -131,6 +132,9 @@ function ProgramRow({ adapter, target, onState }: ProgramRowProps) {
     : failed ? t.queryFailed({ program: label }) : describeConnection(texts, adapter, state, target, justDone);
   const shown = working || failed ? null : state;
   const connected = shown?.state === 'same' || shown?.state === 'outdated';
+  useReturn(() => {
+    if (!pending && !connected && !removing && !conflict) void refresh();
+  });
 
   return (
     <section ref={row} tabIndex={-1} className="program-connection" aria-label={t.card({ program: label })}>

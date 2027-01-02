@@ -78,6 +78,12 @@ const realTimeout = setTimeout;
 
 export const settled = () => act(() => new Promise<void>((resolve) => realTimeout(resolve)));
 
+// Lo que pasa cuando la persona vuelve a la ventana de Salas.
+export async function comeBack() {
+  await act(() => void window.dispatchEvent(new window.Event('focus')));
+  await settled();
+}
+
 // Con el setter original y no con field.value: React anota lo que se pone por ahí y no vería el cambio.
 export const typeInto = (field: HTMLInputElement | HTMLTextAreaElement, text: string) =>
   act(() => {

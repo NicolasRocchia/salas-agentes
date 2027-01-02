@@ -6,7 +6,7 @@ import type { AdapterId } from '../../src/shared/adapters.ts';
 import type { ProgramConnection } from '../../src/shared/connections.ts';
 import { MCP_SERVER_NAME } from '../../src/shared/network.ts';
 import type { Room } from '../../src/shared/types.ts';
-import { following, mount, outline, settled, web } from './mount.ts';
+import { comeBack, following, mount, outline, settled, web } from './mount.ts';
 
 const { ProgramConnections } = await web<typeof import('../../src/web/ProgramConnections.tsx')>('ProgramConnections.tsx');
 const { ExistingChat } = await web<typeof import('../../src/web/ConnectChat.tsx')>('ConnectChat.tsx');
@@ -405,6 +405,42 @@ test('mientras consulta dice que está comprobando; si no pudo, lo dice y deja v
 
   assert.deepEqual(net.sent, [READ['claude-code'], READ.codex, READ['claude-code'], READ['claude-code'], READ['claude-code']]);
   assert.deepEqual(states, ['codex=same', 'claude-code=nada', 'claude-code=nada', 'claude-code=unreadable', 'claude-code=same']);
+});
+
+test('al volver a la ventana se consulta de nuevo lo que no estaba conectado, salvo mientras se consulta, se cambia o se mira la diferencia', async (t) => {
+  const net = network(t, { 'claude-code': { state: 'same' }, codex: OTHER_FIELDS });
+  const { container } = await cards(t).mounted;
+  await settled();
+  const [claude, codex] = [...container.children] as [Element, Element];
+  const asked = async (...expected: string[]) => {
+    net.sent.length = 0;
+    await comeBack();
+    assert.deepEqual(net.sent, expected);
+  };
+  await asked(READ.codex);
+
+  await click(buttonOf(codex, es.seeDifference));
+  await asked();
+  await click(buttonOf(codex.querySelector('dialog')!, es.keep));
+  net.now.codex = { state: 'absent' };
+  await asked(READ.codex);
+  assert.deepEqual(outline(codex), settledCard(es, 'codex', { state: 'absent' }));
+
+  const changing = held();
+  net.changes.push(changing.answer);
+  await click(buttonOf(codex, es.connect('Codex')));
+  await asked();
+  const checking = held();
+  net.reads.push(checking.answer);
+  changing.release(answer(200, { state: 'absent' }));
+  await settled();
+  await asked();
+  net.now.codex = { state: 'same' };
+  checking.release(answer(200, { state: 'absent' }));
+  await settled();
+  await asked(READ.codex);
+  await asked();
+  assert.deepEqual([outline(claude), outline(codex)], [settledCard(es, 'claude-code', { state: 'same' }), settledCard(es, 'codex', { state: 'same' })]);
 });
 
 test('conectar muestra el avance, pide una sola vez, le avisa al chat que la conexión está cambiando y deja el foco en la tarjeta', async (t) => {
