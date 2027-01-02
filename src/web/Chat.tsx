@@ -7,6 +7,7 @@ import { attachmentUrl, restoreRoom, retryTurn } from './api.ts';
 import { Composer } from './Composer.tsx';
 import { daysOf, describeDay } from './days.ts';
 import { keepMesaDraft, keepRaiseDrafts, readMesaDraft, readMessageDraft, useUnsent } from './draft.ts';
+import { findsFiles, isFindKey } from './findKey.ts';
 import { focusFirst } from './focus.ts';
 import { FoldedComposer } from './FoldedComposer.tsx';
 import { describeFold, foldsOf, type Fold } from './folds.ts';
@@ -22,7 +23,6 @@ import type { Prepared } from './prepared.ts';
 import { describeProblem } from './problems.ts';
 import { RoomHeader } from './RoomHeader.tsx';
 import { RoomSearch, type Found } from './RoomSearch.tsx';
-import { isKey, SEARCH_KEY } from './shortcuts.ts';
 import { StatusLine } from './StatusLine.tsx';
 import { describeActivity } from './statusText.ts';
 import { firstNewSeq, isForYou, lastShownSeq } from './unread.ts';
@@ -170,8 +170,7 @@ export function Chat({ ref, room, events: allEvents, reviewing, pendingShown, si
   };
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (!event.ctrlKey || event.shiftKey || event.altKey || event.metaKey || !isKey(event, SEARCH_KEY)) return;
-      if (covered || document.querySelector('dialog[open]')) return;
+      if (!isFindKey(event) || covered || findsFiles()) return;
       event.preventDefault();
       openSearch();
     };

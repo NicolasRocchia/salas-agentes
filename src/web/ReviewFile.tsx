@@ -12,6 +12,7 @@ interface ReviewFileProps {
   file: PendingChange;
   isNew: boolean;
   open: boolean;
+  found: boolean;
   token: string;
   blocked: boolean;
   onToggle: () => void;
@@ -19,7 +20,7 @@ interface ReviewFileProps {
   onDiscard: () => void;
 }
 
-export function ReviewFile({ file, isNew, open, token, blocked, onToggle, onAsk, onDiscard }: ReviewFileProps) {
+export function ReviewFile({ file, isNew, open, found, token, blocked, onToggle, onAsk, onDiscard }: ReviewFileProps) {
   const texts = useTexts();
   const t = texts.review.file;
   const { path, before, after, conflict, sensitive, committed } = file;
@@ -56,7 +57,7 @@ export function ReviewFile({ file, isNew, open, token, blocked, onToggle, onAsk,
   };
 
   return (
-    <section ref={sectionRef} className="review-file" aria-label={path}>
+    <section ref={sectionRef} className={found ? 'review-file found' : 'review-file'} aria-label={path}>
       <div className="review-file-head">
         <button className="review-toggle" aria-expanded={open} title={path} onClick={(event) => !isSecondClick(event) && onToggle()}>
           <svg aria-hidden="true" width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" strokeWidth="1.4">

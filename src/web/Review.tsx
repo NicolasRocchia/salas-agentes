@@ -2,6 +2,9 @@ import { startTransition, useEffect, useMemo, useRef, useState } from 'react';
 import type { PendingChanges, Room } from '../shared/types.ts';
 import { applyChanges, commitChanges, discardChanges } from './api.ts';
 import { isSecondClick } from './clicks.ts';
+import { FileSearch, type FoundFile } from './FileSearch.tsx';
+import { findsFiles, isFindKey } from './findKey.ts';
+import { focusFirst } from './focus.ts';
 import { LoadFailed } from './LoadFailed.tsx';
 import { afterDiscarding, describeRemoved, groupFiles, openFile, startReview, toggleAll, toggleFile, updateReview, whatStops, type Reviewed } from './review.ts';
 import { ReviewFile } from './ReviewFile.tsx';
@@ -26,6 +29,24 @@ export function Review({ room, shown, className, closeLabel, onAsk, onClose, onD
   const { view: latest, load, refresh, failed, retry } = useChanges(room);
   const [reviewed, setReviewed] = useState<Reviewed | null>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
+  const [found, setFound] = useState<FoundFile | null>(null);
+
+  useEffect(() => {
+    if (!shown) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (!isFindKey(event) || !findsFiles()) return;
+      event.preventDefault();
+      searchRef.current!.focus();
+      searchRef.current!.select();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [shown]);
+
+  useEffect(() => {
+    if (found) document.querySelector('.review-file.found')?.scrollIntoView({ block: 'nearest' });
+  }, [found]);
 
   useEffect(() => {
     // Comparar muchos archivos lleva tiempo: así la pantalla sigue respondiendo.
@@ -46,6 +67,10 @@ export function Review({ room, shown, className, closeLabel, onAsk, onClose, onD
 
   const change = (next: (seen: Reviewed) => Reviewed) => setReviewed((seen) => seen && next(seen));
   const total = reviewed?.view.files.length ?? 0;
+  const leaveSearch = () => {
+    setFound(null);
+    focusFirst(['.review-file.found button', titleRef.current]);
+  };
   return (
     <section className={`review${className}`} aria-labelledby="review-title">
       <header className="review-head">
@@ -54,9 +79,18 @@ export function Review({ room, shown, className, closeLabel, onAsk, onClose, onD
           <div className="review-repo" title={room.repo ?? undefined}>{room.repo}</div>
         </div>
         {reviewed && total > 1 && (
-          <button className="plain" onClick={(event) => !isSecondClick(event) && change(toggleAll)}>
-            {reviewed.open.length === total ? t.collapseAll : t.expandAll}
-          </button>
+          <>
+            <FileSearch
+              inputRef={searchRef}
+              paths={groupFiles(reviewed).flatMap(({ files }) => files.map(({ path }) => path))}
+              found={found}
+              onFound={setFound}
+              onLeave={leaveSearch}
+            />
+            <button className="plain" onClick={(event) => !isSecondClick(event) && change(toggleAll)}>
+              {reviewed.open.length === total ? t.collapseAll : t.expandAll}
+            </button>
+          </>
         )}
         <button className="plain" onClick={onClose}>{closeLabel}</button>
       </header>
@@ -66,6 +100,7 @@ export function Review({ room, shown, className, closeLabel, onAsk, onClose, onD
           shown={shown}
           latest={latest}
           reviewed={reviewed}
+          found={found}
           onChange={change}
           load={load}
           onAsk={onAsk}
@@ -83,11 +118,12 @@ export function Review({ room, shown, className, closeLabel, onAsk, onClose, onD
 interface ReviewingProps extends Pick<ReviewProps, 'room' | 'shown' | 'onAsk' | 'onDone'> {
   latest: PendingChanges;
   reviewed: Reviewed;
+  found: FoundFile | null;
   onChange: (next: (seen: Reviewed) => Reviewed) => void;
   load: (request: () => Promise<PendingChanges>) => Promise<PendingChanges>;
 }
 
-function Reviewing({ room, shown, latest, reviewed, onChange, load, onAsk, onDone }: ReviewingProps) {
+function Reviewing({ room, shown, latest, reviewed, found, onChange, load, onAsk, onDone }: ReviewingProps) {
   const t = useTexts().review;
   const { busy, problem, run } = useAction();
   const filesRef = useRef<HTMLDivElement>(null);
@@ -138,6 +174,7 @@ function Reviewing({ room, shown, latest, reviewed, onChange, load, onAsk, onDon
               file={file}
               isNew={news.added.includes(file.path)}
               open={open.includes(file.path)}
+              found={found?.path === file.path}
               token={token}
               blocked={blocked}
               onToggle={() => onChange((seen) => toggleFile(seen, file.path))}

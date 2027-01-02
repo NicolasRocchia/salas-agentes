@@ -2,6 +2,7 @@ import type { DiffLine } from '../shared/diff.ts';
 import { texts, type Texts } from '../shared/texts/index.ts';
 import type { CommitProposal, PendingChange, PendingChanges, Room, Run } from '../shared/types.ts';
 import type { CommitDraft } from './draft.ts';
+import { fold, foldQuery } from './search.ts';
 
 const MAX_OPENED = 3;
 const MAX_NAMED = 3;
@@ -169,6 +170,11 @@ export const describeChange = ({ kind, authors, reason }: PendingChange): string
 export function countLines(lines: DiffLine[]): { added: number; removed: number } {
   const total = (wanted: DiffLine['kind']) => lines.filter(({ kind }) => kind === wanted).length;
   return { added: total('added'), removed: total('removed') };
+}
+
+export function findPaths(paths: string[], typed: string): string[] {
+  const query = foldQuery(typed);
+  return query ? paths.filter((path) => fold(path).text.includes(query)) : [];
 }
 
 export const splitPath = (path: string): { folder: string; name: string } => {

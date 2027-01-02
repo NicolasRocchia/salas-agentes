@@ -959,6 +959,12 @@ export const en: Shape<typeof es> = {
       open: 'Review and apply',
     },
     titleWithFiles: { one: 'Changes in {count} file', other: 'Changes in {count} files' },
+    search: {
+      label: 'Find a file',
+      help: 'Ctrl+F. Enter goes to the next one and Shift+Enter to the previous one.',
+      place: '{place} of {total}',
+      none: 'No matches',
+    },
     expandAll: 'Expand all',
     collapseAll: 'Collapse all',
     backToRun: 'Back to the command',

@@ -32,6 +32,10 @@ const es = {
   tabSensitive: 'Otras herramientas lo ejecutan u obedecen: revisalo bien',
   open: 'Revisar y aplicar',
   titleWithFiles: (count: number) => `Cambios en ${count} ${count === 1 ? 'archivo' : 'archivos'}`,
+  search: 'Buscar un archivo',
+  searchHelp: 'Ctrl+F. Enter pasa al siguiente y Mayús+Enter, al anterior.',
+  place: (place: number, total: number) => `${place} de ${total}`,
+  noFiles: 'Ningún archivo',
   expandAll: 'Abrir todos',
   collapseAll: 'Plegar todos',
   close: 'Cerrar',
@@ -128,6 +132,10 @@ const en: Said = {
   tabSensitive: 'Other tools run this file or follow its instructions: review it carefully',
   open: 'Review and apply',
   titleWithFiles: (count) => `Changes in ${count} ${count === 1 ? 'file' : 'files'}`,
+  search: 'Find a file',
+  searchHelp: 'Ctrl+F. Enter goes to the next one and Shift+Enter to the previous one.',
+  place: (place, total) => `${place} of ${total}`,
+  noFiles: 'No matches',
   expandAll: 'Expand all',
   collapseAll: 'Collapse all',
   close: 'Close',
@@ -425,11 +433,20 @@ async function reviewStage(t: TestContext, first: Room, fromRun: string | null =
   };
 }
 
-const head = (P: Said, total: number, { toggle, close = P.close }: { toggle?: string; close?: string } = {}) =>
+const head = (P: Said, total: number, { toggle, close = P.close, typed = '', place = '' }: { toggle?: string; close?: string; typed?: string; place?: string } = {}) =>
   within(
     'header.review-head',
     within('div', `h2[id="review-title"][tabindex="-1"] "${total > 0 ? P.titleWithFiles(total) : P.title}"`, `div.review-repo[title="${REPO}"] "${REPO}"`),
-    ...(toggle ? [`button.plain "${toggle}"`] : []),
+    ...(toggle
+      ? [
+          within(
+            'form.file-search[role="search"]',
+            `input[title="${P.searchHelp}"][aria-label="${P.search}"][placeholder="${P.search}"][value="${typed}"]`,
+            `span.muted.search-count[role="status"]${place && ` "${place}"`}`,
+          ),
+          `button.plain "${toggle}"`,
+        ]
+      : []),
     `button.plain "${close}"`,
   );
 
@@ -538,7 +555,7 @@ test('la revisión nombra sus grupos, sus archivos y lo que hay que mirar en el 
     () => [one('h2'), one('h3'), fileOf('choque.ts'), fileOf('vacio.ts'), document.activeElement, toggleOf('mio.ts'), one('.review-files').scrollTop],
   );
 
-  await press(one('.review-head button'));
+  await press(one('.review-head > button'));
   const details = () => fileOf('mio.ts').querySelector('details')!;
   details().open = true;
   await said(
@@ -560,7 +577,7 @@ test('la revisión nombra sus grupos, sus archivos y lo que hay que mirar en el 
     () => [details(), details().open, fileOf('mio.ts'), fileOf('mio.ts').querySelector('.diff')],
   );
 
-  await press(one('.review-head button'));
+  await press(one('.review-head > button'));
   await said(speak, all, (P) => [
     head(P, 6, { toggle: P.expandAll }),
     [
@@ -622,7 +639,7 @@ test('lo que se sumó, lo que cambió y lo que ya no está se dicen en el idioma
     () => [one('p.review-detail'), one('h3'), fileOf('nuevo.ts'), fileOf('todo.ts')],
   );
 
-  await press(one('.review-head button'));
+  await press(one('.review-head > button'));
   await said(speak, all, (P) => [
     head(P, 4, { toggle: P.expandAll }),
     [
@@ -731,6 +748,59 @@ test('descartar un archivo se confirma, se rechaza y se pide en el idioma de la 
   await click(action('a.ts', 0));
   net.asked(discarding);
   await said(speak, () => [shownHead(), files(), alert()], (P) => [head(P, 1), fileRow(b, opened(P, b)), null], () => [one('h2'), fileOf('src/b.ts')]);
+});
+
+test('buscar un archivo lo marca y lo trae a la vista, y Enter, Mayús+Enter y Escape hacen lo que dice el campo', async (t) => {
+  const speak = following(t);
+  network(t, view(FILES));
+  const brought: (string | null)[] = [];
+  t.mock.method(window.Element.prototype, 'scrollIntoView', function (this: Element) {
+    brought.push(this.getAttribute('aria-label'));
+  });
+  const { container, one, head: shownHead, show, toggleOf } = await reviewStage(t, room());
+  const field = () => container.querySelector<HTMLInputElement>('.file-search input')!;
+  const marked = () => [...container.querySelectorAll('.review-file.found')].map((each) => each.getAttribute('aria-label'));
+  const key = (target: EventTarget, init: object) => act(() => void target.dispatchEvent(new window.KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init }) as unknown as Event));
+  const ctrlF = () => key(window as unknown as EventTarget, { key: 'f', ctrlKey: true });
+  const at = async (typed: string, path: string | null, place: number, total: number) => {
+    assert.deepEqual(marked(), path === null ? [] : [path]);
+    await said(speak, shownHead, (P) => head(P, 6, { toggle: P.expandAll, typed, place: path === null ? P.noFiles : P.place(place, total) }), () => [field(), field().value, document.activeElement]);
+  };
+
+  await ctrlF();
+  assert.ok(document.activeElement === field());
+  // En el orden en que se ven, que no es el alfabético.
+  await typeInto(field(), 'O.ts');
+  await at('O.ts', 'viejo.ts', 1, 4);
+  await key(field(), { key: 'Enter' });
+  await at('O.ts', 'mio.ts', 2, 4);
+  await key(field(), { key: 'Enter', shiftKey: true });
+  await key(field(), { key: 'Enter', shiftKey: true });
+  await at('O.ts', 'vacio.ts', 4, 4);
+  await key(field(), { key: 'Enter' });
+  await at('O.ts', 'viejo.ts', 1, 4);
+  assert.deepEqual(brought, ['viejo.ts', 'mio.ts', 'viejo.ts', 'vacio.ts', 'viejo.ts']);
+
+  await typeInto(field(), 'resto');
+  await at('resto', 'src/web/resto.ts', 1, 1);
+  await typeInto(field(), 'o.ts');
+  await at('o.ts', 'src/web/resto.ts', 3, 4);
+  await typeInto(field(), 'nada');
+  await at('nada', null, 0, 0);
+  await key(field(), { key: 'Enter' });
+  assert.deepEqual(marked(), []);
+
+  await typeInto(field(), 'mio');
+  await key(field(), { key: 'Escape' });
+  assert.deepEqual([field().value, marked(), one('.search-count').textContent], ['', [], '']);
+  assert.ok(document.activeElement === toggleOf('mio.ts'));
+  await ctrlF();
+  await key(field(), { key: 'Escape' });
+  assert.ok(document.activeElement === one('h2'));
+
+  await show(false);
+  await ctrlF();
+  assert.ok(document.activeElement !== field());
 });
 
 test('la revisión escondida cambia de idioma sin perder lo abierto, la posición ni lo que se estaba confirmando', async (t) => {

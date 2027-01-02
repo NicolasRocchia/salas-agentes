@@ -1127,6 +1127,13 @@ export const es = {
       open: 'Revisar y aplicar',
     },
     titleWithFiles: { one: 'Cambios en {count} archivo', other: 'Cambios en {count} archivos' },
+    search: {
+      label: 'Buscar un archivo',
+      help: 'Ctrl+F. Enter pasa al siguiente y Mayús+Enter, al anterior.',
+      // Cuál de los archivos encontrados se está mirando, como «2 de 5».
+      place: '{place} de {total}',
+      none: 'Ningún archivo',
+    },
     expandAll: 'Abrir todos',
     collapseAll: 'Plegar todos',
     // El botón que cierra la revisión cuando se abrió desde el pedido de un agente para correr un comando.

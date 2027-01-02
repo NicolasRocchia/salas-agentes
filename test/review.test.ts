@@ -4,7 +4,7 @@ import { diffLines } from '../src/shared/diff.ts';
 import { setLanguage } from '../src/shared/texts/index.ts';
 import type { PendingChange, PendingChanges } from '../src/shared/types.ts';
 import {
-  afterDiscarding, countLines, describeChange, describeClosing, describeEffect, describeNews, describeRemoved, groupFiles, laterProposal, newsBetween,
+  afterDiscarding, countLines, describeChange, describeClosing, describeEffect, describeNews, describeRemoved, findPaths, groupFiles, laterProposal, newsBetween,
   openFile, splitPath, startReview, toggleAll, toggleFile, updateReview, whatStops, whyLook,
 } from '../src/web/review.ts';
 
@@ -174,6 +174,15 @@ test('cada archivo dice quién lo cambió, por qué y cuánto', () => {
   assert.deepEqual(countLines(diffLines('a\nb\nc\n', 'a\nx\ny\nc\n')), { added: 2, removed: 1 });
   assert.deepEqual(splitPath('src/web/App.tsx'), { folder: 'src/web/', name: 'App.tsx' });
   assert.deepEqual(splitPath('README.md'), { folder: '', name: 'README.md' });
+});
+
+test('buscar un archivo mira toda la ruta, sin distinguir mayúsculas ni acentos, y conserva el orden', () => {
+  const paths = ['src/web/App.tsx', 'docs/Sección.md', 'README.md'];
+  assert.deepEqual(findPaths(paths, ' app '), ['src/web/App.tsx']);
+  assert.deepEqual(findPaths(paths, 'web/'), ['src/web/App.tsx']);
+  assert.deepEqual(findPaths(paths, 'SECCION'), ['docs/Sección.md']);
+  assert.deepEqual(findPaths(paths, '.md'), ['docs/Sección.md', 'README.md']);
+  assert.deepEqual([findPaths(paths, 'nada'), findPaths(paths, '  ')], [[], []]);
 });
 
 test('lo que dice la revisión sigue al idioma de la pantalla, y lo que escribió un agente queda como llegó', (t) => {
