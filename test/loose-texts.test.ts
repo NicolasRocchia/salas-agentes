@@ -126,6 +126,7 @@ const CSS = {
   'src/web/App.tsx': ['.chat-actions .more', '.inbox-view .turn-card', '.room-turn .turn-card', '.archived-rooms .room'],
   'src/web/Review.tsx': ['.review-index [aria-current]', '.review-file h3'],
   'src/web/RoomHeader.tsx': ['plain wide-only', 'plain mid-only'],
+  'src/web/Welcome.tsx': ['claude-code'],
   'src/web/useSheet.ts': [' side-closed', ' side-drawer'],
   'src/web/useShownTurns.ts': ['-24px 0px'],
   'src/web/focus.ts': ['.no-agents .primary, .composer textarea'],

@@ -77,6 +77,13 @@ export const es = {
     intro: 'En una sala conversás con uno o más agentes de IA, que también conversan entre ellos. Vos decidís quién habla y cuándo frenar.',
     agentStep: '1. Tené listo un agente',
     roomStep: '2. Creá tu primera sala',
+    // Un ejemplo de cómo se trabaja, en cuatro pasos. {agent} es un agente y {turn}, «Te toca».
+    story: {
+      you: 'Vos pedís algo',
+      does: '{agent} lo hace en una copia',
+      reviews: '{agent} lo revisa',
+      decide: '{turn} decidir si se aplica',
+    },
     creating: 'Creando la sala…',
     retry: 'Reintentar',
     tryNow: 'Probar ahora',

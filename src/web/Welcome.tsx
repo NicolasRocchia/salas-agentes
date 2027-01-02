@@ -3,6 +3,8 @@ import { ADAPTER_IDS, ADAPTERS, type AdapterId } from '../shared/adapters.ts';
 import type { Room } from '../shared/types.ts';
 import { AgentSetup, type AdapterStates } from './AgentSetup.tsx';
 import { createRoom } from './api.ts';
+import { Glyph } from './Glyph.tsx';
+import { Rich } from './Rich.tsx';
 import { useTexts } from './useTexts.ts';
 
 export interface Trial {
@@ -63,38 +65,48 @@ export function Welcome({ trial, problem, onTry, onCreated }: WelcomeProps) {
 
   return (
     <section className="welcome" aria-labelledby="welcome-title">
-      <h1 id="welcome-title">{t.title}</h1>
-      <p>{t.intro}</p>
-      <h2>{t.agentStep}</h2>
-      <AgentSetup onStates={setStates} />
-      <h2>{t.roomStep}</h2>
-      <form className="welcome-form" onSubmit={submit}>
-        <label htmlFor="first-room-name">{texts.rooms.name}</label>
-        <input
-          id="first-room-name"
-          maxLength={80}
-          disabled={locked}
-          value={trial?.name ?? name}
-          onChange={(event) => setName(event.target.value)}
-        />
-        <div className="row">
-          <button type={adapter ? 'submit' : 'button'} className="primary" disabled={!adapter || !name.trim() || busy || trial?.working}>
-            {trial?.working ? t.creating : trial ? t.retry : agent ? t.tryNowWith({ agent }) : t.tryNow}
-          </button>
-          <button
-            type={adapter ? 'button' : 'submit'}
-            className="plain"
-            disabled={!name.trim() || locked}
-            onClick={adapter ? createEmpty : undefined}
-          >
-            {t.createEmpty}
-          </button>
-        </div>
-        {(failed || problem) && (
-          <p className="error" role="alert">{failed ? texts.rooms.createFailed : problem}</p>
-        )}
-      </form>
-      <p className="muted">{agent ? t.tryNowHelp({ tryNow: t.tryNow, agent }) : t.noAgentHelp}</p>
+      <div className="welcome-story">
+        <h1 id="welcome-title">{t.title}</h1>
+        <p>{t.intro}</p>
+        <ol>
+          <li>{t.story.you}</li>
+          <li className="claude"><span><Rich parts={t.story.does.parts({ agent: <b>{ADAPTERS['claude-code'].agentName}</b> })} /></span></li>
+          <li className="codex"><span><Rich parts={t.story.reviews.parts({ agent: <b>{ADAPTERS.codex.agentName}</b> })} /></span></li>
+          <li className="turn"><Glyph kind="turn" /><span><Rich parts={t.story.decide.parts({ turn: <b>{texts.inbox.title}</b> })} /></span></li>
+        </ol>
+      </div>
+      <div className="welcome-steps">
+        <h2>{t.agentStep}</h2>
+        <AgentSetup onStates={setStates} />
+        <h2>{t.roomStep}</h2>
+        <form className="welcome-form" onSubmit={submit}>
+          <label htmlFor="first-room-name">{texts.rooms.name}</label>
+          <input
+            id="first-room-name"
+            maxLength={80}
+            disabled={locked}
+            value={trial?.name ?? name}
+            onChange={(event) => setName(event.target.value)}
+          />
+          <div className="row">
+            <button type={adapter ? 'submit' : 'button'} className="primary" disabled={!adapter || !name.trim() || busy || trial?.working}>
+              {trial?.working ? t.creating : trial ? t.retry : agent ? t.tryNowWith({ agent }) : t.tryNow}
+            </button>
+            <button
+              type={adapter ? 'button' : 'submit'}
+              className="plain"
+              disabled={!name.trim() || locked}
+              onClick={adapter ? createEmpty : undefined}
+            >
+              {t.createEmpty}
+            </button>
+          </div>
+          {(failed || problem) && (
+            <p className="error" role="alert">{failed ? texts.rooms.createFailed : problem}</p>
+          )}
+        </form>
+        <p className="muted">{agent ? t.tryNowHelp({ tryNow: t.tryNow, agent }) : t.noAgentHelp}</p>
+      </div>
     </section>
   );
 }

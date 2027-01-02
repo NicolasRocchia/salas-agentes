@@ -213,7 +213,7 @@ test('la bienvenida cambia de idioma mientras comprueba y con cada estado de los
     cards: [...container.querySelectorAll('.setup-card')].map((card) => [...card.querySelectorAll('strong, .setup-state, p, code, button, a')].map((part) => part.textContent)),
     alert: text('.setup > .error'),
     again: again().textContent,
-    offer: [text('.welcome-form .primary')!, text('.welcome > .muted')!],
+    offer: [text('.welcome-form .primary')!, text('.welcome-steps > .muted')!],
     tones: [...container.querySelectorAll('.setup-state')].map((state) => state.className),
     locked: locked(container),
   });
@@ -221,6 +221,7 @@ test('la bienvenida cambia de idioma mientras comprueba y con cada estado de los
   const checking = [
     'Te damos la bienvenida a Salas',
     'En una sala conversás con uno o más agentes de IA, que también conversan entre ellos. Vos decidís quién habla y cuándo frenar.',
+    'Vos pedís algo', 'Claude', 'lo hace en una copia', 'Codex', 'lo revisa', 'Te toca', 'decidir si se aplica',
     '1. Tené listo un agente',
     'Los agentes son programas que instalás aparte y usan tu propia cuenta. Con uno alcanza.',
     'Comprobando…',
@@ -234,6 +235,7 @@ test('la bienvenida cambia de idioma mientras comprueba y con cada estado de los
   assert.deepEqual(readable(container), [
     'Welcome to Salas',
     'In a room you talk with one or more AI agents, and they talk to each other too. You decide who speaks and when to stop.',
+    'You ask for something', 'Claude', 'does it in a copy', 'Codex', 'reviews it', 'Your turn', ': decide whether to apply it',
     '1. Get an agent ready',
     'Agents are programs you install separately, and they use your own account. One is enough.',
     'Checking…',
@@ -319,7 +321,7 @@ test('mientras se crea la primera sala y cuando hay que reintentar, el botón lo
   const shown = async (working: boolean) => {
     const { container } = await mount(t, welcome({ trial: { clientId: 'intento', name: 'Plan de obra', adapter: 'codex', working } }));
     await settled();
-    return () => [container.querySelector('.welcome-form .primary')!.textContent, container.querySelector('.welcome > .muted')!.textContent, ...locked(container)];
+    return () => [container.querySelector('.welcome-form .primary')!.textContent, container.querySelector('.welcome-steps > .muted')!.textContent, ...locked(container)];
   };
   const creating = await shown(true);
   const retrying = await shown(false);

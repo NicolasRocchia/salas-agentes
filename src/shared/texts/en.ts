@@ -75,6 +75,12 @@ export const en: Shape<typeof es> = {
     intro: 'In a room you talk with one or more AI agents, and they talk to each other too. You decide who speaks and when to stop.',
     agentStep: '1. Get an agent ready',
     roomStep: '2. Create your first room',
+    story: {
+      you: 'You ask for something',
+      does: '{agent} does it in a copy',
+      reviews: '{agent} reviews it',
+      decide: '{turn}: decide whether to apply it',
+    },
     creating: 'Creating the room…',
     retry: 'Retry',
     tryNow: 'Try it now',

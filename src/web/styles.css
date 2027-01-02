@@ -132,10 +132,26 @@ button.inbox:focus-visible { outline-offset: -2px; }
 
 .main { --gutter: max(24px, calc((100cqw - 760px) / 2)); container-type: inline-size; display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; }
 .offline { padding: 8px 24px; background: var(--selected); color: var(--danger); font-size: 13px; }
-.welcome { width: 100%; max-width: 640px; margin: 0 auto; padding: 32px 24px; overflow-y: auto; }
-.welcome h1 { margin: 0 0 8px; font-size: 22px; font-weight: 600; }
-.welcome h2 { margin: 28px 0 8px; font-size: 15px; font-weight: 600; }
+.welcome { display: flex; width: 100%; height: 100%; min-height: 0; margin: 0; overflow-y: auto; }
+.welcome:not(:has(.welcome-story)) { display: block; max-width: 640px; margin: 0 auto; padding: 32px 24px; }
+.welcome h1 { margin: 0 0 12px; font-size: 22px; font-weight: 600; }
+.welcome h2 { margin: 28px 0 8px; font-size: 17px; font-weight: 600; }
 .welcome p { margin: 0 0 8px; }
+.welcome-story { display: flex; flex: none; flex-direction: column; justify-content: center; width: clamp(300px, 31%, 440px); min-height: min-content; padding: 40px 48px; background: var(--side); }
+.welcome-story h1 { font-size: 34px; line-height: 1.15; text-wrap: balance; }
+.welcome-story > p { color: var(--muted); }
+.welcome-story ol { position: relative; display: flex; flex-direction: column; gap: 26px; margin: 28px 0 0; padding: 0; list-style: none; }
+.welcome-story li { position: relative; padding-left: 32px; }
+.welcome-story li::before { content: ''; position: absolute; top: 6px; left: 0; width: 11px; height: 11px; border-radius: 50%; background: var(--agent, var(--text)); }
+.welcome-story li:not(:last-child)::after { content: ''; position: absolute; top: 24px; bottom: -24px; left: 5px; width: 1px; background: var(--line-strong); }
+.welcome-story b { color: var(--agent); font-weight: 600; }
+.welcome-story .claude { --agent: #f0906a; }
+.welcome-story .codex { --agent: #8ea8ff; }
+.welcome-story .turn { --agent: var(--your-turn); }
+.welcome-story .turn::before { display: none; }
+.welcome-story .glyph { position: absolute; top: 6px; left: 0; color: var(--your-turn); }
+.welcome-steps { flex: 1; align-self: flex-start; min-width: 0; max-width: 716px; margin: auto; padding: 32px 48px; }
+.welcome-steps > h2:first-child { margin-top: 0; }
 .welcome-form { display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px; }
 .welcome-form .row { flex-wrap: wrap; margin-top: 6px; }
 .welcome-form .row button { flex: none; }
@@ -624,6 +640,12 @@ p.audience { flex: 1 1 100px; margin: 0; }
   .review { border-left: 0; }
 }
 @media (max-width: 1100px) {
+  .welcome:has(.welcome-story) { display: block; }
+  .welcome-story, .welcome-steps { width: auto; max-width: 640px; margin: 0 auto; padding: 32px 24px; }
+  .welcome-story { padding-bottom: 0; background: none; }
+  .welcome-story h1 { font-size: 24px; }
+  .welcome-story ol { gap: 12px; margin-top: 16px; }
+  .welcome-story li:not(:last-child)::after { bottom: -8px; }
 }
 @media (max-width: 700px) {
   .inbox-head { flex-wrap: wrap; gap: 4px 10px; padding-inline: 12px; }
