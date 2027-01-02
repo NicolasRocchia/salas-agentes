@@ -65,8 +65,8 @@ test('lo que frena la sala dice cómo seguir, sin contar mensajes', () => {
     describeStatus(room({ blind: { Ana: 'failed', Beto: 'failed', Caro: 'answered' } })),
     'Ronda a ciegas: falta la respuesta de Ana y Beto. Reintentá el turno, o escribí algo para cerrarla.',
   );
-  assert.equal(describeStatus(room({ blind: { Ana: 'answered', Beto: 'pending' } })), 'Ronda a ciegas.');
-  assert.equal(describeStatus(room({ blind: { Ana: 'answered', Beto: 'answered' } })), 'Ronda a ciegas.');
+  assert.equal(describeStatus(room({ blind: { Ana: 'answered', Beto: 'pending' } })), 'Ronda a ciegas. Ya respondió Ana.');
+  assert.equal(describeStatus(room({ blind: { Ana: 'answered', Beto: 'answered' } })), 'Ronda a ciegas. Ya respondieron Ana y Beto.');
   assert.equal(describeStatus(room({ blind: { Ana: 'failed', Beto: 'pending' } })), 'Ronda a ciegas.', 'mientras falte el turno de alguien, la ronda sigue abierta');
 });
 

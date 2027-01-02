@@ -11,6 +11,7 @@ export const en: Shape<typeof es> = {
     roundFull: { other: 'The round is full. Messages: {count} of {max}.' },
     newRoundHint: 'Writing a message starts a new round.',
     blind: 'Blind round.',
+    blindAnswered: { other: 'Already answered: {names}.' },
     blindMissing: { other: 'Blind round: no answer from {names}. Retry a failed turn, or write a message to close the round.' },
     pauseAfterTurn: 'The pause starts when this turn ends.',
     pausedFull: 'Paused, with the round full. For the agents to keep going, resume the room and then write a message, or raise or remove the cap.',

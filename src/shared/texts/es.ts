@@ -9,6 +9,7 @@ export const es = {
     roundFull: { one: 'Ronda llena: va {count} de {max} mensajes.', other: 'Ronda llena: van {count} de {max} mensajes.' },
     newRoundHint: 'Si escribís algo, empieza otra ronda.',
     blind: 'Ronda a ciegas.',
+    blindAnswered: { one: 'Ya respondió {names}.', other: 'Ya respondieron {names}.' },
     blindMissing: { other: 'Ronda a ciegas: falta la respuesta de {names}. Reintentá el turno, o escribí algo para cerrarla.' },
     pauseAfterTurn: 'La pausa empieza cuando termine este turno.',
     pausedFull: 'En pausa, con la ronda llena. Para que los agentes sigan, reanudá la sala y después escribí algo, o subí o quitá el tope.',

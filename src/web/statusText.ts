@@ -25,7 +25,11 @@ function describeBlind({ blind, turn, participants }: Room): string | null {
   if (!blind) return null;
   const failed = participants.filter(({ id }) => blind[id] === 'failed').map(({ name }) => name);
   const open = turn || Object.values(blind).includes('pending');
-  if (open || failed.length === 0) return texts().status.blind;
+  if (open || failed.length === 0) {
+    const t = texts().status;
+    const answered = participants.filter(({ id }) => blind[id] === 'answered').map(({ name }) => name);
+    return answered.length > 0 ? `${t.blind} ${t.blindAnswered({ count: answered.length, names: answered })}` : t.blind;
+  }
   return texts().status.blindMissing({ count: failed.length, names: failed });
 }
 
