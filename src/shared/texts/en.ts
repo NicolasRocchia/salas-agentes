@@ -212,6 +212,7 @@ export const en: Shape<typeof es> = {
     you: 'you',
     yourTurn: 'Your turn: {summary}',
     unread: { mention: 'Message for you', new: 'New' },
+    draft: 'Draft',
     options: 'Options',
     optionsOf: 'Options for {name}',
     rename: 'Rename',

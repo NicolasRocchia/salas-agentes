@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import type { Room } from '../shared/types.ts';
 import type { Kept } from './useProblem.ts';
 
 export interface Draft {
@@ -138,3 +139,10 @@ export function keepMesaDraft(roomId: string, since: number): void {
   const stored = localStorage.getItem(mesaKey(roomId));
   if (stored !== null && JSON.parse(stored).since < since) localStorage.removeItem(mesaKey(roomId));
 }
+
+// Lo que quedó escrito o adjunto sin mandar, también para la mesa.
+export const useHasUnsent = ({ id, linkedSince }: Room) =>
+  useSyncExternalStore(
+    watch,
+    () => readMessageDraft(id).trim() !== '' || (unsent.get(id)?.images.length ?? 0) > 0 || (linkedSince !== null && readMesaDraft(id, linkedSince).trim() !== ''),
+  );

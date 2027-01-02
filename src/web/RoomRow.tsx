@@ -5,6 +5,7 @@ import { texts } from '../shared/texts/index.ts';
 import type { Participant, Room } from '../shared/types.ts';
 import { archiveRoom, renameRoom, restoreRoom } from './api.ts';
 import { isSecondClick } from './clicks.ts';
+import { useHasUnsent } from './draft.ts';
 import { Glyph } from './Glyph.tsx';
 import { glyphOf } from './inbox.ts';
 import { NameForm } from './NameForm.tsx';
@@ -32,6 +33,11 @@ export function RoomNews({ room, unread }: { room: Room; unread: Unread | null }
   const yourTurn = rowSummary(room);
   const news = yourTurn ? t.yourTurn({ summary: yourTurn }) : unread && t.unread[unread];
   return news ? <span className={yourTurn ? 'room-unread your-turn-mark' : 'room-unread'}>{news}</span> : null;
+}
+
+export function DraftMark({ room }: { room: Room }) {
+  const t = useTexts().rooms;
+  return useHasUnsent(room) ? <span className="muted"> · {t.draft}</span> : null;
 }
 
 interface RoomRowProps {
@@ -81,7 +87,10 @@ export function RoomRow({ room, active, unread, disabled, onSelect, onMove }: Ro
     <li className="room-row">
       <button id={`room-${room.id}`} className="room" disabled={disabled} aria-current={active ? 'page' : undefined} onClick={onSelect}>
         {glyph && <Glyph kind={glyph} />}
-        <span className={unread ? 'room-name unread' : 'room-name'}>{room.name}</span>
+        <span className={unread ? 'room-name unread' : 'room-name'}>
+          {room.name}
+          {!active && !room.archived && <DraftMark room={room} />}
+        </span>
         <span className="muted">
           {state && <span className={room.turn ? 'room-status running' : 'room-status'}>{state} </span>}
           {describeParticipants(room.participants)}

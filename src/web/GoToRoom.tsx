@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import type { Room } from '../shared/types.ts';
 import { Dialog } from './Dialog.tsx';
 import { describeRoomsFound, roomsToGo } from './goToRoom.ts';
-import { RoomNews } from './RoomRow.tsx';
+import { DraftMark, RoomNews } from './RoomRow.tsx';
 import type { Unread } from './unread.ts';
 import { useTexts } from './useTexts.ts';
 
@@ -77,7 +77,7 @@ export function GoToRoom({ rooms, activeId, unread, onPick, onClose }: GoToRoomP
             >
               <span>
                 {room.name}
-                {room.id === activeId && <span className="muted"> {t.thisRoom}</span>}
+                {room.id === activeId ? <span className="muted"> {t.thisRoom}</span> : <DraftMark room={room} />}
               </span>
               <RoomNews room={room} unread={unread[room.id] ?? null} />
             </li>

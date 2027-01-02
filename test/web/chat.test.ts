@@ -7,6 +7,7 @@ import { passNote } from '../stored-notes.ts';
 import { following, mount, readable, settled, typeInto, web } from './mount.ts';
 
 const { Chat } = await web<typeof import('../../src/web/Chat.tsx')>('Chat.tsx');
+const { changeUnsent } = await web<typeof import('../../src/web/draft.ts')>('draft.ts');
 
 const person: Participant = { id: 'human', name: 'Nico', adapter: 'human', model: null, color: null, muted: false, role: null };
 const agent = (name: string, fields: Partial<Participant> = {}): Participant => ({
@@ -324,6 +325,8 @@ const tabs = (container: Element) => [
   ...tabsOf(container).map((tab) => tab.textContent),
   ...textsOf(container, '.chat-tabs > button'),
 ];
+const attach = (total: number) =>
+  act(() => changeUnsent('plan', () => ({ images: Array.from({ length: total }, (_, each) => ({ key: `${each}`, preview: 'data:,', id: `${each}` })) })));
 const atMesa = (container: Element) => ({ tabs: tabs(container), offline: textsOf(container, '.offline'), ...said(container) });
 
 test('con una mesa, las pestañas y lo que se ve en ella cambian con el idioma', async (t) => {
@@ -371,6 +374,17 @@ test('con una mesa, las pestañas y lo que se ve en ella cambian con el idioma',
     marks: ['Vamos con SQLite: de esta sala + Lo escribió la persona de esa sala, según quien lo mandó. | directo'],
     jumps: ['↑ Ir a lo nuevo'],
   });
+});
+
+test('desde Mesa, la pestaña Sala dice que quedó un borrador aunque sea solo una imagen', async (t) => {
+  network(t, mesa());
+  t.after(() => attach(0));
+  const { container } = await mount(t, chatOf(linked([]), []));
+  await settled();
+  await press(tabsOf(container)[1]!);
+  assert.equal(tabsOf(container)[0]!.textContent, 'Sala');
+  await attach(1);
+  assert.equal(tabsOf(container)[0]!.textContent, 'Sala · Borrador');
 });
 
 test('el cartel de la mesa dice su problema en el idioma de la pantalla, y lo que explica otra PC, como vino', async (t) => {

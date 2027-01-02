@@ -233,6 +233,8 @@ export const es = {
     // {summary} junta con « · » las frases de yourTurn.counts que correspondan.
     yourTurn: 'Te toca a vos: {summary}',
     unread: { mention: 'Te escribieron', new: 'Nuevo' },
+    // Después del nombre de una sala donde quedó algo sin mandar: «Tienda · Borrador».
+    draft: 'Borrador',
     options: 'Opciones',
     optionsOf: 'Opciones de {name}',
     rename: 'Cambiar nombre',

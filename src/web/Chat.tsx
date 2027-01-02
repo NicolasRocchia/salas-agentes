@@ -5,7 +5,7 @@ import { AddAgentDialog } from './AddAgent.tsx';
 import { attachmentUrl, restoreRoom, retryTurn } from './api.ts';
 import { Composer } from './Composer.tsx';
 import { daysOf, describeDay } from './days.ts';
-import { keepMesaDraft, keepRaiseDrafts, readMesaDraft, readMessageDraft } from './draft.ts';
+import { keepMesaDraft, keepRaiseDrafts, readMesaDraft, readMessageDraft, useUnsent } from './draft.ts';
 import { describeFold, foldsOf, type Fold } from './folds.ts';
 import { MessageBody } from './MessageBody.tsx';
 import { RaiseActions } from './RaiseActions.tsx';
@@ -248,7 +248,9 @@ export function Chat({ ref, room, events: allEvents, reviewing, pendingShown, si
   useEffect(() => onUncover(() => markReadRef.current()), []);
   const mentioned = JSON.stringify(room.participants.map(({ name, adapter, color }) => ({ name, adapter, color })));
   const people = useMemo(() => mentionable(JSON.parse(mentioned)), [mentioned]);
-  const hasDraft = (each: View) => (each === 'room' ? readMessageDraft(room.id) : readMesaDraft(room.id, room.linkedSince ?? 0)).trim() !== '';
+  const { images } = useUnsent(room.id);
+  const hasDraft = (each: View) =>
+    each === 'room' ? images.length > 0 || readMessageDraft(room.id).trim() !== '' : readMesaDraft(room.id, room.linkedSince ?? 0).trim() !== '';
   const below = [unread && t.newMessages, describeActivity(room)].filter(Boolean).join('. ');
   const goToNew = () => {
     const scroller = scrollRef.current!;

@@ -158,6 +158,38 @@ test('archivar pasa la sala a Archivadas y restaurar la devuelve, con el foco en
   assert.deepEqual(names('.room-list'), ['Plan', 'Mesa']);
 });
 
+test('una sala con algo sin mandar lleva «Borrador» en la lista y al ir a una sala, salvo la que está a la vista y las archivadas', async (t) => {
+  network(t);
+  const speak = following(t);
+  t.after(() => localStorage.clear());
+  const write = (id: string, text: string) => localStorage.setItem(`borrador:${id}`, text);
+  for (const id of ['plan', 'diseño', 'vieja']) write(id, 'Sigo después');
+  write('notas', '   ');
+  localStorage.setItem('borrador-mesa:pedidos', JSON.stringify({ since: 7, text: 'Para la mesa' }));
+  const linked = (since: number) => rooms.map((each) => (each.id === 'pedidos' ? { ...each, linkedSince: since } : each));
+  const list = (since: number) =>
+    createElement(RoomList, {
+      className: '', inert: false, rooms: linked(since), archived: [room('Vieja', { archived: true })], activeId: 'plan', unread: {}, disabled: false, onSelect() {}, onCreated() {}, onNextTurn: null,
+    });
+  const names = (container: Element) => [...container.querySelectorAll('.room-name')].map(({ textContent }) => textContent);
+
+  const { container, unmount } = await mount(t, list(7));
+  await act(async () => container.querySelector<HTMLButtonElement>('.archived-rooms > button')!.click());
+  assert.deepEqual(names(container), ['Plan', 'Diseño · Borrador', 'Notas', 'Archivo', 'Pedidos · Borrador', 'Vieja']);
+  await speak('en');
+  assert.deepEqual(names(container), ['Plan', 'Diseño · Draft', 'Notas', 'Archivo', 'Pedidos · Draft', 'Vieja']);
+  await speak('es');
+  await unmount();
+
+  // Lo escrito para una mesa de la que ya se salió no cuenta.
+  const after = (await mount(t, list(9))).container;
+  assert.deepEqual(names(after), ['Plan', 'Diseño · Borrador', 'Notas', 'Archivo', 'Pedidos']);
+
+  const going = (await mount(t, createElement(GoToRoom, { rooms: linked(7), activeId: 'plan', unread: {}, onPick() {}, onClose() {} }))).container;
+  const options = [...going.querySelectorAll('.room-options li > span:first-child')].map(({ textContent }) => textContent);
+  assert.deepEqual(options.toSorted(), ['Archivo', 'Diseño · Borrador', 'Notas', 'Pedidos · Borrador', 'Plan (esta sala)']);
+});
+
 test('los formularios de la lista cambian de idioma sin perder lo escrito', async (t) => {
   const calls = network(t);
   const speak = following(t);
