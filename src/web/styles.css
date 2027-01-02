@@ -84,9 +84,10 @@ kbd { display: inline-block; min-width: 20px; padding: 0 5px; border: 1px solid 
 .sidebar-title > :first-child { line-height: 26px; }
 .sidebar-title .plain { position: relative; z-index: 1; margin: -9px 0; padding: 0 12px; font-weight: 400; }
 .inbox { display: flex; grid-column: 1 / -1; align-items: center; gap: 10px; min-width: 0; height: 22px; white-space: nowrap; }
-button.inbox { justify-self: start; max-width: calc(100% + 8px); height: 36px; margin: -7px 0 -7px -8px; padding: 0 8px; border: 0; border-radius: 6px; background: transparent; font-size: 13px; font-weight: 600; text-align: left; }
-button.inbox:is(:hover, [aria-current]) { background: var(--selected); }
-button.inbox:focus-visible { outline-offset: -2px; }
+/* El borde transparente agranda la zona de clic sin que el fondo tape el título. */
+button.inbox { justify-self: start; max-width: calc(100% + 12px); height: 36px; margin: -7px 0 -7px -12px; padding: 0 8px; border: 4px solid transparent; border-radius: 10px; background: transparent; background-clip: padding-box; font-size: 13px; font-weight: 600; text-align: left; }
+button.inbox:is(:hover, [aria-current]) { background-color: var(--selected); }
+button.inbox:focus-visible { outline-offset: -6px; }
 .inbox .glyph { color: var(--your-turn); }
 .inbox-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .new-room-form, .name-form { display: flex; flex-direction: column; gap: 8px; }
