@@ -320,6 +320,23 @@ test('al volver a una sala restaurada no queda dicho que está archivada', async
   assert.deepEqual([container.querySelector('textarea')!.value, noticeIn(container)], ['Hola', []]);
 });
 
+test('«A ciegas» aparece recién con dos agentes que lance la app, y no se esconde si ya estaba marcado', async (t) => {
+  const offered = async (...agents: object[]) => blindIn((await composerWith(t, [], roomWith(...agents))).container) !== null;
+  assert.deepEqual([await offered(agent('Ana')), await offered(agent('Ana'), agent('DM', notListening)), await offered(agent('Ana'), agent('Beto', { muted: true }))], [false, false, true]);
+
+  const shown = { ...roomWith(agent('Ana'), agent('Beto')), id: crypto.randomUUID() };
+  const composer = (inRoom: Room) =>
+    createElement(Composer, { room: inRoom, compact: false, takesFocus: true, prepared: [], onPreparedUsed() {}, greeting: null, onGreetingUsed() {}, onSend() {} });
+  const before = await mount(t, composer(shown));
+  await act(() => blindIn(before.container).click());
+  await before.unmount();
+  const after = await mount(t, composer({ ...shown, participants: shown.participants.slice(0, 2) }));
+  const { checked, disabled } = blindIn(after.container);
+  assert.deepEqual([checked, disabled], [true, false]);
+  await act(() => blindIn(after.container).click());
+  assert.equal(blindIn(after.container), null);
+});
+
 for (const [when, returnsFirst] of [['antes', false], ['después', true]] as const) {
   test(`una subida que falla ${when} de volver a la sala también avisa, una sola vez`, async (t) => {
     const { unmount, uploads, composer } = await composerWith(t, ['a.png']);

@@ -29,12 +29,13 @@ const saysArchived = (kept: Kept) => kept !== '' && 'error' in kept && kept.erro
 
 const COMPLETIONS_ID = 'completions';
 
-function whyNotBlind({ turn, queue, status, run, participants }: Room): keyof Texts['composer']['blindReasons'] | null {
+const launchedIn = ({ participants }: Room) => participants.filter(({ adapter }) => Object.hasOwn(ADAPTERS, adapter));
+
+function whyNotBlind(room: Room): keyof Texts['composer']['blindReasons'] | null {
+  const { turn, queue, status, run } = room;
   if (turn || (queue.length > 0 && status !== 'limit')) return queue.length > 0 ? 'turnsLeft' : 'turn';
   if (run?.state === 'running') return 'run';
-  const launched = participants.filter(({ adapter }) => Object.hasOwn(ADAPTERS, adapter));
-  if (launched.length < 2) return 'fewAgents';
-  return launched.filter(({ muted }) => !muted).length < 2 ? 'fewUnmuted' : null;
+  return launchedIn(room).filter(({ muted }) => !muted).length < 2 ? 'fewUnmuted' : null;
 }
 
 interface ComposerProps {
@@ -60,6 +61,7 @@ export function Composer({ room, compact, takesFocus, prepared, onPreparedUsed, 
   const texts = useTexts();
   const { composer: t, keys, problems } = texts;
   const { images, blind, sending, emptied, problem: kept, unconfirmed } = useUnsent(roomId);
+  const offersBlind = blind || launchedIn(room).length >= 2;
   const problem = shown(texts, kept);
   const setProblem = (next: Kept) => changeUnsent(roomId, () => ({ problem: next }));
   const setImages = (change: (images: PendingImage[]) => PendingImage[]) => changeUnsent(roomId, ({ images }) => ({ images: change(images) }));
@@ -139,7 +141,7 @@ export function Composer({ room, compact, takesFocus, prepared, onPreparedUsed, 
   const chosen = completion ? Math.min(choice, completion.options.length - 1) : 0;
   const now = useNow();
   // Debajo de las opciones, en su propio renglón: así el campo no salta al empezar y al terminar cada turno.
-  const blindNote = blind ? t.blindOn : reason && t.blindOff({ reason });
+  const blindNote = offersBlind && (blind ? t.blindOn : reason && t.blindOff({ reason }));
   const quiet = draft.trim() === '' && images.length === 0 ? null : describeQuiet(room.participants, recipients, mentioned, now);
   const enter = <kbd>{keys.enter}</kbd>;
 
@@ -348,7 +350,7 @@ export function Composer({ room, compact, takesFocus, prepared, onPreparedUsed, 
             />
           </div>
         )}
-        {(!compact || blind) && (
+        {offersBlind && (!compact || blind) && (
           <label className={unavailable !== null && !blind ? 'chip blind off' : 'chip blind'} title={t.blindHelp}>
             <input
               type="checkbox"

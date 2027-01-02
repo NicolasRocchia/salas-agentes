@@ -169,7 +169,6 @@ export const es = {
       turnsLeft: 'hay turnos sin terminar',
       turn: 'hay un turno en curso',
       run: 'hay un comando en curso',
-      fewAgents: 'hacen falta 2 agentes de la app',
       fewUnmuted: 'hacen falta 2 agentes de la app sin silenciar',
     },
     agents: 'Agentes',

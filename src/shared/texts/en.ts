@@ -157,7 +157,6 @@ export const en: Shape<typeof es> = {
       turnsLeft: 'there are unfinished turns',
       turn: 'a turn is in progress',
       run: 'a command is running',
-      fewAgents: 'at least 2 agents launched by the app are required',
       fewUnmuted: 'at least 2 unmuted agents launched by the app are required',
     },
     agents: 'Agents',
