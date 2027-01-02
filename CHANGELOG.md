@@ -11,13 +11,24 @@ Qué cambió en cada versión de Salas, escrito para quien la usa. La más nueva
 - La cabecera de la sala marca al agente que se conectó por su cuenta y lleva 15 minutos sin actividad en Salas. En su fila, **Copiar mensaje para que vuelva** te da el texto para pegar en su chat.
 - Podés archivar una sala, con el botón **⋯** de su fila. La detiene y la saca de la lista, sin borrar nada: queda en **Archivadas**, al final, y **Restaurar** la trae de vuelta.
 - La revisión de cambios tiene un buscador de archivos, por nombre o por carpeta. **Ctrl+F** te lleva ahí; si estás en la charla, sigue buscando en los mensajes.
+- **Te toca** junta lo que te espera en todas las salas: permisos, pedidos, propuestas y archivos. Lo resolvés ahí, de a uno, y se abre el que sigue. Se abre desde arriba de la lista o con **Ctrl+J**, que antes te llevaba a la próxima sala que esperaba.
+- Desde **Te toca** le respondés a un agente y cerrás su pedido en un solo paso. Si el pedido se cierra antes de que mandes la respuesta, lo que escribiste queda para copiarlo.
+- Un cambio chico en un solo archivo se ve entero en la charla y se aplica ahí, sin abrir la revisión.
 - La lista de salas marca **Borrador** donde dejaste un texto o una imagen sin mandar.
 
 ### Cambiado
 
+- La lista de salas es más clara: cada sala va en una línea, con su nombre y lo que más importa a la derecha, como **1 permiso** o **En pausa**. Quiénes están se ve al abrirla.
+- En la charla, el nombre va arriba del mensaje y una línea une lo que se dijo. Hay colores nuevos en toda la app.
+- El panel de la derecha ya no está siempre abierto. **Documento**, **Cambios**, **Ajustes** y la lista de agentes se abren desde la cabecera, de a uno. **Ctrl+Alt+B** abre y cierra el último.
+- Lo que espera tu permiso, los archivos para aplicar y los pedidos se atienden en la charla misma.
+- La revisión de cambios muestra un archivo por vez, con la lista al costado. Empieza por los que conviene mirar bien.
+- Las propuestas para la mesa se ven en la pestaña **Mesa**, y **Conectar con otras salas** pasó al menú **⋯**.
+- La bienvenida cuenta en cuatro pasos cómo se trabaja.
+- En una ronda a ciegas, la línea de estado dice también quiénes ya respondieron.
 - Mencionar a un agente limita quién responde: contestan solo los que mencionás, también en las salas donde responden todos. Antes contestaba igual el resto, y cada uno gastaba uso. Sin menciones, siguen respondiendo todos.
 - Cuando volvés a la ventana después de instalar un programa o de iniciar sesión, Salas lo comprueba sola. Antes tenías que tocar **Volver a comprobar**.
-- **Corridas**, en la pestaña **Cambios**, pasa a llamarse **Comandos**. En inglés, **Runs** es **Commands** y **Blind** es **Blind answers**.
+- **Corridas**, en **Cambios**, pasa a llamarse **Comandos**. En inglés, **Runs** es **Commands** y **Blind** es **Blind answers**.
 - **A ciegas** aparece solo en las salas donde se puede usar: las que tienen al menos dos agentes que lanza la app.
 - Si archivás todas las salas, la pantalla te lleva a las archivadas o a crear otra. Antes mostraba la bienvenida, como si Salas estuviera recién instalada.
 
