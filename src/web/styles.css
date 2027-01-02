@@ -88,7 +88,7 @@ button.inbox { justify-self: start; max-width: calc(100% + 8px); height: 36px; m
 button.inbox:is(:hover, [aria-current]) { background: var(--selected); }
 button.inbox:focus-visible { outline-offset: -2px; }
 .inbox .glyph { color: var(--your-turn); }
-.inbox .your-turn-mark { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.inbox-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .new-room-form, .name-form { display: flex; flex-direction: column; gap: 8px; }
 .new-room-form { padding: 4px 24px 16px; }
 .sidebar .row { flex-wrap: wrap; }

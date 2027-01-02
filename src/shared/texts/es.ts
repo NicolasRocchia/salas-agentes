@@ -230,6 +230,8 @@ export const es = {
     // {shortcut} es un atajo de teclado, como Ctrl+J.
     showInbox: 'Muestra lo que te espera en todas las salas. {shortcut}',
     inbox: { none: 'Nada te espera', one: 'Te toca en {count} sala', other: 'Te toca en {count} salas' },
+    // Lo que escribió la persona para pedidos que se cerraron antes de mandarlo. Aparece cuando no espera nada más.
+    unsentReplies: { one: '{count} respuesta sin enviar', other: '{count} respuestas sin enviar' },
     yourName: 'Tu nombre: {name}',
     yourNameHelp: 'Tu nombre en las salas. Los agentes te mencionan con @ y este nombre.',
     renameYou: 'Cambiar tu nombre',

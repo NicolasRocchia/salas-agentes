@@ -8,6 +8,7 @@ const { AllArchived } = await web<typeof import('../../src/web/AllArchived.tsx')
 const { RoomList } = await web<typeof import('../../src/web/RoomList.tsx')>('RoomList.tsx');
 const { GoToRoom } = await web<typeof import('../../src/web/GoToRoom.tsx')>('GoToRoom.tsx');
 const { YourTurnBar } = await web<typeof import('../../src/web/YourTurnBar.tsx')>('YourTurnBar.tsx');
+const { writeReplyDraft } = await web<typeof import('../../src/web/draft.ts')>('draft.ts');
 type RoomListHandle = import('../../src/web/RoomList.tsx').RoomListHandle;
 
 const person = { id: 'human', name: 'Vos', adapter: 'human' };
@@ -190,6 +191,41 @@ test('una sala con algo sin mandar lleva «Borrador» en la lista y al ir a una 
   const going = (await mount(t, createElement(GoToRoom, { rooms: linked(7), activeId: 'plan', unread: {}, onPick() {}, onClose() {} }))).container;
   const options = [...going.querySelectorAll('.room-options li > span:first-child')].map(({ textContent }) => textContent);
   assert.deepEqual(options.toSorted(), ['Archivo', 'Diseño · Borrador', 'Notas', 'Pedidos · Borrador', 'Plan (esta sala)']);
+});
+
+test('si no te espera nada más, la lista dice qué respuestas quedaron sin enviar y lleva a ellas', async (t) => {
+  network(t);
+  const speak = following(t);
+  t.after(() => localStorage.clear());
+  const pressed: string[] = [];
+  let change!: (rooms: Room[]) => void;
+  function Stage() {
+    const [shown, setShown] = useState([room('Plan'), room('Notas')]);
+    change = setShown;
+    return createElement(RoomList, {
+      className: '', inert: false, rooms: shown, archived: [], activeId: 'plan', unread: {}, inboxOpen: false, disabled: false, onSelect() {}, onCreated() {}, onNextTurn: () => void pressed.push('te toca'),
+    });
+  }
+  const { container } = await mount(t, createElement(Stage));
+  const line = () => container.querySelector<HTMLElement>('.inbox')!;
+  const text = () => (line().querySelector('.inbox-text') ?? line()).textContent;
+
+  await act(() => writeReplyDraft('plan', 1, '   '));
+  assert.equal(text(), 'Nada te espera');
+  await act(() => writeReplyDraft('plan', 1, 'SQLite'));
+  assert.equal(text(), '1 respuesta sin enviar');
+  await act(() => writeReplyDraft('notas', 2, 'Sí'));
+  assert.equal(text(), '2 respuestas sin enviar');
+  await speak('en');
+  assert.equal(text(), '2 unsent replies');
+  await act(() => writeReplyDraft('notas', 2, ''));
+  assert.equal(text(), '1 unsent reply');
+  await speak('es');
+  await act(async () => line().click());
+  assert.deepEqual(pressed, ['te toca']);
+
+  await act(() => change([room('Plan', { asks: [ask(1)] }), room('Notas')]));
+  assert.equal(text(), 'Te toca en 1 sala');
 });
 
 test('con todas las salas archivadas, la pantalla lo dice en su idioma y lleva a las archivadas o a crear otra', async (t) => {

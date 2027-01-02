@@ -209,6 +209,7 @@ export const en: Shape<typeof es> = {
     createFailed: "The room couldn't be created. Try again.",
     showInbox: "Shows what's waiting for you in every room. {shortcut}",
     inbox: { none: 'Nothing is waiting for you', one: 'Your turn in {count} room', other: 'Your turn in {count} rooms' },
+    unsentReplies: { one: '{count} unsent reply', other: '{count} unsent replies' },
     yourName: 'Your name: {name}',
     yourNameHelp: 'Your name in the rooms. Agents mention you with @ and this name.',
     renameYou: 'Change your name',

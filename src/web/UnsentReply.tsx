@@ -15,7 +15,6 @@ export function UnsentReply({ room, seq, text }: UnsentReplyProps) {
   const { inbox: t, composer } = texts;
   const { busy, unconfirmed, problem } = useReply(room.id, seq);
   const said = shown(texts, problem);
-  if (busy && !unconfirmed) return null;
   return (
     <section className="unsent-reply">
       <p className="muted">{room.name} · {unconfirmed ? composer.unconfirmed : t.unsentTo}</p>

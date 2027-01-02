@@ -2,7 +2,7 @@ import { useSyncExternalStore } from 'react';
 import { mentionedIds } from '../shared/recipients.ts';
 import type { Room } from '../shared/types.ts';
 import { closeAsks, postMessage, Refusal } from './api.ts';
-import { writeReplyDraft } from './draft.ts';
+import { readReplyDrafts, useStoredReplies, writeReplyDraft } from './draft.ts';
 import type { Kept } from './useProblem.ts';
 
 export interface Reply {
@@ -37,6 +37,22 @@ const forget = (roomId: string, seq: number) => {
 };
 
 export const useReply = (roomId: string, seq: number) => useSyncExternalStore(watch, () => replies.get(keyOf(roomId, seq)) ?? NOTHING);
+
+const isOnItsWay = (key: string): boolean => {
+  const { busy, unconfirmed } = replies.get(key) ?? NOTHING;
+  return busy && !unconfirmed;
+};
+
+// Lo que quedó escrito para un pedido que se cerró antes de mandarlo.
+export function useUnsentReplies(rooms: Room[]): { room: Room; seq: number; text: string }[] {
+  useStoredReplies(rooms.map(({ id }) => id));
+  useSyncExternalStore(watch, () => [...replies.keys()].filter(isOnItsWay).join());
+  return rooms.flatMap((room) =>
+    Object.entries(readReplyDrafts(room.id))
+      .map(([seq, text]) => ({ room, seq: Number(seq), text }))
+      .filter(({ seq, text }) => text.trim() !== '' && !room.asks.some((ask) => ask.seq === seq) && !isOnItsWay(keyOf(room.id, seq))),
+  );
+}
 
 export const addressed = (participants: Room['participants'], agentId: string, text: string): string => {
   const name = participants.find(({ id }) => id === agentId)?.name;

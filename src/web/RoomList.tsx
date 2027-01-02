@@ -6,6 +6,7 @@ import { focusFirst } from './focus.ts';
 import { Glyph } from './Glyph.tsx';
 import { describeInbox, waitingRooms } from './inbox.ts';
 import { NameForm } from './NameForm.tsx';
+import { useUnsentReplies } from './replies.ts';
 import { Rich } from './Rich.tsx';
 import { RoomRow } from './RoomRow.tsx';
 import { combo, NEXT_WAITING_KEY } from './shortcuts.ts';
@@ -46,14 +47,15 @@ export function RoomList({ ref, className, inert, rooms, archived, activeId, unr
     movingRef.current = null;
   }, [archived.length]);
   const waiting = waitingRooms(rooms).length;
+  const unsent = useUnsentReplies(rooms).length;
   // Siempre ocupa su renglón: si apareciera y se fuera, la lista saltaría justo cuando un agente pide algo.
   const inbox =
-    waiting === 0 ? (
+    waiting === 0 && unsent === 0 ? (
       <span className="inbox muted">{describeInbox(0)}</span>
     ) : (
       <button className="inbox" aria-current={inboxOpen || undefined} disabled={disabled || !onNextTurn} title={t.showInbox({ shortcut: combo(keys.ctrl, NEXT_WAITING_KEY) })} onClick={onNextTurn ?? undefined}>
-        <Glyph kind="turn" />
-        <span className="your-turn-mark">{describeInbox(waiting)}</span>
+        {waiting > 0 && <Glyph kind="turn" />}
+        <span className={waiting > 0 ? 'inbox-text your-turn-mark' : 'inbox-text'}>{waiting > 0 ? describeInbox(waiting) : t.unsentReplies({ count: unsent })}</span>
         <span className="keys" aria-hidden="true"><kbd>{keys.ctrl}</kbd> <kbd>{NEXT_WAITING_KEY}</kbd></span>
       </button>
     );

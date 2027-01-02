@@ -2,11 +2,11 @@ import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type
 import type { Texts } from '../shared/texts/index.ts';
 import type { Room } from '../shared/types.ts';
 import { ChangeCard, type OpenChanges } from './ChangeCard.tsx';
-import { readReplyDrafts, useStoredReplies } from './draft.ts';
 import { focusFirst } from './focus.ts';
 import { Glyph } from './Glyph.tsx';
 import { arrange, inboxItems, nextPicked, type InboxItem } from './inbox.ts';
 import { RaiseActions } from './RaiseActions.tsx';
+import { useUnsentReplies } from './replies.ts';
 import { UnsentReply } from './UnsentReply.tsx';
 import { ReplyForm } from './ReplyForm.tsx';
 import { RunRequest } from './RunRequest.tsx';
@@ -86,12 +86,7 @@ export function Inbox({ ref, rooms, start, inert, sidebarButton, onClose, onSeeC
     },
   }));
 
-  useStoredReplies(rooms.map(({ id }) => id));
-  const lost = rooms.flatMap(({ id, name, participants, asks }) =>
-    Object.entries(readReplyDrafts(id))
-      .filter(([seq, text]) => text.trim() !== '' && !asks.some((ask) => ask.seq === Number(seq)))
-      .map(([seq, text]) => ({ room: { id, name, participants }, seq: Number(seq), text })),
-  );
+  const unsent = useUnsentReplies(rooms);
 
   const body = (item: InboxItem) => {
     const { room } = item;
@@ -148,7 +143,7 @@ export function Inbox({ ref, rooms, start, inert, sidebarButton, onClose, onSeeC
           )}
         </div>
         {items.length === 0 && <p className="muted">{t.empty}</p>}
-        {lost.map(({ room, seq, text }) => <UnsentReply key={`${room.id}/${seq}`} room={room} seq={seq} text={text} />)}
+        {unsent.map(({ room, seq, text }) => <UnsentReply key={`${room.id}/${seq}`} room={room} seq={seq} text={text} />)}
       </div>
     </section>
   );
