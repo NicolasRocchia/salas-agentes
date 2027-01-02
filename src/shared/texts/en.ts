@@ -126,6 +126,7 @@ export const en: Shape<typeof es> = {
     shift: 'Shift',
     ctrl: 'Ctrl',
     alt: 'Alt',
+    escape: 'Esc',
   },
   composer: {
     oneImageTooLarge: 'One of the images is over 5 MB.',
@@ -183,6 +184,10 @@ export const en: Shape<typeof es> = {
     },
     inFile: 'In {file}',
     inFileFor: '@{name}, in {file}',
+  },
+  foldedComposer: {
+    images: { one: '{count} image', other: '{count} images' },
+    back: '{escape} goes back to writing',
   },
   actions: {
     save: 'Save',

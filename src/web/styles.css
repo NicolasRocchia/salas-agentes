@@ -227,11 +227,17 @@ button.inbox:focus-visible { outline-offset: -2px; }
 .room-search { display: flex; align-items: center; gap: 8px; padding: 8px 24px; border-bottom: 1px solid var(--line); }
 .room-search input { flex: 1; min-width: 0; }
 .search-count { white-space: nowrap; font-size: 13px; }
+/* Al buscar en una ventana baja, el campo le deja su lugar a la charla: si no, el resultado no entra. */
+.composer-folded { display: none; }
 @media (max-height: 640px) {
+  .composer-folded { display: flex; flex: none; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; padding: 0 var(--gutter); border: 0; border-top: 1px solid var(--line); background: transparent; font-size: 14px; text-align: left; }
+  .composer-folded:has(+ :not(.composer)) { display: none; }
+  .composer-folded + .composer { display: none; }
   /* Lo que quedó sin confirmar se reintenta tal cual: el resto del campo le deja su lugar a la charla, donde se ve si llegó. */
   .composer.unconfirmed > :is(.composer-options, .hint) { display: none; }
   .composer.unconfirmed textarea { max-height: 70px; }
 }
+.composer-folded:focus-visible { outline-offset: -2px; }
 /* column-reverse ancla el scroll al final: scrollTop 0 es el último mensaje. */
 .messages { flex: 1; display: flex; flex-direction: column-reverse; min-height: 0; overflow-y: auto; scrollbar-gutter: stable; }
 .message-list { --indent: 120px; display: flex; flex-direction: column; gap: 20px; margin-bottom: auto; padding: 24px var(--gutter); }

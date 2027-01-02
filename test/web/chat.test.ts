@@ -57,6 +57,7 @@ const chatOf = (shown: Room, events: RoomEvent[], read?: number) =>
   });
 
 const press = (button: Element) => act(async () => (button as HTMLElement).click());
+const openSearch = () => act(() => void window.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'f', ctrlKey: true, cancelable: true }) as unknown as Event));
 const tabsOf = (container: Element) => [...container.querySelectorAll('.tab-list button')];
 const read = (found: Element) => readable(found).join(' | ');
 const textsOf = (root: Element, selector: string) => [...root.querySelectorAll(selector)].map((found) => found.textContent!.replace(/\s+/g, ' ').trim());
@@ -500,7 +501,7 @@ test('si restauran la sala desde otra ventana, el foco se queda donde está, aun
   await act(async () => change({ archived: true, status: 'stopped' }));
   await press(container.querySelector('.archived button')!);
   assert.ok(container.querySelector('.archived .error'));
-  await act(() => void window.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'f', ctrlKey: true, cancelable: true }) as unknown as Event));
+  await openSearch();
   const field = container.querySelector<HTMLInputElement>('.room-search input')!;
   assert.ok(document.activeElement === field);
 
@@ -509,13 +510,45 @@ test('si restauran la sala desde otra ventana, el foco se queda donde está, aun
   assert.ok(document.activeElement === field);
 });
 
+test('mientras se busca, el renglón que reemplaza al campo dice qué quedó sin mandar, y tocarlo vuelve a escribir', async (t) => {
+  network(t);
+  const speak = following(t);
+  t.after(() => localStorage.clear());
+  localStorage.setItem('borrador:plan', 'Sigo después');
+  const { events, add } = log();
+  add('message', 'Nico', 'Hola');
+  const { container } = await mount(t, chatOf(room([person, agent('Ana')], { lastMessageSeq: 1 }), events));
+  const folded = () => container.querySelector('.composer-folded');
+  t.after(() => attach(0));
+  assert.equal(folded(), null);
+
+  await openSearch();
+  assert.deepEqual(readable(folded()!), ['Borrador', 'Esc', 'vuelve a escribir']);
+  await attach(1);
+  assert.deepEqual(readable(folded()!), ['Borrador · 1 imagen', 'Esc', 'vuelve a escribir']);
+  await speak('en');
+  assert.deepEqual(readable(folded()!), ['Draft · 1 image', 'Esc', 'goes back to writing']);
+  await attach(2);
+  assert.deepEqual(readable(folded()!), ['Draft · 2 images', 'Esc', 'goes back to writing']);
+  await speak('es');
+
+  await press(folded()!);
+  const field = container.querySelector<HTMLTextAreaElement>('#message')!;
+  assert.deepEqual([folded(), container.querySelector('.room-search'), field.value], [null, null, 'Sigo después']);
+  assert.ok(document.activeElement === field);
+  await attach(0);
+  await typeInto(field, '');
+  await openSearch();
+  assert.deepEqual(readable(folded()!), ['Esc', 'vuelve a escribir']);
+});
+
 test('con el buscador abierto, cambiar el idioma vuelve a leer los mensajes', async (t) => {
   stopClock(t);
   network(t);
   const speak = following(t);
   const { events, shown, readUpTo } = conversation();
   const { container } = await mount(t, chatOf(shown, events, readUpTo));
-  await act(() => void window.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'f', ctrlKey: true, cancelable: true }) as unknown as Event));
+  await openSearch();
   const field = container.querySelector<HTMLInputElement>('.room-search input')!;
   const count = () => container.querySelector('.search-count')!.textContent;
 

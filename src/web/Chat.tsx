@@ -1,4 +1,5 @@
 import { Fragment, useCallback, useEffect, useId, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
+import { flushSync } from 'react-dom';
 import { displayFormats } from '../shared/formats.ts';
 import type { Room, RoomEvent, Via } from '../shared/types.ts';
 import { AddAgentDialog } from './AddAgent.tsx';
@@ -6,6 +7,8 @@ import { attachmentUrl, restoreRoom, retryTurn } from './api.ts';
 import { Composer } from './Composer.tsx';
 import { daysOf, describeDay } from './days.ts';
 import { keepMesaDraft, keepRaiseDrafts, readMesaDraft, readMessageDraft, useUnsent } from './draft.ts';
+import { focusFirst } from './focus.ts';
+import { FoldedComposer } from './FoldedComposer.tsx';
 import { describeFold, foldsOf, type Fold } from './folds.ts';
 import { MessageBody } from './MessageBody.tsx';
 import { RaiseActions } from './RaiseActions.tsx';
@@ -145,9 +148,14 @@ export function Chat({ ref, room, events: allEvents, reviewing, pendingShown, si
     const scroller = scrollRef.current;
     const end = scroller !== null && scroller.scrollTop > -END_MARGIN;
     if (end) scroller.scrollTo({ top: 0 });
-    setAtEnd(end);
-    setSearching(false);
-    setFound(null);
+    const folded = document.querySelector('.composer-folded')?.checkVisibility() === true;
+    // Antes de dar el foco: el campo plegado recién vuelve a la vista cuando se va la búsqueda.
+    flushSync(() => {
+      setAtEnd(end);
+      setSearching(false);
+      setFound(null);
+    });
+    if (folded) return focusFirst(['.composer textarea']);
     const before = beforeSearchRef.current;
     const back = before instanceof HTMLElement && before.isConnected && before !== document.body ? before : scroller;
     back?.focus({ preventScroll: true });
@@ -394,6 +402,7 @@ export function Chat({ ref, room, events: allEvents, reviewing, pendingShown, si
         </button>
       )}
       <YourTurnBar room={room} reviewing={reviewing} hidden={pendingShown} onOpen={onShowPending} />
+      {searching && <FoldedComposer hasDraft={hasDraft(view)} images={inMetasala ? 0 : images.length} onOpen={closeSearch} />}
       {inMetasala ? (
         <MetasalaBox key={room.linkedSince} room={room} onSend={() => scrollRef.current?.scrollTo({ top: 0 })} />
       ) : room.archived ? (

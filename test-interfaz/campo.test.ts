@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { after, test } from 'node:test';
-import { closeBrowser, eventually, isFocused, openSalas } from './setup.ts';
+import { closeBrowser, eventually, isFocused, LOW, openSalas, WIDE } from './setup.ts';
 
 after(closeBrowser);
 
@@ -131,6 +131,25 @@ test('al volver a una sala mientras sale un mensaje, el campo espera y se vacía
   await eventually(async () => assert.equal(await page.locator('#message').inputValue(), 'segundo'));
   assert.deepEqual(bodies(a.id), ['primero']);
   assert.deepEqual(bodies(b.id), []);
+});
+
+test('con la ventana baja, al buscar el campo le deja su lugar a la charla, y Escape lo trae con lo escrito y el foco', async (t) => {
+  const { newRoom, open } = await openSalas(t);
+  const { id } = newRoom('Pruebas', ['Ana']);
+  const page = await open(id, LOW);
+  const visible = async () => [await page.locator('#message').isVisible(), await page.locator('.composer-folded').isVisible()];
+  await page.locator('#message').fill('a medias');
+  await page.keyboard.press('Control+f');
+  await page.locator('.composer-folded', { hasText: 'Borrador' }).waitFor();
+  assert.deepEqual(await visible(), [false, true]);
+  await page.keyboard.press('Escape');
+  await eventually(async () => assert.ok(await isFocused(page, '#message')));
+  assert.equal(await page.locator('#message').inputValue(), 'a medias');
+
+  await page.setViewportSize(WIDE);
+  await page.keyboard.press('Control+f');
+  await page.locator('.room-search').waitFor();
+  assert.deepEqual(await visible(), [true, false]);
 });
 
 test('la lista de agentes se elige con el teclado y no manda el mensaje', async (t) => {

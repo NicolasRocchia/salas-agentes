@@ -18,6 +18,8 @@ const STEP_MS = 10_000;
 export const WIDE = { width: 1700, height: 850 };
 // Los laterales dejan de estar fijos y se abren encima de la charla.
 export const NARROW = { width: 780, height: 800 };
+// Al buscar en la charla, el campo de mensaje se pliega.
+export const LOW = { width: 1280, height: 600 };
 
 let shared: Promise<Browser> | null = null;
 

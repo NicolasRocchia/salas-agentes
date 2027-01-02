@@ -134,6 +134,7 @@ export const es = {
     shift: 'Shift',
     ctrl: 'Ctrl',
     alt: 'Alt',
+    escape: 'Esc',
   },
   composer: {
     oneImageTooLarge: 'Una imagen pasa de 5 MB.',
@@ -200,6 +201,12 @@ export const es = {
     inFile: 'En {file}',
     // Lo mismo, cuando el mensaje todavía no nombra al agente que edita, que es {name}.
     inFileFor: '@{name}, en {file}',
+  },
+  // El renglón que queda en lugar del campo de mensaje mientras se busca en una ventana baja: «Borrador · 1 imagen», que empieza con lo de chat.tabDraft.
+  foldedComposer: {
+    images: { one: '{count} imagen', other: '{count} imágenes' },
+    // {escape} es la tecla.
+    back: '{escape} vuelve a escribir',
   },
   actions: {
     save: 'Guardar',
