@@ -11,6 +11,7 @@ import { useTexts } from './useTexts.ts';
 interface ReviewFootProps {
   room: Room;
   shown: boolean;
+  startsInCommit: boolean;
   view: PendingChanges;
   stop: Stop | null;
   busy: boolean;
@@ -22,10 +23,10 @@ interface ReviewFootProps {
   onDiscardAll: () => void;
 }
 
-export function ReviewFoot({ room, shown, view, stop, busy, problem, onRefresh, onShowFile, onApply, onCommit, onDiscardAll }: ReviewFootProps) {
+export function ReviewFoot({ room, shown, startsInCommit, view, stop, busy, problem, onRefresh, onShowFile, onApply, onCommit, onDiscardAll }: ReviewFootProps) {
   const t = useTexts().review.foot;
   const { files, head, token } = view;
-  const [committing, setCommitting] = useState(false);
+  const [committing, setCommitting] = useState(startsInCommit);
   // Lleva el token: si los cambios se actualizan, hay que volver a confirmar.
   const [discarding, setDiscarding] = useState<string | null>(null);
   const mode = committing ? 'commit' : discarding === token ? 'discard' : 'actions';
@@ -48,7 +49,10 @@ export function ReviewFoot({ room, shown, view, stop, busy, problem, onRefresh, 
     // Un campo que quedó vacío no se guarda, y vuelve a seguir a la propuesta.
     setDrafts(readCommitDrafts(room.id));
   };
-  useEffect(showActions, [shown]);
+  useEffect(() => {
+    showActions();
+    setCommitting(shown && startsInCommit);
+  }, [shown]);
 
   const goBack = () => {
     showActions();

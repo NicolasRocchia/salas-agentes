@@ -29,11 +29,12 @@ interface RoomListProps {
   disabled: boolean;
   onSelect: (id: string) => void;
   onCreated: (room: Room) => void;
+  inboxOpen: boolean;
   // null mientras no se puede cambiar de sala.
   onNextTurn: (() => void) | null;
 }
 
-export function RoomList({ ref, className, inert, rooms, archived, activeId, unread, disabled, onSelect, onCreated, onNextTurn }: RoomListProps) {
+export function RoomList({ ref, className, inert, rooms, archived, activeId, unread, disabled, onSelect, onCreated, inboxOpen, onNextTurn }: RoomListProps) {
   const { rooms: t, keys } = useTexts();
   const [showingArchived, setShowingArchived] = useState(false);
   const [creating, setCreating] = useState(false);
@@ -50,7 +51,7 @@ export function RoomList({ ref, className, inert, rooms, archived, activeId, unr
     waiting === 0 ? (
       <span className="inbox muted">{describeInbox(0)}</span>
     ) : (
-      <button className="inbox" disabled={disabled || !onNextTurn} title={t.nextWaiting({ shortcut: combo(keys.ctrl, NEXT_WAITING_KEY) })} onClick={onNextTurn ?? undefined}>
+      <button className="inbox" aria-current={inboxOpen || undefined} disabled={disabled || !onNextTurn} title={t.showInbox({ shortcut: combo(keys.ctrl, NEXT_WAITING_KEY) })} onClick={onNextTurn ?? undefined}>
         <Glyph kind="turn" />
         <span className="your-turn-mark">{describeInbox(waiting)}</span>
         <span className="keys" aria-hidden="true"><kbd>{keys.ctrl}</kbd> <kbd>{NEXT_WAITING_KEY}</kbd></span>

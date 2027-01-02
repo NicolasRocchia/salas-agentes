@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { setLanguage } from '../src/shared/texts/index.ts';
 import type { Room } from '../src/shared/types.ts';
-import { describeInbox, glyphOf, nextWaiting, waitingRooms } from '../src/web/inbox.ts';
+import { arrange, describeInbox, glyphOf, inboxItems, nextPicked, waitingRooms } from '../src/web/inbox.ts';
 
 const room = (id: string, over: Partial<Room> = {}) => ({
   id, status: 'idle', paused: false, turn: null, run: null, asks: [], raises: [], participants: [], pendingChanges: 0, editor: null, ...over,
@@ -30,22 +30,23 @@ test('un comando corriendo marca la sala como en curso, y uno que espera permiso
   assert.equal(glyphOf(room('a', { run: run('pending') }), null), 'turn');
 });
 
-test('la próxima sala que espera sigue el orden de la lista y da la vuelta', () => {
-  const rooms = [room('a', { asks: [ask] }), room('b'), room('c', { pendingChanges: 1 }), room('d')];
-  assert.deepEqual(waitingRooms(rooms).map(({ id }) => id), ['a', 'c']);
-  assert.equal(nextWaiting(rooms, 'a'), 'c');
-  assert.equal(nextWaiting(rooms, 'b'), 'c');
-  assert.equal(nextWaiting(rooms, 'c'), 'a');
-  assert.equal(nextWaiting(rooms, 'd'), 'a');
-  assert.equal(nextWaiting(rooms, undefined), 'a');
-  assert.equal(nextWaiting(rooms, 'no-está'), 'a');
+test('la cola junta lo pendiente de todas las salas, y lo nuevo va al final aunque su sala esté antes', () => {
+  const second = { ...ask, seq: 2, text: '¿Y el puerto?' };
+  const rooms = [room('a'), room('b', { asks: [ask] }), room('c', { editor: 'Ana', pendingChanges: 1 })];
+  const keys = (given: Room[], before: string[] = []) => arrange(before, inboxItems(given, Date.now())).map(({ key }) => key);
+  assert.deepEqual(waitingRooms(rooms).map(({ id }) => id), ['b', 'c']);
+  const before = keys(rooms);
+  assert.deepEqual(before.map((key) => key.split('/')[0]), ['b', 'c']);
+  const now = keys([room('a', { asks: [second] }), ...rooms.slice(1)], before);
+  assert.deepEqual(now.slice(0, 2), before);
+  assert.equal(now[2]!.split('/')[0], 'a');
 });
 
-test('si la única sala que espera es la actual, es esa, y si ninguna espera, ninguna', () => {
-  const rooms = [room('a'), room('b', { asks: [ask] })];
-  assert.equal(nextWaiting(rooms, 'b'), 'b');
-  assert.equal(nextWaiting([room('a'), room('b')], 'a'), null);
-  assert.equal(nextWaiting([], undefined), null);
+test('al resolver lo que estaba abierto se abre lo que sigue, y si era lo último, lo que queda', () => {
+  assert.equal(nextPicked(['a', 'b', 'c'], ['a', 'b', 'c'], 'b'), 'b');
+  assert.equal(nextPicked(['a', 'b', 'c'], ['a', 'c'], 'b'), 'c');
+  assert.equal(nextPicked(['a', 'b'], ['a'], 'b'), 'a');
+  assert.equal(nextPicked(['a'], [], 'a'), null);
 });
 
 test('el renglón de la lista dice en cuántas salas te toca', () => {

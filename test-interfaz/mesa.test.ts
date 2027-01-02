@@ -13,7 +13,8 @@ async function withMesa(t: TestContext) {
   rooms.postMessage({ roomId: room.id, author: room.ids[0]!, body: 'Hola, ya leído.' });
   const page = await salas.open(room.id);
   await page.locator('article', { hasText: 'ya leído' }).waitFor();
-  await page.getByRole('button', { name: 'Conectar con otras salas' }).first().click();
+  await page.getByRole('button', { name: 'Más acciones' }).click();
+  await page.getByRole('button', { name: 'Conectar con otras salas' }).click();
   await page.getByRole('button', { name: 'Crear una mesa' }).click();
   await page.locator('#metasala-message').waitFor();
   return { ...salas, ...room, page };
@@ -39,9 +40,11 @@ test('cada pestaña guarda su borrador y lo de la sala no pasa a la mesa', async
   assert.equal(await page.locator('#metasala-message').inputValue(), 'para la mesa');
 });
 
-test('Responder desde Mesa lleva a Sala y su mención se usa una sola vez', async (t) => {
+test('un pedido que se ve desde Mesa lleva a Sala, y la mención que prepara Responder se usa una sola vez', async (t) => {
   const { page, rooms, id, ids, bodies } = await withMesa(t);
   rooms.postMessage({ roomId: id, author: ids[0]!, body: 'Tengo dos.', ask: 'Elegir A o B' });
+  await page.locator('button.your-turn').click();
+  await page.getByRole('button', { name: 'Ver el mensaje' }).click();
   await page.getByRole('button', { name: 'Responder a Ana' }).click();
   await eventually(async () => {
     assert.equal(await tab(page, 'Sala').getAttribute('aria-selected'), 'true');
@@ -61,14 +64,14 @@ test('lo que se edita de una propuesta es lo que se manda desde Te toca', async 
   const { page, rooms, id, ids } = await withMesa(t);
   rooms.setSpokesperson(id, ids[0]!);
   rooms.proposeRaise(id, ids[0]!, 'Texto original');
-  await tab(page, 'Sala').click();
   const chat = page.locator('#chat-messages');
-  const panel = page.locator('#room-panel');
+  const queue = page.locator('.inbox-view');
   await chat.getByRole('button', { name: /^Editar la propuesta/ }).click();
   await chat.getByLabel('Texto de la propuesta de Ana').fill('Texto ajustado');
-  await eventually(async () => assert.equal(await panel.getByLabel('Texto de la propuesta de Ana').inputValue(), 'Texto ajustado'));
+  await page.keyboard.press('Control+j');
+  await eventually(async () => assert.equal(await queue.getByLabel('Texto de la propuesta de Ana').inputValue(), 'Texto ajustado'));
   await page.waitForTimeout(700);
-  await panel.getByRole('button', { name: /^Enviar a la mesa la propuesta/ }).click();
+  await queue.getByRole('button', { name: /^Enviar a la mesa la propuesta/ }).click();
   await eventually(() => assert.ok(rooms.eventsSince(id, 0).some(({ type, body }) => type === 'raise' && body === 'Texto ajustado')));
 });
 
@@ -82,6 +85,7 @@ test('al crear una mesa con el canal en vivo demorado, la pestaña Mesa queda el
       server.onMessage((message) => void setTimeout(() => socket.send(message), delay));
     }),
   );
+  await page.getByRole('button', { name: 'Más acciones' }).click();
   await page.getByRole('button', { name: 'Conectar con otras salas' }).click();
   delay = 500;
   await page.getByRole('button', { name: 'Crear una mesa' }).click();

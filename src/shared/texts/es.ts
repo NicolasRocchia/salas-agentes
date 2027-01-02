@@ -221,22 +221,18 @@ export const es = {
     name: 'Nombre de la sala',
     createFailed: 'No se pudo crear la sala. Probá de nuevo.',
     // {shortcut} es un atajo de teclado, como Ctrl+J.
-    nextWaiting: 'Abre la próxima sala que te espera. {shortcut}',
+    showInbox: 'Muestra lo que te espera en todas las salas. {shortcut}',
     inbox: { none: 'Nada te espera', one: 'Te toca en {count} sala', other: 'Te toca en {count} salas' },
     yourName: 'Tu nombre: {name}',
     yourNameHelp: 'Tu nombre en las salas. Los agentes te mencionan con @ y este nombre.',
     renameYou: 'Cambiar tu nombre',
     poweredBy: 'Powered by {company}',
-    // Terminan en punto: en la lista les sigue quiénes están en la sala.
     state: {
-      running: 'En curso.',
-      paused: 'En pausa.',
-      limit: 'En el tope.',
-      stopped: 'Detenida.',
+      running: 'En curso',
+      paused: 'En pausa',
+      limit: 'En el tope',
+      stopped: 'Detenida',
     },
-    onlyYou: 'Solo vos',
-    // Cierra la lista de quiénes están en la sala, después de los nombres de los agentes.
-    you: 'vos',
     // {summary} junta con « · » las frases de yourTurn.counts que correspondan.
     yourTurn: 'Te toca a vos: {summary}',
     unread: { mention: 'Te escribieron', new: 'Nuevo' },
@@ -313,32 +309,71 @@ export const es = {
     // Los había marcado como listos y después se editó o se descartó algo.
     changed: { one: 'Cambió después de marcarlo como listo.', other: 'Cambiaron después de marcarlos como listos.' },
   },
-  // La pestaña «Te toca»: lo que espera una respuesta de la persona. {name} es el agente que lo pidió o lo propuso.
-  pendingTab: {
-    askOf: 'Pedido de {name}',
-    // Va en negrita. Después va el pedido, tal como lo escribió el agente.
-    asksYou: '{name} te pide:',
+  // «Te toca», la vista con lo pendiente de todas las salas: lo que espera una respuesta de la persona. {name} es el agente que lo pidió o lo propuso.
+  inbox: {
+    title: 'Te toca',
+    // Cuántas cosas esperan, seguidas de inRooms: «3 pendientes en 2 salas».
+    count: { one: '{count} pendiente', other: '{count} pendientes' },
+    inRooms: { one: 'en {count} sala', other: 'en {count} salas' },
+    empty: 'Nada te espera. Acá aparecen los comandos para aprobar, los pedidos y las propuestas de los agentes, y los archivos para aplicar, de todas las salas.',
+    backToRoom: 'Volver a la charla',
+    seeChat: 'Ver la charla',
+    seeChatOf: 'Ver la charla de {room}',
+    // El pedido que escribió el agente, en el título de la tarjeta.
+    ask: '{name} te pide: {text}',
+    seeMessage: 'Ver el mensaje',
     answer: 'Responder',
     answerTo: 'Responder a {name}',
-    see: 'Ver',
-    seeMessageOf: 'Ver el mensaje de {name}',
-    // Cierra el pedido: ya está atendido.
+    yourAnswer: 'Tu respuesta a {name}',
+    // Manda el mensaje y además cierra el pedido.
+    answerAndClose: 'Responder y cerrar',
+    // Cierra el pedido sin escribir nada: ya está atendido.
     done: 'Listo',
     doneOf: 'Listo, el pedido de {name}',
-    doneAll: 'Listo todo',
-    raiseOf: 'Propuesta de {name} para la mesa',
-    // Va en negrita. Debajo va el texto que propone.
-    proposes: '{name} propone mandar a la mesa:',
-    files: 'Archivos para aplicar',
-    filesPreparing: 'Archivos que todavía no están listos',
-    review: 'Revisar',
-    empty: 'Nada por ahora. Acá aparecen los comandos para aprobar, los pedidos y las propuestas de los agentes, y los archivos para aplicar.',
+    doneWithoutAnswer: 'Listo, sin responder',
+    // Después de mandar la respuesta, si no se pudo cerrar el pedido.
+    sentNotClosed: 'Tu respuesta salió, pero el pedido sigue abierto.',
+    closeAsk: 'Cerrar el pedido',
+    paused: 'La sala está en pausa: {name} la va a leer cuando la reanudes.',
+    duringBlind: 'Hay una ronda a ciegas en curso: {name} la va a leer cuando termine.',
+    closesBlind: 'Hay una ronda a ciegas abierta: tu respuesta la cierra.',
+    // Un pedido que se cerró mientras la persona escribía la respuesta.
+    unsentTo: 'El pedido ya se cerró y esta respuesta no se envió:',
+    // Copia la respuesta que no se envió.
+    copyAnswer: 'Copiar',
+    discardAnswer: 'Descartar',
+    raiseOf: '{name} propone mandar a la mesa',
+    // Lo que se acaba de resolver, en la lista.
+    solved: {
+      ran: 'Aceptaste el comando de {name}.',
+      rejected: 'Rechazaste el comando de {name}.',
+      answered: 'Le respondiste a {name}.',
+      closed: 'Cerraste el pedido de {name}.',
+      raised: 'Mandaste a la mesa la propuesta de {name}.',
+      declined: 'Descartaste la propuesta de {name}.',
+      applied: 'Aplicaste los cambios a tu carpeta.',
+      discarded: 'Descartaste los cambios.',
+    },
     // Un clic sobre un botón que acaba de aparecer o de correrse no cuenta: pudo ir a otro.
-    ignored: 'No se tomó el clic: la lista recién se abrió o cambió. Fijate y volvé a tocar.',
+    ignored: 'No se tomó el clic: esto recién apareció o cambió. Fijate y volvé a tocar.',
+  },
+  // La tarjeta con los cambios que esperan a la persona, en la charla y en «Te toca».
+  changeCard: {
+    hide: 'Ocultar',
+    show: 'Ver el cambio',
+    review: 'Revisar',
+    more: { one: 'y {count} archivo más', other: 'y {count} archivos más' },
+    discard: 'Descartar',
+    confirmDiscard: 'Sí, descartar',
+    question: '¿Descartar este cambio? No se puede deshacer.',
+    keep: 'Volver',
+    ask: 'Pedir ajuste',
+    // El cambio que estaba a la vista ya no es el último.
+    moved: 'El cambio se modificó mientras lo mirabas.',
+    update: 'Ver el nuevo',
   },
   // El pedido de un agente para correr un comando en una copia del repo. {name} es el agente.
   runRequest: {
-    title: '{name} pide permiso para correr este comando',
     // {reason} es lo que escribió el agente.
     reason: 'Motivo: {reason}',
     stale: 'Los cambios se modificaron después del pedido. Rechazalo y pedile que lo haga de nuevo.',
@@ -354,7 +389,7 @@ export const es = {
     // Sigue al nombre de un archivo, después de un punto medio. Va en minúscula y sin punto final.
     sensitive: 'puede cambiar lo que se ejecuta: revisalo bien',
   },
-  // «Comandos», en la pestaña «Cambios»: cómo terminó el último comando y los que se pueden volver a correr. {command} es el comando.
+  // «Comandos», en la hoja «Cambios»: cómo terminó el último comando y los que se pueden volver a correr. {command} es el comando.
   lastRun: {
     title: 'Comandos',
     try: 'Probar {command}',
@@ -383,24 +418,22 @@ export const es = {
   },
   frame: {
     // Cada hueco es un atajo de teclado, como Ctrl+B.
-    showRooms: 'Mostrar las salas. {toggle} las muestra o las oculta. {goTo} busca una. {next} abre la próxima que te espera.',
+    showRooms: 'Mostrar las salas. {toggle} las muestra o las oculta. {goTo} busca una. {next} muestra lo que te espera.',
     // Para quien usa lector de pantalla, siguen al nombre del botón: «Salas, otra sala te necesita».
     elsewhere: {
       needs: ', otra sala te necesita',
       news: ', hay mensajes nuevos en otra sala',
       busy: ', hay actividad en otra sala',
     },
-    panel: 'Panel',
-    showPanel: 'Mostrar el panel. {toggle} lo muestra o lo oculta.',
-    // {shortcut} es un atajo de teclado, como Ctrl+Alt+B.
-    hidePanel: 'Ocultar el panel ({shortcut})',
-    panelLabel: 'Te toca, documento y cambios',
-    tabsLabel: 'Panel de la sala',
-    tabs: {
-      pending: 'Te toca',
+    // Lo que se abre al costado de la charla, de a uno: el botón de la cabecera y el título de la hoja.
+    sheets: {
       document: 'Documento',
       changes: 'Cambios',
+      settings: 'Ajustes',
+      agents: 'Agentes',
     },
+    // {shortcut} es un atajo de teclado, como Ctrl+Alt+B.
+    closeSheet: 'Cerrar ({shortcut})',
     // Al revisar cambios en una ventana angosta, el grupo de botones que elige entre los archivos y la charla.
     views: 'Qué ver',
     files: 'Archivos',
@@ -417,7 +450,6 @@ export const es = {
     mesa: 'Mesa',
     connect: 'Conectar con otras salas',
     mesaHelp: 'Une esta sala con las de otras personas, en una mesa compartida',
-    settings: 'Ajustes',
     settingsHelp: 'Repo, reglas y avisos de esta sala',
     pause: 'Pausar',
     pauseHelp: 'Deja terminar el turno y frena lo que sigue',
@@ -428,7 +460,6 @@ export const es = {
   },
   // El diálogo «Ajustes de la sala»: después del título van el repo, las reglas, la mesa y los avisos.
   roomSettings: {
-    title: 'Ajustes de la sala',
     rules: {
       title: 'Reglas',
       responders: 'Quién responde',
@@ -464,8 +495,7 @@ export const es = {
     sentCutsTurn: 'Lo que los agentes leen se envía al proveedor de cada uno. Si cambiás algo de acá ahora, se corta el turno en curso.',
     editor: 'Quién puede editar',
     noEditor: 'Nadie: solo lectura',
-    // {tab} es el nombre de la pestaña donde se revisan los cambios.
-    editsCopy: 'Edita una copia. Nada llega a tu carpeta hasta que lo apliques desde la pestaña {tab}. Para correr los tests u otro comando, te pide permiso cada vez.',
+    editsCopy: 'Edita una copia. Nada llega a tu carpeta hasta que lo apliques. Para correr los tests u otro comando, te pide permiso cada vez.',
     // {name} es el agente que edita, cuando se conectó por su cuenta.
     ownPermissions: '{name} usa los permisos de su propio programa. Si ahí puede escribir en tu carpeta, la app no lo puede frenar.',
     readers: 'Conectados por su cuenta que pueden leerlo',
@@ -1025,7 +1055,7 @@ export const es = {
     leaveMember: 'La sala deja de recibir lo que se diga en la mesa. Para volver hace falta una invitación nueva.',
     leaveAction: 'Salir de la mesa',
   },
-  // La pestaña «Documento» del panel y la ventana donde se lee y se edita. El documento de la sala es un texto en Markdown dividido en secciones, que Salas guarda también como archivo en la carpeta de la sala. {version} es un número de versión y {name}, quien hizo el cambio.
+  // La hoja «Documento», al costado de la charla, y la ventana donde se lee y se edita. El documento de la sala es un texto en Markdown dividido en secciones, que Salas guarda también como archivo en la carpeta de la sala. {version} es un número de versión y {name}, quien hizo el cambio.
   document: {
     loading: 'Cargando…',
     unreadable: 'No se pudo leer el documento.',
@@ -1118,7 +1148,7 @@ export const es = {
     // {line} es la última línea de un texto que no termina en salto de línea, cuando el otro sí.
     unfinished: '{line} ⟨sin salto de línea al final⟩',
   },
-  // La pestaña «Cambios» del panel y la ventana donde se revisan, archivo por archivo, los cambios que un agente dejó en su copia del repo.
+  // La hoja «Cambios», al costado de la charla, y la ventana donde se revisan, archivo por archivo, los cambios que un agente dejó en su copia del repo.
   review: {
     title: 'Cambios',
     loading: 'Cargando…',
@@ -1144,8 +1174,6 @@ export const es = {
       place: '{place} de {total}',
       none: 'Ningún archivo',
     },
-    expandAll: 'Abrir todos',
-    collapseAll: 'Plegar todos',
     // El botón que cierra la revisión cuando se abrió desde el pedido de un agente para correr un comando.
     backToRun: 'Volver al permiso',
     seeNewRun: 'Ver el nuevo permiso',
@@ -1156,7 +1184,9 @@ export const es = {
     // Los títulos de los grupos de archivos. Después va cuántos son, entre paréntesis.
     groups: { fresh: 'Cambió desde que lo viste', look: 'Para mirar bien', rest: 'El resto' },
     file: {
-      // Notas cortas al lado del nombre de un archivo plegado, separadas por un punto medio.
+      // Lleva al archivo que sigue en el índice.
+      next: 'Siguiente: {path}',
+      // Notas cortas debajo del nombre de un archivo en el índice, separadas por un punto medio.
       added: 'Se sumó',
       notes: { conflict: 'Conflicto', deleted: 'Borra el archivo', sensitive: 'Lo usan otras herramientas', committed: 'Ya tenía cambios tuyos' },
       discard: 'Descartar',

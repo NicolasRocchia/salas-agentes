@@ -7,6 +7,7 @@ const PREPARING_MS = 15 * 60_000;
 
 export interface OpenAsk {
   seq: number;
+  agentId: string;
   name: string;
   text: string;
   at: string;
@@ -35,6 +36,7 @@ export function yourTurnOf({ archived, asks, raises, participants, pendingChange
   const preparing = isPreparing(changesMark, now) ? files : 0;
   const named = ({ seq, agentId, text, at }: Room['asks'][number]): OpenAsk => ({
     seq,
+    agentId,
     name: participants.find(({ id }) => id === agentId)?.name ?? texts().yourTurn.someAgent,
     text,
     at,
@@ -53,12 +55,19 @@ export function yourTurnOf({ archived, asks, raises, participants, pendingChange
 export const isAskOpen = ({ asks, lastMessageSeq }: Pick<Room, 'asks' | 'lastMessageSeq'>, seq: number): boolean =>
   seq > lastMessageSeq || asks.some((ask) => ask.seq === seq);
 
-export const pendingKeys = ({ run, asks, raises, files, ready }: YourTurn): string[] => [
+export const FILES_KEY = 'files';
+
+export const pendingKeys = ({ run, asks, raises, files }: YourTurn): string[] => [
   ...(run ? [run.id] : []),
   ...asks.map(({ seq }) => String(seq)),
-  ...raises.map(({ seq }) => `mesa-${seq}`),
-  ...(files > 0 ? [ready ? 'files-ready' : 'files'] : []),
+  ...raises.map(({ seq }) => String(seq)),
+  ...(files > 0 ? [FILES_KEY] : []),
 ];
+
+export const without = ({ run, asks, raises, files, ready, preparing }: YourTurn, keys: ReadonlySet<string>): YourTurn => {
+  const isLeft = ({ seq }: OpenAsk) => !keys.has(String(seq));
+  return { run: run && !keys.has(run.id) ? run : null, asks: asks.filter(isLeft), raises: raises.filter(isLeft), files: keys.has(FILES_KEY) ? 0 : files, ready, preparing };
+};
 
 // En la lista de salas va primero lo que frena a un agente.
 export function rowSummary(room: Waiting): string | null {

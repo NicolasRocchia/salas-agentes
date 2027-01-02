@@ -22,7 +22,7 @@ interface DesktopOptions {
 
 type Server = Awaited<ReturnType<typeof startServer>>;
 
-const BACKGROUND = '#101214';
+const BACKGROUND = '#17181b';
 
 export function openDesktop({ dataDir, port, remotePort }: DesktopOptions): void {
   const profileDir = join(dataDir, 'ventana');

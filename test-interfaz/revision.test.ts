@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { after, test } from 'node:test';
 import type { PendingChanges } from '../src/shared/types.ts';
 import { tempDir } from '../test/helpers.ts';
@@ -17,7 +19,7 @@ test('con la revisión abierta, Ctrl+F busca un archivo y lo deja a la vista; co
   moderator.setRepo(id, tempDir(t));
   moderator.setEditor(id, ids[0]!);
   const page = await open(id, WIDE, async (page) => void (await page.route('**/changes', (route) => route.fulfill({ json: changes }))));
-  await page.getByRole('tab', { name: 'Cambios' }).click();
+  await page.getByRole('button', { name: 'Cambios' }).click();
   await page.getByRole('button', { name: 'Revisar y aplicar' }).click();
   await eventually(async () => assert.ok(await isFocused(page, '#review-title')));
   await page.locator('.file-search').waitFor();
@@ -27,9 +29,10 @@ test('con la revisión abierta, Ctrl+F busca un archivo y lo deja a la vista; co
   await page.keyboard.type('archivo-3');
   const inView = (path: string) =>
     page.evaluate(`(() => {
-      const shown = document.querySelector('.review-files').getBoundingClientRect();
-      const found = document.querySelector('.review-file.found[aria-label="${path}"] .review-file-head')?.getBoundingClientRect();
-      return found !== undefined && found.top >= shown.top - 1 && found.bottom <= shown.bottom + 1;
+      const list = document.querySelector('.review-index').getBoundingClientRect();
+      const row = document.querySelector('.review-row[aria-current][title="${path}"]')?.getBoundingClientRect();
+      const file = document.querySelector('.review-file[aria-label="${path}"]');
+      return file !== null && row !== undefined && row.top >= list.top - 1 && row.bottom <= list.bottom + 1;
     })()`);
   await eventually(async () => assert.ok(await inView('src/archivo-3.ts')));
   for (let pressed = 0; pressed < 10; pressed++) await page.keyboard.press('Enter');
@@ -39,4 +42,36 @@ test('con la revisión abierta, Ctrl+F busca un archivo y lo deja a la vista; co
   await page.locator('#message').focus();
   await page.keyboard.press('Control+f');
   await eventually(async () => assert.ok(await isFocused(page, '.room-search input')));
+});
+
+test('al revisar los cambios de otra sala no quedan los archivos de la anterior', async (t) => {
+  const { moderator, newRoom, open, edited } = await openSalas(t);
+  const [first] = ['Una', 'Otra'].map((name) => {
+    const { id, ids } = newRoom(name, [`Ana-${name}`]);
+    const repo = tempDir(t);
+    moderator.setRepo(id, repo);
+    moderator.setEditor(id, ids[0]!);
+    for (const at of [0, 1]) {
+      const path = `${name}-${at}.ts`;
+      writeFileSync(join(repo, path), 'a\n');
+      edited(id, ids[0]!, path, ['a\n', 'b\n']);
+    }
+    return id;
+  });
+  const page = await open(first!);
+  const reviewFromInbox = async (name: string) => {
+    await page.keyboard.press('Control+j');
+    const row = page.locator('.inbox-row', { hasText: name });
+    const card = page.locator('.turn-card', { hasText: name });
+    await row.or(card).first().waitFor();
+    if (await row.count()) await row.click();
+    await card.getByRole('button', { name: 'Revisar', exact: true }).click();
+  };
+  await reviewFromInbox('Una');
+  await page.locator('.review-file[aria-label="Una-0.ts"]').waitFor();
+  await page.keyboard.press('Escape');
+  await page.locator('.review-file').waitFor({ state: 'hidden' });
+  await reviewFromInbox('Otra');
+  await page.locator('.review-file[aria-label="Otra-0.ts"]').waitFor();
+  assert.equal(await page.locator('.review-row[title^="Una-"]').count(), 0);
 });

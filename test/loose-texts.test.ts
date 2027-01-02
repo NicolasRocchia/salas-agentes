@@ -123,7 +123,11 @@ const COMMANDS = {
 };
 // Selectores, clases y estilos que el detector no distingue de una frase.
 const CSS = {
-  'src/web/App.tsx': ['.archived-rooms .room'],
+  'src/web/App.tsx': ['.chat-actions .more', '.inbox-view .turn-card', '.room-turn .turn-card', '.archived-rooms .room'],
+  'src/web/Review.tsx': ['.review-index [aria-current]', '.review-file h3'],
+  'src/web/RoomHeader.tsx': ['plain wide-only', 'plain mid-only'],
+  'src/web/useSheet.ts': [' side-closed', ' side-drawer'],
+  'src/web/useShownTurns.ts': ['-24px 0px'],
   'src/web/focus.ts': ['.no-agents .primary, .composer textarea'],
   'src/web/searchText.ts': ['p, li, pre, td, th, h1, h2, h3, h4, h5, h6, blockquote, .message-author'],
   'src/web/useSide.ts': [' side-closed', ' side-drawer'],

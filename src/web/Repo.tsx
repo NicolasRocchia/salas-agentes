@@ -10,7 +10,7 @@ const isDesktop = navigator.userAgent.includes('Electron');
 const folderOf = (path: string) => path.split(/[\\/]/).filter(Boolean).pop() ?? path;
 
 export function Repo({ room }: { room: Room }) {
-  const { repo: t, actions, frame } = useTexts();
+  const { repo: t, actions } = useTexts();
   const [path, setPath] = useState('');
   const [asked, setAsked] = useState<string | null>(null);
   const { busy, problem, run } = useAction();
@@ -61,7 +61,7 @@ export function Repo({ room }: { room: Room }) {
             <option value="">{t.noEditor}</option>
             {agents.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
           </select>
-          {room.editor && <p className="muted">{t.editsCopy({ tab: frame.tabs.changes })}</p>}
+          {room.editor && <p className="muted">{t.editsCopy}</p>}
           {editor && <p className="muted">{t.ownPermissions({ name: editor.name })}</p>}
           {externals.length > 0 && (
             <fieldset className="repo-readers" disabled={busy}>

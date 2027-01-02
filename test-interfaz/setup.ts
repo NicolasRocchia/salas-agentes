@@ -8,6 +8,7 @@ import { Invitations } from '../src/server/invitations.ts';
 import { Metasalas } from '../src/server/metasalas.ts';
 import { Moderator } from '../src/server/moderator.ts';
 import { projectRoot } from '../src/server/paths.ts';
+import type { RepoAccess } from '../src/server/rooms.ts';
 import { freePort, onEnd, openRooms, tempDir } from '../test/helpers.ts';
 import { FakeAdapter } from '../test/moderator-setup.ts';
 
@@ -82,9 +83,14 @@ export async function openSalas(t: TestContext) {
     await page.locator('#chat-messages').waitFor();
     return page;
   };
+  const edited = (roomId: string, agentId: string, path: string, [before, after]: [string, string]) =>
+    changes.record(
+      { id: 'prueba', roomId, agentId, open: true, repoEdits: 0, repoChanged: new Set<string>() } as unknown as RepoAccess,
+      { root: rooms.find(roomId).repo!, path, base: Buffer.from(before), seen: null, content: Buffer.from(after), reason: 'Prueba' },
+    );
   const bodies = (roomId: string) =>
     rooms.eventsSince(roomId, 0).filter(({ type, author }) => type === 'message' && author === 'human').map(({ body }) => body);
-  return { rooms, moderator, adapter, newRoom, open, bodies };
+  return { rooms, moderator, adapter, newRoom, open, edited, bodies };
 }
 
 // Reintenta hasta que se cumple: la pantalla se actualiza después del evento.

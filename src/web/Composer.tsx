@@ -289,97 +289,99 @@ export function Composer({ room, compact, takesFocus, prepared, onPreparedUsed, 
       onDrop={onDrop}
     >
       <label htmlFor="message" className="sr-only">{t.label}</label>
-      {images.length > 0 && (
-        <ul className="composer-images" aria-label={t.images}>
-          {images.map(({ key, preview, id }) => (
-            <li key={key} className={id === null ? 'uploading' : undefined}>
-              <img src={preview} alt={id === null ? t.imageUploading : t.imageReady} />
-              <button type="button" className="small" disabled={sending} aria-label={t.removeImage} onClick={() => removeImage(key)}>
-                ×
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-      <div className="composer-field">
-        {completion && <Completions id={COMPLETIONS_ID} options={completion.options} chosen={chosen} onChoose={setChoice} onPick={pick} />}
-        <textarea
-          id="message"
-          ref={inputRef}
-          autoFocus={takesFocus && agents.length > 0}
-          rows={1}
-          maxLength={MAX_MESSAGE_CHARS}
-          placeholder={t.placeholder}
-          value={draft}
-          readOnly={sending}
-          aria-autocomplete="list"
-          aria-controls={completion ? COMPLETIONS_ID : undefined}
-          aria-activedescendant={completion ? `${COMPLETIONS_ID}-${chosen}` : undefined}
+      <div className="composer-card">
+        {images.length > 0 && (
+          <ul className="composer-images" aria-label={t.images}>
+            {images.map(({ key, preview, id }) => (
+              <li key={key} className={id === null ? 'uploading' : undefined}>
+                <img src={preview} alt={id === null ? t.imageUploading : t.imageReady} />
+                <button type="button" className="small" disabled={sending} aria-label={t.removeImage} onClick={() => removeImage(key)}>
+                  ×
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+        <div className="composer-field">
+          {completion && <Completions id={COMPLETIONS_ID} options={completion.options} chosen={chosen} onChoose={setChoice} onPick={pick} />}
+          <textarea
+            id="message"
+            ref={inputRef}
+            autoFocus={takesFocus && agents.length > 0}
+            rows={1}
+            maxLength={MAX_MESSAGE_CHARS}
+            placeholder={t.placeholder}
+            value={draft}
+            readOnly={sending}
+            aria-autocomplete="list"
+            aria-controls={completion ? COMPLETIONS_ID : undefined}
+            aria-activedescendant={completion ? `${COMPLETIONS_ID}-${chosen}` : undefined}
+            onChange={(event) => {
+              const { value, selectionStart } = event.target;
+              changeDraft(value);
+              moveCaret(selectionStart);
+              if (value.length < draft.length || value[selectionStart - 1] === '@') setDismissed(-1);
+            }}
+            onSelect={({ currentTarget: { selectionStart, selectionEnd } }) => moveCaret(selectionStart === selectionEnd ? selectionStart : null)}
+            onBlur={() => moveCaret(null)}
+            onKeyDown={onKeyDown}
+            onPaste={(event) => {
+              if (!sending && addImages([...event.clipboardData.files])) event.preventDefault();
+            }}
+          />
+        </div>
+        <input
+          ref={fileRef}
+          type="file"
+          accept={IMAGE_TYPES}
+          multiple
+          hidden
           onChange={(event) => {
-            const { value, selectionStart } = event.target;
-            changeDraft(value);
-            moveCaret(selectionStart);
-            if (value.length < draft.length || value[selectionStart - 1] === '@') setDismissed(-1);
-          }}
-          onSelect={({ currentTarget: { selectionStart, selectionEnd } }) => moveCaret(selectionStart === selectionEnd ? selectionStart : null)}
-          onBlur={() => moveCaret(null)}
-          onKeyDown={onKeyDown}
-          onPaste={(event) => {
-            if (!sending && addImages([...event.clipboardData.files])) event.preventDefault();
+            addImages([...(event.target.files ?? [])]);
+            event.target.value = '';
           }}
         />
-      </div>
-      <input
-        ref={fileRef}
-        type="file"
-        accept={IMAGE_TYPES}
-        multiple
-        hidden
-        onChange={(event) => {
-          addImages([...(event.target.files ?? [])]);
-          event.target.value = '';
-        }}
-      />
-      <div className="composer-options">
-        {inWords && <p className="audience" role="status" title={displayFormats().list(called)}>{describeRecipients(called)}</p>}
-        {agents.length > 0 && !inWords && (
-          <div className="audience">
-            <Rich
-              parts={(recipients.length > 0 ? t.calling : t.call).parts({ agents: <>{chips}</> })}
-              text={(said) => <span role="status">{said}</span>}
-            />
+        <div className="composer-options">
+          {inWords && <p className="audience" role="status" title={displayFormats().list(called)}>{describeRecipients(called)}</p>}
+          {agents.length > 0 && !inWords && (
+            <div className="audience">
+              <Rich
+                parts={(recipients.length > 0 ? t.calling : t.call).parts({ agents: <>{chips}</> })}
+                text={(said) => <span role="status">{said}</span>}
+              />
+            </div>
+          )}
+          {offersBlind && (!compact || blind) && (
+            <label className={unavailable !== null && !blind ? 'chip blind off' : 'chip blind'} title={t.blindHelp}>
+              <input
+                type="checkbox"
+                checked={blind}
+                disabled={sending || (unavailable !== null && !blind)}
+                aria-description={reason ? t.blindHelpOff({ help: t.blindHelp, reason }) : t.blindHelp}
+                onChange={({ target }) => changeUnsent(roomId, () => ({ blind: target.checked }))}
+              />
+              {t.blind}
+            </label>
+          )}
+          <div className="composer-actions">
+            <button
+              type="button"
+              className="plain"
+              disabled={sending || images.length >= MAX_IMAGES}
+              title={t.attachTitle({ count: MAX_IMAGES })}
+              onClick={() => fileRef.current?.click()}
+            >
+              {t.attach}
+            </button>
+            <button
+              type="submit"
+              className="primary"
+              disabled={!canSend}
+              title={uploading ? t.waitUploads : t.sendTitle}
+            >
+              {t.send}
+            </button>
           </div>
-        )}
-        {offersBlind && (!compact || blind) && (
-          <label className={unavailable !== null && !blind ? 'chip blind off' : 'chip blind'} title={t.blindHelp}>
-            <input
-              type="checkbox"
-              checked={blind}
-              disabled={sending || (unavailable !== null && !blind)}
-              aria-description={reason ? t.blindHelpOff({ help: t.blindHelp, reason }) : t.blindHelp}
-              onChange={({ target }) => changeUnsent(roomId, () => ({ blind: target.checked }))}
-            />
-            {t.blind}
-          </label>
-        )}
-        <div className="composer-actions">
-          <button
-            type="button"
-            className="plain"
-            disabled={sending || images.length >= MAX_IMAGES}
-            title={t.attachTitle({ count: MAX_IMAGES })}
-            onClick={() => fileRef.current?.click()}
-          >
-            {t.attach}
-          </button>
-          <button
-            type="submit"
-            className="primary"
-            disabled={!canSend}
-            title={uploading ? t.waitUploads : t.sendTitle}
-          >
-            {t.send}
-          </button>
         </div>
       </div>
       {!compact && (

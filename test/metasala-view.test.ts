@@ -96,7 +96,7 @@ test('una propuesta del vocero cuenta entre lo que espera a la persona', () => {
   const room = { participants, asks: [], raises, pendingChanges: 0, changesMark: null, editor: null, turn: null, run: null };
   assert.equal(summarize(yourTurnOf(room)), 'Ana propone mandar a la mesa');
   assert.equal(rowSummary(room), '1\u00a0propuesta');
-  assert.deepEqual(pendingKeys(yourTurnOf(room)), ['mesa-7']);
+  assert.deepEqual(pendingKeys(yourTurnOf(room)), ['7']);
   assert.equal(summarize(yourTurnOf({ ...room, raises: [...raises, { ...raises[0]!, seq: 9 }] })), '2 propuestas para la mesa');
   assert.equal(rowSummary({ ...room, raises: [] }), null);
 });

@@ -8,21 +8,23 @@ const { RoomHeader } = await web<typeof import('../../src/web/RoomHeader.tsx')>(
 
 const person = { id: 'human', name: 'Vos', adapter: 'human' };
 const room = (id: string, fields: object = {}) =>
-  ({ id, name: 'Plan de obra', status: 'idle', paused: false, turn: null, run: null, queue: [], asks: [], raises: [], participants: [person], ...fields }) as unknown as Room;
+  ({ id, name: 'Plan de obra', status: 'idle', paused: false, turn: null, run: null, queue: [], asks: [], raises: [], editor: null, pendingChanges: 0, participants: [person], ...fields }) as unknown as Room;
 
 interface Shown {
   room?: Room;
   compact?: boolean;
   alone?: boolean;
+  sheet?: 'document' | 'settings' | null;
 }
 const headerFor = (did: string[]) =>
-  function header({ room: shown = room('plan'), compact = false, alone = false }: Shown = {}) {
+  function header({ room: shown = room('plan'), compact = false, alone = false, sheet = null }: Shown = {}) {
     return createElement(RoomHeader, {
       key: shown.id,
       room: shown,
       compact,
       sidebarButton: createElement('button', { className: 'from-frame' }, 'Salas'),
-      panelButton: createElement('button', { className: 'from-frame' }, 'Panel'),
+      sheet,
+      onSheet: (name) => did.push(name),
       onMesa: () => did.push('mesa'),
       onSearch: () => did.push('buscar'),
       onGoTo: alone ? null : () => did.push('ir'),
@@ -40,32 +42,34 @@ function network(t: TestContext, answers: Record<string, () => Response | Promis
 }
 
 const actions = (header: Element) => [...header.querySelectorAll('.chat-actions button')];
-const stopOf = (header: Element) => actions(header)[3] as HTMLButtonElement;
+const stopOf = (header: Element) => header.querySelector('.stop') as HTMLButtonElement;
 const press = (button: Element) => act(async () => (button as HTMLElement).click());
 
 const mesaHelp = 'Une esta sala con las de otras personas, en una mesa compartida';
 const settingsHelp = 'Repo, reglas y avisos de esta sala';
 const inSpanish = [
-  [mesaHelp, 'Conectar con otras salas'],
+  ['Documento'],
   [settingsHelp, 'Ajustes'],
   ['Deja terminar el turno y frena lo que sigue', 'Pausar'],
   ['Corta el turno ahora, descarta los que esperaban y frena la sala hasta que escribas', 'Detener'],
   ['Más acciones', 'Más acciones', '⋯'],
-  [mesaHelp, 'Conectar con otras salas'],
+  ['Documento'],
   [settingsHelp, 'Ajustes'],
+  [mesaHelp, 'Conectar con otras salas'],
   ['Buscar en la sala', 'Ctrl', 'F'],
   ['Ir a una sala…', 'Ctrl', 'K'],
 ];
 const mesaHelpInEnglish = "Joins this room with other people's rooms, at a shared table";
 const settingsHelpInEnglish = "This room's repo, rules and notifications";
 const inEnglish = [
-  [mesaHelpInEnglish, 'Connect with other rooms'],
+  ['Document'],
   [settingsHelpInEnglish, 'Settings'],
   ["Lets the current turn finish and doesn't start another", 'Pause'],
   ['Ends the turn now, discards the ones that were waiting and stops the room until you write', 'Stop'],
   ['More actions', 'More actions', '⋯'],
-  [mesaHelpInEnglish, 'Connect with other rooms'],
+  ['Document'],
   [settingsHelpInEnglish, 'Settings'],
+  [mesaHelpInEnglish, 'Connect with other rooms'],
   ['Search the room', 'Ctrl', 'F'],
   ['Go to a room…', 'Ctrl', 'K'],
 ];
@@ -73,9 +77,9 @@ const inEnglish = [
 test('en una sala archivada solo se puede buscar e ir a otra', async (t) => {
   network(t);
   const { container } = await mount(t, headerFor([])({ room: room('plan', { archived: true, status: 'stopped', rules: { responders: 'mentioned' }, participants: [person, { id: 'ana', name: 'Ana', adapter: 'codex', model: null, color: null, muted: false, role: null }] }) }));
-  assert.deepEqual(actions(container).map(readable), [inSpanish[4], inSpanish[7], inSpanish[8]]);
-  assert.deepEqual([...container.querySelectorAll('.agents-add, .agents button')], []);
-  assert.equal(container.querySelector('.agents li strong')!.textContent, 'Ana');
+  assert.deepEqual(actions(container).map(readable), [inSpanish[0], inSpanish[4], inSpanish[5], inSpanish[8], inSpanish[9]]);
+  assert.deepEqual([...container.querySelectorAll('.agents-add, .agents')], []);
+  assert.equal(container.querySelector('.agent-chip b')!.textContent, 'Ana');
 });
 
 test('la cabecera de la sala cambia con el idioma: la mesa, los ajustes, pausar, detener y el menú con sus atajos', async (t) => {
@@ -90,14 +94,13 @@ test('la cabecera de la sala cambia con el idioma: la mesa, los ajustes, pausar,
     'from-frame Salas',
     'chat-title',
     'chat-actions',
-    'from-frame Panel',
   ]);
   assert.deepEqual(said(), inSpanish);
   assert.deepEqual(
     actions(container).map((button) => [button.textContent, button.getAttribute('aria-haspopup')]),
     [
-      ...[['Conectar con otras salas', 'dialog'], ['Ajustes', 'dialog'], ['Pausar', null], ['Detener', null], ['⋯', null]],
-      ...[['Conectar con otras salas', 'dialog'], ['Ajustes', 'dialog'], ['Buscar en la sala Ctrl F', null], ['Ir a una sala… Ctrl K', 'dialog']],
+      ...[['Documento', null], ['Ajustes', null], ['Pausar', null], ['Detener', null], ['⋯', null]],
+      ...[['Documento', null], ['Ajustes', null], ['Conectar con otras salas', 'dialog'], ['Buscar en la sala Ctrl F', null], ['Ir a una sala… Ctrl K', 'dialog']],
     ],
   );
   assert.deepEqual([...container.querySelectorAll('.room-menu .keys')].map((keys) => keys.getAttribute('aria-hidden')), ['true', 'true']);
@@ -107,9 +110,9 @@ test('la cabecera de la sala cambia con el idioma: la mesa, los ajustes, pausar,
   await speak('es');
   assert.deepEqual(said(), inSpanish);
 
-  const [mesa, , , , , mesaInMenu, , search, goTo] = actions(container);
-  for (const button of [mesa!, mesaInMenu!, search!, goTo!]) await press(button);
-  assert.deepEqual(did, ['mesa', 'mesa', 'buscar', 'ir']);
+  const [document, settings, , , , documentInMenu, settingsInMenu, mesa, search, goTo] = actions(container);
+  for (const button of [document!, settings!, documentInMenu!, settingsInMenu!, mesa!, search!, goTo!]) await press(button);
+  assert.deepEqual(did, ['document', 'settings', 'document', 'settings', 'mesa', 'buscar', 'ir']);
   assert.deepEqual(calls, []);
 });
 
@@ -137,20 +140,20 @@ test('según cómo está la sala, la cabecera ofrece reanudar, dice Mesa, no dej
   const [paused, linked, moving, stopped, alone, ...queued] = [...container.querySelectorAll('header')];
   const said = () => ({
     paused: readable(actions(paused!)[2]!),
-    linked: [actions(linked!)[0]!, actions(linked!)[5]!].map((button) => button.textContent),
+    linked: actions(linked!)[7]!.textContent,
     alone: actions(alone!).map((button) => button.textContent),
   });
 
   assert.deepEqual(said(), {
     paused: ['Quita la pausa', 'Reanudar'],
-    linked: ['Mesa', 'Mesa'],
-    alone: ['Conectar con otras salas', 'Ajustes', 'Pausar', 'Detener', '⋯', 'Conectar con otras salas', 'Ajustes', 'Buscar en la sala Ctrl F'],
+    linked: 'Mesa',
+    alone: ['Documento', 'Ajustes', 'Pausar', 'Detener', '⋯', 'Documento', 'Ajustes', 'Conectar con otras salas', 'Buscar en la sala Ctrl F'],
   });
   await speak('en');
   assert.deepEqual(said(), {
     paused: ['Ends the pause', 'Resume'],
-    linked: ['Table', 'Table'],
-    alone: ['Connect with other rooms', 'Settings', 'Pause', 'Stop', '⋯', 'Connect with other rooms', 'Settings', 'Search the room Ctrl F'],
+    linked: 'Table',
+    alone: ['Document', 'Settings', 'Pause', 'Stop', '⋯', 'Document', 'Settings', 'Connect with other rooms', 'Search the room Ctrl F'],
   });
 
   assert.deepEqual(
@@ -228,4 +231,21 @@ test('la cabecera con un agente se redibuja cuando cambia su estado', async (t) 
   assert.match(before, /Ana/);
   assert.notEqual(agents(), before);
   assert.equal(stopOf(container).className, 'plain danger stop');
+});
+
+test('Cambios aparece en la cabecera si alguien edita el repo o queda algo por aplicar, y el botón de la hoja abierta lo dice', async (t) => {
+  network(t);
+  const header = headerFor([]);
+  const { container } = await mount(
+    t,
+    createElement(Fragment, null, header({ sheet: 'document' }), header({ room: room('edita', { editor: 'ana' }) }), header({ room: room('quedan', { pendingChanges: 3 }) })),
+  );
+  const sheets = [...container.querySelectorAll('header')].map((each) =>
+    [...each.querySelectorAll('.chat-actions > [data-sheet]')].map((button) => [button.textContent, button.getAttribute('aria-expanded')]),
+  );
+  assert.deepEqual(sheets, [
+    [['Documento', 'true'], ['Ajustes', 'false']],
+    [['Documento', 'false'], ['Cambios', 'false'], ['Ajustes', 'false']],
+    [['Documento', 'false'], ['Cambios 3', 'false'], ['Ajustes', 'false']],
+  ]);
 });

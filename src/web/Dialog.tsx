@@ -21,8 +21,8 @@ export function Dialog({ titleId, describedBy, wide, medium, reader, onClose, ch
     ref.current?.querySelector<HTMLElement>('[data-initial-focus]')?.focus();
     return () => {
       if (opener instanceof HTMLElement) opener.focus({ preventScroll: true });
-      // El botón que la abrió pudo desaparecer, o quedar en un lateral que se ocultó. Con el panel encima, la charla está inerte.
-      if (document.activeElement === document.body) focusFirst([ROOM_START, '#room-panel [aria-selected="true"]']);
+      // El botón que la abrió pudo desaparecer, o quedar en un lateral que se ocultó. Con una hoja encima, la charla está inerte.
+      if (document.activeElement === document.body) focusFirst([ROOM_START, '.sheet-head button']);
     };
   }, []);
 

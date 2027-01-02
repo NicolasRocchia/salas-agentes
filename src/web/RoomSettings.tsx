@@ -2,7 +2,6 @@ import { useState, type KeyboardEvent } from 'react';
 import { MAX_MESSAGES_PER_ROUND, type Room, type RoomRules } from '../shared/types.ts';
 import { Alerts } from './Alerts.tsx';
 import { setRules, setSpokesperson } from './api.ts';
-import { Dialog } from './Dialog.tsx';
 import { isLinked } from './metasala.ts';
 import { Repo } from './Repo.tsx';
 import { useAction } from './useAction.ts';
@@ -10,19 +9,14 @@ import { useTexts } from './useTexts.ts';
 
 const RESPONDERS = ['mentioned', 'all'] as const satisfies readonly RoomRules['responders'][];
 
-export function RoomSettings({ room, onClose }: { room: Room; onClose: () => void }) {
-  const { roomSettings: t, actions } = useTexts();
+export function RoomSettings({ room }: { room: Room }) {
   return (
-    <Dialog titleId="settings-title" medium onClose={onClose}>
-      <div className="dialog-head">
-        <h2 id="settings-title">{t.title}</h2>
-        <button className="small" onClick={onClose}>{actions.close}</button>
-      </div>
+    <>
       <Repo room={room} />
       <Rules key={room.rules.maxAgentMessagesPerRound} room={room} />
       {isLinked(room) && <Mesa room={room} />}
       <Alerts roomId={room.id} />
-    </Dialog>
+    </>
   );
 }
 

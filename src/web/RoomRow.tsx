@@ -1,8 +1,7 @@
 import { useRef, useState } from 'react';
-import { displayFormats } from '../shared/formats.ts';
 import { isMoving } from '../shared/moving.ts';
 import { texts } from '../shared/texts/index.ts';
-import type { Participant, Room } from '../shared/types.ts';
+import type { Room } from '../shared/types.ts';
 import { archiveRoom, renameRoom, restoreRoom } from './api.ts';
 import { isSecondClick } from './clicks.ts';
 import { useHasUnsent } from './draft.ts';
@@ -22,12 +21,6 @@ function describeState({ turn, run, paused, status }: Room): string {
   return status === 'stopped' ? t.stopped : '';
 }
 
-function describeParticipants(participants: Participant[]): string {
-  const t = texts().rooms;
-  const agents = participants.filter((participant) => participant.adapter !== 'human');
-  return agents.length > 0 ? displayFormats().list([...agents.map((agent) => agent.name), t.you]) : t.onlyYou;
-}
-
 export function RoomNews({ room, unread }: { room: Room; unread: Unread | null }) {
   const t = useTexts().rooms;
   const yourTurn = rowSummary(room);
@@ -38,6 +31,14 @@ export function RoomNews({ room, unread }: { room: Room; unread: Unread | null }
 export function DraftMark({ room }: { room: Room }) {
   const t = useTexts().rooms;
   return useHasUnsent(room) ? <span className="muted"> · {t.draft}</span> : null;
+}
+
+function RoomNote({ room, state, unread }: { room: Room; state: string; unread: Unread | null }) {
+  const t = useTexts().rooms;
+  const yourTurn = rowSummary(room);
+  if (yourTurn) return <span className="room-note your-turn-mark">{yourTurn}</span>;
+  if (unread && (unread === 'mention' || !state)) return <span className="room-note news">{t.unread[unread]}</span>;
+  return state ? <span className="room-note">{state}</span> : null;
 }
 
 interface RoomRowProps {
@@ -91,11 +92,7 @@ export function RoomRow({ room, active, unread, disabled, onSelect, onMove }: Ro
           {room.name}
           {!active && !room.archived && <DraftMark room={room} />}
         </span>
-        <span className="muted">
-          {state && <span className={room.turn ? 'room-status running' : 'room-status'}>{state} </span>}
-          {describeParticipants(room.participants)}
-        </span>
-        <RoomNews room={room} unread={unread} />
+        <RoomNote room={room} state={state} unread={unread} />
       </button>
       <button className="room-more" autoFocus={closedRef.current} aria-label={t.optionsOf({ name: room.name })} title={t.options} popoverTarget={menuId}>
         ⋯

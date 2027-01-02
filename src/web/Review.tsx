@@ -1,22 +1,26 @@
-import { startTransition, useEffect, useMemo, useRef, useState } from 'react';
+import { startTransition, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import type { PendingChanges, Room } from '../shared/types.ts';
 import { applyChanges, commitChanges, discardChanges } from './api.ts';
-import { isSecondClick } from './clicks.ts';
-import { FileSearch, type FoundFile } from './FileSearch.tsx';
+import { FileSearch } from './FileSearch.tsx';
 import { findsFiles, isFindKey } from './findKey.ts';
 import { focusFirst } from './focus.ts';
 import { LoadFailed } from './LoadFailed.tsx';
-import { afterDiscarding, describeRemoved, groupFiles, openFile, startReview, toggleAll, toggleFile, updateReview, whatStops, type Reviewed } from './review.ts';
+import { afterDiscarding, inOrder, showFile, startReview, updateReview, whatStops, type Reviewed } from './review.ts';
 import { ReviewFile } from './ReviewFile.tsx';
 import { ReviewFoot } from './ReviewFoot.tsx';
+import { ReviewIndex } from './ReviewIndex.tsx';
 import { useAction } from './useAction.ts';
 import { useChanges } from './useChanges.ts';
 import { useTexts } from './useTexts.ts';
 
+const CURRENT_ROW = '.review-index [aria-current]';
+const CURRENT_FILE = '.review-file h3';
+
 interface ReviewProps {
   room: Room;
-  // Escondida conserva los archivos abiertos, la posición y el mensaje de commit.
+  // Escondida conserva el archivo a la vista, la posición y el mensaje de commit.
   shown: boolean;
+  startsInCommit: boolean;
   className: string;
   closeLabel: string;
   onAsk: (name: string, path: string) => void;
@@ -24,13 +28,12 @@ interface ReviewProps {
   onDone: () => void;
 }
 
-export function Review({ room, shown, className, closeLabel, onAsk, onClose, onDone }: ReviewProps) {
+export function Review({ room, shown, startsInCommit, className, closeLabel, onAsk, onClose, onDone }: ReviewProps) {
   const t = useTexts().review;
   const { view: latest, load, refresh, failed, retry } = useChanges(room);
   const [reviewed, setReviewed] = useState<Reviewed | null>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
-  const [found, setFound] = useState<FoundFile | null>(null);
 
   useEffect(() => {
     if (!shown) return;
@@ -43,10 +46,6 @@ export function Review({ room, shown, className, closeLabel, onAsk, onClose, onD
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [shown]);
-
-  useEffect(() => {
-    if (found) document.querySelector('.review-file.found')?.scrollIntoView({ block: 'nearest' });
-  }, [found]);
 
   useEffect(() => {
     // Comparar muchos archivos lleva tiempo: así la pantalla sigue respondiendo.
@@ -65,12 +64,7 @@ export function Review({ room, shown, className, closeLabel, onAsk, onClose, onD
     if (gone) onDone();
   }, [gone]);
 
-  const change = (next: (seen: Reviewed) => Reviewed) => setReviewed((seen) => seen && next(seen));
   const total = reviewed?.view.files.length ?? 0;
-  const leaveSearch = () => {
-    setFound(null);
-    focusFirst(['.review-file.found button', titleRef.current]);
-  };
   return (
     <section className={`review${className}`} aria-labelledby="review-title">
       <header className="review-head">
@@ -78,30 +72,17 @@ export function Review({ room, shown, className, closeLabel, onAsk, onClose, onD
           <h2 id="review-title" ref={titleRef} tabIndex={-1}>{total > 0 ? t.titleWithFiles({ count: total }) : t.title}</h2>
           <div className="review-repo" title={room.repo ?? undefined}>{room.repo}</div>
         </div>
-        {reviewed && total > 1 && (
-          <>
-            <FileSearch
-              inputRef={searchRef}
-              paths={groupFiles(reviewed).flatMap(({ files }) => files.map(({ path }) => path))}
-              found={found}
-              onFound={setFound}
-              onLeave={leaveSearch}
-            />
-            <button className="plain" onClick={(event) => !isSecondClick(event) && change(toggleAll)}>
-              {reviewed.open.length === total ? t.collapseAll : t.expandAll}
-            </button>
-          </>
-        )}
         <button className="plain" onClick={onClose}>{closeLabel}</button>
       </header>
       {latest && reviewed ? (
         <Reviewing
           room={room}
           shown={shown}
+          startsInCommit={startsInCommit}
           latest={latest}
           reviewed={reviewed}
-          found={found}
-          onChange={change}
+          searchRef={searchRef}
+          onChange={(next) => setReviewed((seen) => seen && next(seen))}
           load={load}
           onAsk={onAsk}
           onDone={onDone}
@@ -115,88 +96,89 @@ export function Review({ room, shown, className, closeLabel, onAsk, onClose, onD
   );
 }
 
-interface ReviewingProps extends Pick<ReviewProps, 'room' | 'shown' | 'onAsk' | 'onDone'> {
+interface ReviewingProps extends Pick<ReviewProps, 'room' | 'shown' | 'startsInCommit' | 'onAsk' | 'onDone'> {
   latest: PendingChanges;
   reviewed: Reviewed;
-  found: FoundFile | null;
+  searchRef: RefObject<HTMLInputElement | null>;
   onChange: (next: (seen: Reviewed) => Reviewed) => void;
   load: (request: () => Promise<PendingChanges>) => Promise<PendingChanges>;
 }
 
-function Reviewing({ room, shown, latest, reviewed, found, onChange, load, onAsk, onDone }: ReviewingProps) {
-  const t = useTexts().review;
+function Reviewing({ room, shown, startsInCommit, latest, reviewed, searchRef, onChange, load, onAsk, onDone }: ReviewingProps) {
   const { busy, problem, run } = useAction();
-  const filesRef = useRef<HTMLDivElement>(null);
-  const { view, open, news } = reviewed;
+  const fileRef = useRef<HTMLDivElement>(null);
+  const { view, current, news } = reviewed;
   const { token } = view;
   const editor = room.participants.find(({ id }) => id === room.editor)?.name;
-  const groups = groupFiles(reviewed);
   const { archived, turn, participants } = room;
   const stop = useMemo(() => whatStops({ archived, turn, participants }, view, busy ? view : latest), [archived, turn, participants, view, latest, busy]);
   const blocked = busy || (stop !== null && stop.kind !== 'conflict');
 
-  const order = groups.flatMap(({ files }) => files.map(({ path }) => path));
+  const order = inOrder(reviewed);
+  const file = view.files.find(({ path }) => path === current);
+  useLayoutEffect(() => {
+    fileRef.current?.scrollTo({ top: 0 });
+    document.querySelector(CURRENT_ROW)?.scrollIntoView({ block: 'nearest' });
+  }, [current]);
+
   // Un cuadro después: recién ahí está en la página lo que cambió.
-  const focusFile = (at: number, scroll?: ScrollLogicalPosition) =>
-    requestAnimationFrame(() => {
-      const sections = filesRef.current?.querySelectorAll('.review-file') ?? [];
-      const section = sections[Math.min(at, sections.length - 1)];
-      if (scroll) section?.scrollIntoView({ block: scroll });
-      section?.querySelector('button')?.focus({ preventScroll: true });
-    });
+  const focusNext = (...targets: string[]) => requestAnimationFrame(() => focusFirst(targets));
   const refresh = () => {
     if (latest.files.length === 0) return onDone();
     onChange((seen) => updateReview(seen, latest));
-    filesRef.current?.scrollTo({ top: 0 });
-    focusFile(0);
+    focusNext(CURRENT_ROW, CURRENT_FILE);
   };
   const finish = (updated: PendingChanges, discarded = '') => {
     if (updated.files.length === 0) return onDone();
     onChange((seen) => afterDiscarding(seen, discarded, updated));
-    focusFile(order.indexOf(discarded), 'nearest');
+    focusNext(CURRENT_ROW, CURRENT_FILE);
   };
-  const showFile = (path: string) => {
-    onChange((seen) => openFile(seen, path));
-    focusFile(order.indexOf(path), 'start');
+  const pick = (path: string) => onChange((seen) => showFile(seen, path));
+  const goTo = (path: string) => {
+    pick(path);
+    focusNext(CURRENT_FILE);
   };
 
   return (
-    <>
-      <div ref={filesRef} className="review-files" role="region" aria-label={t.files} tabIndex={0}>
-        {news.removed.length > 0 && <p className="review-detail" title={news.removed.join('\n')}>{describeRemoved(news.removed)}</p>}
-        {groups.flatMap(({ key, files }) => [
-          (groups.length > 1 || files.some(({ path }) => [...news.changed, ...news.added].includes(path))) && (
-            <h3 key={`:${key}`} className="review-group">{t.groups[key]} ({files.length})</h3>
-          ),
-          ...files.map((file) => (
+    <div className="review-body">
+      {order.length > 1 && (
+        <ReviewIndex
+          reviewed={reviewed}
+          search={<FileSearch inputRef={searchRef} paths={order} current={current} onFound={pick} onLeave={() => focusFirst([CURRENT_ROW])} />}
+          onPick={pick}
+        />
+      )}
+      <div className="review-main">
+        <div ref={fileRef} className="review-files" role="region" aria-label={current} tabIndex={0}>
+          {file && (
             <ReviewFile
-              key={file.path}
+              key={current}
               file={file}
-              isNew={news.added.includes(file.path)}
-              open={open.includes(file.path)}
-              found={found?.path === file.path}
+              isNew={news.added.includes(current)}
+              next={order[order.indexOf(current) + 1] ?? null}
               token={token}
               blocked={blocked}
-              onToggle={() => onChange((seen) => toggleFile(seen, file.path))}
-              onAsk={editor === undefined || archived ? null : () => onAsk(editor, file.path)}
-              onDiscard={() => run(async () => finish(await load(() => discardChanges(room.id, token, file.path)), file.path))}
+              onNext={goTo}
+              onAsk={editor === undefined || archived ? null : () => onAsk(editor, current)}
+              onDiscard={() => run(async () => finish(await load(() => discardChanges(room.id, token, current)), current))}
             />
-          )),
-        ])}
+          )}
+        </div>
+        <ReviewFoot
+          room={room}
+          shown={shown}
+          startsInCommit={startsInCommit}
+          view={view}
+          stop={stop}
+          busy={busy}
+          problem={problem}
+          onRefresh={refresh}
+          onShowFile={goTo}
+          onApply={() => run(async () => finish(await load(() => applyChanges(room.id, token))))}
+          onCommit={(message, head) => run(async () => finish(await load(() => commitChanges(room.id, token, message, head))))}
+          onDiscardAll={() => run(async () => finish(await load(() => discardChanges(room.id, token))))}
+        />
       </div>
-      <ReviewFoot
-        room={room}
-        shown={shown}
-        view={view}
-        stop={stop}
-        busy={busy}
-        problem={problem}
-        onRefresh={refresh}
-        onShowFile={showFile}
-        onApply={() => run(async () => finish(await load(() => applyChanges(room.id, token))))}
-        onCommit={(message, head) => run(async () => finish(await load(() => commitChanges(room.id, token, message, head))))}
-        onDiscardAll={() => run(async () => finish(await load(() => discardChanges(room.id, token))))}
-      />
-    </>
+    </div>
   );
 }

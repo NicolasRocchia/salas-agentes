@@ -52,25 +52,27 @@ export function MetasalaBox({ room, onSend }: { room: Room; onSend: () => void }
         }}
       >
         <label htmlFor="metasala-message" className="sr-only">{t.label}</label>
-        <div className="composer-field">
-          <textarea
-            id="metasala-message"
-            autoFocus
-            rows={1}
-            maxLength={MAX_RAISE_CHARS}
-            placeholder={t.placeholder}
-            value={draft}
-            readOnly={busy}
-            onChange={(event) => change(event.target.value)}
-            onKeyDown={onKeyDown}
-          />
-        </div>
-        <div className="composer-options">
-          <p className="muted">{t.help}</p>
-          <div className="composer-actions">
-            <button type="submit" className="primary" disabled={!body || busy} title={composer.sendTitle}>
-              {t.send}
-            </button>
+        <div className="composer-card">
+          <div className="composer-field">
+            <textarea
+              id="metasala-message"
+              autoFocus
+              rows={1}
+              maxLength={MAX_RAISE_CHARS}
+              placeholder={t.placeholder}
+              value={draft}
+              readOnly={busy}
+              onChange={(event) => change(event.target.value)}
+              onKeyDown={onKeyDown}
+            />
+          </div>
+          <div className="composer-options">
+            <p className="muted">{t.help}</p>
+            <div className="composer-actions">
+              <button type="submit" className="primary" disabled={!body || busy} title={composer.sendTitle}>
+                {t.send}
+              </button>
+            </div>
           </div>
         </div>
         {problem && <p className="error" role="alert">{problems.textKept({ problem })}</p>}

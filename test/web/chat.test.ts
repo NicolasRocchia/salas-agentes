@@ -52,8 +52,8 @@ function network(t: TestContext, status: MetasalaStatus | null = null, refused: 
 
 const chatOf = (shown: Room, events: RoomEvent[], read?: number) =>
   createElement(Chat, {
-    ref: null, room: shown, events, reviewing: false, pendingShown: false, sidebarButton: null, panelButton: null, greeting: null,
-    onGreetingUsed() {}, read, onRead() {}, covered: false, onShowPending() {}, onGoTo: null,
+    ref: null, room: shown, events, reviewing: false, sidebarButton: null, sheet: null, onSheet() {}, greeting: null,
+    onGreetingUsed() {}, read, onRead() {}, covered: false, onShowPending() {}, onReview() {}, onGoTo: null,
   });
 
 const press = (button: Element) => act(async () => (button as HTMLElement).click());
@@ -146,7 +146,7 @@ const inSpanish = {
     'SQLite: propone para la mesa',
     'Postgres: propone para la mesa',
   ],
-  asks: ['Te pide: Elegí la base', 'Te pide: Otra cosa · Cerrado'],
+  asks: ['Te pide: Elegí la baseResponderListo', 'Te pide: Otra cosa · Cerrado'],
   more: ['Ver todo'],
   images: ['Ver en grande | Imagen adjunta'],
   jumps: ['↑ Ir a lo nuevo', '↓ Mensajes nuevos. Ana está pensando'],
@@ -165,7 +165,7 @@ const inEnglish = {
     'SQLite: proposes for the table',
     'Postgres: proposes for the table',
   ],
-  asks: ['Asks you: Elegí la base', 'Asks you: Otra cosa · Closed'],
+  asks: ['Asks you: Elegí la baseReplyDone', 'Asks you: Otra cosa · Closed'],
   more: ['Show all'],
   images: ['View larger | Attached image'],
   jumps: ["↑ Go to what's new", '↓ New messages. Ana is thinking'],
@@ -346,20 +346,20 @@ test('con una mesa, las pestañas y lo que se ve en ella cambian con el idioma',
   const raises = proposals.map(({ seq, body }) => ({ seq, agentId: 'ana', text: body!, at: at(0, 12) }));
   const { container } = await mount(t, chatOf(linked(events, { raises }), events, 0));
   await settled();
-  assert.deepEqual(tabs(container), ['Conversaciones de la sala', 'Sala', 'Mesa · Nuevo']);
+  assert.deepEqual(tabs(container), ['Conversaciones de la sala', 'Sala', 'Mesa · Nuevo · 2 propuestas']);
   await speak('en');
-  assert.deepEqual(tabs(container), ["This room's conversations", 'Room', 'Table · New']);
+  assert.deepEqual(tabs(container), ["This room's conversations", 'Room', 'Table · New · 2 proposals']);
 
   await press(tabsOf(container)[1]!);
   const shared = { days: ['Today'], folds: [], asks: [], more: [], images: [] };
   assert.deepEqual(atMesa(container), {
     ...shared,
-    tabs: ["This room's conversations", 'Room · Draft · 2 proposals', 'Table', 'Invite another room'],
+    tabs: ["This room's conversations", 'Room · Draft', 'Table', 'Invite another room'],
     offline: ["No connection to the table. Couldn't reach the PC that hosts the table. It may be turned off, or its address may have changed."],
     log: 'Messages',
     news: ['New since your last visit'],
     notices: ['Waiting for this to reach the table: ¿Quién lo instala?'],
-    marks: ["Vamos con SQLite: from this room + Written by that room's person, according to whoever sent it. | direct"],
+    marks: ['Propongo SQLite: proposes for the table', 'O Postgres: proposes for the table', "Vamos con SQLite: from this room + Written by that room's person, according to whoever sent it. | direct"],
     jumps: ["↑ Go to what's new"],
   });
 
@@ -367,12 +367,12 @@ test('con una mesa, las pestañas y lo que se ve en ella cambian con el idioma',
   assert.deepEqual(atMesa(container), {
     ...shared,
     days: ['Hoy'],
-    tabs: ['Conversaciones de la sala', 'Sala · Borrador · 2 propuestas', 'Mesa', 'Invitar a otra sala'],
+    tabs: ['Conversaciones de la sala', 'Sala · Borrador', 'Mesa', 'Invitar a otra sala'],
     offline: ['Sin conexión con la mesa. No se pudo llegar a la PC que guarda la mesa. Puede estar apagada o haber cambiado de dirección.'],
     log: 'Mensajes',
     news: ['Nuevo desde tu última visita'],
     notices: ['Esperando que llegue a la mesa: ¿Quién lo instala?'],
-    marks: ['Vamos con SQLite: de esta sala + Lo escribió la persona de esa sala, según quien lo mandó. | directo'],
+    marks: ['Propongo SQLite: propone para la mesa', 'O Postgres: propone para la mesa', 'Vamos con SQLite: de esta sala + Lo escribió la persona de esa sala, según quien lo mandó. | directo'],
     jumps: ['↑ Ir a lo nuevo'],
   });
 });
@@ -440,8 +440,8 @@ test('una mesa donde todavía no se dijo nada lo cuenta en los dos idiomas, y a 
     ['Nothing has been said at the table yet.', 'Room', 'Table'],
   ]);
   assert.deepEqual(await emptyFor(mesa(), [{ seq: 9, agentId: 'ana', text: 'Propongo SQLite', at: at(0, 12) }]), [
-    ['Todavía no se dijo nada en la mesa. Invitá a otra sala para empezar.', 'Sala · 1 propuesta', 'Mesa', 'Invitar a otra sala'],
-    ['Nothing has been said at the table yet. Invite another room to get started.', 'Room · 1 proposal', 'Table', 'Invite another room'],
+    ['Todavía no se dijo nada en la mesa. Invitá a otra sala para empezar.', 'Sala', 'Mesa', 'Invitar a otra sala'],
+    ['Nothing has been said at the table yet. Invite another room to get started.', 'Room', 'Table', 'Invite another room'],
   ]);
 });
 

@@ -6,10 +6,18 @@ import { useTexts } from './useTexts.ts';
 
 const MAX_RAISE_CHARS = 20_000;
 
-export function RaiseActions({ roomId, seq, name, text }: { roomId: string; seq: number; name: string; text: string }) {
+interface RaiseActionsProps {
+  roomId: string;
+  seq: number;
+  name: string;
+  text: string;
+  onSolved?: (how: 'raised' | 'declined') => void;
+}
+
+export function RaiseActions({ roomId, seq, name, text, onSolved }: RaiseActionsProps) {
   const { raiseActions: t, actions } = useTexts();
   const { busy, problem, run } = useAction();
-  // Uno por propuesta y no por botonera: la misma propuesta se ve en la charla y en Te toca, y Enviar manda lo editado desde cualquiera de las dos.
+  // Uno por propuesta y no por botonera: la misma propuesta se ve en la mesa y en Te toca, y Enviar manda lo editado desde cualquiera de las dos.
   const draft = useRaiseDraft(roomId, seq);
   const setDraft = (next: string | null) => writeRaiseDraft(roomId, seq, next);
   const startedHereRef = useRef(false);
@@ -21,14 +29,23 @@ export function RaiseActions({ roomId, seq, name, text }: { roomId: string; seq:
     if (busy || body === '') return;
     if (!attemptRef.current || attemptRef.current.body !== body) attemptRef.current = { body, clientId: crypto.randomUUID() };
     const { clientId } = attemptRef.current;
-    void run(() => raiseToMetasala(roomId, { request: seq, clientId, ...(body !== undefined && { body }) }));
+    void run(async () => {
+      await raiseToMetasala(roomId, { request: seq, clientId, ...(body !== undefined && { body }) });
+      onSolved?.('raised');
+    });
+  };
+  const decline = () => {
+    if (busy) return;
+    void run(async () => {
+      await declineRaise(roomId, seq);
+      onSolved?.('declined');
+    });
   };
   const edit = () => {
     if (busy) return;
     startedHereRef.current = true;
     setDraft(text);
   };
-  // El campo aparece a la vez en la charla y en Te toca: el foco va solo al del lugar donde se tocó Editar.
   const focusIfStartedHere = (editor: HTMLTextAreaElement | null) => {
     if (!editor || !startedHereRef.current) return;
     startedHereRef.current = false;
@@ -49,7 +66,7 @@ export function RaiseActions({ roomId, seq, name, text }: { roomId: string; seq:
           onChange={(event) => setDraft(event.target.value)}
         />
       )}
-      <div className="pending-actions">
+      <div className="turn-actions">
         <button
           className="secondary"
           aria-label={draft === null ? t.sendLabel({ name }) : t.sendEditedLabel({ name })}
@@ -73,7 +90,7 @@ export function RaiseActions({ roomId, seq, name, text }: { roomId: string; seq:
           aria-label={t.discardLabel({ name })}
           aria-disabled={busy}
           data-commits
-          onClick={() => !busy && run(() => declineRaise(roomId, seq))}
+          onClick={decline}
         >
           {t.discard}
         </button>

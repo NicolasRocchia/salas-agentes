@@ -12,23 +12,63 @@ import { useNow } from './useNow.ts';
 import { useSettledClicks } from './useSettledClicks.ts';
 import { useTexts } from './useTexts.ts';
 
-const LIST_ID = 'room-agents';
 const MAX_UNCOUNTED = 3;
 
-export function Agents({ room, agents }: { room: Room; agents: Participant[] }) {
-  const [addingFrom, setAddingFrom] = useState<'header' | 'list' | null>(null);
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [removingId, setRemovingId] = useState<string | null>(null);
-  const popoverRef = useRef<HTMLDivElement>(null);
-  const listRef = useRef<HTMLUListElement>(null);
-  const ignoreUnsettled = useSettledClicks(listRef);
+interface AgentsButtonProps {
+  room: Room;
+  agents: Participant[];
+  expanded: boolean;
+  // null mientras la hoja de los agentes no se puede abrir.
+  onOpen: (() => void) | null;
+}
+
+export function AgentsButton({ room, agents, expanded, onOpen }: AgentsButtonProps) {
   const now = useNow();
   const t = useTexts().agents;
+  if (agents.length === 0) return null;
   const counted = agents.length > MAX_UNCOUNTED;
   const names = counted ? describeCount(room, agents, now) : describeNames(room, agents, now);
   // Con más de tres no entran: queda el texto, que dice cuántos son y quién falta.
   const chips = counted ? [] : agents.map((agent) => ({ agent, ...chipOf(room, agent, now) }));
   const states = chips.map(({ agent, tag }) => (tag ? t.withState({ name: agent.name, state: tag }) : agent.name));
+  return (
+    <div className="chat-agents">
+      <button
+        className={chips.length > 0 ? 'agents-button with-chips' : 'agents-button'}
+        aria-label={counted ? names : t.label({ count: states.length, states })}
+        title={onOpen ? t.open : undefined}
+        aria-expanded={expanded}
+        aria-controls="room-sheet"
+        data-sheet="agents"
+        disabled={onOpen === null}
+        onClick={onOpen ?? undefined}
+      >
+        {chips.length > 0 && (
+          <span className="agent-chips" aria-hidden="true">
+            {chips.map(({ agent, tag, dot }) => (
+              <span key={agent.id} className="agent-chip">
+                <Dot state={dot} color={agent.color} />
+                <b style={{ color: agent.color ?? undefined }}>{agent.name}</b>
+                {tag && <small>{tag}</small>}
+              </span>
+            ))}
+          </span>
+        )}
+        <span className="agents-names">{names}</span>
+      </button>
+    </div>
+  );
+}
+
+export function AgentList({ room, agents }: { room: Room; agents: Participant[] }) {
+  const [adding, setAdding] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [removingId, setRemovingId] = useState<string | null>(null);
+  const boxRef = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLUListElement>(null);
+  const ignoreUnsettled = useSettledClicks(listRef);
+  const now = useNow();
+  const t = useTexts().agents;
   const editing = agents.find(({ id }) => id === editingId);
   if (editingId && !editing) setEditingId(null);
   if (removingId && !agents.some(({ id }) => id === removingId)) setRemovingId(null);
@@ -40,80 +80,31 @@ export function Agents({ room, agents }: { room: Room; agents: Participant[] }) 
   };
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     if (event.key !== 'Escape' || !removingId || (event.target as Element).closest('dialog')) return;
-    event.preventDefault();
+    event.stopPropagation();
     keepAgent();
   };
 
-  const addDialog = <AddAgentDialog room={room} onClose={() => setAddingFrom(null)} />;
-
   return (
-    <>
-      {agents.length > 0 && (
-        <div className="chat-agents">
-          <button
-            className={chips.length > 0 ? 'agents-button with-chips' : 'agents-button'}
-            aria-label={counted ? names : t.label({ count: states.length, states })}
-            title={t.open}
-            popoverTarget={LIST_ID}
-          >
-            {chips.length > 0 && (
-              <span className="agent-chips" aria-hidden="true">
-                {chips.map(({ agent, tag, dot }) => (
-                  <span key={agent.id} className="agent-chip">
-                    <Dot state={dot} color={agent.color} />
-                    <b style={{ color: agent.color ?? undefined }}>{agent.name}</b>
-                    {tag && <small>{tag}</small>}
-                  </span>
-                ))}
-              </span>
-            )}
-            <span className="agents-names">{names}</span>
-            <svg aria-hidden="true" width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" strokeWidth="1.4">
-              <path d="M1.5 3.5 5 7l3.5-3.5" />
-            </svg>
-          </button>
-          {!room.archived && (
-            <button className="agents-add" aria-haspopup="dialog" aria-label={t.add} title={t.add} onClick={() => setAddingFrom('header')}>
-              <svg aria-hidden="true" width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.4">
-                <path d="M6 1.5v9M1.5 6h9" />
-              </svg>
-            </button>
-          )}
-        </div>
-      )}
-      {addingFrom === 'header' && addDialog}
-      <div
-        ref={popoverRef}
-        id={LIST_ID}
-        className="agents"
-        popover="auto"
-        role="group"
-        aria-label={t.list}
-        tabIndex={-1}
-        onKeyDown={onKeyDown}
-        onToggle={({ newState }) => newState === 'closed' && setRemovingId(null)}
-      >
-        <ul ref={listRef} onClickCapture={ignoreUnsettled}>
-          {agents.map((agent) => (
-            <AgentRow
-              key={agent.id}
-              room={room}
-              agent={agent}
-              now={now}
-              removing={agent.id === removingId}
-              onRemove={() => setRemovingId(agent.id)}
-              onKeep={keepAgent}
-              onRole={() => setEditingId(agent.id)}
-              onRemoved={() => popoverRef.current?.focus()}
-            />
-          ))}
-        </ul>
-        {!room.archived && <button className="plain" onClick={() => setAddingFrom('list')}>{t.add}</button>}
-        {editing && <AgentRole roomId={room.id} agent={editing} onClose={() => setEditingId(null)} />}
-        {/* Un diálogo abierto desde afuera de la lista la cerraría, y al volver se perdería el lugar. */}
-        {addingFrom === 'list' && addDialog}
-      </div>
-    </>
+    <div ref={boxRef} className="agents" role="group" aria-label={t.list} tabIndex={-1} onKeyDown={onKeyDown}>
+      <ul ref={listRef} onClickCapture={ignoreUnsettled}>
+        {agents.map((agent) => (
+          <AgentRow
+            key={agent.id}
+            room={room}
+            agent={agent}
+            now={now}
+            removing={agent.id === removingId}
+            onRemove={() => setRemovingId(agent.id)}
+            onKeep={keepAgent}
+            onRole={() => setEditingId(agent.id)}
+            onRemoved={() => boxRef.current?.focus()}
+          />
+        ))}
+      </ul>
+      {!room.archived && <button className="secondary" onClick={() => setAdding(true)}>{t.add}</button>}
+      {editing && <AgentRole roomId={room.id} agent={editing} onClose={() => setEditingId(null)} />}
+      {adding && <AddAgentDialog room={room} onClose={() => setAdding(false)} />}
+    </div>
   );
 }
 
@@ -148,6 +139,7 @@ function AgentRow({ room, agent, now, removing, onRemove, onKeep, onRole, onRemo
           )}
         </span>
       )}
+      {agent.role && !removing && <p className="agent-role">{agent.role}</p>}
       <div className="agent-actions">
         {removing && (
           <>

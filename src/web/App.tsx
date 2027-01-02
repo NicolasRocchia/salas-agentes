@@ -7,36 +7,41 @@ import { createFirstRoom, Refusal } from './api.ts';
 import { Chat, type ChatHandle } from './Chat.tsx';
 import { writeCommitDrafts } from './draft.ts';
 import { focusFirst, ROOM_START } from './focus.ts';
-import { Offline, PanelButton, ReviewViews, SidebarButton, type ReviewSide } from './Frame.tsx';
+import { Offline, ReviewViews, SidebarButton, type ReviewSide } from './Frame.tsx';
 import { GoToRoom } from './GoToRoom.tsx';
-import { nextWaiting } from './inbox.ts';
-import { describeClosing, returnsToRun } from './review.ts';
+import { Inbox, type InboxHandle } from './Inbox.tsx';
+import type { InboxItem } from './inbox.ts';
+import { describeClosing } from './review.ts';
 import { Review } from './Review.tsx';
 import { RoomList, type RoomListHandle } from './RoomList.tsx';
-import { RoomPanel } from './RoomPanel.tsx';
+import { RoomSheet } from './RoomSheet.tsx';
 import { GO_TO_KEY, isKey, NEXT_WAITING_KEY, SIDES_KEY } from './shortcuts.ts';
 import { unreadOf } from './unread.ts';
 import { useLiveRooms } from './useLiveRooms.ts';
 import { useNow } from './useNow.ts';
-import { usePanelTab } from './usePanelTab.ts';
 import { useReads } from './useReads.ts';
+import { useSheet, type SheetName } from './useSheet.ts';
 import { useMedia, useSide } from './useSide.ts';
 import { useProblem } from './useProblem.ts';
 import { useTexts } from './useTexts.ts';
 import { Welcome, type Trial } from './Welcome.tsx';
-import { announce, pendingKeys, rowSummary, yourTurnOf } from './yourTurn.ts';
+import { announce, rowSummary, yourTurnOf } from './yourTurn.ts';
 
 const LAST_ROOM = 'ultima-sala';
-// Con el panel encima, la charla está inerte.
-const AFTER_REVIEW = [ROOM_START, '#tab-pending'];
 const readHash = () => location.hash.slice(1);
 const CONTROL = ':is(button,input,textarea,select,a[href]):not(:disabled,[tabindex="-1"])';
 const firstControl = (id: string) => [`#${id}`, CONTROL].join(' ');
+// En una ventana angosta, el botón de una hoja está adentro del menú.
+const sheetButtons = (name: SheetName | null) => [`[data-sheet="${name}"]`, '.chat-actions .more'];
 
 interface OpenReview {
   roomId: string;
   shown: boolean;
   fromRun: string | null;
+  // Si abre en el mensaje del commit.
+  commit: boolean;
+  // Lo que estaba abierto en «Te toca», si se llegó desde ahí: al cerrar se vuelve.
+  fromInbox: string | null;
   opener: Element | null;
 }
 
@@ -47,7 +52,8 @@ export function App() {
   const { readOf, markRead } = useReads(rooms);
   const [selectedId, setSelectedId] = useState(() => readHash() || localStorage.getItem(LAST_ROOM));
   const sidebar = useSide('salas-ocultas', 800);
-  const panel = useSide('panel-oculto', 1100);
+  const sheet = useSheet(1240);
+  const [inbox, setInbox] = useState<{ start: string | null } | null>(null);
   const [trial, setTrial] = useState<Trial | null>(null);
   const [trialProblem, setTrialProblem] = useProblem();
   const [greeting, setGreeting] = useState<{ roomId: string; text: string } | null>(null);
@@ -61,16 +67,18 @@ export function App() {
   const activeId = activeRoom?.id;
   const now = useNow();
   const pending = activeRoom && yourTurnOf(activeRoom, now);
-  const { tab, pick } = usePanelTab(activeId, pending ? pendingKeys(pending) : []);
   const chatRef = useRef<ChatHandle>(null);
   const listRef = useRef<RoomListHandle>(null);
+  const inboxRef = useRef<InboxHandle>(null);
   const [review, setReview] = useState<OpenReview | null>(null);
   const [reviewSide, setReviewSide] = useState<ReviewSide>('files');
   const [goingTo, setGoingTo] = useState(false);
   const narrow = useMedia('(max-width: 900px)');
   if (review && review.roomId !== activeId) setReview(null);
   const reviewing = review?.roomId === activeId && review?.shown === true;
-  const chatHidden = reviewing && narrow && reviewSide === 'files';
+  const inboxShown = inbox !== null && !reviewing;
+  const chatHidden = inboxShown || (reviewing && narrow && reviewSide === 'files');
+  const sheetOpen = sheet.open && !reviewing && !inboxShown && activeRoom !== undefined;
 
   useEffect(() => {
     mountedRef.current = true;
@@ -121,6 +129,7 @@ export function App() {
     leaveTrial();
     location.hash = id;
     setSelectedId(id);
+    setInbox(null);
     setGoingTo(false);
     document.querySelector<HTMLElement>(':popover-open')?.hidePopover();
     if (drawer) focusNextRef.current = [ROOM_START];
@@ -136,14 +145,18 @@ export function App() {
     }
   };
   const toggleSidebar = () => {
-    if (!sidebar.open && !panel.docked) panel.setOpen(false);
+    if (!sidebar.open && !sheet.docked) sheet.close();
     moveFocus('room-list', !sidebar.open);
     sidebar.setOpen(!sidebar.open);
   };
-  const togglePanel = () => {
-    if (!panel.open && !sidebar.docked) sidebar.setOpen(false);
-    moveFocus('room-panel', !panel.open);
-    panel.setOpen(!panel.open);
+  const closeSheet = () => {
+    if (document.getElementById('room-sheet')?.contains(document.activeElement)) focusNextRef.current = sheetButtons(sheet.name);
+    sheet.close();
+  };
+  const toggleSheet = (name: SheetName) => {
+    if (sheet.open && sheet.name === name) return closeSheet();
+    if (!sidebar.docked) sidebar.setOpen(false);
+    sheet.show(name);
   };
   const goToList = (show: (list: RoomListHandle) => void, target: string) => {
     flushSync(() => {
@@ -154,24 +167,21 @@ export function App() {
   };
   const closeDrawers = () => {
     if (!sidebar.docked) sidebar.setOpen(false);
-    if (!panel.docked) panel.setOpen(false);
+    if (!sheet.docked && sheet.open) closeSheet();
   };
-  const sides = `${sidebar.open} ${panel.open} ${reviewing} ${reviewSide}`;
+  const sides = `${sidebar.open} ${sheetOpen} ${sheet.name} ${inboxShown} ${reviewing} ${reviewSide}`;
   const sidesBeforeRef = useRef(sides);
   // Si un clic abrió o cerró un lateral, el segundo de un doble clic cae en lo que quedó en ese lugar.
   const ignoreRepeatedClick = (event: MouseEvent) => {
     if (event.detail < 2) sidesBeforeRef.current = sides;
-    else if (sidesBeforeRef.current !== sides) event.stopPropagation();
+    else if (sidesBeforeRef.current !== sides) {
+      event.stopPropagation();
+      event.preventDefault();
+    }
   };
-  const drawer = reviewing ? null : !sidebar.docked && sidebar.open ? 'room-list' : !panel.docked && panel.open ? 'room-panel' : null;
+  const drawer = reviewing ? null : !sidebar.docked && sidebar.open ? 'room-list' : !sheet.docked && sheetOpen ? 'room-sheet' : null;
   const previousDrawerRef = useRef<string | null>(null);
   const focusNextRef = useRef<(string | Element | null)[] | null>(null);
-  const leavePanel = (target: string) => {
-    if (panel.docked) return;
-    focusNextRef.current = [target];
-    panel.setOpen(false);
-  };
-
   useEffect(() => {
     const previous = previousDrawerRef.current;
     previousDrawerRef.current = drawer;
@@ -179,8 +189,8 @@ export function App() {
     focusNextRef.current = null;
     if (next) focusFirst(next);
     else if (drawer && drawer !== previous) focusFirst([firstControl(drawer)]);
-    else if (previous && !drawer) focusFirst([`[aria-controls="${previous}"]`]);
-  }, [drawer, sidebar.open, panel.open, reviewing]);
+    else if (previous && !drawer) focusFirst(previous === 'room-sheet' ? sheetButtons(sheet.name) : [`[aria-controls="${previous}"]`]);
+  }, [drawer, sidebar.open, sheet.open, sheet.name, inboxShown, reviewing]);
 
   useEffect(() => {
     // Al cruzar este ancho se esconde una mitad de la revisión, o se van los botones que la eligen.
@@ -188,47 +198,59 @@ export function App() {
     if (reviewing && (active === document.body || !active?.checkVisibility())) focusFirst(['#review-title', ROOM_START]);
   }, [narrow]);
 
-  const openReview = (fromRun: string | null) => {
-    if (!activeId) return;
-    setReview({ roomId: activeId, shown: true, fromRun, opener: document.activeElement });
+  const openInbox = (start: string | null) => {
+    focusNextRef.current = ['.inbox-view .turn-card', '#inbox-title'];
+    setInbox({ start });
+    closeDrawers();
+  };
+  const closeInbox = () => {
+    focusNextRef.current = [ROOM_START];
+    setInbox(null);
+  };
+  const openReview = (roomId: string, start: Partial<Pick<OpenReview, 'fromRun' | 'commit' | 'fromInbox'>> = {}) => {
+    setReview({ roomId, shown: true, fromRun: null, commit: false, fromInbox: null, ...start, opener: document.activeElement });
     setReviewSide('files');
   };
   const hideReview = () => {
-    focusNextRef.current = [review!.opener, ...AFTER_REVIEW];
     setReview({ ...review!, shown: false });
-    // Si el ancho de la ventana cambió durante la revisión, el panel pudo quedar cerrado con el permiso adentro.
-    if (!panel.open && returnsToRun(review!.fromRun, activeRoom!.run)) {
-      pick('pending');
-      togglePanel();
-    }
+    if (review!.fromInbox !== null) openInbox(review!.fromInbox);
+    else focusNextRef.current = [review!.opener, '.room-turn .turn-card', ROOM_START];
   };
+  const reviewRef = useRef(review);
+  reviewRef.current = review;
   // La respuesta puede llegar cuando la persona ya está en otra sala, o revisando los cambios de otra.
   const endReview = (roomId: string) => {
     writeCommitDrafts(roomId, { draft: null, replaced: null });
-    setReview((current) => {
-      if (current?.roomId !== roomId) return current;
-      if (current.shown) focusNextRef.current = AFTER_REVIEW;
-      return null;
-    });
+    const ended = reviewRef.current;
+    if (ended?.roomId !== roomId) return;
+    setReview(null);
+    if (!ended.shown) return;
+    if (ended.fromInbox !== null) openInbox(ended.fromInbox);
+    else focusNextRef.current = [ROOM_START];
   };
 
   const showPending = () => {
-    pick('pending');
-    if (reviewing) hideReview();
-    if (panel.open && !reviewing) document.getElementById('tab-pending')?.focus();
-    else focusNextRef.current = ['#tab-pending'];
-    if (!panel.open) togglePanel();
+    if (reviewing) setReview({ ...review!, shown: false });
+    openInbox(activeId ?? null);
   };
-  // Si la única sala que espera es esta, muestra qué espera.
   const goToNextTurn = () => {
-    const next = nextWaiting(listed, activeId);
-    if (next === activeId) showPending();
-    else if (next !== null) selectRoom(next);
+    if (inboxShown) inboxRef.current?.next();
+    else openInbox(null);
+  };
+  // La charla de otra sala recién existe cuando React la dibuja.
+  const inRoom = (roomId: string, act: (chat: ChatHandle) => void) => {
+    flushSync(() => selectRoom(roomId));
+    act(chatRef.current!);
+  };
+  const seeChat = (item: InboxItem) => inRoom(item.room.id, (chat) => ('ask' in item ? chat.showMessage(item.ask.seq) : chat.showTurn()));
+  const reviewFromInbox = (item: InboxItem, { commit }: { commit: boolean }) => {
+    selectRoom(item.room.id);
+    openReview(item.room.id, { commit, fromInbox: item.key, fromRun: item.kind === 'run' ? item.run.id : null });
   };
 
   const canGoTo = !reviewing && trial?.working !== true && listed.length > 0;
-  const latestRef = useRef({ selectedId, reviewing, canGoTo, selectRoom, toggleSidebar, togglePanel, closeDrawers, hideReview, goToNextTurn });
-  latestRef.current = { selectedId, reviewing, canGoTo, selectRoom, toggleSidebar, togglePanel, closeDrawers, hideReview, goToNextTurn };
+  const latestRef = useRef({ selectedId, reviewing, canGoTo, selectRoom, toggleSidebar, inboxShown, drawer, toggleSheet: () => toggleSheet(sheet.name ?? 'document'), closeInbox, closeDrawers, hideReview, goToNextTurn });
+  latestRef.current = { selectedId, reviewing, canGoTo, selectRoom, toggleSidebar, inboxShown, drawer, toggleSheet: () => toggleSheet(sheet.name ?? 'document'), closeInbox, closeDrawers, hideReview, goToNextTurn };
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -237,8 +259,9 @@ export function App() {
       if (document.querySelector('dialog[open], :popover-open')) return;
       const shortcuts = latestRef.current;
       if (event.key === 'Escape') {
-        if (event.target instanceof Element && event.target.closest('form')) return;
+        if (event.target instanceof Element && event.target.closest('form:not(.turn-body)')) return;
         if (shortcuts.reviewing) shortcuts.hideReview();
+        else if (shortcuts.inboxShown && shortcuts.drawer === null) shortcuts.closeInbox();
         else shortcuts.closeDrawers();
         return;
       }
@@ -256,8 +279,8 @@ export function App() {
       if (!isKey(event, SIDES_KEY)) return;
       event.preventDefault();
       if (shortcuts.reviewing) return;
-      if (event.altKey) shortcuts.togglePanel();
-      else shortcuts.toggleSidebar();
+      if (!event.altKey) shortcuts.toggleSidebar();
+      else if (!shortcuts.inboxShown) shortcuts.toggleSheet();
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
@@ -271,7 +294,6 @@ export function App() {
   const elsewhereAlert = needsElsewhere ? 'needs' : newsElsewhere ? 'news' : busyElsewhere ? 'busy' : null;
   const chatAlert = pending && (pending.run || pending.asks.length > 0 || pending.raises.length > 0) ? 'pending' : activeRoom && unreadOf(activeRoom, readOf(activeRoom.id)) ? 'news' : null;
   const sidebarButton = !(sidebar.docked && sidebar.open) && <SidebarButton open={sidebar.open} alert={elsewhereAlert} onToggle={toggleSidebar} />;
-  const panelButton = !(panel.docked && panel.open) && <PanelButton open={panel.open} onToggle={togglePanel} />;
 
   useEffect(() => {
     const onHashChange = () => {
@@ -300,10 +322,10 @@ export function App() {
       <RoomList
         ref={listRef}
         className={reviewing ? ' side-closed' : sidebar.className}
-        inert={drawer === 'room-panel'}
+        inert={drawer === 'room-sheet'}
         rooms={listed}
         archived={own.filter(({ archived }) => archived)}
-        activeId={activeId}
+        activeId={inboxShown ? undefined : activeId}
         unread={unread}
         disabled={trial?.working === true}
         onSelect={selectRoom}
@@ -311,6 +333,7 @@ export function App() {
           addRooms([room]);
           selectRoom(room.id);
         }}
+        inboxOpen={inboxShown}
         onNextTurn={canGoTo ? goToNextTurn : null}
       />
       {goingTo && (
@@ -322,7 +345,20 @@ export function App() {
           onClose={() => setGoingTo(false)}
         />
       )}
-      <main className={chatHidden ? 'main side-closed' : 'main'} inert={drawer !== null}>
+      {inboxShown && (
+        <Inbox
+          ref={inboxRef}
+          rooms={listed}
+          start={inbox.start}
+          inert={drawer !== null}
+          sidebarButton={sidebarButton}
+          onClose={closeInbox}
+          onSeeChat={seeChat}
+          onReview={reviewFromInbox}
+          onAsk={(roomId, name, path) => inRoom(roomId, (chat) => chat.askFor(name, path))}
+        />
+      )}
+      <main className={`main${chatHidden ? ' side-closed' : ''}${sheetOpen && sheet.docked ? ' with-sheet' : ''}`} inert={drawer !== null}>
         {!connected && <Offline loaded={rooms !== null} />}
         {activeRoom ? (
           <Chat
@@ -331,15 +367,16 @@ export function App() {
             room={activeRoom}
             events={eventsByRoom[activeRoom.id]}
             reviewing={reviewing}
-            pendingShown={panel.open && tab === 'pending' && !reviewing}
             sidebarButton={sidebarButton}
-            panelButton={panelButton}
+            sheet={sheetOpen ? sheet.name : null}
+            onSheet={toggleSheet}
             greeting={greeting?.roomId === activeRoom.id ? greeting.text : null}
             onGreetingUsed={() => setGreeting(null)}
             read={readOf(activeRoom.id)}
             onRead={markRead}
             covered={drawer !== null || chatHidden}
             onShowPending={showPending}
+            onReview={(fromRun, { commit }) => openReview(activeRoom.id, { fromRun, commit })}
             onGoTo={canGoTo ? () => setGoingTo(true) : null}
           />
         ) : (
@@ -367,31 +404,22 @@ export function App() {
           )
         )}
       </main>
-      {activeRoom && (
-        <RoomPanel
+      {activeRoom && sheet.name && (
+        <RoomSheet
           key={activeRoom.id}
           room={activeRoom}
-          tab={tab}
-          onTab={pick}
-          open={panel.open}
-          reviewing={reviewing}
-          className={reviewing ? ' side-closed' : panel.className}
-          onClose={() => panel.setOpen(false)}
-          onAnswer={(name) => {
-            leavePanel('#message');
-            chatRef.current?.answer(name);
-          }}
-          onShowMessage={(seq) => {
-            leavePanel('.messages');
-            chatRef.current?.showMessage(seq);
-          }}
-          onReview={openReview}
+          name={sheet.name}
+          className={sheetOpen ? sheet.className : ' side-closed'}
+          onClose={closeSheet}
+          onReview={() => openReview(activeRoom.id)}
         />
       )}
       {activeRoom && review && (
         <Review
+          key={review.roomId}
           room={activeRoom}
           shown={review.shown}
+          startsInCommit={review.commit}
           className={!review.shown || (narrow && reviewSide === 'chat') ? ' side-closed' : ''}
           closeLabel={describeClosing(review.fromRun, activeRoom.run)}
           onAsk={(name, path) => {

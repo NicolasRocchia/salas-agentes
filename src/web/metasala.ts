@@ -13,12 +13,14 @@ export const isLinked = ({ participants }: Pick<Room, 'participants'>): boolean 
   participants.some(({ guest, convenes }) => guest && convenes);
 
 // since: desde qué evento la sala está en su mesa actual. Lo que se dijo en una anterior no se muestra en esta.
-export function viewsOf(events: RoomEvent[], since: number): Views {
+// open: las propuestas que esperan a la persona. Se ven en la mesa, con lo que contestan; ya resueltas, quedan en la sala.
+export function viewsOf(events: RoomEvent[], since: number, open: number[] = []): Views {
   const echoed = new Set(events.map(({ metasala }) => metasala?.echoOf));
   const waiting = ({ raise, seq }: RoomEvent) => raise !== null && !echoed.has(seq);
+  const proposed = new Set(open);
   return {
-    room: events.filter(({ metasala, raise }) => !metasala && raise?.request !== null),
-    metasala: events.filter((event) => event.seq > since && (event.metasala || waiting(event))),
+    room: events.filter(({ metasala, raise, seq }) => !metasala && raise?.request !== null && !proposed.has(seq)),
+    metasala: events.filter((event) => event.seq > since && (event.metasala || waiting(event) || proposed.has(event.seq))),
   };
 }
 

@@ -67,40 +67,40 @@ test('la lista de salas cambia de idioma con sus estados, lo que te espera, la v
   const speak = following(t);
   const { container } = await mount(
     t,
-    createElement(RoomList, { className: '', inert: false, rooms, archived: [], activeId: 'plan', unread, disabled: false, onSelect() {}, onCreated() {}, onNextTurn() {} }),
+    createElement(RoomList, { className: '', inert: false, rooms, archived: [], activeId: 'plan', unread, inboxOpen: false, disabled: false, onSelect() {}, onCreated() {}, onNextTurn() {} }),
   );
   await settled();
   assert.deepEqual(calls.sort(), ['GET /api/me', 'GET /api/update']);
 
   const inSpanish = [
     ...['Salas', '127.0.0.1', 'Salas', 'Nueva sala', 'Nueva'],
-    ...['Abre la próxima sala que te espera. Ctrl+J', 'Te toca en 1 sala', 'Ctrl', 'J'],
-    ...row('Plan', ['En curso.', 'Ana y vos'], 'Opciones de Plan', 'Opciones', 'Cambiar nombre', archive),
-    ...row('Diseño', ['En pausa.', 'Ana, Beto y vos', 'Te escribieron'], 'Opciones de Diseño', 'Opciones', 'Cambiar nombre', archive),
-    ...row('Notas', ['En el tope.', 'Solo vos', 'Nuevo'], 'Opciones de Notas', 'Opciones', 'Cambiar nombre', archive),
-    ...row('Archivo', ['Detenida.', 'Ana y vos'], 'Opciones de Archivo', 'Opciones', 'Cambiar nombre', archive),
-    ...row('Pedidos', ['Ana y vos', 'Te toca a vos: 1\u00a0permiso · 2\u00a0pedidos · 3\u00a0archivos'], 'Opciones de Pedidos', 'Opciones', 'Cambiar nombre', archive),
+    ...['Muestra lo que te espera en todas las salas. Ctrl+J', 'Te toca en 1 sala', 'Ctrl', 'J'],
+    ...row('Plan', ['En curso'], 'Opciones de Plan', 'Opciones', 'Cambiar nombre', archive),
+    ...row('Diseño', ['Te escribieron'], 'Opciones de Diseño', 'Opciones', 'Cambiar nombre', archive),
+    ...row('Notas', ['En el tope'], 'Opciones de Notas', 'Opciones', 'Cambiar nombre', archive),
+    ...row('Archivo', ['Detenida'], 'Opciones de Archivo', 'Opciones', 'Cambiar nombre', archive),
+    ...row('Pedidos', ['1\u00a0permiso · 2\u00a0pedidos · 3\u00a0archivos'], 'Opciones de Pedidos', 'Opciones', 'Cambiar nombre', archive),
     ...['Hay una versión nueva:', '9.9.9', '.', 'Descargar', 'Se abre en tu navegador. Para instalarla vas a tener que cerrar Salas. Tus salas se conservan.'],
     ...['Cambiar tu nombre', 'Tu nombre:', 'Ada', 'Powered by', 'Pelatech'],
   ];
   // El inventario no mira los espacios entre un texto y el que sigue: se comparan aparte.
-  const lines = () => ['.room .muted', '.update-notice p', '.your-name', '.sidebar-foot > p'].map((selector) => container.querySelector(selector)!.textContent);
+  const lines = () => ['.update-notice p', '.your-name', '.sidebar-foot > p'].map((selector) => container.querySelector(selector)!.textContent);
   assert.deepEqual(readable(container), inSpanish);
-  assert.deepEqual(lines(), ['En curso. Ana y vos', 'Hay una versión nueva: 9.9.9. Descargar', 'Tu nombre: Ada', 'Powered by Pelatech']);
+  assert.deepEqual(lines(), ['Hay una versión nueva: 9.9.9. Descargar', 'Tu nombre: Ada', 'Powered by Pelatech']);
 
   await speak('en');
   assert.deepEqual(readable(container), [
     ...['Rooms', '127.0.0.1', 'Rooms', 'New room', 'New'],
-    ...['Opens the next room waiting for you. Ctrl+J', 'Your turn in 1 room', 'Ctrl', 'J'],
-    ...row('Plan', ['Working.', 'Ana and you'], 'Options for Plan', 'Options', 'Rename', archiveInEnglish),
-    ...row('Diseño', ['Paused.', 'Ana, Beto, and you', 'Message for you'], 'Options for Diseño', 'Options', 'Rename', archiveInEnglish),
-    ...row('Notas', ['At the cap.', 'Only you', 'New'], 'Options for Notas', 'Options', 'Rename', archiveInEnglish),
-    ...row('Archivo', ['Stopped.', 'Ana and you'], 'Options for Archivo', 'Options', 'Rename', archiveInEnglish),
-    ...row('Pedidos', ['Ana and you', 'Your turn: 1\u00a0approval · 2\u00a0requests · 3\u00a0files'], 'Options for Pedidos', 'Options', 'Rename', archiveInEnglish),
+    ...["Shows what's waiting for you in every room. Ctrl+J", 'Your turn in 1 room', 'Ctrl', 'J'],
+    ...row('Plan', ['Working'], 'Options for Plan', 'Options', 'Rename', archiveInEnglish),
+    ...row('Diseño', ['Message for you'], 'Options for Diseño', 'Options', 'Rename', archiveInEnglish),
+    ...row('Notas', ['At the cap'], 'Options for Notas', 'Options', 'Rename', archiveInEnglish),
+    ...row('Archivo', ['Stopped'], 'Options for Archivo', 'Options', 'Rename', archiveInEnglish),
+    ...row('Pedidos', ['1\u00a0approval · 2\u00a0requests · 3\u00a0files'], 'Options for Pedidos', 'Options', 'Rename', archiveInEnglish),
     ...["There's a new version:", '9.9.9', '.', 'Download', "It opens in your browser. To install it, you'll have to close Salas. Your rooms will be kept."],
     ...['Change your name', 'Your name:', 'Ada', 'Powered by', 'Pelatech'],
   ]);
-  assert.deepEqual(lines(), ['Working. Ana and you', "There's a new version: 9.9.9. Download", 'Your name: Ada', 'Powered by Pelatech']);
+  assert.deepEqual(lines(), ["There's a new version: 9.9.9. Download", 'Your name: Ada', 'Powered by Pelatech']);
 
   await speak('es');
   assert.deepEqual(readable(container), inSpanish);
@@ -123,7 +123,7 @@ test('archivar pasa la sala a Archivadas y restaurar la devuelve, con el foco en
     const [rooms, setRooms] = useState([moving, room('Notas', { queue: [] }), room('Mesa', { queue: [] })]);
     change = (id, archived) => setRooms((current) => current.map((one) => (one.id === id ? ({ ...one, archived, turn: null } as unknown as Room) : one)));
     const [archived, listed] = [rooms.filter((one) => one.archived), rooms.filter((one) => !one.archived)];
-    return createElement(RoomList, { className: '', inert: false, rooms: listed, archived, activeId: 'plan', unread: {}, disabled: false, onSelect() {}, onCreated() {}, onNextTurn: null });
+    return createElement(RoomList, { className: '', inert: false, rooms: listed, archived, activeId: 'plan', unread: {}, inboxOpen: false, disabled: false, onSelect() {}, onCreated() {}, onNextTurn: null });
   }
   const { container } = await mount(t, createElement(List));
   await settled();
@@ -171,7 +171,7 @@ test('una sala con algo sin mandar lleva «Borrador» en la lista y al ir a una 
   const linked = (since: number) => rooms.map((each) => (each.id === 'pedidos' ? { ...each, linkedSince: since } : each));
   const list = (since: number) =>
     createElement(RoomList, {
-      className: '', inert: false, rooms: linked(since), archived: [room('Vieja', { archived: true })], activeId: 'plan', unread: {}, disabled: false, onSelect() {}, onCreated() {}, onNextTurn: null,
+      className: '', inert: false, rooms: linked(since), archived: [room('Vieja', { archived: true })], activeId: 'plan', unread: {}, inboxOpen: false, disabled: false, onSelect() {}, onCreated() {}, onNextTurn: null,
     });
   const names = (container: Element) => [...container.querySelectorAll('.room-name')].map(({ textContent }) => textContent);
 
@@ -210,7 +210,7 @@ test('con todas las salas archivadas, la pantalla lo dice en su idioma y lleva a
 
   const ref = createRef<RoomListHandle>();
   const list = (
-    await mount(t, createElement(RoomList, { ref, className: '', inert: false, rooms: [], archived: [room('Vieja', { archived: true })], activeId: undefined, unread: {}, disabled: false, onSelect() {}, onCreated() {}, onNextTurn: null }))
+    await mount(t, createElement(RoomList, { ref, className: '', inert: false, rooms: [], archived: [room('Vieja', { archived: true })], activeId: undefined, unread: {}, inboxOpen: false, disabled: false, onSelect() {}, onCreated() {}, onNextTurn: null }))
   ).container;
   const shown = () => [list.querySelector('.archived-rooms .room-name')?.textContent ?? null, list.querySelector('#room-name') !== null];
   assert.deepEqual(shown(), [null, false]);
@@ -225,7 +225,7 @@ test('los formularios de la lista cambian de idioma sin perder lo escrito', asyn
   const speak = following(t);
   const { container } = await mount(
     t,
-    createElement(RoomList, { className: '', inert: false, rooms: [room('Plan')], archived: [], activeId: 'plan', unread: {}, disabled: false, onSelect() {}, onCreated() {}, onNextTurn: null }),
+    createElement(RoomList, { className: '', inert: false, rooms: [room('Plan')], archived: [], activeId: 'plan', unread: {}, inboxOpen: false, disabled: false, onSelect() {}, onCreated() {}, onNextTurn: null }),
   );
   await settled();
   const field = (id: string) => container.querySelector<HTMLInputElement>(`#${id}`)!;
@@ -298,7 +298,7 @@ test('«Ir a una sala» cambia de idioma con la búsqueda escrita', async (t) =>
 test('la barra de «Te toca a vos» cambia de idioma', async (t) => {
   const speak = following(t);
   const waiting = room('Pedidos', { participants: [person, ana], asks: [ask(1)], pendingChanges: 2 });
-  const { container } = await mount(t, createElement(YourTurnBar, { room: waiting, reviewing: false, hidden: false, onOpen() {} }));
+  const { container } = await mount(t, createElement(YourTurnBar, { room: waiting, reviewing: false, shown: new Set<string>(), onOpen() {} }));
 
   assert.deepEqual(readable(container), ['Te toca a vos', 'Ana te pide: ¿Sigo con el plan? · 2 archivos para aplicar', 'Ver']);
   await speak('en');

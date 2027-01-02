@@ -3,12 +3,14 @@ import { flushSync } from 'react-dom';
 import { displayFormats } from '../shared/formats.ts';
 import type { Room, RoomEvent, Via } from '../shared/types.ts';
 import { AddAgentDialog } from './AddAgent.tsx';
-import { attachmentUrl, restoreRoom, retryTurn } from './api.ts';
+import { attachmentUrl, closeAsks, restoreRoom, retryTurn } from './api.ts';
+import type { OpenChanges } from './ChangeCard.tsx';
+import { isSecondClick } from './clicks.ts';
 import { Composer } from './Composer.tsx';
 import { daysOf, describeDay } from './days.ts';
 import { keepMesaDraft, keepRaiseDrafts, readMesaDraft, readMessageDraft, useUnsent } from './draft.ts';
 import { findsFiles, isFindKey } from './findKey.ts';
-import { focusFirst } from './focus.ts';
+import { focusFirst, ROOM_START } from './focus.ts';
 import { FoldedComposer } from './FoldedComposer.tsx';
 import { describeFold, foldsOf, type Fold } from './folds.ts';
 import { MessageBody } from './MessageBody.tsx';
@@ -23,6 +25,7 @@ import type { Prepared } from './prepared.ts';
 import { describeProblem } from './problems.ts';
 import { RoomHeader } from './RoomHeader.tsx';
 import { RoomSearch, type Found } from './RoomSearch.tsx';
+import { RoomTurn } from './RoomTurn.tsx';
 import { StatusLine } from './StatusLine.tsx';
 import { describeActivity } from './statusText.ts';
 import { firstNewSeq, isForYou, lastShownSeq } from './unread.ts';
@@ -30,8 +33,10 @@ import { useAction } from './useAction.ts';
 import { useNewAbove } from './useNewAbove.ts';
 import { useMetasala } from './useMetasala.ts';
 import { useToday } from './useNow.ts';
+import type { SheetName } from './useSheet.ts';
+import { useShownTurns } from './useShownTurns.ts';
 import { useTexts } from './useTexts.ts';
-import { isAskOpen } from './yourTurn.ts';
+import { isAskOpen, pendingKeys, yourTurnOf } from './yourTurn.ts';
 import { YourTurnBar } from './YourTurnBar.tsx';
 
 const END_MARGIN = 16;
@@ -42,7 +47,8 @@ const unfoldedByRoom = new Map<string, Set<number>>();
 
 export interface ChatHandle {
   showMessage: (seq: number) => void;
-  answer: (name: string) => void;
+  // Lleva a lo que espera a la persona al final de la charla.
+  showTurn: () => void;
   askFor: (name: string, path: string) => void;
 }
 
@@ -52,20 +58,21 @@ interface ChatProps {
   events: RoomEvent[] | undefined;
   // Con la revisión abierta, la charla queda en una columna angosta al lado.
   reviewing: boolean;
-  pendingShown: boolean;
   sidebarButton: ReactNode;
-  panelButton: ReactNode;
+  sheet: SheetName | null;
+  onSheet: (name: SheetName) => void;
   greeting: string | null;
   onGreetingUsed: () => void;
   read: number | undefined;
   onRead: (roomId: string, seq: number) => void;
   covered: boolean;
   onShowPending: () => void;
+  onReview: (fromRun: string | null, options: Parameters<OpenChanges>[0]) => void;
   // null mientras no se puede cambiar de sala.
   onGoTo: (() => void) | null;
 }
 
-export function Chat({ ref, room, events: allEvents, reviewing, pendingShown, sidebarButton, panelButton, greeting, onGreetingUsed, read, onRead, covered, onShowPending, onGoTo }: ChatProps) {
+export function Chat({ ref, room, events: allEvents, reviewing, sidebarButton, sheet, onSheet, greeting, onGreetingUsed, read, onRead, covered, onShowPending, onReview, onGoTo }: ChatProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const { chat: t, agents, errors } = useTexts();
   const [prepared, setPrepared] = useState<Prepared[]>([]);
@@ -74,7 +81,10 @@ export function Chat({ ref, room, events: allEvents, reviewing, pendingShown, si
   const linked = isLinked(room);
   const [view, setView] = useState<View>('room');
   if (!linked && view !== 'room') setView('room');
-  const views = useMemo(() => (allEvents && linked ? viewsOf(allEvents, room.linkedSince ?? 0) : null), [allEvents, linked, room.linkedSince]);
+  const views = useMemo(
+    () => (allEvents && linked ? viewsOf(allEvents, room.linkedSince ?? 0, room.raises.map(({ seq }) => seq)) : null),
+    [allEvents, linked, room.linkedSince, room.raises],
+  );
   const inMetasala = views !== null && view === 'metasala';
   const { status: link, setStatus: setLink } = useMetasala(room.id, linked);
   const events = views ? views[view] : allEvents;
@@ -213,39 +223,55 @@ export function Chat({ ref, room, events: allEvents, reviewing, pendingShown, si
     });
     return () => cancelAnimationFrame(waiting);
   }, [target, loaded]);
+  const toView = (next: View) => {
+    if (view !== next) show(next);
+  };
   // Lo que llega de afuera de la charla es de la sala: con la mesa abierta caería en el campo que leen las otras salas.
-  const toRoom = () => {
-    if (view !== 'room') show('room');
+  const askFor = (name: string, path: string) => {
+    toView('room');
+    setPrepared((before) => [...before, { name, path }]);
   };
   useImperativeHandle(
     ref,
     () => ({
       showMessage: (seq) => {
-        toRoom();
+        toView(linked && room.raises.some((raise) => raise.seq === seq) ? 'metasala' : 'room');
         showAsked(seq);
       },
-      answer: (name) => {
-        toRoom();
-        setPrepared((before) => [...before, { mention: `@${name},` }]);
+      showTurn: () => {
+        toView('room');
+        requestAnimationFrame(() => {
+          scrollRef.current?.scrollTo({ top: 0 });
+          scrollRef.current?.querySelector<HTMLElement>('.turn-card')?.focus({ preventScroll: true });
+        });
       },
-      askFor: (name, path) => {
-        toRoom();
-        setPrepared((before) => [...before, { name, path }]);
-      },
+      askFor,
     }),
-    [view],
+    [view, linked, room.raises],
   );
 
   const shownUpTo = useMemo(() => lastShownSeq(events), [events]);
   const markReadRef = useRef(() => {});
   markReadRef.current = () => {
-    const inView = focused && atEnd && !covered && !searching && !isOverlayOpen();
+    const isLastShown = (atEnd && !isHiddenByTurns(scrollRef.current!)) || isEndShown(scrollRef.current!, shownUpTo);
+    const inView = focused && isLastShown && !covered && !searching && !isOverlayOpen();
     if (!inView || shownUpTo === null) return;
     const looked = lookedAt(views, view, seen, shownUpTo);
     if (looked.seen !== seen) setSeen(looked.seen);
     if (looked.read !== null) onRead(room.id, looked.read);
   };
   useEffect(() => markReadRef.current(), [focused, atEnd, covered, searching, room.id, shownUpTo, view]);
+  useEffect(() => {
+    const scroller = scrollRef.current!;
+    const look = () => markReadRef.current();
+    const observer = new ResizeObserver(look);
+    for (const box of [scroller, scroller.firstElementChild!]) observer.observe(box);
+    scroller.addEventListener('scroll', look);
+    return () => {
+      observer.disconnect();
+      scroller.removeEventListener('scroll', look);
+    };
+  }, []);
   const show = (next: View) => {
     setView(next);
     setArrivedAfter(null);
@@ -258,6 +284,8 @@ export function Chat({ ref, room, events: allEvents, reviewing, pendingShown, si
   const { images } = useUnsent(room.id);
   const hasDraft = (each: View) =>
     each === 'room' ? images.length > 0 || readMessageDraft(room.id).trim() !== '' : readMesaDraft(room.id, room.linkedSince ?? 0).trim() !== '';
+  const turnVersion = `${pendingKeys(yourTurnOf(room)).join()} ${view} ${reviewing} ${events?.length} ${unfolded.size}`;
+  const shownTurns = useShownTurns(scrollRef, turnVersion);
   const below = [unread && t.newMessages, describeActivity(room)].filter(Boolean).join('. ');
   const goToNew = () => {
     const scroller = scrollRef.current!;
@@ -272,7 +300,8 @@ export function Chat({ ref, room, events: allEvents, reviewing, pendingShown, si
         room={room}
         compact={reviewing}
         sidebarButton={sidebarButton}
-        panelButton={panelButton}
+        sheet={sheet}
+        onSheet={onSheet}
         onMesa={() => setMesaOpen(true)}
         onSearch={openSearch}
         onGoTo={onGoTo}
@@ -312,7 +341,7 @@ export function Chat({ ref, room, events: allEvents, reviewing, pendingShown, si
                 {t.tabs[each]}
                 {each !== view && hasNew(views[each], seen[each]) && <span className="tab-count"> · {t.tabNew}</span>}
                 {each !== view && hasDraft(each) && <span className="tab-count"> · {t.tabDraft}</span>}
-                {each === 'room' && view !== 'room' && room.raises.length > 0 && <span className="tab-count"> · {t.tabRaises({ count: room.raises.length })}</span>}
+                {each === 'metasala' && view !== 'metasala' && room.raises.length > 0 && <span className="tab-count"> · {t.tabRaises({ count: room.raises.length })}</span>}
               </button>
             ))}
           </div>
@@ -381,12 +410,18 @@ export function Chat({ ref, room, events: allEvents, reviewing, pendingShown, si
                   askOpen={event.ask !== null && isAskOpen(room, event.seq)}
                   target={event.seq === target?.seq}
                   inMetasala={inMetasala}
+                  onAnswer={room.archived ? null : () => setPrepared((before) => [...before, { mention: `@${event.authorName},` }])}
                   openRaise={event.type === 'raise_request' && room.raises.some(({ seq }) => seq === event.seq) ? room.id : null}
                 />
               </Fragment>
             );
           })}
-          {events && !inMetasala && !room.archived && <StatusLine room={room} />}
+          {events && !inMetasala && !room.archived && (
+            <>
+              <StatusLine room={room} />
+              <RoomTurn room={room} reviewing={reviewing} covered={covered} onReview={onReview} onAsk={askFor} />
+            </>
+          )}
         </div>
       </div>
       {below && !atEnd && (
@@ -400,7 +435,7 @@ export function Chat({ ref, room, events: allEvents, reviewing, pendingShown, si
           ↓ {below}
         </button>
       )}
-      <YourTurnBar room={room} reviewing={reviewing} hidden={pendingShown} onOpen={onShowPending} />
+      <YourTurnBar room={room} reviewing={reviewing} shown={shownTurns} onOpen={onShowPending} />
       {searching && <FoldedComposer hasDraft={hasDraft(view)} images={inMetasala ? 0 : images.length} onOpen={closeSearch} />}
       {inMetasala ? (
         <MetasalaBox key={room.linkedSince} room={room} onSend={() => scrollRef.current?.scrollTo({ top: 0 })} />
@@ -550,16 +585,18 @@ interface EventItemProps {
   fresh: boolean;
   onRetry: (() => Promise<unknown>) | null;
   onAddress: (() => void) | null;
+  onAnswer: (() => void) | null;
   inMetasala: boolean;
   openRaise: string | null;
 }
 
-function EventItem({ event, notice, color, people, away, foldable, open, onOpen, forYou, found, askOpen, target, agentName, receipt, attached, fresh, onRetry, onAddress, inMetasala, openRaise }: EventItemProps) {
+function EventItem({ event, notice, color, people, away, foldable, open, onOpen, forYou, found, askOpen, target, agentName, receipt, attached, fresh, onRetry, onAddress, onAnswer, inMetasala, openRaise }: EventItemProps) {
   const sentAt = new Date(event.createdAt);
   const { chat: t, yourTurn } = useTexts();
+  const dotColor = color ? { ['--agent' as string]: color } : undefined;
   if (event.type === 'raise_request') {
     return (
-      <article className={`message${openRaise ? ' for-you' : ''}`} data-seq={event.seq} hidden={away}>
+      <article className={`message${openRaise ? ' for-you' : ''}`} style={dotColor} data-seq={event.seq} data-turn={openRaise ? event.seq : undefined} tabIndex={target ? -1 : undefined} hidden={away}>
         <div className="message-author">
           <span style={{ color: color ?? undefined }}>{event.authorName}</span>
           <time className="muted" dateTime={event.createdAt} title={displayFormats().dateTime(sentAt)}>
@@ -594,6 +631,7 @@ function EventItem({ event, notice, color, people, away, foldable, open, onOpen,
   return (
     <article
       className={`message${event.author === 'human' ? ' own' : forYou ? ' for-you' : ''}${found || (target && askOpen) ? ' found' : ''}${fresh ? ' fresh' : ''}`}
+      style={dotColor}
       data-seq={event.seq}
       tabIndex={target ? -1 : undefined}
       hidden={away}
@@ -624,12 +662,44 @@ function EventItem({ event, notice, color, people, away, foldable, open, onOpen,
           </div>
         )}
         {event.ask !== null && (
-          <p className={askOpen ? 'message-ask' : 'message-ask closed'}>
-            <strong>{t.ask}</strong> <bdi>{event.ask}</bdi>{!askOpen && <span className="ask-state"> · {t.askClosed}</span>}
-          </p>
+          <div className={askOpen ? 'message-ask' : 'message-ask closed'} data-turn={askOpen ? event.seq : undefined}>
+            <p><strong>{t.ask}</strong> <bdi>{event.ask}</bdi>{!askOpen && <span className="ask-state"> · {t.askClosed}</span>}</p>
+            {askOpen && onAnswer && <AskActions roomId={event.roomId} seq={event.seq} name={event.authorName} onAnswer={onAnswer} />}
+          </div>
         )}
       </div>
     </article>
+  );
+}
+
+function isEndShown(scroller: HTMLElement, seq: number | null): boolean {
+  const message = scroller.querySelector(`[data-seq="${seq}"]`)?.getBoundingClientRect();
+  const frame = scroller.getBoundingClientRect();
+  return message !== undefined && message.height > 0 && message.bottom > frame.top && message.bottom <= frame.bottom;
+}
+
+// Las tarjetas van al final: si no dejan ver nada de lo que está arriba, el último mensaje tampoco se vio.
+function isHiddenByTurns(scroller: HTMLElement): boolean {
+  const cards = scroller.querySelector('.turn-cards')?.getBoundingClientRect();
+  return cards !== undefined && cards.height > 0 && cards.top <= scroller.getBoundingClientRect().top + 48;
+}
+
+function AskActions({ roomId, seq, name, onAnswer }: { roomId: string; seq: number; name: string; onAnswer: () => void }) {
+  const { inbox: t } = useTexts();
+  const { busy, problem, run } = useAction();
+  const actionsRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const actions = actionsRef.current!;
+    return () => {
+      if (actions.contains(document.activeElement)) queueMicrotask(() => document.activeElement === document.body && focusFirst([ROOM_START]));
+    };
+  }, []);
+  return (
+    <div ref={actionsRef} className="turn-actions">
+      <button className="small" aria-label={t.answerTo({ name })} onClick={onAnswer}>{t.answer}</button>
+      <button className="small" aria-label={t.doneOf({ name })} aria-disabled={busy} onClick={(event) => !busy && !isSecondClick(event) && run(() => closeAsks(roomId, [seq]))}>{t.done}</button>
+      {problem && <p className="error" role="alert">{problem}</p>}
+    </div>
   );
 }
 

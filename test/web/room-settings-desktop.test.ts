@@ -61,8 +61,8 @@ test('la carpeta que devuelve el selector se confirma si alguien la va a leer, y
   const speak = following(t);
   const { net, block, parts, one, has } = await stage(t, room());
   const choose = () => one(BUTTONS);
-  const use = () => one('dialog dialog button.primary');
-  const cancel = () => one('dialog dialog button.secondary');
+  const use = () => one('dialog button.primary');
+  const cancel = () => one('dialog button.secondary');
   const ask = (P: Said, more?: { told?: string; busy?: boolean }) => askOf(P, OTHER, 'otro', [`p "${P.ask.will.two}"`], more);
 
   const picking = held();
@@ -98,7 +98,7 @@ test('la carpeta que devuelve el selector se confirma si alguien la va a leer, y
   await said(speak, () => block('repo'), (P) => repoBlock(P, { busy: true, ask: ask(P, { busy: true }) }), parts);
   await pending.release(answer(room({ repo: OTHER })));
   assert.deepEqual(block('repo'), repoBlock(es));
-  assert.equal(has('dialog dialog'), false);
+  assert.equal(has('dialog'), false);
   net.asked();
 });
 
@@ -118,7 +118,7 @@ test('cambiar el repo avisa que el editor deja de editar, y elegir la misma carp
   net.asked(sent.picker);
   const lines = (P: Said) => [`p "${P.ask.will.two}"`, `p.muted "${P.ask.stopsEditing('Beto')}"`];
   await said(speak, () => block('repo'), (P) => repoBlock(P, { ...view, ask: askOf(P, OTHER, 'otro', lines(P)) }), parts);
-  await press(one('dialog dialog button.secondary'));
+  await press(one('dialog button.secondary'));
   assert.deepEqual(block('repo'), repoBlock(es, view));
 
   net.next.push(answer(room()));
@@ -159,7 +159,7 @@ for (const [name, first, then, lines] of LATE) {
       await said(speak, () => block('repo'), (P) => repoBlock(P, { ask: askOf(P, OTHER, 'otro', lines(P)) }), parts);
     } else {
       net.asked(sent.picker, sent.repo(OTHER));
-      assert.equal(has('dialog dialog'), false);
+      assert.equal(has('dialog'), false);
     }
   });
 }
@@ -172,7 +172,7 @@ test('un editor conectado por su cuenta que no tenía la lectura no cuenta entre
   net.next.push(picked(OTHER));
   await press(all(BUTTONS)[0]!);
   net.asked(sent.picker, sent.repo(OTHER));
-  assert.equal(has('dialog dialog'), false);
+  assert.equal(has('dialog'), false);
 });
 
 test('lo que falla al elegir la carpeta se lee en el idioma de la pantalla, y elegir de nuevo lo borra', async (t) => {

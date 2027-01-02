@@ -2,33 +2,28 @@ import { useState, type KeyboardEvent, type RefObject } from 'react';
 import { findPaths } from './review.ts';
 import { useTexts } from './useTexts.ts';
 
-export interface FoundFile {
-  path: string;
-}
-
 interface FileSearchProps {
   inputRef: RefObject<HTMLInputElement | null>;
   // En el orden en que se ven.
   paths: string[];
-  found: FoundFile | null;
-  onFound: (found: FoundFile | null) => void;
+  current: string;
+  onFound: (path: string) => void;
   onLeave: () => void;
 }
 
-export function FileSearch({ inputRef, paths, found, onFound, onLeave }: FileSearchProps) {
+export function FileSearch({ inputRef, paths, current, onFound, onLeave }: FileSearchProps) {
   const t = useTexts().review.search;
   const [typed, setTyped] = useState('');
   const matches = findPaths(paths, typed);
-  const place = found === null ? -1 : matches.indexOf(found.path);
+  const place = matches.indexOf(current);
 
   const search = (text: string) => {
     setTyped(text);
     const next = findPaths(paths, text);
-    const path = found !== null && next.includes(found.path) ? found.path : next[0];
-    onFound(path === undefined ? null : { path });
+    if (next[0] !== undefined && !next.includes(current)) onFound(next[0]);
   };
   const go = (step: number) => {
-    if (matches.length > 0) onFound({ path: matches[place === -1 ? 0 : (place + step + matches.length) % matches.length]! });
+    if (matches.length > 0) onFound(matches[place === -1 ? 0 : (place + step + matches.length) % matches.length]!);
   };
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.nativeEvent.isComposing) return;

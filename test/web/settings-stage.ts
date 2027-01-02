@@ -10,7 +10,6 @@ export type Lines = string[];
 type Refused = Parameters<typeof refusal> extends [number, ...infer Call] ? Call : never;
 
 export const es = {
-  title: 'Ajustes de la sala',
   close: 'Cerrar',
   cancel: 'Cancelar',
   repo: {
@@ -26,7 +25,7 @@ export const es = {
     sentCutsTurn: 'Lo que los agentes leen se envía al proveedor de cada uno. Si cambiás algo de acá ahora, se corta el turno en curso.',
     editor: 'Quién puede editar',
     noEditor: 'Nadie: solo lectura',
-    editsCopy: 'Edita una copia. Nada llega a tu carpeta hasta que lo apliques desde la pestaña Cambios. Para correr los tests u otro comando, te pide permiso cada vez.',
+    editsCopy: 'Edita una copia. Nada llega a tu carpeta hasta que lo apliques. Para correr los tests u otro comando, te pide permiso cada vez.',
     ownPermissions: (name: string) => `${name} usa los permisos de su propio programa. Si ahí puede escribir en tu carpeta, la app no lo puede frenar.`,
     readers: 'Conectados por su cuenta que pueden leerlo',
     pendingFirst: 'Para cambiar el repo, primero aplicá o descartá los cambios pendientes.',
@@ -109,7 +108,6 @@ export type Said = typeof es;
 export type Code = keyof Said['told'];
 
 export const en: Said = {
-  title: 'Room settings',
   close: 'Close',
   cancel: 'Cancel',
   repo: {
@@ -125,7 +123,7 @@ export const en: Said = {
     sentCutsTurn: "What the agents read is sent to each agent's provider. If you change anything here now, the current turn ends.",
     editor: 'Who can edit',
     noEditor: 'No one: read-only',
-    editsCopy: 'It edits a copy. Changes only reach your folder when you apply them from the Changes tab. It asks for your permission each time it needs to run the tests or another command.',
+    editsCopy: 'It edits a copy. Changes only reach your folder when you apply them. It asks for your permission each time it needs to run the tests or another command.',
     ownPermissions: (name) => `${name} uses the permissions of its own program. If that program lets it write to your folder, the app can't stop it.`,
     readers: 'Agents connected on their own that can read it',
     pendingFirst: 'To change the repo, first apply or discard the pending changes.',
@@ -293,12 +291,11 @@ export async function stage(t: TestContext, first: Room, alerts: Answer = level(
   const { RoomSettings } = await web<typeof import('../../src/web/RoomSettings.tsx')>('RoomSettings.tsx');
   const net = network(t);
   net.next.push(alerts);
-  const closed: string[] = [];
   let set!: (next: Room) => void;
   function Stage() {
     const [shown, setShown] = useState(first);
     set = setShown;
-    return createElement(RoomSettings, { room: shown, onClose: () => void closed.push('close') });
+    return createElement(RoomSettings, { room: shown });
   }
   const { container } = await mount(t, createElement(Stage));
   await settled();
@@ -310,7 +307,6 @@ export async function stage(t: TestContext, first: Room, alerts: Answer = level(
   };
   return {
     net,
-    closed,
     one,
     all: <T extends Element = HTMLElement>(selector: string) => [...container.querySelectorAll<T>(selector)],
     has: (selector: string) => container.querySelector(selector) !== null,
@@ -337,8 +333,7 @@ const option = (value: string, label: string) => `option[value="${value}"] "${la
 const alertOf = (problem?: string) => (problem === undefined ? [] : [`p.error[role="alert"] "${problem}"`]);
 const titled = (name: Block, title: string, ...below: Below) => within(`section.dialog-block[aria-labelledby="${name}-title"]`, `h3[id="${name}-title"] "${title}"`, ...below);
 
-export const dialogOf = (P: Said, ...blocks: Lines[]) =>
-  within('dialog.dialog.medium[aria-labelledby="settings-title"][open=""]', within('div.dialog-head', `h2[id="settings-title"] "${P.title}"`, `button.small "${P.close}"`), ...blocks);
+export const sheetOf = (...blocks: Lines[]) => blocks.flat();
 
 interface RepoView {
   repo?: string;

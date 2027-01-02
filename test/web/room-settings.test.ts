@@ -23,7 +23,7 @@ import {
   askOf,
   broken,
   coded,
-  dialogOf,
+  sheetOf,
   es,
   held,
   level,
@@ -52,14 +52,13 @@ const WITH_REPO = { repo: REPO, agents: AGENTS, readers: READERS };
 const linked = (over: Partial<Shown> = {}) => room({ participants: [...EVERYONE, MESA], ...over });
 
 const STATES: [name: string, shown: Room, alerts: Answer, tree: (P: Said) => Lines][] = [
-  ['sin repo', room(), level('needed'), (P) => dialogOf(P, repoBlock(P), rulesBlock(P), alertsBlock(P))],
+  ['sin repo', room(), level('needed'), (P) => sheetOf(repoBlock(P), rulesBlock(P), alertsBlock(P))],
   [
     'con repo, un editor conectado por su cuenta, un turno en curso, cambios pendientes, una mesa y sin tope',
     linked({ repo: REPO, editor: 'beto', turn: { id: 't1' }, pendingChanges: 2, spokesperson: 'ana', rules: { ...RULES, unlimited: true, metasalaLiftsLimit: true } }),
     level('all'),
     (P) =>
-      dialogOf(
-        P,
+      sheetOf(
         repoBlock(P, { repo: REPO, turn: true, agents: AGENTS, edits: true, own: 'Beto', readers: [['Beto', LOCKED], ['Caro', '']], pending: true }),
         rulesBlock(P, { unlimited: true }),
         mesaBlock(P, { lifts: true, unlimited: true }),
@@ -70,19 +69,16 @@ const STATES: [name: string, shown: Room, alerts: Answer, tree: (P: Said) => Lin
     'con repo y un editor que lanza la app, sin avisos',
     room({ repo: REPO, editor: 'ana', participants: [HUMAN, ANA, GUEST] }),
     level(null),
-    (P) => dialogOf(P, repoBlock(P, { repo: REPO, agents: [['ana', 'Ana']], edits: true }), rulesBlock(P)),
+    (P) => sheetOf(repoBlock(P, { repo: REPO, agents: [['ana', 'Ana']], edits: true }), rulesBlock(P)),
   ],
 ];
 
 for (const [name, first, alerts, tree] of STATES) {
   test(`los ajustes de la sala se leen en el idioma de la pantalla: ${name}`, async (t) => {
     const speak = following(t);
-    const { shown, parts, net, closed, one } = await stage(t, first, alerts);
+    const { shown, parts, net } = await stage(t, first, alerts);
     await said(speak, shown, tree, parts);
     net.asked();
-    assert.deepEqual(closed, []);
-    await press(one('.dialog-head button'));
-    assert.deepEqual(closed, ['close']);
   });
 }
 
@@ -115,18 +111,18 @@ test('la confirmación nombra la carpeta tal como se escribió, también con lla
     await typeInto(one<HTMLInputElement>('#repo-path'), path);
     await press(one('form.repo-form button'));
     await said(speak, () => block('repo'), (P) => repoBlock(P, { typed: path, ask: askOf(P, path, folder, lines(P)) }), parts);
-    await press(one('dialog dialog button.secondary'));
+    await press(one('dialog button.secondary'));
   }
   net.asked();
 });
 
 test('asociar una carpeta no manda nada hasta que se confirma, y lo que falla se lee donde quedó la persona', async (t) => {
   const speak = following(t);
-  const { net, block, parts, one, has, closed, arrive } = await stage(t, room());
+  const { net, block, parts, one, has, arrive } = await stage(t, room());
   const field = () => one<HTMLInputElement>('#repo-path');
   const associate = () => one('form.repo-form button');
-  const use = () => one('dialog dialog button.primary');
-  const cancel = () => one('dialog dialog button.secondary');
+  const use = () => one('dialog button.primary');
+  const cancel = () => one('dialog button.secondary');
   const typed = `  ${OTHER} `;
   const ask = (P: Said, more?: { told?: string; busy?: boolean }) => askOf(P, OTHER, 'otro', [`p "${P.ask.will.two}"`], more);
 
@@ -149,7 +145,7 @@ test('asociar una carpeta no manda nada hasta que se confirma, y lo que falla se
   net.asked(sent.repo(OTHER));
   await said(speak, () => block('repo'), (P) => repoBlock(P, { typed, ask: ask(P, { told: P.told.repo_folder_not_git }) }), parts);
 
-  await act(async () => one<HTMLDialogElement>('dialog dialog').close());
+  await act(async () => one<HTMLDialogElement>('dialog').close());
   await said(speak, () => block('repo'), (P) => repoBlock(P, { typed, told: P.told.repo_folder_not_git }), parts);
   assert.equal(document.activeElement, associate());
 
@@ -175,8 +171,7 @@ test('asociar una carpeta no manda nada hasta que se confirma, y lo que falla se
   net.asked(sent.repo(OTHER));
   await pending.release(answer(room({ repo: OTHER })));
   assert.deepEqual(block('repo'), repoBlock(es));
-  assert.equal(has('dialog dialog'), false);
-  assert.deepEqual(closed, []);
+  assert.equal(has('dialog'), false);
 
   await arrive(room({ repo: OTHER }));
   await said(speak, () => block('repo'), (P) => repoBlock(P, { ...WITH_REPO, repo: OTHER }), parts);
@@ -217,7 +212,7 @@ test('si nadie va a leer la carpeta, se asocia sin preguntar', async (t) => {
     net.next.push(reply);
     await press(one('form.repo-form button'));
     net.asked(sent.repo(`"${OTHER}"`));
-    assert.equal(has('dialog dialog'), false);
+    assert.equal(has('dialog'), false);
     await said(speak, () => block('repo'), (P) => repoBlock(P, { typed, told: P.told[code] }), parts);
   }
   net.next.push(answer(room()));
@@ -315,11 +310,11 @@ test('cada rechazo de los ajustes se lee en su bloque, en el idioma de la pantal
   );
 
   const others = (P: Said) => [rulesBlock(P, { told: P.told.room_not_found }), mesaBlock(P, { told: P.told.room_not_found }), alertsBlock(P, { told: P.told.alerts_app_only })];
-  await said(speak, shown, (P) => dialogOf(P, inRepo(P, P.told.changes_pending), ...others(P)), parts);
+  await said(speak, shown, (P) => sheetOf(inRepo(P, P.told.changes_pending), ...others(P)), parts);
   net.next.push(answer(room()));
   await pick(one('#repo-editor'), 'ana');
   net.asked(sent.editor('ana'));
-  await said(speak, shown, (P) => dialogOf(P, repoBlock(P, WITH_REPO), ...others(P)), parts);
+  await said(speak, shown, (P) => sheetOf(repoBlock(P, WITH_REPO), ...others(P)), parts);
 });
 
 test('lo que está en curso deshabilita solo su bloque', async (t) => {
@@ -329,7 +324,7 @@ test('lo que está en curso deshabilita solo su bloque', async (t) => {
   net.next.push(editor.answer, rules.answer, spokesperson.answer, alerts.answer);
 
   await pick(one('#repo-editor'), 'ana');
-  await said(speak, shown, (P) => dialogOf(P, repoBlock(P, { ...WITH_REPO, busy: true }), rulesBlock(P), mesaBlock(P), alertsBlock(P)), parts);
+  await said(speak, shown, (P) => sheetOf(repoBlock(P, { ...WITH_REPO, busy: true }), rulesBlock(P), mesaBlock(P), alertsBlock(P)), parts);
   await pick(one('#rule-responders'), 'mentioned');
   await pick(one('#mesa-spokesperson'), 'ana');
   await pick(one('#alert-level'), 'never');
@@ -337,7 +332,7 @@ test('lo que está en curso deshabilita solo su bloque', async (t) => {
   await said(
     speak,
     shown,
-    (P) => dialogOf(P, repoBlock(P, { ...WITH_REPO, busy: true }), rulesBlock(P, { busy: true }), mesaBlock(P, { busy: true }), alertsBlock(P, { busy: true })),
+    (P) => sheetOf(repoBlock(P, { ...WITH_REPO, busy: true }), rulesBlock(P, { busy: true }), mesaBlock(P, { busy: true }), alertsBlock(P, { busy: true })),
     parts,
   );
 
@@ -345,7 +340,7 @@ test('lo que está en curso deshabilita solo su bloque', async (t) => {
   await said(
     speak,
     shown,
-    (P) => dialogOf(P, repoBlock(P, { ...WITH_REPO, busy: true }), rulesBlock(P, { told: P.told.room_not_found }), mesaBlock(P, { busy: true }), alertsBlock(P, { busy: true })),
+    (P) => sheetOf(repoBlock(P, { ...WITH_REPO, busy: true }), rulesBlock(P, { told: P.told.room_not_found }), mesaBlock(P, { busy: true }), alertsBlock(P, { busy: true })),
     parts,
   );
   await editor.release(coded(409, 'blind_round_running'));
@@ -354,7 +349,7 @@ test('lo que está en curso deshabilita solo su bloque', async (t) => {
   await said(
     speak,
     shown,
-    (P) => dialogOf(P, repoBlock(P, { ...WITH_REPO, told: P.told.blind_round_running }), rulesBlock(P, { told: P.told.room_not_found }), mesaBlock(P), alertsBlock(P)),
+    (P) => sheetOf(repoBlock(P, { ...WITH_REPO, told: P.told.blind_round_running }), rulesBlock(P, { told: P.told.room_not_found }), mesaBlock(P), alertsBlock(P)),
     parts,
   );
   assert.equal(one<HTMLSelectElement>('#alert-level').value, 'never');
@@ -559,7 +554,7 @@ const HIDDEN: [name: string, reply: Answer][] = [
 for (const [name, reply] of HIDDEN) {
   test(`los avisos de Windows no se muestran si ${name}`, async (t) => {
     const { shown, net } = await stage(t, room(), reply);
-    assert.deepEqual(shown(), dialogOf(es, repoBlock(es), rulesBlock(es)));
+    assert.deepEqual(shown(), sheetOf(repoBlock(es), rulesBlock(es)));
     net.asked();
   });
 }

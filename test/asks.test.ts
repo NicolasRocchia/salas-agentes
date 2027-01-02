@@ -341,7 +341,7 @@ test('los cambios que no están listos esperan a la persona recién a los 15 min
   assert.deepEqual(seen({}), [9, 0, 'files', null]);
   assert.deepEqual(seen({ changesMark: mark('preparing', 14.9) }), [0, 9, '', 'Ana avisa que todavía no están listos.']);
   assert.deepEqual(seen({ changesMark: mark('preparing', 15) }), [9, 0, 'files', 'Ana avisó que todavía no están listos. Última novedad: hace 15 min.']);
-  assert.deepEqual(seen({ changesMark: mark('ready', 60) }), [9, 0, 'files-ready', 'Ana los marcó como listos hace 1 h.']);
+  assert.deepEqual(seen({ changesMark: mark('ready', 60) }), [9, 0, 'files', 'Ana los marcó como listos hace 1 h.']);
   assert.deepEqual(seen({ changesMark: mark('changed', 1) }), [9, 0, 'files', 'Cambiaron después de marcarlos como listos.']);
   assert.deepEqual(seen({ changesMark: mark('preparing', 1), turn: { id: 't', agentId: 'ana', startedAt: '' } }), [0, 0, '', 'Ana avisa que todavía no están listos.']);
   assert.deepEqual(seen({ changesMark: mark('ready', 1), pendingChanges: 0 }), [0, 0, '', null]);

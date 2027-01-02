@@ -23,6 +23,7 @@ export interface CommitDrafts {
 const key = (roomId: string) => `documento:${roomId}`;
 const commitKey = (roomId: string) => `commit:${roomId}`;
 const raiseKey = (roomId: string) => `mesa:${roomId}`;
+const replyKey = (roomId: string) => `respuesta:${roomId}`;
 const mesaKey = (roomId: string) => `borrador-mesa:${roomId}`;
 export const messageKey = (roomId: string) => `borrador:${roomId}`;
 
@@ -55,31 +56,44 @@ export function writeCommitDrafts(roomId: string, { draft, replaced }: CommitDra
   else localStorage.removeItem(commitKey(roomId));
 }
 
-const readRaiseDrafts = (roomId: string): Record<string, string> => JSON.parse(localStorage.getItem(raiseKey(roomId)) ?? '{}');
+type BySeq = Record<string, string>;
 
-function storeRaiseDrafts(roomId: string, drafts: Record<string, string>): void {
-  if (Object.keys(drafts).length > 0) localStorage.setItem(raiseKey(roomId), JSON.stringify(drafts));
-  else localStorage.removeItem(raiseKey(roomId));
+const readBySeq = (stored: string): BySeq => JSON.parse(localStorage.getItem(stored) ?? '{}');
+
+function storeBySeq(stored: string, drafts: BySeq): void {
+  if (Object.keys(drafts).length > 0) localStorage.setItem(stored, JSON.stringify(drafts));
+  else localStorage.removeItem(stored);
   for (const notify of watchers) notify();
 }
 
-export const readRaiseDraft = (roomId: string, seq: number): string | null => readRaiseDrafts(roomId)[seq] ?? null;
+function writeBySeq(stored: string, seq: number, text: string | null): void {
+  const drafts = readBySeq(stored);
+  if (text === null) delete drafts[seq];
+  else drafts[seq] = text;
+  storeBySeq(stored, drafts);
+}
+
+export const readRaiseDraft = (roomId: string, seq: number): string | null => readBySeq(raiseKey(roomId))[seq] ?? null;
 
 export const useRaiseDraft = (roomId: string, seq: number) => useSyncExternalStore(watch, () => readRaiseDraft(roomId, seq));
 
-export function writeRaiseDraft(roomId: string, seq: number, text: string | null): void {
-  const drafts = readRaiseDrafts(roomId);
-  if (text === null) delete drafts[seq];
-  else drafts[seq] = text;
-  storeRaiseDrafts(roomId, drafts);
-}
+export const writeRaiseDraft = (roomId: string, seq: number, text: string | null) => writeBySeq(raiseKey(roomId), seq, text);
+
+export const readReplyDrafts = (roomId: string): BySeq => readBySeq(replyKey(roomId));
+
+export const useReplyDraft = (roomId: string, seq: number) => useSyncExternalStore(watch, () => readReplyDrafts(roomId)[seq] ?? '');
+
+export const useStoredReplies = (roomIds: string[]) =>
+  useSyncExternalStore(watch, () => roomIds.map((roomId) => localStorage.getItem(replyKey(roomId)) ?? '').join());
+
+export const writeReplyDraft = (roomId: string, seq: number, text: string) => writeBySeq(replyKey(roomId), seq, text || null);
 
 export function keepRaiseDrafts(roomId: string, open: number[]): void {
-  const drafts = readRaiseDrafts(roomId);
+  const drafts = readBySeq(raiseKey(roomId));
   const closed = Object.keys(drafts).filter((seq) => !open.includes(Number(seq)));
   if (closed.length === 0) return;
   for (const seq of closed) delete drafts[seq];
-  storeRaiseDrafts(roomId, drafts);
+  storeBySeq(raiseKey(roomId), drafts);
 }
 
 export const readMessageDraft = (roomId: string): string => localStorage.getItem(messageKey(roomId)) ?? '';

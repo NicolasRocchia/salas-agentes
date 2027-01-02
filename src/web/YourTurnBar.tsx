@@ -2,20 +2,21 @@ import { useLayoutEffect, useRef } from 'react';
 import type { Room } from '../shared/types.ts';
 import { focusFirst, ROOM_START } from './focus.ts';
 import { useTexts } from './useTexts.ts';
-import { summarize, yourTurnOf } from './yourTurn.ts';
+import { summarize, without, yourTurnOf } from './yourTurn.ts';
 
 interface YourTurnBarProps {
   room: Room;
   // Con los archivos a la vista no hace falta anunciarlos.
   reviewing: boolean;
-  hidden: boolean;
+  // Lo que ya se ve en la charla no se repite acá. null mientras no se sabe.
+  shown: ReadonlySet<string> | null;
   onOpen: () => void;
 }
 
-export function YourTurnBar({ room, reviewing, hidden, onOpen }: YourTurnBarProps) {
+export function YourTurnBar({ room, reviewing, shown, onOpen }: YourTurnBarProps) {
   const t = useTexts().yourTurn;
-  const yourTurn = yourTurnOf(room);
-  const summary = hidden ? '' : summarize(reviewing ? { ...yourTurn, files: 0 } : yourTurn);
+  const elsewhere = shown && without(yourTurnOf(room), shown);
+  const summary = elsewhere ? summarize(reviewing ? { ...elsewhere, files: 0 } : elsewhere) : '';
   const buttonRef = useRef<HTMLButtonElement>(null);
   // Se mira antes de que React quite el botón: después, el foco ya se perdió.
   const focused = buttonRef.current !== null && buttonRef.current === document.activeElement;

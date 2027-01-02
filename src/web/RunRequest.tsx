@@ -12,9 +12,10 @@ interface RunRequestProps {
   room: Room;
   run: Run;
   onReview: () => void;
+  onSolved?: (how: 'ran' | 'rejected') => void;
 }
 
-export function RunRequest({ room, run, onReview }: RunRequestProps) {
+export function RunRequest({ room, run, onReview, onSolved }: RunRequestProps) {
   const { runRequest: t, review } = useTexts();
   const { busy, problem, run: act } = useAction();
   const { view, failed, retry } = useChanges(room);
@@ -22,13 +23,16 @@ export function RunRequest({ room, run, onReview }: RunRequestProps) {
   const listed = files.length > MAX_LISTED ? files.filter(({ sensitive }) => sensitive) : files;
   const stale = run.repoVersion !== room.repoVersion;
 
-  const answer = (send: () => Promise<unknown>) => {
-    if (!busy) void act(send);
+  const answer = (how: 'ran' | 'rejected', send: () => Promise<unknown>) => {
+    if (busy) return;
+    void act(async () => {
+      await send();
+      onSolved?.(how);
+    });
   };
 
   return (
-    <section aria-labelledby="run-title" tabIndex={-1}>
-      <h2 id="run-title">{t.title({ name: run.requesterName })}</h2>
+    <div className="turn-body">
       <div className="run-requested"><Command text={run.command} /></div>
       <p>{t.reason({ reason: run.reason ?? '' })}</p>
       {stale ? (
@@ -48,22 +52,22 @@ export function RunRequest({ room, run, onReview }: RunRequestProps) {
         </>
       )}
       {problem && <p className="error" role="alert">{problem}</p>}
-      <div className="pending-actions">
+      <div className="turn-actions">
         <button
           className="primary approve"
           disabled={stale || !view}
           aria-disabled={busy}
           data-commits
-          onClick={() => answer(() => approveRun(room.id, run.id, view!.token))}
+          onClick={() => answer('ran', () => approveRun(room.id, run.id, view!.token))}
         >
           {t.run}
         </button>
-        <button className="secondary" aria-disabled={busy} data-commits onClick={() => answer(() => answerRun(room.id, run.id, 'reject'))}>
+        <button className="secondary" aria-disabled={busy} data-commits onClick={() => answer('rejected', () => answerRun(room.id, run.id, 'reject'))}>
           {t.reject}
         </button>
         {files.length > 0 && <button className="plain" onClick={onReview}>{t.seeChanges}</button>}
       </div>
-    </section>
+    </div>
   );
 }
 

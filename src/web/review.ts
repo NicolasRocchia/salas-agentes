@@ -1,11 +1,13 @@
-import type { DiffLine } from '../shared/diff.ts';
+import { diffLines, type DiffLine } from '../shared/diff.ts';
 import { texts, type Texts } from '../shared/texts/index.ts';
 import type { CommitProposal, PendingChange, PendingChanges, Room, Run } from '../shared/types.ts';
 import type { CommitDraft } from './draft.ts';
 import { fold, foldQuery } from './search.ts';
 
-const MAX_OPENED = 3;
 const MAX_NAMED = 3;
+// Lo que se alcanza a leer de un vistazo. Es un punto de partida: no está medido.
+const MAX_DIRECT_LINES = 20;
+const MAX_DIRECT_CHARS = 4_000;
 
 export interface News {
   changed: string[];
@@ -16,7 +18,8 @@ export interface News {
 // Lo que la persona está mirando. No cambia solo: si los cambios se actualizan, espera a que lo pida.
 export interface Reviewed {
   view: PendingChanges;
-  open: string[];
+  // El archivo que está a la vista: uno a la vez.
+  current: string;
   news: News;
 }
 
@@ -57,6 +60,15 @@ export function whyLook(file: PendingChange): string[] {
 
 const rankOf = (file: PendingChange) => REASONS.findIndex(([applies]) => applies(file));
 
+// Si se puede aplicar desde la tarjeta, sin abrir la revisión: un cambio chico, que se ve entero y no pide mirarlo bien.
+export function appliesDirectly({ files }: PendingChanges, mark: Room['changesMark']): boolean {
+  const [file] = files;
+  if (!file || files.length > 1 || rankOf(file) >= 0 || mark?.state === 'preparing') return false;
+  const touched = diffLines(file.before, file.after).filter(({ kind }) => kind === 'added' || kind === 'removed');
+  const chars = touched.reduce((total, { text }) => total + text.length, 0);
+  return touched.length > 0 && touched.length <= MAX_DIRECT_LINES && chars <= MAX_DIRECT_CHARS;
+}
+
 const toLookAt = (files: PendingChange[]): PendingChange[] =>
   files.filter((file) => rankOf(file) >= 0).sort((one, other) => rankOf(one) - rankOf(other));
 
@@ -85,42 +97,38 @@ export function newsBetween(seen: PendingChanges, now: PendingChanges): News {
 const isOutdated = (seen: PendingChanges, now: PendingChanges): boolean =>
   seen.token !== now.token || seen.head !== now.head || seen.files.some((file, index) => !sameFolder(file, now.files[index]!));
 
+export const inOrder = (seen: Pick<Reviewed, 'view' | 'news'>): string[] => groupFiles(seen).flatMap(({ files }) => files.map(pathOf));
+
+const at = (order: string[], index: number): string => order[Math.min(Math.max(index, 0), order.length - 1)] ?? '';
+
 export function startReview(view: PendingChanges): Reviewed {
-  const opened = view.files.length <= MAX_OPENED ? view.files : toLookAt(view.files).slice(0, MAX_OPENED);
-  return { view, open: opened.map(pathOf), news: NO_NEWS };
+  const seen = { view, news: NO_NEWS };
+  return { ...seen, current: at(inOrder(seen), 0) };
 }
 
 const stillThere = (paths: string[], { files }: PendingChanges) => paths.filter((path) => files.some((file) => file.path === path));
 
 export function updateReview(seen: Reviewed, now: PendingChanges): Reviewed {
   if (!isOutdated(seen.view, now)) return seen;
-  const news = newsBetween(seen.view, now);
-  const fresh = [...news.changed, ...news.added].slice(0, MAX_OPENED);
-  return { view: now, news, open: [...new Set([...stillThere(seen.open, now), ...fresh])] };
+  const next = { view: now, news: newsBetween(seen.view, now) };
+  const isFresh = next.news.changed.length + next.news.added.length > 0;
+  const stays = !isFresh && now.files.some(({ path }) => path === seen.current);
+  return { ...next, current: stays ? seen.current : at(inOrder(next), 0) };
 }
 
 // Lo que descartó la persona no es una novedad para ella. Si la respuesta trae algo más, sigue sin verlo.
-export function afterDiscarding({ view, open, news }: Reviewed, path: string, now: PendingChanges): Reviewed {
+export function afterDiscarding(seen: Reviewed, path: string, now: PendingChanges): Reviewed {
+  const { view, current, news } = seen;
   const files = view.files.filter((file) => file.path !== path);
   const onlyThat = files.length === now.files.length && files.every((file, index) => sameContent(file, now.files[index]!));
   const left = { ...view, files, token: onlyThat ? now.token : view.token };
-  return { view: left, open: stillThere(open, left), news: { ...news, changed: stillThere(news.changed, left), added: stillThere(news.added, left) } };
+  const next = { view: left, news: { ...news, changed: stillThere(news.changed, left), added: stillThere(news.added, left) } };
+  return { ...next, current: current === path ? at(inOrder(next), inOrder(seen).indexOf(path)) : current };
 }
 
-export const toggleFile = (reviewed: Reviewed, path: string): Reviewed => ({
-  ...reviewed,
-  open: reviewed.open.includes(path) ? reviewed.open.filter((other) => other !== path) : [...reviewed.open, path],
-});
+export const showFile = (seen: Reviewed, path: string): Reviewed => ({ ...seen, current: path });
 
-export const openFile = (reviewed: Reviewed, path: string): Reviewed =>
-  reviewed.open.includes(path) ? reviewed : toggleFile(reviewed, path);
-
-export const toggleAll = (reviewed: Reviewed): Reviewed => {
-  const all = reviewed.view.files.map(pathOf);
-  return { ...reviewed, open: reviewed.open.length === all.length ? [] : all };
-};
-
-export function groupFiles({ view: { files }, news }: Reviewed): FileGroup[] {
+export function groupFiles({ view: { files }, news }: Pick<Reviewed, 'view' | 'news'>): FileGroup[] {
   const fresh = new Set([...news.changed, ...news.added]);
   const seen = files.filter(({ path }) => !fresh.has(path));
   const groups: FileGroup[] = [

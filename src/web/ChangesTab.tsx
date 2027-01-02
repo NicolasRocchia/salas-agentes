@@ -19,7 +19,6 @@ export function ChangesTab({ room, onReview }: { room: Room; onReview: () => voi
   return (
     <>
       <div>
-        <h2>{t.title}</h2>
         <p className="muted">
           {files.length > 0 ? t.tab.unapplied({ count: files.length }) : editor ? t.tab.noneAskEditor({ name: editor }) : t.tab.none}
         </p>

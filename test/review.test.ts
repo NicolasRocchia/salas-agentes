@@ -4,8 +4,8 @@ import { diffLines } from '../src/shared/diff.ts';
 import { setLanguage } from '../src/shared/texts/index.ts';
 import type { PendingChange, PendingChanges } from '../src/shared/types.ts';
 import {
-  afterDiscarding, countLines, describeChange, describeClosing, describeEffect, describeNews, describeRemoved, findPaths, groupFiles, laterProposal, newsBetween,
-  openFile, splitPath, startReview, toggleAll, toggleFile, updateReview, whatStops, whyLook,
+  afterDiscarding, appliesDirectly, countLines, describeChange, describeClosing, describeEffect, describeNews, describeRemoved, findPaths, groupFiles, laterProposal, newsBetween,
+  showFile, splitPath, startReview, updateReview, whatStops, whyLook,
 } from '../src/web/review.ts';
 
 const file = (path: string, over: Partial<PendingChange> = {}): PendingChange => ({
@@ -32,11 +32,10 @@ test('el botón que cierra la revisión avisa si el pedido que la abrió fue ree
   assert.equal(describeClosing(null, { id: 'uno', state: 'pending' }), 'Cerrar');
 });
 
-test('con pocos archivos se abren todos; con muchos, los primeros que hay que mirar bien', () => {
-  assert.deepEqual(startReview(view(many(3))).open, ['src/0.ts', 'src/1.ts', 'src/2.ts']);
-  assert.deepEqual(startReview(view(many(4))).open, []);
+test('empieza por el primero que hay que mirar bien', () => {
+  assert.equal(startReview(view(many(3))).current, 'src/0.ts');
   const lot = view([...many(4), mine, sensitive, deleted, conflict]);
-  assert.deepEqual(startReview(lot).open, ['choque.ts', 'viejo.ts', 'package.json']);
+  assert.equal(startReview(lot).current, 'choque.ts');
   assert.deepEqual(groups(startReview(lot)), [
     ['look', ['choque.ts', 'viejo.ts', 'package.json', 'mio.ts']],
     ['rest', ['src/0.ts', 'src/1.ts', 'src/2.ts', 'src/3.ts']],
@@ -50,21 +49,31 @@ test('cada archivo dice por qué mirarlo, de lo más grave a lo menos', () => {
   assert.deepEqual(whyLook({ ...every, conflict: null, sensitive: false }), ['Borra el archivo', 'Ya tenía cambios tuyos']);
 });
 
-test('al ver los nuevos, lo que cambió va arriba y se conserva lo abierto', () => {
-  const seen = toggleFile(startReview(view([...many(5), deleted])), 'src/4.ts');
+test('al ver los nuevos, lo que cambió va arriba y es lo que queda a la vista', () => {
+  const seen = showFile(startReview(view([...many(5), deleted])), 'src/3.ts');
   const now = view([...many(5).slice(1, 4), file('src/4.ts', { after: 'c' }), deleted, file('nuevo.ts', { kind: 'created' })]);
   assert.deepEqual(newsBetween(seen.view, now), { changed: ['src/4.ts'], added: ['nuevo.ts'], removed: ['src/0.ts'] });
   const next = updateReview(seen, now);
-  assert.deepEqual(next.open, ['viejo.ts', 'src/4.ts', 'nuevo.ts']);
+  assert.equal(next.current, 'src/4.ts');
   assert.deepEqual(groups(next)[0], ['fresh', ['src/4.ts', 'nuevo.ts']]);
   assert.equal(describeNews(next.news), '1 cambió, 1 se sumó, 1 ya no está');
   assert.equal(updateReview(next, { ...now }), next, 'sin novedades no se pierden las marcas');
 });
 
-test('de muchas novedades abre solo las primeras', () => {
-  const next = updateReview(startReview(view(many(9))), view(many(9).map((each) => ({ ...each, after: 'c' }))));
-  assert.equal(next.open.length, 3);
-  assert.equal(describeNews(next.news), '9 cambiaron');
+test('si solo se fueron otros archivos, sigue a la vista el mismo', () => {
+  const seen = showFile(startReview(view(many(4))), 'src/2.ts');
+  assert.equal(updateReview(seen, view(many(4).slice(1))).current, 'src/2.ts');
+  assert.equal(updateReview(seen, view(many(2))).current, 'src/0.ts');
+});
+
+test('solo un cambio chico, que se ve entero y no pide mirarlo bien, se aplica sin abrir la revisión', () => {
+  const lines = (total: number) => file('a.ts', { before: '', after: 'x\n'.repeat(total) });
+  const one = (each: PendingChange) => appliesDirectly(view([each]), null);
+  assert.deepEqual([one(lines(20)), one(lines(21))], [true, false]);
+  assert.deepEqual([one(file('a.ts', { before: '', after: 'x'.repeat(4_000) })), one(file('a.ts', { before: '', after: 'x'.repeat(4_001) }))], [true, false]);
+  assert.deepEqual([sensitive, deleted, conflict, mine, file('igual.ts', { after: 'a' })].map(one), Array(5).fill(false));
+  assert.equal(appliesDirectly(view(many(2)), null), false);
+  assert.equal(appliesDirectly(view([lines(1)]), { state: 'preparing', by: 'Codi', note: null, at: '' } as never), false);
 });
 
 test('de los que ya no están nombra tres y dice cuántos faltan', () => {
@@ -90,7 +99,7 @@ test('lo que descarta la persona no figura como novedad', () => {
   const seen = updateReview(startReview(view(many(5))), view([file('src/0.ts', { after: 'c' }), ...many(5).slice(1)]));
   const now = view(many(5).slice(1));
   const next = afterDiscarding(seen, 'src/0.ts', now);
-  assert.deepEqual([next.open, next.news], [[], { changed: [], added: [], removed: [] }]);
+  assert.deepEqual([next.current, next.news], ['src/1.ts', { changed: [], added: [], removed: [] }]);
   assert.equal(whatStops(room(), next.view, now), null);
 });
 
@@ -104,13 +113,10 @@ test('al descartar un archivo, lo demás que haya cambiado sigue sin verse', () 
   assert.deepEqual(stopAfter(view([{ ...rest[0]!, after: 'c' }, ...rest.slice(1)])), news(['src/1.ts']));
 });
 
-test('abre y pliega de a uno y todos juntos', () => {
-  const closed = startReview(view(many(4)));
-  assert.deepEqual(openFile(closed, 'src/1.ts').open, ['src/1.ts']);
-  assert.deepEqual(openFile(openFile(closed, 'src/1.ts'), 'src/1.ts').open, ['src/1.ts']);
-  const all = toggleAll(openFile(closed, 'src/1.ts'));
-  assert.equal(all.open.length, 4);
-  assert.deepEqual(toggleAll(all).open, []);
+test('al descartar el que está a la vista sigue el que queda en su lugar, y al descartar otro no cambia', () => {
+  const seen = showFile(startReview(view(many(3))), 'src/2.ts');
+  assert.equal(afterDiscarding(seen, 'src/2.ts', view(many(2))).current, 'src/1.ts');
+  assert.equal(afterDiscarding(seen, 'src/0.ts', view(many(3).slice(1))).current, 'src/2.ts');
 });
 
 test('lo que frena aplicar se dice de a uno, en orden', () => {
@@ -132,10 +138,10 @@ test('un conflicto que se vuelve a leer igual no cuenta como novedad; uno que ca
   const stopped = { kind: 'conflict', paths: ['choque.ts'] };
   const news = { kind: 'news', news: { changed: ['choque.ts'], added: [], removed: [] } };
 
-  const seen = toggleFile(startReview(lot), 'a.ts');
+  const seen = showFile(startReview(lot), 'a.ts');
   assert.equal(updateReview(seen, again(changed())), seen, 'la misma lectura en otro objeto no toca lo abierto ni las novedades');
   const fixed = again(readOnly());
-  assert.deepEqual(updateReview(seen, fixed), { view: fixed, open: ['choque.ts', 'z.ts'], news: news.news }, 'con el mismo token, el conflicto que cambió llega a la revisión');
+  assert.deepEqual(updateReview(seen, fixed), { view: fixed, current: 'choque.ts', news: news.news }, 'con el mismo token, el conflicto que cambió llega a la revisión');
   assert.deepEqual(whatStops(room(), lot, again(changed())), stopped);
   assert.deepEqual(whatStops(room(), lot, again(readOnly())), news, 'cambió el motivo');
   assert.deepEqual(whatStops(room(), lot, again(null)), news, 'se resolvió');

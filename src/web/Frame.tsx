@@ -23,15 +23,6 @@ export function SidebarButton({ open, alert, onToggle }: SideButtonProps & { ale
   );
 }
 
-export function PanelButton({ open, onToggle }: SideButtonProps) {
-  const { frame: t, keys } = useTexts();
-  return (
-    <button className="plain" aria-expanded={open} aria-controls="room-panel" title={t.showPanel({ toggle: combo(keys.ctrl, keys.alt, SIDES_KEY) })} onClick={onToggle}>
-      {t.panel}
-    </button>
-  );
-}
-
 interface ReviewViewsProps {
   side: ReviewSide;
   alert: keyof Texts['frame']['chatAlert'] | null;

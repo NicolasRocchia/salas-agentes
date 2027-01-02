@@ -36,8 +36,7 @@ const es = {
   searchHelp: 'Ctrl+F. Enter pasa al siguiente y Mayús+Enter, al anterior.',
   place: (place: number, total: number) => `${place} de ${total}`,
   noFiles: 'Ningún archivo',
-  expandAll: 'Abrir todos',
-  collapseAll: 'Plegar todos',
+  next: (path: string) => `Siguiente: ${path}`,
   close: 'Cerrar',
   backToRun: 'Volver al permiso',
   seeNewRun: 'Ver el nuevo permiso',
@@ -136,8 +135,7 @@ const en: Said = {
   searchHelp: 'Ctrl+F. Enter goes to the next one and Shift+Enter to the previous one.',
   place: (place, total) => `${place} of ${total}`,
   noFiles: 'No matches',
-  expandAll: 'Expand all',
-  collapseAll: 'Collapse all',
+  next: (path) => `Next: ${path}`,
   close: 'Close',
   backToRun: 'Back to the command',
   seeNewRun: 'See the new command',
@@ -261,6 +259,7 @@ function network(t: TestContext, now: PendingChanges) {
   return net;
 }
 
+const nextFrame = () => act(() => new Promise<void>((resolve) => void requestAnimationFrame(() => resolve())));
 const press = async (button: Element) => {
   await act(async () => (button as HTMLElement).click());
   await settled();
@@ -328,7 +327,7 @@ const tabRow = (P: Said, { path, kind, authors, sensitive }: PendingChange, conf
     ...(sensitive ? [`span.sensitive "${P.tabSensitive}"`] : []),
   );
 const tab = (P: Said, about: string[], rows: Lines[] = []): Lines => [
-  ...within('div', `h2 "${P.title}"`, ...about.map((text) => `p.muted "${text}"`)),
+  ...within('div', ...about.map((text) => `p.muted "${text}"`)),
   ...(rows.length > 0 ? [...within('ul.section-list', ...rows), `button.primary "${P.open}"`] : []),
 ];
 
@@ -375,8 +374,8 @@ test('la pestaña «Cambios» dice lo que hay pendiente en el idioma de la panta
   net.now = view([REST]);
   await arrive(room({ repoVersion: 6, pendingChanges: 1, changesMark }));
   await said(speak, shown, (P) => [
-    ...within('div', `h2 "${P.title}"`, `p.muted "${P.unapplied(1)}"`, within('p.changes-mark', 'bdi "Falta una revisión"', `span.muted "${P.notReady('Ana')}"`)),
-    ...tab(P, [], [tabRow(P, REST)]).slice(2),
+    ...within('div', `p.muted "${P.unapplied(1)}"`, within('p.changes-mark', 'bdi "Falta una revisión"', `span.muted "${P.notReady('Ana')}"`)),
+    ...tab(P, [], [tabRow(P, REST)]).slice(1),
   ]);
 });
 
@@ -396,6 +395,7 @@ async function reviewStage(t: TestContext, first: Room, fromRun: string | null =
       shown: visible,
       className: visible ? '' : ' side-closed',
       closeLabel: describeClosing(fromRun, shown.run),
+      startsInCommit: false,
       onAsk: (name: string, path: string) => void asked.push(`${name} ${path}`),
       onClose: () => {},
       onDone: () => void finished++,
@@ -414,12 +414,14 @@ async function reviewStage(t: TestContext, first: Room, fromRun: string | null =
     fileOf,
     head: () => outline(one('.review-head')),
     region: () => outline(one('.review-files'))[0],
+    index: () => outline(one('.review-index')),
     files: () => [...one('.review-files').children].flatMap((each) => outline(each)),
+    rowOf: (path: string) => one(`.review-row[title="${path}"]`),
+    title: () => one('.review-file h3'),
     foot: () => outline(one('footer.review-foot')),
     done: () => finished,
     actionsOf: (path: string) => [...fileOf(path).querySelectorAll('.review-file-actions > *')].flatMap((each) => outline(each)),
     alert: () => container.querySelector('footer p.error')?.textContent ?? null,
-    toggleOf: (path: string) => fileOf(path).querySelector('button.review-toggle')!,
     action: (path: string, at: number) => fileOf(path).querySelectorAll('.review-file-actions button')[at]!,
     arrive: async (next: Room) => {
       await act(() => set(next));
@@ -433,27 +435,13 @@ async function reviewStage(t: TestContext, first: Room, fromRun: string | null =
   };
 }
 
-const head = (P: Said, total: number, { toggle, close = P.close, typed = '', place = '' }: { toggle?: string; close?: string; typed?: string; place?: string } = {}) =>
+const head = (P: Said, total: number, close = P.close) =>
   within(
     'header.review-head',
     within('div', `h2[id="review-title"][tabindex="-1"] "${total > 0 ? P.titleWithFiles(total) : P.title}"`, `div.review-repo[title="${REPO}"] "${REPO}"`),
-    ...(toggle
-      ? [
-          within(
-            'form.file-search[role="search"]',
-            `input[title="${P.searchHelp}"][aria-label="${P.search}"][placeholder="${P.search}"][value="${typed}"]`,
-            `span.muted.search-count[role="status"]${place && ` "${place}"`}`,
-          ),
-          `button.plain "${toggle}"`,
-        ]
-      : []),
     `button.plain "${close}"`,
   );
 
-const ARROW = within(
-  'svg[aria-hidden="true"][width="10"][height="10"][viewBox="0 0 10 10"][fill="none"][stroke="currentColor"][stroke-width="1.4"]',
-  'path[d="M3.5 1.5 7 5 3.5 8.5"]',
-);
 const numbered = (...rows: [kind: 'removed' | 'added', number: string, text: string][]) =>
   within(
     'div.diff.numbered',
@@ -463,34 +451,49 @@ const numbered = (...rows: [kind: 'removed' | 'added', number: string, text: str
   );
 const A_TO_B = numbered(['removed', '', 'a'], ['added', '1', 'b']);
 
-interface Shown {
-  notes?: [text: string, danger?: boolean];
-  actions?: Lines;
-  detail?: Lines;
-  body?: Lines;
+interface Row {
+  current?: boolean;
+  danger?: boolean;
+  notes?: string;
 }
 
-function fileRow({ path, reason, before, after }: PendingChange, { notes, actions, detail, body }: Shown = {}): Lines {
-  const open = detail !== undefined;
+function row({ path, before, after }: PendingChange, { current = false, danger = false, notes }: Row = {}): Lines {
   const start = path.lastIndexOf('/') + 1;
   const lines = (text: string) => (text === '' ? 0 : text.split('\n').length - 1);
   return within(
-    `section.review-file[aria-label="${path}"]`,
+    'li',
     within(
-      'div.review-file-head',
-      within(
-        `button.review-toggle[title="${path}"][aria-expanded="${open}"]`,
-        ARROW,
-        within('span.review-path', within('span', `bdi[dir="ltr"]${start ? ` "${path.slice(0, start)}"` : ''}`), `span "${path.slice(start)}"`),
-        `span.review-about${open ? '' : ` "${reason}"`}`,
-        ...(!open && notes ? [`span.review-notes.${notes[1] ? 'danger' : 'sensitive'} "${notes[0]}"`] : []),
-        within('span.review-count', `span "+${lines(after)}"`, '" "', `span "−${lines(before)}"`),
-      ),
-      actions ? within('div.review-file-actions', actions) : 'div.review-file-actions',
+      `button.review-row[title="${path}"]${current ? '[aria-current="true"]' : ''}`,
+      within('span.review-path', within('span', `bdi[dir="ltr"]${start ? ` "${path.slice(0, start)}"` : ''}`), `span "${path.slice(start)}"`),
+      within('span.review-count', `span "+${lines(after)}"`, '" "', `span "−${lines(before)}"`),
+      ...(notes ? [`span.review-notes.${danger ? 'danger' : 'sensitive'} "${notes}"`] : []),
     ),
-    ...(detail ? [within('div.review-detail', `p.review-full-path.mono "${path}"`, detail), body ?? A_TO_B] : []),
   );
 }
+const group = (P: Said, key: keyof Said['groups'] | null, ...rows: Lines[]) =>
+  within('div.review-group', ...(key ? [`h3 "${P.groups[key]} (${rows.length})"`] : []), within('ul', ...rows));
+const searching = (P: Said, place = '') =>
+  within(
+    'form.file-search[role="search"]',
+    `input[title="${P.searchHelp}"][aria-label="${P.search}"][placeholder="${P.search}"][value=""]`,
+    `span.muted.search-count[role="status"]${place && ` "${place}"`}`,
+  );
+const index = (P: Said, ...below: (string | Lines)[]) => within(`nav.review-index[aria-label="${P.files}"]`, searching(P), ...below);
+
+interface Opened {
+  more?: Lines;
+  body?: Lines;
+  acts?: Lines;
+  next?: string;
+}
+const opened = (P: Said, each: PendingChange, { more = [], body = A_TO_B, acts = actions(P, each.path), next }: Opened = {}): Lines =>
+  within(
+    `section.review-file[aria-label="${each.path}"]`,
+    within('div.review-file-head', `h3.mono[tabindex="-1"][title="${each.path}"] "${each.path}"`, within('div.review-file-actions', acts)),
+    within('div.review-detail', changeOf(P, each), more),
+    body,
+    ...(next ? [within('p.review-next', `button.secondary[title="${next}"] "${P.next(next)}"`)] : []),
+  );
 
 const actions = (P: Said, path: string, { ask = true, blocked = false } = {}): Lines => [
   ...(ask ? [`button.plain[aria-label="${P.askOf(path)}"] "${P.ask}"`] : []),
@@ -498,12 +501,6 @@ const actions = (P: Said, path: string, { ask = true, blocked = false } = {}): L
 ];
 const confirming = (P: Said, path: string): Lines => [`button.plain.danger[aria-label="${P.confirmDiscardOf(path)}"] "${P.confirmDiscard}"`, `button.plain "${P.keep}"`];
 const changeOf = (P: Said, { kind, authors, reason }: PendingChange) => `p "${P.change[kind](P.and(authors), reason)}"`;
-const opened = (P: Said, each: PendingChange, more: Lines = [], body?: Lines): Shown => ({
-  actions: actions(P, each.path),
-  detail: [changeOf(P, each), ...more],
-  ...(body && { body }),
-});
-const group = (P: Said, key: keyof Said['groups'], total: number) => `h3.review-group "${P.groups[key]} (${total})"`;
 const kept = (P: Said, open: boolean, ...lines: string[]) =>
   within(
     `details${open ? '[open=""]' : ''}`,
@@ -511,16 +508,12 @@ const kept = (P: Said, open: boolean, ...lines: string[]) =>
     within(`div.diff[role="region"][tabindex="0"][aria-label="${P.difference}"]`, ...lines),
   );
 
-const clash = (P: Said) => opened(P, CLASH, [`p.error "${P.conflict(P.changed)}"`]);
-const gone = (P: Said) => opened(P, GONE, [], numbered(['removed', '', 'x']));
-const tools = (P: Said) => opened(P, TOOLS, [`p.sensitive "${P.sensitive}"`]);
-
 test('la revisión nombra sus grupos, sus archivos y lo que hay que mirar en el idioma de la pantalla', async (t) => {
   const speak = following(t);
   const net = network(t, view(FILES));
   const first = held();
   net.next.push(first.answer);
-  const { one, fileOf, head: shownHead, region, files, toggleOf, arrive } = await reviewStage(t, room());
+  const { one, fileOf, head: shownHead, index: shownList, region, files, rowOf, title, arrive } = await reviewStage(t, room());
   const waiting = () => [shownHead(), outline(one('.review-detail'))];
   await said(speak, waiting, (P) => [head(P, 0), [`p.review-detail[role="status"] "${P.loading}"`]]);
   first.release(answer({ message: 'No anda.' }, 500));
@@ -532,141 +525,99 @@ test('la revisión nombra sus grupos, sus archivos y lo que hay que mirar en el 
   net.asked(`GET ${URL}`);
   await arrive(room({ repoVersion: 2 }));
   net.asked(`GET ${URL}`);
-  await said(speak, region, (P) => `div.review-files[role="region"][tabindex="0"][aria-label="${P.files}"]`, () => [one('.review-files')]);
-  const all = () => [shownHead(), files()];
-  (toggleOf('mio.ts') as HTMLElement).focus();
+  await said(speak, region, () => `div.review-files[role="region"][tabindex="0"][aria-label="choque.ts"]`, () => [one('.review-files')]);
+  const shownIndex = (P: Said, current: string) => {
+    const at = (each: PendingChange, more: Row = {}) => row(each, { ...more, current: each.path === current });
+    return index(
+      P,
+      group(P, 'look', at(CLASH, { notes: P.notes.conflict, danger: true }), at(GONE, { notes: P.notes.deleted }), at(TOOLS, { notes: P.notes.sensitive }), at(MINE, { notes: P.notes.committed })),
+      group(P, 'rest', at(REST), at(BLANK)),
+    );
+  };
+  const all = () => [shownHead(), shownList(), files()];
   one('.review-files').scrollTop = 40;
   await said(
     speak,
     all,
-    (P) => [
-      head(P, 6, { toggle: P.expandAll }),
-      [
-        group(P, 'look', 4),
-        ...fileRow(CLASH, clash(P)),
-        ...fileRow(GONE, gone(P)),
-        ...fileRow(TOOLS, tools(P)),
-        ...fileRow(MINE, { notes: [P.notes.committed] }),
-        group(P, 'rest', 2),
-        ...fileRow(REST),
-        ...fileRow(BLANK),
-      ],
-    ],
-    () => [one('h2'), one('h3'), fileOf('choque.ts'), fileOf('vacio.ts'), document.activeElement, toggleOf('mio.ts'), one('.review-files').scrollTop],
+    (P) => [head(P, 6), shownIndex(P, 'choque.ts'), opened(P, CLASH, { more: [`p.error "${P.conflict(P.changed)}"`], next: 'viejo.ts' })],
+    () => [one('h2'), fileOf('choque.ts'), rowOf('vacio.ts'), one('.review-files').scrollTop],
   );
 
-  await press(one('.review-head > button'));
-  const details = () => fileOf('mio.ts').querySelector('details')!;
+  const pages: [PendingChange, (P: Said) => Opened][] = [
+    [GONE, () => ({ body: numbered(['removed', '', 'x']), next: 'package.json' })],
+    [TOOLS, (P) => ({ more: [`p.sensitive "${P.sensitive}"`], next: 'mio.ts' })],
+    [MINE, (P) => ({ more: kept(P, false, 'div.removed "− antes"', 'div.added "+ b"'), next: 'src/web/resto.ts' })],
+    [REST, () => ({ next: 'vacio.ts' })],
+    [BLANK, (P) => ({ body: [`p.review-detail "${P.empty}"`] })],
+  ];
+  for (const [each, expected] of pages) {
+    await press(one('.review-next button'));
+    await nextFrame();
+    assert.ok(document.activeElement === title());
+    await said(speak, all, (P) => [head(P, 6), shownIndex(P, each.path), opened(P, each, expected(P))], () => [title()]);
+  }
+
+  await press(rowOf('mio.ts'));
+  const details = () => one('details') as HTMLDetailsElement;
   details().open = true;
-  await said(
-    speak,
-    all,
-    (P) => [
-      head(P, 6, { toggle: P.collapseAll }),
-      [
-        group(P, 'look', 4),
-        ...fileRow(CLASH, clash(P)),
-        ...fileRow(GONE, gone(P)),
-        ...fileRow(TOOLS, tools(P)),
-        ...fileRow(MINE, opened(P, MINE, kept(P, true, 'div.removed "− antes"', 'div.added "+ b"'))),
-        group(P, 'rest', 2),
-        ...fileRow(REST, opened(P, REST)),
-        ...fileRow(BLANK, opened(P, BLANK, [], [`p.review-detail "${P.empty}"`])),
-      ],
-    ],
-    () => [details(), details().open, fileOf('mio.ts'), fileOf('mio.ts').querySelector('.diff')],
-  );
-
-  await press(one('.review-head > button'));
-  await said(speak, all, (P) => [
-    head(P, 6, { toggle: P.expandAll }),
-    [
-      group(P, 'look', 4),
-      ...fileRow(CLASH, { notes: [P.notes.conflict, true] }),
-      ...fileRow(GONE, { notes: [P.notes.deleted] }),
-      ...fileRow(TOOLS, { notes: [P.notes.sensitive] }),
-      ...fileRow(MINE, { notes: [P.notes.committed] }),
-      group(P, 'rest', 2),
-      ...fileRow(REST),
-      ...fileRow(BLANK),
-    ],
-  ]);
+  await said(speak, () => outline(details()), (P) => kept(P, true, 'div.removed "− antes"', 'div.added "+ b"'), () => [details(), details().open]);
   net.asked();
 });
 
 test('lo que se sumó, lo que cambió y lo que ya no está se dicen en el idioma de la pantalla', async (t) => {
   const speak = following(t);
   const net = network(t, view(FILES));
-  const { one, files, head: shownHead, fileOf, toggleOf, arrive } = await reviewStage(t, room());
-  const all = () => [shownHead(), files()];
+  const { one, files, head: shownHead, index: shownList, rowOf, arrive } = await reviewStage(t, room());
+  const all = () => [shownHead(), shownList(), files()];
   const refresh = () => press(one('footer p[role="status"] button'));
   const fresh = file('nuevo.ts', { kind: 'created', before: '', after: 'n\n' });
   const every = file('todo.ts', { kind: 'deleted', before: 'x\n', after: '', sensitive: true, committed: 'antes\n', conflict: refusal(409, 'conflict_read_only').problem });
   const moved = { ...REST, after: 'c\n' };
   const gone = ['mio.ts', 'package.json', 'vacio.ts', 'viejo.ts'];
-  const lost = (P: Said) => `p.review-detail[title="${gone.join('\n')}"] "${P.removed(gone.slice(0, 3), 1)}"`;
-  const everyNotes = (P: Said): [string, boolean] => [[P.added, P.notes.conflict, P.notes.deleted, P.notes.sensitive, P.notes.committed].join(' · '), true];
+  const lost = (P: Said) => `p.muted[title="${gone.join('\n')}"] "${P.removed(gone.slice(0, 3), 1)}"`;
+  const everyNotes = (P: Said) => [P.added, P.notes.conflict, P.notes.deleted, P.notes.sensitive, P.notes.committed].join(' · ');
 
   net.now = view([CLASH, fresh, moved, every], 't2');
   await arrive(room({ repoVersion: 2 }));
   one('.review-files').scrollTop = 40;
   await refresh();
-  assert.ok(document.activeElement === toggleOf('nuevo.ts'));
+  await nextFrame();
+  assert.ok(document.activeElement === rowOf('nuevo.ts'));
   assert.equal(one('.review-files').scrollTop, 0);
-  await said(
-    speak,
-    all,
-    (P) => [
-      head(P, 4, { toggle: P.collapseAll }),
-      [
-        lost(P),
-        group(P, 'fresh', 3),
-        ...fileRow(fresh, opened(P, fresh, [`p "${P.addedSince}"`], numbered(['added', '1', 'n']))),
-        ...fileRow(moved, opened(P, moved, [], numbered(['removed', '', 'a'], ['added', '1', 'c']))),
-        ...fileRow(
-          every,
-          opened(
-            P,
-            every,
-            [`p "${P.addedSince}"`, `p.error "${P.conflict(P.readOnly)}"`, `p.sensitive "${P.sensitive}"`, ...kept(P, false, 'div.removed "− antes"')],
-            numbered(['removed', '', 'x']),
-          ),
-        ),
-        group(P, 'look', 1),
-        ...fileRow(CLASH, clash(P)),
-      ],
-    ],
-    () => [one('p.review-detail'), one('h3'), fileOf('nuevo.ts'), fileOf('todo.ts')],
-  );
-
-  await press(one('.review-head > button'));
-  await said(speak, all, (P) => [
-    head(P, 4, { toggle: P.expandAll }),
-    [
+  const list = (P: Said, current: string) => {
+    const at = (each: PendingChange, more: Row = {}) => row(each, { ...more, current: each.path === current });
+    return index(
+      P,
       lost(P),
-      group(P, 'fresh', 3),
-      ...fileRow(fresh, { notes: [P.added] }),
-      ...fileRow(moved),
-      ...fileRow(every, { notes: everyNotes(P) }),
-      group(P, 'look', 1),
-      ...fileRow(CLASH, { notes: [P.notes.conflict, true] }),
-    ],
+      group(P, 'fresh', at(fresh, { notes: P.added }), at(moved), at(every, { notes: everyNotes(P), danger: true })),
+      group(P, 'look', at(CLASH, { notes: P.notes.conflict, danger: true })),
+    );
+  };
+  await said(speak, all, (P) => [
+    head(P, 4),
+    list(P, 'nuevo.ts'),
+    opened(P, fresh, { more: [`p "${P.addedSince}"`], body: numbered(['added', '1', 'n']), next: 'src/web/resto.ts' }),
+  ]);
+  await press(rowOf('todo.ts'));
+  await said(speak, all, (P) => [
+    head(P, 4),
+    list(P, 'todo.ts'),
+    opened(P, every, {
+      more: [`p "${P.addedSince}"`, `p.error "${P.conflict(P.readOnly)}"`, `p.sensitive "${P.sensitive}"`, ...kept(P, false, 'div.removed "− antes"')],
+      body: numbered(['removed', '', 'x']),
+      next: 'choque.ts',
+    }),
   ]);
 
   net.now = view([CLASH, fresh, moved], 't3');
   await arrive(room({ repoVersion: 3 }));
   await refresh();
-  assert.ok(document.activeElement === toggleOf('choque.ts'));
+  await nextFrame();
+  assert.ok(document.activeElement === rowOf('choque.ts'));
   await said(speak, all, (P) => [
-    head(P, 3, { toggle: P.expandAll }),
-    [
-      `p.review-detail[title="todo.ts"] "${P.removed(['todo.ts'])}"`,
-      group(P, 'look', 1),
-      ...fileRow(CLASH, { notes: [P.notes.conflict, true] }),
-      group(P, 'rest', 2),
-      ...fileRow(fresh),
-      ...fileRow(moved),
-    ],
+    head(P, 3),
+    index(P, `p.muted[title="todo.ts"] "${P.removed(['todo.ts'])}"`, group(P, 'look', row(CLASH, { current: true, notes: P.notes.conflict, danger: true })), group(P, 'rest', row(fresh), row(moved))),
+    opened(P, CLASH, { more: [`p.error "${P.conflict(P.changed)}"`], next: 'nuevo.ts' }),
   ]);
   net.asked(`GET ${URL}`, `GET ${URL}`, `GET ${URL}`);
 });
@@ -682,15 +633,15 @@ test('descartar un archivo se confirma, se rechaza y se pide en el idioma de la 
   const focused = () => document.activeElement;
   net.asked(`GET ${URL}`);
 
-  await said(speak, files, (P) => [...fileRow(a, opened(P, a)), ...fileRow(b, opened(P, b))]);
+  await said(speak, files, (P) => opened(P, a, { next: 'src/b.ts' }));
   await click(action('a.ts', 0));
   assert.deepEqual(asked, ['Ana a.ts']);
 
   await click(action('a.ts', 1));
   await said(
     speak,
-    () => [actionsOf('a.ts'), actionsOf('src/b.ts'), focused()?.textContent, alert()],
-    (P) => [confirming(P, 'a.ts'), actions(P, 'src/b.ts'), P.keep, null],
+    () => [actionsOf('a.ts'), focused()?.textContent, alert()],
+    (P) => [confirming(P, 'a.ts'), P.keep, null],
     () => [action('a.ts', 0), action('a.ts', 1), focused(), fileOf('a.ts')],
   );
 
@@ -747,76 +698,65 @@ test('descartar un archivo se confirma, se rechaza y se pide en el idioma de la 
   net.now = view([b], 't2');
   await click(action('a.ts', 0));
   net.asked(discarding);
-  await said(speak, () => [shownHead(), files(), alert()], (P) => [head(P, 1), fileRow(b, opened(P, b)), null], () => [one('h2'), fileOf('src/b.ts')]);
+  await said(speak, () => [shownHead(), files(), alert()], (P) => [head(P, 1), opened(P, b), null], () => [one('h2'), fileOf('src/b.ts')]);
 });
 
-test('buscar un archivo lo marca y lo trae a la vista, y Enter, Mayús+Enter y Escape hacen lo que dice el campo', async (t) => {
+test('buscar un archivo lo abre, y Enter, Mayús+Enter y Escape hacen lo que dice el campo', async (t) => {
   const speak = following(t);
   network(t, view(FILES));
-  const brought: (string | null)[] = [];
-  t.mock.method(window.Element.prototype, 'scrollIntoView', function (this: Element) {
-    brought.push(this.getAttribute('aria-label'));
-  });
-  const { container, one, head: shownHead, show, toggleOf } = await reviewStage(t, room());
+  const { container, one, rowOf, title, show } = await reviewStage(t, room());
   const field = () => container.querySelector<HTMLInputElement>('.file-search input')!;
-  const marked = () => [...container.querySelectorAll('.review-file.found')].map((each) => each.getAttribute('aria-label'));
   const key = (target: EventTarget, init: object) => act(() => void target.dispatchEvent(new window.KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init }) as unknown as Event));
   const ctrlF = () => key(window as unknown as EventTarget, { key: 'f', ctrlKey: true });
-  const at = async (typed: string, path: string | null, place: number, total: number) => {
-    assert.deepEqual(marked(), path === null ? [] : [path]);
-    await said(speak, shownHead, (P) => head(P, 6, { toggle: P.expandAll, typed, place: path === null ? P.noFiles : P.place(place, total) }), () => [field(), field().value, document.activeElement]);
+  const at = async (path: string, place: number, total: number) => {
+    await said(speak, () => [title().textContent, one('.search-count').textContent], (P) => [path, total ? P.place(place, total) : P.noFiles], () => [field(), field().value, document.activeElement]);
   };
 
   await ctrlF();
   assert.ok(document.activeElement === field());
   // En el orden en que se ven, que no es el alfabético.
   await typeInto(field(), 'O.ts');
-  await at('O.ts', 'viejo.ts', 1, 4);
+  await at('viejo.ts', 1, 4);
   await key(field(), { key: 'Enter' });
-  await at('O.ts', 'mio.ts', 2, 4);
+  await at('mio.ts', 2, 4);
   await key(field(), { key: 'Enter', shiftKey: true });
   await key(field(), { key: 'Enter', shiftKey: true });
-  await at('O.ts', 'vacio.ts', 4, 4);
+  await at('vacio.ts', 4, 4);
   await key(field(), { key: 'Enter' });
-  await at('O.ts', 'viejo.ts', 1, 4);
-  assert.deepEqual(brought, ['viejo.ts', 'mio.ts', 'viejo.ts', 'vacio.ts', 'viejo.ts']);
+  await at('viejo.ts', 1, 4);
 
   await typeInto(field(), 'resto');
-  await at('resto', 'src/web/resto.ts', 1, 1);
+  await at('src/web/resto.ts', 1, 1);
   await typeInto(field(), 'o.ts');
-  await at('o.ts', 'src/web/resto.ts', 3, 4);
+  await at('src/web/resto.ts', 3, 4);
   await typeInto(field(), 'nada');
-  await at('nada', null, 0, 0);
+  await at('src/web/resto.ts', 0, 0);
   await key(field(), { key: 'Enter' });
-  assert.deepEqual(marked(), []);
+  assert.equal(title().textContent, 'src/web/resto.ts');
 
   await typeInto(field(), 'mio');
   await key(field(), { key: 'Escape' });
-  assert.deepEqual([field().value, marked(), one('.search-count').textContent], ['', [], '']);
-  assert.ok(document.activeElement === toggleOf('mio.ts'));
-  await ctrlF();
-  await key(field(), { key: 'Escape' });
-  assert.ok(document.activeElement === one('h2'));
+  assert.deepEqual([field().value, title().textContent, one('.search-count').textContent], ['', 'mio.ts', '']);
+  assert.ok(document.activeElement === rowOf('mio.ts'));
 
   await show(false);
   await ctrlF();
   assert.ok(document.activeElement !== field());
 });
 
-test('la revisión escondida cambia de idioma sin perder lo abierto, la posición ni lo que se estaba confirmando', async (t) => {
+test('la revisión escondida cambia de idioma sin perder el archivo a la vista, la posición ni lo que se estaba confirmando', async (t) => {
   const speak = following(t);
   const { pass, click } = patient(t);
   const a = file('a.ts');
   const b = file('src/b.ts');
   const net = network(t, view([a, b]));
-  const { one, fileOf, files, toggleOf, action, alert, show } = await reviewStage(t, room());
-  await press(toggleOf('src/b.ts'));
+  const { one, files, title, action, alert, show } = await reviewStage(t, room());
   await click(action('a.ts', 1));
   one('.review-files').scrollTop = 40;
-  const held = () => [fileOf('a.ts'), fileOf('src/b.ts'), action('a.ts', 0), action('a.ts', 1), one('.review-files').scrollTop];
+  const held = () => [title(), action('a.ts', 0), action('a.ts', 1), one('.review-files').scrollTop];
   const before = held();
   const same = () => held().every((each, index) => each === before[index]);
-  const shown = (P: Said) => [...fileRow(a, { actions: confirming(P, 'a.ts'), detail: [changeOf(P, a)] }), ...fileRow(b)];
+  const shown = (P: Said) => opened(P, a, { acts: confirming(P, 'a.ts'), next: 'src/b.ts' });
   assert.deepEqual(files(), shown(es));
   net.asked(`GET ${URL}`);
 
@@ -854,9 +794,9 @@ test('el botón que cierra la revisión dice a dónde vuelve en el idioma de la 
   network(t, view([file('a.ts')]));
   const { one, head: shownHead, arrive } = await reviewStage(t, room({ run: pendingRun('uno') }), 'uno');
   const close = () => one('.review-head button:last-child');
-  await said(speak, shownHead, (P) => head(P, 1, { close: P.backToRun }), () => [close()]);
+  await said(speak, shownHead, (P) => head(P, 1, P.backToRun), () => [close()]);
   await arrive(room({ run: pendingRun('dos') }));
-  await said(speak, shownHead, (P) => head(P, 1, { close: P.seeNewRun }), () => [close()]);
+  await said(speak, shownHead, (P) => head(P, 1, P.seeNewRun), () => [close()]);
   await arrive(room());
   await said(speak, shownHead, (P) => head(P, 1), () => [close()]);
 });
@@ -1027,7 +967,7 @@ test('lo que frena aplicar se dice en el idioma de la pantalla, con el botón qu
   const a = file('a.ts');
   const b = file('b.ts');
   const net = network(t, view([a, b]));
-  const { one, foot, fileOf, toggleOf, arrive, done } = await reviewStage(t, room());
+  const { one, foot, fileOf, title, rowOf, arrive, done } = await reviewStage(t, room());
   const turnOf = (agentId: string) => room({ turn: { id: 't', agentId, startedAt: '' } });
   const stopped = { apply: false, discard: false };
   const way = () => one('footer p[role="status"] button');
@@ -1075,11 +1015,12 @@ test('lo que frena aplicar se dice en el idioma de la pantalla, con el botón qu
     const [before, after] = P.foot.conflicts(count);
     return footOf(stops(`"${before}"`, 'button.text-link.mono "a.ts"', `"${after}"`), choices(P, { apply: false }));
   };
-  await press(toggleOf('a.ts'));
-  assert.equal(toggleOf('a.ts').getAttribute('aria-expanded'), 'false');
+  await press(rowOf('nuevo.ts'));
+  assert.equal(title().textContent, 'nuevo.ts');
   await said(speak, foot, (P) => blocked(P, 1), () => [way()]);
   await press(way());
-  assert.deepEqual([toggleOf('a.ts').getAttribute('aria-expanded'), document.activeElement === toggleOf('a.ts'), fileOf('a.ts') !== null], ['true', true, true]);
+  await nextFrame();
+  assert.deepEqual([title().textContent, document.activeElement === title()], ['a.ts', true]);
 
   await click(one('[data-opens="discard"]'));
   await said(speak, foot, (P) => footOf(asking(P, 2), discarding(P, 2)));
