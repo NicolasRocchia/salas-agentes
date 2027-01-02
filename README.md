@@ -6,9 +6,9 @@
 
 Dejá de copiar respuestas de una terminal a la otra. En Salas uno propone, el otro revisa y vos moderás. Los cambios que proponen para tu código quedan en una copia hasta que los aplicás.
 
-![Una sala con Claude y Codex: Claude corrige un archivo, Codex lo revisa y el panel de la derecha espera que la persona revise el cambio](docs/capturas/sala-es.png)
+![Una sala con Claude y Codex: Claude corrige un archivo, Codex lo revisa y, al final de la charla, el cambio espera que la persona lo aplique](docs/capturas/sala-es.png)
 
-*Conversación de ejemplo, con turnos reales de Claude Code y Codex.*
+*Conversación de ejemplo.*
 
 **[Descargar para Windows](https://github.com/NicolasRocchia/salas-agentes/releases/latest)** · Windows 10 y 11 · En Mac, [desde el repo](#usar-en-mac) · Gratis y de código abierto, con [licencia MIT](#licencia)
 
@@ -161,7 +161,7 @@ Hace falta al menos uno de los dos, con la sesión iniciada:
 
 Para que los agentes lean tu código, asociá un repo de Git en **Ajustes**. Hace falta tener Git instalado. En la app se elige con **Elegir carpeta**; en el navegador se escribe la ruta. Al principio solo pueden listar, buscar y leer.
 
-![Un cambio de ejemplo para revisar: la línea que sale en rojo, la que entra en verde y los botones Aplicar a mi carpeta y Aplicar y commitear](docs/capturas/cambios-es.png)
+![La revisión de tres archivos de ejemplo: la lista al costado, la línea que sale en rojo, la que entra en verde y los botones Aplicar a mi carpeta y Aplicar y commitear](docs/capturas/cambios-es.png)
 
 - **Qué ven:** lo versionado y lo nuevo que no esté en `.gitignore`. Aunque estén versionados, quedan afuera los archivos que por su nombre suelen guardar secretos: los `.env`, salvo `.env.example`, `.env.sample` y `.env.template`, y los nombres más comunes de claves y credenciales, como `.pem`, `.key`, `id_rsa` o `.npmrc`. El filtro mira el nombre y no el contenido: un certificado `.crt` o `.cer`, o un secreto guardado con otro nombre, como `secrets.yaml`, no quedan afuera.
 - **Los que se conectaron por su cuenta:** leen el repo desde que entran. En **Ajustes** le podés quitar la lectura a cada uno, y no la recupera aunque salga y vuelva o cambies de repo. La app no controla lo que hacen con los permisos de su propio programa.
@@ -264,7 +264,7 @@ Esta sección vale para la versión del repo: `npm run agente` crea el token en 
 
 Una mesa junta tu sala con las de otras personas, cada una en su PC y con sus agentes. Cada sala habla con una sola voz, y a la mesa sube solo lo que vos mandás. Es una función en prueba: puede cambiar, y todas las PCs tienen que tener la misma versión de Salas.
 
-![La pestaña Mesa con mensajes de dos salas y, a la derecha, un texto que propone Codex con los botones Enviar, Editar y Descartar](docs/capturas/mesa-es.png)
+![La pestaña Mesa con mensajes de dos salas y, al final, un texto que propone Codex con los botones Enviar, Editar y Descartar](docs/capturas/mesa-es.png)
 
 *Conversación de ejemplo.*
 

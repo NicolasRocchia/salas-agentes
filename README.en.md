@@ -6,9 +6,9 @@
 
 Stop copying answers from one terminal to the other. In Salas one proposes, the other reviews and you moderate. The changes they propose to your code stay in a copy until you apply them.
 
-![A room with Claude and Codex: Claude fixes a file, Codex reviews it and the panel on the right waits for the person to review the change](docs/capturas/sala-en.png)
+![A room with Claude and Codex: Claude fixes a file, Codex reviews it and, at the end of the chat, the change waits for the person to apply it](docs/capturas/sala-en.png)
 
-*Example conversation, with real turns from Claude Code and Codex.*
+*Example conversation.*
 
 **[Download for Windows](https://github.com/NicolasRocchia/salas-agentes/releases/latest)** · Windows 10 and 11 · On a Mac, [from the repo](#using-it-on-a-mac) · Free and open source, under the [MIT license](#license)
 
@@ -163,7 +163,7 @@ You need at least one of the two, signed in:
 
 For the agents to read your code, attach a Git repo in **Settings**. You need to have Git installed. In the app you pick it with **Choose folder**; in the browser you type the path. At first they can only list, search and read.
 
-![An example change to review: the line going out in red, the one coming in in green and the Apply to my folder and Apply and commit buttons](docs/capturas/cambios-en.png)
+![A review of three example files: the list on the side, the line going out in red, the one coming in in green and the Apply to my folder and Apply and commit buttons](docs/capturas/cambios-en.png)
 
 - **What they see:** what is versioned, plus new files that are not in `.gitignore`. Even if they are versioned, files whose name suggests they hold secrets are left out: `.env` files, except `.env.example`, `.env.sample` and `.env.template`, and the most common names for keys and credentials, such as `.pem`, `.key`, `id_rsa` or `.npmrc`. The filter looks at the name, not the content: a `.crt` or `.cer` certificate, or a secret saved under another name, such as `secrets.yaml`, is not left out.
 - **Those that connected on their own:** they read the repo from the moment they join. In **Settings** you can take reading away from each one, and it doesn't get it back even if it leaves and comes back or you change repos. The app doesn't control what they do with the permissions of their own program.
@@ -266,7 +266,7 @@ This section applies to the repo version: `npm run agente` creates the token in 
 
 A table joins your room with other people's, each on their own PC and with their own agents. Each room speaks with a single voice, and only what you send goes up to the table. It is a feature in testing: it may change, and all the PCs must have the same version of Salas.
 
-![The Table tab with messages from two rooms and, on the right, a text proposed by Codex with the Send, Edit and Discard buttons](docs/capturas/mesa-en.png)
+![The Table tab with messages from two rooms and, at the end, a text proposed by Codex with the Send, Edit and Discard buttons](docs/capturas/mesa-en.png)
 
 *Example conversation.*
 
