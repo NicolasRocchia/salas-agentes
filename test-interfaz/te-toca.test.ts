@@ -80,6 +80,18 @@ test('en la cola, un clic apurado no manda la respuesta que había quedado escri
   assert.ok(!bodies(id).some((body) => body!.includes('Todavía no')));
 });
 
+test('en la cola, el nombre largo de una sala no tapa lo que pide', async (t) => {
+  const { newRoom, rooms, open } = await openSalas(t);
+  const { id, ids } = newRoom('Comparación de presupuestos para la cocina nueva y el lavadero de la casa vieja', ['Ana']);
+  rooms.postMessage({ roomId: id, author: 'human', body: '@Ana hola', clientId: 'hola' });
+  rooms.postMessage({ roomId: id, author: ids[0]!, body: 'Contexto.', ask: 'Elegir A o B' });
+  const page = await open(id, { width: 900, height: 660 });
+  await page.keyboard.press('Control+j');
+  await page.locator('.turn-card').waitFor();
+  const title = await page.getByRole('heading', { name: 'Ana te pide: Elegir A o B', includeHidden: true }).boundingBox();
+  assert.ok(title!.width > 250, `El título quedó en ${title!.width} px.`);
+});
+
 test('Escape sale de la cola desde la respuesta, y lo escrito queda', async (t) => {
   const { ask, open, id } = await withAsk(t);
   ask(0, 'Elegir A o B');

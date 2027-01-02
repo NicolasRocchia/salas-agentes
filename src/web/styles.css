@@ -347,11 +347,11 @@ button.inbox:focus-visible { outline-offset: -2px; }
 /* Lo que espera a la persona: la misma tarjeta en la charla y en la cola de todas las salas. */
 .turn-card { display: flex; flex-direction: column; gap: 10px; padding: 18px 20px; border-radius: 12px; background: var(--selected); overflow-wrap: anywhere; }
 .turn-card:focus-visible { outline-offset: -2px; }
-.turn-card-head { display: flex; align-items: baseline; gap: 12px; }
+.turn-card-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 12px; }
 .turn-card-head > .glyph { color: var(--your-turn); }
-.turn-card h2 { flex: 1; min-width: 0; margin: 0; font-size: 17px; font-weight: 600; line-height: 24px; }
-.turn-about { display: flex; flex: none; align-items: baseline; gap: 4px; color: var(--muted); font-size: 13px; }
-.turn-about .plain { min-height: 36px; margin: -8px -8px -8px 0; }
+.turn-card h2 { flex: 1 1 min(18rem, 100% - 40px); min-width: 0; margin: 0; font-size: 17px; font-weight: 600; line-height: 24px; }
+.turn-about { display: flex; align-items: baseline; gap: 4px; color: var(--muted); font-size: 13px; }
+.turn-about .plain { flex: none; min-height: 36px; margin: -8px -8px -8px 0; }
 .turn-body { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 .turn-body p { max-width: var(--measure); margin: 0; }
 .turn-body > .diff.numbered { max-height: 46vh; margin: 0 -20px; overflow-y: auto; }
@@ -662,7 +662,6 @@ p.audience { flex: 1 1 100px; margin: 0; }
   .inbox-head { flex-wrap: wrap; gap: 4px 10px; padding-inline: 12px; }
   .inbox-scroll { padding-inline: 12px; }
   .turn-card { padding: 14px; }
-  .turn-card-head { flex-wrap: wrap; }
   .turn-card h2 { flex-basis: calc(100% - 40px); }
   .turn-about { flex: 1; justify-content: space-between; }
   .turn-body > .diff.numbered { margin-inline: -14px; }
