@@ -26,6 +26,9 @@ export function RoomSettings({ room, onClose }: { room: Room; onClose: () => voi
   );
 }
 
+// En una ventana chica, lo que aparece debajo del campo puede quedar fuera de la vista.
+const reveal = (node: HTMLElement | null) => node?.scrollIntoView({ block: 'nearest' });
+
 function Rules({ room }: { room: Room }) {
   const t = useTexts().roomSettings.rules;
   const { responders, maxAgentMessagesPerRound, unlimited } = room.rules;
@@ -34,11 +37,13 @@ function Rules({ room }: { room: Room }) {
 
   const save = (changes: Partial<RoomRules>) => run(() => setRules(room.id, changes));
 
+  const value = Number(limit);
+  const valid = Number.isInteger(value) && value >= 1 && value <= MAX_MESSAGES_PER_ROUND;
+  // Se dice mientras se escribe: al salir del campo, el aviso correría lo que está abajo justo cuando se lo está por apretar.
+  const invalid = !unlimited && limit !== '' && !valid;
   const saveLimit = () => {
-    const value = Number(limit);
-    if (Number.isInteger(value) && value >= 1 && value <= MAX_MESSAGES_PER_ROUND) {
-      if (value !== maxAgentMessagesPerRound) void save({ maxAgentMessagesPerRound: value });
-    } else setLimit(String(maxAgentMessagesPerRound));
+    if (limit === '') setLimit(String(maxAgentMessagesPerRound));
+    else if (valid && value !== maxAgentMessagesPerRound) void save({ maxAgentMessagesPerRound: value });
   };
 
   return (
@@ -59,12 +64,15 @@ function Rules({ room }: { room: Room }) {
         type="number"
         min={1}
         max={MAX_MESSAGES_PER_ROUND}
-        value={limit}
+        value={unlimited ? maxAgentMessagesPerRound : limit}
         disabled={unlimited}
+        aria-invalid={invalid || undefined}
+        aria-describedby={invalid ? 'rule-limit-error' : undefined}
         onChange={(event) => setLimit(event.target.value)}
         onBlur={saveLimit}
         onKeyDown={(event: KeyboardEvent) => event.key === 'Enter' && saveLimit()}
       />
+      {invalid && <p ref={reveal} id="rule-limit-error" className="error" role="alert">{t.limitInvalid({ max: MAX_MESSAGES_PER_ROUND, current: maxAgentMessagesPerRound })}</p>}
       <label className="rule-check">
         <input
           type="checkbox"

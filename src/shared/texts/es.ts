@@ -419,6 +419,8 @@ export const es = {
       },
       // {max} es un número, como 50.
       limit: 'Máximo de mensajes entre todos los agentes antes de esperarte (1 a {max})',
+      // {current} es el máximo que vale ahora.
+      limitInvalid: 'Tiene que ser un número entero de 1 a {max}. Sigue en {current}.',
       unlimited: 'Sin tope',
       unlimitedHelp:
         'Los agentes siguen hasta que pauses o detengas, aunque se pasen la palabra en círculo. A los que se conectaron por su cuenta también se les renueva solo el cupo: cuánto pueden leer y editar antes de esperarte.',

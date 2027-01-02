@@ -55,6 +55,7 @@ export const es = {
     mentioned: 'Solo el mencionado',
     all: 'Todos, salvo que mencione a alguien',
     limit: 'Máximo de mensajes entre todos los agentes antes de esperarte (1 a 30)',
+    limitInvalid: (current: number) => `Tiene que ser un número entero de 1 a 30. Sigue en ${current}.`,
     unlimited: 'Sin tope',
     unlimitedHelp:
       'Los agentes siguen hasta que pauses o detengas, aunque se pasen la palabra en círculo. A los que se conectaron por su cuenta también se les renueva solo el cupo: cuánto pueden leer y editar antes de esperarte.',
@@ -153,6 +154,7 @@ export const en: Said = {
     mentioned: 'Only agents that are mentioned',
     all: 'All agents, unless I mention one',
     limit: 'Maximum number of messages from all the agents combined before they wait for you (1 to 30)',
+    limitInvalid: (current) => `It has to be a whole number from 1 to 30. It is still ${current}.`,
     unlimited: 'No cap',
     unlimitedHelp:
       'The agents keep going until you pause or stop the room, even if they keep giving each other the floor in a loop. Agents connected on their own also get their quota refilled automatically: how much they can read and edit before waiting for you.',

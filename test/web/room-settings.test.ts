@@ -423,11 +423,23 @@ test('las reglas mandan cada cambio, y el tope solo cuando es un número válido
   await arrive(room({ rules: { ...RULES, responders: 'mentioned' } }));
   assert.equal(responders().value, 'mentioned');
 
-  for (const invalid of ['', '0', '31', '2.5', '-1']) {
+  const notice = () => document.querySelector('#rule-limit-error')?.textContent ?? null;
+  for (const invalid of ['0', '31', '2.5', '-1']) {
     await typeInto(limit(), invalid);
+    await said(
+      speak,
+      () => [limit().value, limit().getAttribute('aria-invalid'), limit().getAttribute('aria-describedby'), notice()],
+      (P) => [invalid, 'true', 'rule-limit-error', P.rules.limitInvalid(6)],
+      () => [limit()],
+    );
+    await enter();
     await leave();
-    assert.equal(limit().value, '6', invalid);
+    assert.deepEqual([limit().value, notice()], [invalid, es.rules.limitInvalid(6)], 'al salir sigue lo que se escribió, con su aviso');
   }
+  await typeInto(limit(), '');
+  assert.equal(notice(), null, 'vacío mientras se escribe no es un error');
+  await leave();
+  assert.equal(limit().value, '6');
   for (const same of ['6', '06']) {
     await typeInto(limit(), same);
     await enter();
@@ -463,8 +475,9 @@ test('las reglas mandan cada cambio, y el tope solo cuando es un número válido
   await press(unlimited());
   net.asked(sent.rules({ unlimited: true }));
   assert.equal(unlimited().checked, false);
+  await typeInto(limit(), '99');
   await arrive(room({ rules: { ...RULES, maxAgentMessagesPerRound: 12, unlimited: true } }));
-  assert.deepEqual([unlimited().checked, limit().disabled], [true, true]);
+  assert.deepEqual([unlimited().checked, limit().disabled, limit().value, notice()], [true, true, '12', null]);
   await press(unlimited());
   net.asked(sent.rules({ unlimited: false }));
 });

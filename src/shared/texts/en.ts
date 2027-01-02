@@ -369,6 +369,7 @@ export const en: Shape<typeof es> = {
         all: 'All agents, unless I mention one',
       },
       limit: 'Maximum number of messages from all the agents combined before they wait for you (1 to {max})',
+      limitInvalid: 'It has to be a whole number from 1 to {max}. It is still {current}.',
       unlimited: 'No cap',
       unlimitedHelp:
         'The agents keep going until you pause or stop the room, even if they keep giving each other the floor in a loop. Agents connected on their own also get their quota refilled automatically: how much they can read and edit before waiting for you.',
