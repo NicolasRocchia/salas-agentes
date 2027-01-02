@@ -159,9 +159,10 @@ function DirectChange({ room, seen, latest, onUpdate, onReview, onAsk, onSolved 
               {review.foot.apply}
             </button>
             <button className="secondary" aria-disabled={busy} onClick={() => !busy && onReview({ commit: true })}>{review.foot.openCommit}</button>
-            <span className="turn-gap" />
-            {editor !== undefined && <button className="plain" onClick={() => onAsk(editor, file.path)}>{t.ask}</button>}
-            <button className="plain danger" data-opens="discard" disabled={stop !== null} aria-disabled={busy} onClick={() => !busy && setDiscarding(token)}>{t.discard}</button>
+            <span className="row turn-aside">
+              {editor !== undefined && <button className="plain" onClick={() => onAsk(editor, file.path)}>{t.ask}</button>}
+              <button className="plain danger" data-opens="discard" disabled={stop !== null} aria-disabled={busy} onClick={() => !busy && setDiscarding(token)}>{t.discard}</button>
+            </span>
           </>
         )}
       </div>

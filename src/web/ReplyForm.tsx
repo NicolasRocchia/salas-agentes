@@ -84,9 +84,8 @@ export function ReplyForm({ room, ask, onShowMessage, onSolved }: ReplyFormProps
           <button type="button" className="secondary" onClick={() => discardReply(room.id, seq)}>{composer.discard}</button>
         )}
         <button type="button" className="plain" onClick={onShowMessage}>{t.seeMessage}</button>
-        <span className="turn-gap" />
         {!sent && !unconfirmed && (
-          <button type="button" className="plain" aria-disabled={busy} data-commits onClick={() => solve('closed', () => closeUnanswered(room.id, seq))}>{isHere ? t.doneWithoutAnswer : t.done}</button>
+          <button type="button" className="plain turn-aside" aria-disabled={busy} data-commits onClick={() => solve('closed', () => closeUnanswered(room.id, seq))}>{isHere ? t.doneWithoutAnswer : t.done}</button>
         )}
       </div>
     </form>

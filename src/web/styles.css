@@ -359,7 +359,7 @@ button.inbox:focus-visible { outline-offset: -6px; }
 .turn-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .turn-actions .error { flex-basis: 100%; }
 .turn-actions [aria-disabled='true'] { opacity: 0.5; }
-.turn-gap { flex: 1; }
+.turn-aside { margin-left: auto; }
 .turn-file { display: flex; align-items: center; gap: 12px; }
 .turn-file > .mono { min-width: 0; font-weight: 600; }
 .turn-file > .plain { margin: -10px -8px -10px auto; }
