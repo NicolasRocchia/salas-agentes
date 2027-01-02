@@ -16,12 +16,16 @@ import { FakeAdapter } from '../test/moderator-setup.ts';
 const webDir = join(projectRoot, 'dist/web');
 // node:test no corta solo: una espera que no se cumple tiene que fallar y decir qué faltó.
 const STEP_MS = 10_000;
+// Lo que un clic tiene que esperar después de que cambia lo que lo rodea, con margen.
+export const SETTLED_MS = 700;
 
 export const WIDE = { width: 1700, height: 850 };
 // Los laterales dejan de estar fijos y se abren encima de la charla.
 export const NARROW = { width: 780, height: 800 };
 // Al buscar en la charla, el campo de mensaje se pliega.
 export const LOW = { width: 1280, height: 600 };
+// La más chica que deja la ventana de la app.
+export const SMALL = { width: 480, height: 480 };
 
 let shared: Promise<Browser> | null = null;
 

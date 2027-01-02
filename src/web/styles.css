@@ -614,6 +614,12 @@ p.audience { flex: 1 1 100px; margin: 0; }
 .review-buttons { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .review-buttons [data-opens='discard'] { margin-left: auto; }
 .text-link { padding: 0; border: 0; background: transparent; text-decoration: underline; text-underline-offset: 4px; overflow-wrap: anywhere; }
+/* Con poco lugar, unas acciones fijas taparían el cambio: bajan con él. Con la lista arriba, queda menos. */
+@media (max-height: 640px) {
+  .review-main { overflow-y: auto; }
+  .review-files { flex: 1 0 auto; overflow: visible; }
+  .review-foot { max-height: none; overflow: visible; }
+}
 @container (max-width: 640px) {
   .review-head, .review-file-head { padding: 0 4px 0 12px; }
   .review-head { flex-wrap: wrap; }
@@ -622,6 +628,11 @@ p.audience { flex: 1 1 100px; margin: 0; }
   .review-detail, .review-next { padding-inline: 12px; }
   .review-foot { padding: 8px 12px; }
   .numbered > div { grid-template-columns: 40px 16px minmax(0, 1fr); padding-right: 12px; }
+  @media (max-height: 900px) {
+    .review-main { overflow-y: auto; }
+    .review-files { flex: 1 0 auto; overflow: visible; }
+    .review-foot { max-height: none; overflow: visible; }
+  }
 }
 .review-views { display: flex; flex: none; border-bottom: 1px solid var(--line); background: var(--panel); }
 .review-views button { flex: 1; min-height: 48px; border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--muted); font-size: 14px; font-weight: 600; }

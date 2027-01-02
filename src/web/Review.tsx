@@ -106,6 +106,7 @@ interface ReviewingProps extends Pick<ReviewProps, 'room' | 'shown' | 'startsInC
 
 function Reviewing({ room, shown, startsInCommit, latest, reviewed, searchRef, onChange, load, onAsk, onDone }: ReviewingProps) {
   const { busy, problem, run } = useAction();
+  const mainRef = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLDivElement>(null);
   const { view, current, news } = reviewed;
   const { token } = view;
@@ -117,7 +118,8 @@ function Reviewing({ room, shown, startsInCommit, latest, reviewed, searchRef, o
   const order = inOrder(reviewed);
   const file = view.files.find(({ path }) => path === current);
   useLayoutEffect(() => {
-    fileRef.current?.scrollTo({ top: 0 });
+    // Según el lugar que haya, se desplaza uno o el otro.
+    for (const { current: box } of [mainRef, fileRef]) box?.scrollTo({ top: 0 });
     document.querySelector(CURRENT_ROW)?.scrollIntoView({ block: 'nearest' });
   }, [current]);
 
@@ -148,7 +150,7 @@ function Reviewing({ room, shown, startsInCommit, latest, reviewed, searchRef, o
           onPick={pick}
         />
       )}
-      <div className="review-main">
+      <div ref={mainRef} className="review-main">
         <div ref={fileRef} className="review-files" role="region" aria-label={current} tabIndex={0}>
           {file && (
             <ReviewFile

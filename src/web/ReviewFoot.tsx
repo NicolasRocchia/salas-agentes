@@ -53,6 +53,10 @@ export function ReviewFoot({ room, shown, startsInCommit, view, stop, busy, prob
     showActions();
     setCommitting(shown && startsInCommit);
   }, [shown]);
+  // En una ventana baja, el pie queda debajo del archivo.
+  useEffect(() => {
+    if (mode !== 'actions') buttonsRef.current?.scrollIntoView({ block: 'nearest' });
+  }, [mode]);
 
   const goBack = () => {
     showActions();

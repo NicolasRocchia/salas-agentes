@@ -3,12 +3,9 @@ import { realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { tempDir } from '../test/helpers.ts';
-import { closeBrowser, eventually, isFocused, NARROW, openSalas } from './setup.ts';
+import { closeBrowser, eventually, isFocused, NARROW, openSalas, SETTLED_MS } from './setup.ts';
 
 after(closeBrowser);
-
-// Lo que un clic tiene que esperar después de que la lista cambia, con margen.
-const SETTLED_MS = 700;
 
 async function withAsk(t: Parameters<typeof openSalas>[0]) {
   const salas = await openSalas(t);
