@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import type { TestContext } from 'node:test';
@@ -76,6 +77,9 @@ export async function openSalas(t: TestContext) {
   const open = async (roomId: string, viewport = WIDE, prepare?: (page: Page) => Promise<void>): Promise<Page> => {
     const context = await (await openBrowser()).newContext({ viewport, locale: 'es-AR', reducedMotion: 'reduce' });
     onEnd(t, () => context.close());
+    const errors: Error[] = [];
+    context.on('weberror', (thrown) => errors.push(thrown.error()));
+    onEnd(t, () => assert.deepEqual(errors, [], 'La página tuvo errores.'));
     const page = await context.newPage();
     page.setDefaultTimeout(STEP_MS);
     await prepare?.(page);

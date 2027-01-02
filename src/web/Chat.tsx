@@ -253,7 +253,10 @@ export function Chat({ ref, room, events: allEvents, reviewing, sidebarButton, s
   const shownUpTo = useMemo(() => lastShownSeq(events), [events]);
   const markReadRef = useRef(() => {});
   markReadRef.current = () => {
-    const isLastShown = (atEnd && !isHiddenByTurns(scrollRef.current!)) || isEndShown(scrollRef.current!, shownUpTo);
+    const scroller = scrollRef.current;
+    // Al cambiar de sala, el foco entra en la nueva antes de que esta deje de escucharlo.
+    if (!scroller) return;
+    const isLastShown = (atEnd && !isHiddenByTurns(scroller)) || isEndShown(scroller, shownUpTo);
     const inView = focused && isLastShown && !covered && !searching && !isOverlayOpen();
     if (!inView || shownUpTo === null) return;
     const looked = lookedAt(views, view, seen, shownUpTo);
