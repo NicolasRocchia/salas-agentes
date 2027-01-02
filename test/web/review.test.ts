@@ -3,7 +3,7 @@ import { test, type TestContext } from 'node:test';
 import { act, createElement, useState } from 'react';
 import { refusal } from '../../src/server/errors.ts';
 import type { ChangeKind, PendingChange, PendingChanges, Room, Run } from '../../src/shared/types.ts';
-import { following, mount, outline, settled, typeInto, web } from './mount.ts';
+import { following, mount, notLoaded, outline, settled, typeInto, web } from './mount.ts';
 
 const { ChangesTab } = await web<typeof import('../../src/web/ChangesTab.tsx')>('ChangesTab.tsx');
 const { Review } = await web<typeof import('../../src/web/Review.tsx')>('Review.tsx');
@@ -18,7 +18,8 @@ type Lines = string[];
 const es = {
   title: 'Cambios',
   loading: 'Cargando…',
-  unreadable: 'No se pudieron leer los cambios.',
+  unreadable: 'No se pudieron leer los cambios. No anda.',
+  retry: 'Volver a intentar',
   conflict: (reason: string) => `Conflicto: ${reason}`,
   none: 'No hay cambios pendientes.',
   noneAskEditor: (name: string) => `No hay cambios pendientes. Pedile a ${name} que modifique algo del repo.`,
@@ -113,7 +114,8 @@ type Said = typeof es;
 const en: Said = {
   title: 'Changes',
   loading: 'Loading…',
-  unreadable: "Couldn't read the changes.",
+  unreadable: "Couldn't read the changes. No anda.",
+  retry: 'Try again',
   conflict: (reason) => `Conflict: ${reason}`,
   none: 'There are no pending changes.',
   noneAskEditor: (name) => `There are no pending changes. Ask ${name} to change something in the repo.`,
@@ -304,6 +306,7 @@ async function tabStage(t: TestContext, first: Room) {
       await settled();
     },
     open: () => container.querySelector('button.primary')!,
+    retry: () => container.querySelector('.failed button')!,
     reviews: () => reviews,
   };
 }
@@ -326,13 +329,16 @@ test('la pestaña «Cambios» dice lo que hay pendiente en el idioma de la panta
   const net = network(t, view([]));
   const first = held();
   net.next.push(first.answer);
-  const { shown, arrive, open, reviews } = await tabStage(t, room({ editor: null }));
+  const { shown, arrive, open, retry, reviews } = await tabStage(t, room({ editor: null }));
   await said(speak, shown, (P) => [`p.muted[role="status"] "${P.loading}"`]);
   first.release(answer({ message: 'No anda.' }, 500));
   await settled();
-  await said(speak, shown, (P) => [`p.muted[role="status"] "${P.unreadable}"`]);
+  await said(speak, shown, (P) => notLoaded(P.unreadable, P.retry));
   net.asked(`GET ${URL}`);
 
+  await press(retry());
+  net.asked(`GET ${URL}`);
+  await said(speak, shown, (P) => tab(P, [P.none]));
   await arrive(room({ editor: null, repoVersion: 2 }));
   await said(speak, shown, (P) => tab(P, [P.none]));
   await arrive(room({ repoVersion: 3 }));
@@ -498,13 +504,15 @@ test('la revisión nombra sus grupos, sus archivos y lo que hay que mirar en el 
   const first = held();
   net.next.push(first.answer);
   const { one, fileOf, head: shownHead, region, files, toggleOf, arrive } = await reviewStage(t, room());
-  const waiting = () => [shownHead(), outline(one('p.review-detail'))];
+  const waiting = () => [shownHead(), outline(one('.review-detail'))];
   await said(speak, waiting, (P) => [head(P, 0), [`p.review-detail[role="status"] "${P.loading}"`]]);
   first.release(answer({ message: 'No anda.' }, 500));
   await settled();
-  await said(speak, waiting, (P) => [head(P, 0), [`p.review-detail[role="status"] "${P.unreadable}"`]]);
+  await said(speak, waiting, (P) => [head(P, 0), within('div.review-detail', notLoaded(P.unreadable, P.retry))]);
   net.asked(`GET ${URL}`);
 
+  await press(one('.failed button'));
+  net.asked(`GET ${URL}`);
   await arrive(room({ repoVersion: 2 }));
   net.asked(`GET ${URL}`);
   await said(speak, region, (P) => `div.review-files[role="region"][tabindex="0"][aria-label="${P.files}"]`, () => [one('.review-files')]);

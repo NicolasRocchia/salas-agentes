@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { Room, Run, RunState } from '../shared/types.ts';
 import { fetchRunOutput, startRun } from './api.ts';
 import { Command } from './Command.tsx';
+import { LoadFailed, type Failed } from './LoadFailed.tsx';
 import { Rich } from './Rich.tsx';
 import { useAction } from './useAction.ts';
 import { useTexts } from './useTexts.ts';
@@ -44,24 +45,27 @@ export function LastRun({ room, token }: { room: Room; token: string }) {
 function Result({ room, run }: { room: Room; run: Ended }) {
   const { lastRun: t } = useTexts();
   const [output, setOutput] = useState<string | null>(null);
-  const { problem, run: act } = useAction();
+  const [failed, setFailed] = useState<Failed | null>(null);
   const current = run.repoVersion === room.repoVersion;
+  const load = () => {
+    setFailed(null);
+    fetchRunOutput(room.id, run.id).then(({ output }) => setOutput(output), (error: unknown) => setFailed({ error }));
+  };
   return (
     <>
       <p className={run.state !== 'passed' ? 'danger' : current ? undefined : 'sensitive'}>
         <Rich parts={(current ? t.result : t.resultBefore)[run.state].parts({ command: <Command text={run.command} /> })} />
       </p>
-      <details
-        onToggle={(event) => {
-          if (event.currentTarget.open && output === null) {
-            void act(async () => setOutput((await fetchRunOutput(room.id, run.id)).output));
-          }
-        }}
-      >
+      <details onToggle={(event) => event.currentTarget.open && output === null && load()}>
         <summary>{t.seeOutput}</summary>
-        {output !== null && <pre className="run-output">{output || t.noOutput}</pre>}
+        {output !== null ? (
+          <pre className="run-output">{output || t.noOutput}</pre>
+        ) : failed ? (
+          <LoadFailed text={t.outputUnreadable} failed={failed} onRetry={load} />
+        ) : (
+          <p className="muted" role="status">{t.loading}</p>
+        )}
       </details>
-      {problem && <p className="error" role="alert">{problem}</p>}
     </>
   );
 }

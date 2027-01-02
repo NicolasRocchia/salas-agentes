@@ -8,6 +8,7 @@ import { Diff } from './Diff.tsx';
 import { DocumentHistory } from './DocumentHistory.tsx';
 import { DocumentWindow, type DocumentPlace } from './DocumentWindow.tsx';
 import { useHasDraft } from './draft.ts';
+import { LoadFailed } from './LoadFailed.tsx';
 import { describeProblem } from './problems.ts';
 import { useAction } from './useAction.ts';
 import { useDocument, type LoadDocument } from './useDocument.ts';
@@ -17,13 +18,13 @@ const FILE_NAME = 'documento.md';
 
 export function DocumentTab({ room }: { room: Room }) {
   const t = useTexts().document;
-  const { view, failed, load } = useDocument(room.id, room.documentVersion);
+  const { view, failed, retry, load } = useDocument(room.id, room.documentVersion);
   const [place, setPlace] = useState<DocumentPlace | null>(null);
   const [history, setHistory] = useState(false);
   const { busy, problem, run } = useAction();
   const hasDraft = useHasDraft(room.id);
 
-  if (!view) return <p className="muted" role="status">{failed ? t.unreadable : t.loading}</p>;
+  if (!view) return failed ? <LoadFailed text={t.unreadable} failed={failed} onRetry={retry} /> : <p className="muted" role="status">{t.loading}</p>;
 
   const { version, last, sections, file } = view;
   const empty = sections.length === 0;

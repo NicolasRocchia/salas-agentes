@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { DocumentView } from '../shared/types.ts';
 import { fetchDocument } from './api.ts';
+import type { Failed } from './LoadFailed.tsx';
 
 const OUTDATED_POLL_MS = 5_000;
 
@@ -8,7 +9,7 @@ export type LoadDocument = (request: () => Promise<DocumentView>) => Promise<Doc
 
 export function useDocument(roomId: string, version: number) {
   const [view, setView] = useState<DocumentView | null>(null);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<Failed | null>(null);
   const latestRef = useRef(0);
 
   const load: LoadDocument = useCallback(async (request) => {
@@ -17,14 +18,19 @@ export function useDocument(roomId: string, version: number) {
     // Una respuesta vieja no puede hacer retroceder lo que ya se ve.
     if (attempt === latestRef.current) {
       setView(loaded);
-      setFailed(false);
+      setFailed(null);
     }
     return loaded;
   }, []);
 
   const refresh = useCallback(() => {
-    load(() => fetchDocument(roomId)).catch(() => setFailed(true));
+    load(() => fetchDocument(roomId)).catch((error: unknown) => setFailed({ error }));
   }, [load, roomId]);
+
+  const retry = () => {
+    setFailed(null);
+    refresh();
+  };
 
   useEffect(refresh, [refresh, version]);
 
@@ -40,5 +46,5 @@ export function useDocument(roomId: string, version: number) {
     return () => clearInterval(timer);
   }, [outdated, refresh]);
 
-  return { view, failed, load };
+  return { view, failed, retry, load };
 }

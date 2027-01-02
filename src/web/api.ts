@@ -36,6 +36,8 @@ async function answered<T>(sent: Promise<T>, changes: boolean): Promise<T> {
   }
 }
 
+export const wentUnanswered = (error: unknown) => error instanceof Error && unanswered.has(error);
+
 export function tell(t: Texts, error: unknown): string {
   if (error instanceof Failure) return error.problem ? describeProblem(t.errors, error.problem) : t.problems.status({ status: error.status });
   if (!(error instanceof Error)) return String(error);

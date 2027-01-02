@@ -4,7 +4,7 @@ import { act, createElement, useState } from 'react';
 import { refusal } from '../../src/server/errors.ts';
 import type { Problem } from '../../src/shared/texts/errors/kinds.ts';
 import type { DocumentVersion, DocumentView, Room } from '../../src/shared/types.ts';
-import { following, mount, outline, settled, typeInto, web } from './mount.ts';
+import { following, mount, notLoaded, outline, settled, typeInto, web } from './mount.ts';
 
 const { DocumentTab } = await web<typeof import('../../src/web/DocumentTab.tsx')>('DocumentTab.tsx');
 const { writeDraft } = await web<typeof import('../../src/web/draft.ts')>('draft.ts');
@@ -17,6 +17,9 @@ type Lines = string[];
 const es = {
   loading: 'Cargando…',
   unreadable: 'No se pudo leer el documento.',
+  answered: 'El servidor respondió 500.',
+  noAnswer: 'Salas no contestó.',
+  retry: 'Volver a intentar',
   lastChange: (version: number, name: string) => `Versión ${version} · último cambio de ${name}`,
   empty: 'Todavía está vacío. Escribilo vos o pedíselo a un agente.',
   read: 'Leer',
@@ -89,6 +92,9 @@ type Said = typeof es;
 const en: Said = {
   loading: 'Loading…',
   unreadable: "Couldn't read the document.",
+  answered: 'The server responded with 500.',
+  noAnswer: "Salas didn't respond.",
+  retry: 'Try again',
   lastChange: (version, name) => `Version ${version} · last change by ${name}`,
   empty: "It's still empty. Write it yourself or ask an agent to.",
   read: 'Read',
@@ -452,7 +458,17 @@ test('mientras carga, si no se puede leer y cuando está vacío, el documento lo
   await said(speak, shown, (P) => [`p.muted[role="status"] "${P.loading}"`]);
   first.release(answer(null, 500));
   await settled();
-  await said(speak, shown, (P) => [`p.muted[role="status"] "${P.unreadable}"`]);
+  await said(speak, shown, (P) => notLoaded(`${P.unreadable} ${P.answered}`, P.retry));
+
+  const second = held();
+  net.next.push(second.answer);
+  await press(button('Volver a intentar'));
+  await said(speak, shown, (P) => [`p.muted[role="status"] "${P.loading}"`]);
+  second.release(() => {
+    throw new TypeError('Failed to fetch');
+  });
+  await settled();
+  await said(speak, shown, (P) => notLoaded(`${P.unreadable} ${P.noAnswer}`, P.retry));
 
   await act(async () => void globalThis.window.dispatchEvent(new globalThis.window.Event('focus')));
   await settled();
@@ -472,7 +488,7 @@ test('mientras carga, si no se puede leer y cuando está vacío, el documento lo
       'div.reader-news[role="status"]',
     ),
   );
-  net.asked(`GET ${URL}`, `GET ${URL}`);
+  net.asked(`GET ${URL}`, `GET ${URL}`, `GET ${URL}`);
 });
 
 test('un archivo cambiado por fuera se trae o se descarta en el idioma de la pantalla', async (t) => {

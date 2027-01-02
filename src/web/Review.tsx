@@ -2,6 +2,7 @@ import { startTransition, useEffect, useMemo, useRef, useState } from 'react';
 import type { PendingChanges, Room } from '../shared/types.ts';
 import { applyChanges, commitChanges, discardChanges } from './api.ts';
 import { isSecondClick } from './clicks.ts';
+import { LoadFailed } from './LoadFailed.tsx';
 import { afterDiscarding, describeRemoved, groupFiles, openFile, startReview, toggleAll, toggleFile, updateReview, whatStops, type Reviewed } from './review.ts';
 import { ReviewFile } from './ReviewFile.tsx';
 import { ReviewFoot } from './ReviewFoot.tsx';
@@ -22,7 +23,7 @@ interface ReviewProps {
 
 export function Review({ room, shown, className, closeLabel, onAsk, onClose, onDone }: ReviewProps) {
   const t = useTexts().review;
-  const { view: latest, load, refresh, failed } = useChanges(room);
+  const { view: latest, load, refresh, failed, retry } = useChanges(room);
   const [reviewed, setReviewed] = useState<Reviewed | null>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
 
@@ -70,8 +71,10 @@ export function Review({ room, shown, className, closeLabel, onAsk, onClose, onD
           onAsk={onAsk}
           onDone={onDone}
         />
+      ) : failed ? (
+        <div className="review-detail"><LoadFailed text={t.unreadable} failed={failed} onRetry={retry} /></div>
       ) : (
-        <p className="review-detail" role="status">{failed ? t.unreadable : t.loading}</p>
+        <p className="review-detail" role="status">{t.loading}</p>
       )}
     </section>
   );

@@ -65,6 +65,8 @@ export const en: Shape<typeof es> = {
     textKept: '{problem} Your text is still here.',
     unanswered: "Salas didn't respond. Try again.",
     changeUnanswered: "Salas didn't respond. Check whether it went through before trying again.",
+    noAnswer: "Salas didn't respond.",
+    retry: 'Try again',
   },
   welcome: {
     unconfirmed: "Salas couldn't confirm that the room was created. Retry.",
@@ -313,6 +315,8 @@ export const en: Shape<typeof es> = {
       lost: 'With an earlier version of the changes, {command} was interrupted when the app closed.',
     },
     seeOutput: 'See the output',
+    loading: 'Loading…',
+    outputUnreadable: "The output couldn't be read.",
     noOutput: 'It printed nothing.',
   },
   frame: {

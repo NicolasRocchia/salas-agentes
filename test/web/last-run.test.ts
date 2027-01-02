@@ -3,7 +3,7 @@ import { test, type TestContext } from 'node:test';
 import { act, createElement, useState } from 'react';
 import { refusal } from '../../src/server/errors.ts';
 import type { Room, Run, RunState } from '../../src/shared/types.ts';
-import { following, mount, outline, settled, web } from './mount.ts';
+import { following, mount, notLoaded, outline, settled, web } from './mount.ts';
 
 const { LastRun } = await web<typeof import('../../src/web/LastRun.tsx')>('LastRun.tsx');
 
@@ -33,7 +33,10 @@ const es = {
     lost: (command: string) => [command, '" se interrumpió al cerrarse la app, con una versión anterior de los cambios."'],
   },
   seeOutput: 'Ver la salida',
+  loading: 'Cargando…',
   noOutput: 'No imprimió nada.',
+  outputUnreadable: 'No se pudo leer la salida.',
+  retry: 'Volver a intentar',
   told: {
     room_not_found: 'No existe esa sala.\nSalas disponibles:\n- Otra (un-id)',
     run_missing: 'Esa corrida no existe.',
@@ -72,7 +75,10 @@ const en: Said = {
     lost: (command) => [BEFORE, command, '" was interrupted when the app closed."'],
   },
   seeOutput: 'See the output',
+  loading: 'Loading…',
   noOutput: 'It printed nothing.',
+  outputUnreadable: "The output couldn't be read.",
+  retry: 'Try again',
   told: {
     room_not_found: "That room doesn't exist.\nAvailable rooms:\n- Otra (un-id)",
     run_missing: "That run doesn't exist.",
@@ -158,6 +164,10 @@ async function stage(t: TestContext, first: Room) {
       await act(() => set(next));
       await settled();
     },
+    retry: async () => {
+      await act(async () => (one('.failed button') as HTMLButtonElement).click());
+      await settled();
+    },
     open: async (open: boolean) => {
       await act(async () => void ((one('details') as HTMLDetailsElement).open = open));
       await settled();
@@ -169,8 +179,14 @@ const codeOf = (command: string) => `code.command-text "${command}"`;
 const section = (P: Said, ...below: (string | Lines)[]) => within('section.rules[aria-labelledby="last-run-title"]', `h2[id="last-run-title"] "${P.title}"`, ...below);
 const ending = (P: Said, state: Ended, current: boolean, command = 'npm test') =>
   within(`p${state !== 'passed' ? '.danger' : current ? '' : '.sensitive'}`, (current ? P.result : P.resultBefore)[state](codeOf(command)));
-const output = (P: Said, open = false, printed?: string) =>
-  within(`details${open ? '[open=""]' : ''}`, `summary "${P.seeOutput}"`, ...(printed === undefined ? [] : [`pre.run-output "${printed}"`]));
+const output = (P: Said, open = false, printed?: string, problem?: string) =>
+  within(
+    `details${open ? '[open=""]' : ''}`,
+    `summary "${P.seeOutput}"`,
+    ...(printed !== undefined ? [`pre.run-output "${printed}"`]
+      : problem !== undefined ? notLoaded(`${P.outputUnreadable} ${problem}`, P.retry)
+      : [`p.muted[role="status"] "${P.loading}"`]),
+  );
 const tryOf = (P: Said, command: string, off = false) => within(`button.secondary.run-command${off ? '[disabled=""]' : ''}`, `"${P.try}"`, codeOf(command));
 const alertOf = (problem: string) => `p.error[role="alert"] "${problem}"`;
 
@@ -200,19 +216,26 @@ test('las corridas dicen cómo terminó el último comando, en el idioma de la p
 test('la salida de una corrida se pide al abrirla y, una vez leída, no se vuelve a pedir; lo que falla se lee en el idioma de la pantalla', async (t) => {
   const speak = following(t);
   const net = network(t);
-  const { shown, parts, arrive, open } = await stage(t, room({ run: run('r1', 'broken') }));
+  const { shown, parts, arrive, open, retry } = await stage(t, room({ run: run('r1', 'broken') }));
   const reading = `GET ${RUNS}/r1/output`;
   const tree = (P: Said, ...below: Lines[]) => section(P, ending(P, 'broken', true), ...below);
   net.asked();
 
-  net.next.push(coded(404, 'run_missing'));
+  const first = held();
+  net.next.push(first.answer);
   await open(true);
-  await said(speak, shown, (P) => tree(P, output(P, true), [alertOf(P.told.run_missing)]), parts);
+  await said(speak, shown, (P) => tree(P, output(P, true)), parts);
+  first.release(coded(404, 'run_missing'));
+  await settled();
+  await said(speak, shown, (P) => tree(P, output(P, true, undefined, P.told.run_missing)), parts);
   net.asked(reading);
 
-  await open(false);
-  net.next.push(answer({ output: DIAGNOSIS }));
-  await open(true);
+  const second = held();
+  net.next.push(second.answer);
+  await retry();
+  await said(speak, shown, (P) => tree(P, output(P, true)), parts);
+  second.release(answer({ output: DIAGNOSIS }));
+  await settled();
   // La salida es la que guardó el servidor, la misma que lee el agente: no sigue al idioma de la pantalla ni cuando es un diagnóstico de Salas.
   await said(speak, shown, (P) => tree(P, output(P, true, DIAGNOSIS)), parts);
   await open(false);

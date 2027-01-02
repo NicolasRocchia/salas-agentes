@@ -3,7 +3,7 @@ import { test, type TestContext } from 'node:test';
 import { act, createElement, useState } from 'react';
 import { refusal } from '../../src/server/errors.ts';
 import type { Ask, PendingChange, PendingChanges, Room, Run } from '../../src/shared/types.ts';
-import { following, mount, outline, settled, web } from './mount.ts';
+import { following, mount, notLoaded, outline, settled, web } from './mount.ts';
 
 const { PendingTab } = await web<typeof import('../../src/web/PendingTab.tsx')>('PendingTab.tsx');
 const { describeMoment, dayOf } = await web<typeof import('../../src/web/days.ts')>('days.ts');
@@ -53,7 +53,8 @@ const es = {
     copyOnly: 'Corre en una copia de tu carpeta como está ahora. No hay cambios pendientes.',
     copyWith: 'Corre en una copia de tu carpeta como está ahora, más estos cambios:',
     seeAll: (count: number) => `Ver los ${count} archivos`,
-    unreadable: 'No se pudieron leer los cambios.',
+    unreadable: 'No se pudieron leer los cambios. No anda.',
+    retry: 'Volver a intentar',
     user: 'Corre con tu usuario: puede acceder a tus archivos y a internet.',
     approve: 'Correr',
     reject: 'Rechazar',
@@ -113,7 +114,8 @@ const en: Said = {
     copyOnly: 'It runs in a copy of your folder as it is now. There are no pending changes.',
     copyWith: 'It runs in a copy of your folder as it is now, plus these changes:',
     seeAll: (count) => `See all ${count} files`,
-    unreadable: "Couldn't read the changes.",
+    unreadable: "Couldn't read the changes. No anda.",
+    retry: 'Try again',
     user: 'It runs under your user account: it can access your files and the internet.',
     approve: 'Run',
     reject: 'Reject',
@@ -474,7 +476,7 @@ const rows = (P: Said, files: PendingChange[]) =>
 const copy = (P: Said, about: string, lists: Lines[] = [], unreadable = false) => [
   `p.muted "${about}"`,
   ...lists.flat(),
-  ...(unreadable ? [alertOf(P.run.unreadable)] : []),
+  ...(unreadable ? notLoaded(P.run.unreadable, P.run.retry) : []),
   `p.muted "${P.run.user}"`,
 ];
 type Off = 'atMount' | 'afterwards';
@@ -519,7 +521,9 @@ test('el pedido de permiso dice qué va a correr y con qué cambios, en el idiom
   net.next.push(BROKEN);
   await refocus();
   await said(speak, shown, (P) => permit(P, copy(P, P.run.copyOnly, [], true)), parts);
-  net.asked(`GET ${CHANGES}`, `GET ${CHANGES}`, `GET ${CHANGES}`);
+  await press(named(es.run.retry));
+  await said(speak, shown, (P) => permit(P, copy(P, P.run.copyOnly)), parts);
+  net.asked(...Array<string>(4).fill(`GET ${CHANGES}`));
 
   const few = [file('src/a.ts'), file('package.json', true)];
   net.now = view(few);
@@ -621,7 +625,7 @@ test('rechazar el pedido no depende de los cambios: se puede sin haberlos leído
   const approve = (P: Said) => named(P.run.approve) as HTMLButtonElement;
   const rejecting = `POST ${RUNS}/r1/reject {}`;
 
-  assert.deepEqual([approve(es).disabled, alerts()], [true, [alertOf(es.run.unreadable)]]);
+  assert.deepEqual([approve(es).disabled, alerts()], [true, [`p.error "${es.run.unreadable}"`]]);
   await click(approve(es));
   await click(named(es.run.reject));
   net.asked(`GET ${CHANGES}`, rejecting);

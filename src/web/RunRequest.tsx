@@ -1,6 +1,7 @@
 import type { PendingChange, Room, Run } from '../shared/types.ts';
 import { answerRun, approveRun } from './api.ts';
 import { Command } from './Command.tsx';
+import { LoadFailed } from './LoadFailed.tsx';
 import { useAction } from './useAction.ts';
 import { useChanges } from './useChanges.ts';
 import { useTexts } from './useTexts.ts';
@@ -16,7 +17,7 @@ interface RunRequestProps {
 export function RunRequest({ room, run, onReview }: RunRequestProps) {
   const { runRequest: t, review } = useTexts();
   const { busy, problem, run: act } = useAction();
-  const { view, failed } = useChanges(room);
+  const { view, failed, retry } = useChanges(room);
   const files = view?.files ?? [];
   const listed = files.length > MAX_LISTED ? files.filter(({ sensitive }) => sensitive) : files;
   const stale = run.repoVersion !== room.repoVersion;
@@ -42,7 +43,7 @@ export function RunRequest({ room, run, onReview }: RunRequestProps) {
               <RunFiles files={files} />
             </details>
           )}
-          {failed && <p className="error" role="alert">{review.unreadable}</p>}
+          {failed && <LoadFailed text={review.unreadable} failed={failed} onRetry={retry} />}
           <p className="muted">{t.user}</p>
         </>
       )}

@@ -102,6 +102,9 @@ export function outline(node: Element): string[] {
   return [head, ...below.flatMap((part) => (typeof part === 'string' ? [`"${part}"`] : outline(part))).map((line) => `  ${line}`)];
 }
 
+// Lo que no se pudo leer, con su motivo y el botón para volver a intentarlo.
+export const notLoaded = (said: string, retry: string): string[] => ['div.failed[role="alert"]', `  p.error "${said}"`, `  button.secondary[type="button"] "${retry}"`];
+
 const SPOKEN = ['aria-label', 'aria-description', 'title', 'alt', 'placeholder'];
 
 export function readable(root: Element): string[] {

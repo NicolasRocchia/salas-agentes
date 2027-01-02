@@ -66,6 +66,9 @@ export const es = {
     textKept: '{problem} Tu texto sigue acá.',
     unanswered: 'No hubo respuesta de Salas. Probá de nuevo.',
     changeUnanswered: 'No hubo respuesta de Salas. Revisá si se hizo antes de repetirlo.',
+    // Después de decir qué no se pudo leer: «No se pudo leer la salida. Salas no contestó.» Le sigue el botón de retry.
+    noAnswer: 'Salas no contestó.',
+    retry: 'Volver a intentar',
   },
   welcome: {
     unconfirmed: 'No pude confirmar que la sala se creó. Reintentá.',
@@ -355,6 +358,8 @@ export const es = {
       lost: '{command} se interrumpió al cerrarse la app, con una versión anterior de los cambios.',
     },
     seeOutput: 'Ver la salida',
+    loading: 'Cargando…',
+    outputUnreadable: 'No se pudo leer la salida.',
     noOutput: 'No imprimió nada.',
   },
   frame: {

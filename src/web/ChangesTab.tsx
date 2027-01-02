@@ -2,6 +2,7 @@ import { displayFormats } from '../shared/formats.ts';
 import type { Room } from '../shared/types.ts';
 import { ChangesMark } from './ChangesMark.tsx';
 import { LastRun } from './LastRun.tsx';
+import { LoadFailed } from './LoadFailed.tsx';
 import { describeProblem } from './problems.ts';
 import { useChanges } from './useChanges.ts';
 import { useTexts } from './useTexts.ts';
@@ -9,10 +10,10 @@ import { useTexts } from './useTexts.ts';
 export function ChangesTab({ room, onReview }: { room: Room; onReview: () => void }) {
   const texts = useTexts();
   const t = texts.review;
-  const { view, failed } = useChanges(room);
+  const { view, failed, retry } = useChanges(room);
   const editor = room.participants.find(({ id }) => id === room.editor)?.name;
 
-  if (!view) return <p className="muted" role="status">{failed ? t.unreadable : t.loading}</p>;
+  if (!view) return failed ? <LoadFailed text={t.unreadable} failed={failed} onRetry={retry} /> : <p className="muted" role="status">{t.loading}</p>;
 
   const { files } = view;
   return (
