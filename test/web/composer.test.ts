@@ -389,11 +389,11 @@ test('el campo cambia de idioma sin perder lo escrito ni las imágenes', async (
     ...['Mention Beto', 'Beto is muted', 'Beto'],
     ...["Mention DM. You're giving it the floor.", "You're already giving it the floor. To take it back, delete its @mention", 'DM', '✓'],
     "Agents answer without seeing each other's replies: the ones you mention or, if you mention nobody, all of them.",
-    "Agents answer without seeing each other's replies: the ones you mention or, if you mention nobody, all of them. It isn't available: at least 2 unmuted agents launched by the app are required.",
-    'Blind',
+    "Agents answer without seeing each other's replies: the ones you mention or, if you mention nobody, all of them. Not available: at least 2 unmuted agents launched by the app are required.",
+    'Blind answers',
     ...['Attach PNG, JPEG, WEBP or GIF images: up to 4, 5 MB each. You can also paste or drag them in.', 'Image'],
     ...['Wait for the images to finish uploading', 'Send'],
-    "Blind isn't available: at least 2 unmuted agents launched by the app are required.",
+    "Blind answers aren't available: at least 2 unmuted agents launched by the app are required.",
     ...['Enter', 'sends', '·', 'Shift', 'Enter', 'adds a line'],
     "DM isn't listening. If it doesn't answer, ask it in its chat to read the room again.",
   ]);
@@ -439,7 +439,7 @@ test('a ciegas se explica en el idioma de la pantalla', async (t) => {
     ...["Mention Beto. You're giving it the floor.", 'In a blind round, all agents launched by the app answer', 'Beto', '✓'],
     ...['Mention DM', 'In a blind round, only agents launched by the app answer', 'DM'],
   ]);
-  assert.deepEqual(read('.hint span'), ["Blind: agents answer without seeing each other's replies."]);
+  assert.deepEqual(read('.hint span'), ["Blind answers: agents don't see each other's replies."]);
 });
 
 test('en poco lugar, el resumen de a quién le das la palabra también cambia de idioma', async (t) => {
