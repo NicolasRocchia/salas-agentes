@@ -17,6 +17,7 @@ import { Documents } from './documents.ts';
 import { adoptLanguage, type ChooseLanguage } from './installation.ts';
 import { Invitations } from './invitations.ts';
 import { Door } from './door.ts';
+import type { Line } from './line.ts';
 import { Metasalas } from './metasalas.ts';
 import { Moderator } from './moderator.ts';
 import { Connections, nativeConnectionsIO } from './connections.ts';
@@ -47,6 +48,7 @@ interface ServerOptions {
   appVersion?: string;
   alertLevels?: AlertLevels;
   tunnel?: (port: number) => Outlet;
+  line?: Line;
   chooseLanguage?: ChooseLanguage;
   offeredLanguages?: readonly InstallLanguage[];
 }
@@ -71,7 +73,7 @@ async function openRemote(shared: Omit<RemoteOptions, 'allowedHosts'>, port: num
   return remote;
 }
 
-export async function startServer({ dataDir, port, remotePort, extraPorts = [], pickFolder, openLocalChats = false, windowKey, versionHelp, appVersion, alertLevels, tunnel = (publicPort) => new Tunnel({ port: publicPort }), chooseLanguage, offeredLanguages }: ServerOptions) {
+export async function startServer({ dataDir, port, remotePort, extraPorts = [], pickFolder, openLocalChats = false, windowKey, versionHelp, appVersion, alertLevels, line, tunnel = (publicPort) => line?.outlet(publicPort) ?? new Tunnel({ port: publicPort }), chooseLanguage, offeredLanguages }: ServerOptions) {
   // Antes de abrir la base: migrarla rompería otra copia de la app, más vieja, que siga abierta.
   await requireFreePort(port);
   mkdirSync(dataDir, { recursive: true });
@@ -100,6 +102,7 @@ export async function startServer({ dataDir, port, remotePort, extraPorts = [], 
     db,
     agents: shared.agents,
     rooms,
+    ...(line && { line }),
     outlet: new Door({ remote: shared, tunnel, isVoice: (agentId) => metasalas.isVoice(agentId) }),
   });
   const app = await createApp({
@@ -131,6 +134,7 @@ export async function startServer({ dataDir, port, remotePort, extraPorts = [], 
     rooms,
     close: async () => {
       await metasalas.close();
+      await line?.close();
       await remote?.close();
       await app.close();
       db.close();

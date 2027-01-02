@@ -4,6 +4,8 @@ import { MESA_PROTOCOL } from '../shared/network.ts';
 import type { Problem } from '../shared/texts/errors/kinds.ts';
 import { MAX_NAME_CHARS } from './agents.ts';
 import { refusal, relayed, RequestError, type ErrorCode } from './errors.ts';
+import { isLineAddress, type Line } from './line.ts';
+import { MCP_PATH } from './mcp-route.ts';
 import { record } from './recordText.ts';
 import { withinLimit, type Rooms } from './rooms.ts';
 
@@ -110,10 +112,10 @@ const MAX_PAGE_EVENTS = 1000;
 const unreadable = () => refusal(502, 'metasala_unreadable');
 
 // Del otro lado hay una PC ajena: nada de lo que manda se usa sin medirlo.
-async function cappedText(response: Response): Promise<string> {
+async function cappedText(body: AsyncIterable<Uint8Array> | null): Promise<string> {
   const chunks: Buffer[] = [];
   let total = 0;
-  for await (const chunk of response.body ?? []) {
+  for await (const chunk of body ?? []) {
     total += chunk.byteLength;
     if (total > MAX_ANSWER_BYTES) throw refusal(502, 'metasala_too_much_data');
     chunks.push(Buffer.from(chunk));
@@ -153,37 +155,40 @@ export class RemoteUp implements Up {
   #room: string;
   #token: string;
   #voice: string | null;
+  #line: Line | undefined;
 
-  constructor(url: string, room: string, token: string, voice: string | null = null) {
+  constructor(url: string, room: string, token: string, voice: string | null = null, line?: Line) {
     this.#url = url;
+    this.#line = line;
     this.#room = room;
     this.#token = token;
     this.#voice = voice;
   }
 
   async #call<T>(tool: string, args: object, signal: AbortSignal, timeoutMs = CALL_TIMEOUT_MS): Promise<T> {
-    let response: Response;
+    let status: number;
+    let text: string;
     try {
-      response = await fetch(this.#url, {
-        method: 'POST',
-        // Un código de invitación no puede mandar el pedido a otra dirección que la que trae.
-        redirect: 'error',
-        signal: AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]),
-        headers: {
+      const response = await this.#post(
+        {
           'Content-Type': 'application/json',
           Accept: 'application/json, text/event-stream',
           'MCP-Protocol-Version': '2025-11-25',
           Authorization: `Bearer ${this.#token}`,
         },
-        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: tool, arguments: { room: this.#room, ...args } } }),
-      });
-    } catch {
-      throw refusal(502, 'metasala_unreachable');
+        JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: tool, arguments: { room: this.#room, ...args } } }),
+        AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]),
+      );
+      status = response.status;
+      text = await cappedText(response.body);
+    } catch (error) {
+      throw error instanceof RequestError ? error : refusal(502, 'metasala_unreachable');
     }
-    if (response.status === 401) throw refusal(502, 'metasala_invitation_expired');
-    if (response.status === 429) throw refusal(502, 'metasala_busy');
-    if (!response.ok) throw refusal(502, 'metasala_answered_status', { status: response.status });
-    const text = await cappedText(response);
+    if (status === 401) throw refusal(502, 'metasala_invitation_expired');
+    if (status === 429) throw refusal(502, 'metasala_busy');
+    // De acá para arriba contesta lo que hay en el medio, que no llegó a la otra PC. Cloudflare usa 530 con el túnel caído.
+    if (status >= 502) throw refusal(502, 'metasala_unreachable');
+    if (status < 200 || status > 299) throw refusal(502, 'metasala_answered_status', { status });
     let out: string;
     let failed: boolean;
     try {
@@ -200,6 +205,12 @@ export class RemoteUp implements Up {
     } catch {
       throw unreadable();
     }
+  }
+
+  #post(headers: Record<string, string>, body: string, signal: AbortSignal): Promise<{ status: number; body: AsyncIterable<Uint8Array> | null }> {
+    if (this.#line && isLineAddress(this.#url)) return this.#line.post(this.#url, MCP_PATH, headers, body, signal);
+    // Un código de invitación no puede mandar el pedido a otra dirección que la que trae.
+    return fetch(this.#url, { method: 'POST', redirect: 'error', signal, headers, body });
   }
 
   // El saludo dice con qué versión habla la otra PC y como quién la conoce: sin las dos cosas no se manda ni se baja nada.

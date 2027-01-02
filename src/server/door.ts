@@ -2,6 +2,7 @@ import { once } from 'node:events';
 import { createServer } from 'node:net';
 import type { FastifyInstance } from 'fastify';
 import { refusal, type RequestError } from './errors.ts';
+import { LINE_HOST } from './line.ts';
 import { createRemoteApp, type RemoteOptions } from './remote.ts';
 import type { Outlet, TunnelState } from './tunnel.ts';
 
@@ -71,7 +72,7 @@ export class Door implements Outlet {
     let app: FastifyInstance | null = null;
     try {
       const port = await freePort();
-      app = createRemoteApp({ ...this.#options.remote, allowedHosts: [`${HOST}:${port}`], only: this.#options.isVoice, limits: LIMITS, bodyLimit: BODY_LIMIT_BYTES });
+      app = createRemoteApp({ ...this.#options.remote, allowedHosts: [`${HOST}:${port}`, LINE_HOST], only: this.#options.isVoice, limits: LIMITS, bodyLimit: BODY_LIMIT_BYTES });
       await app.listen({ host: HOST, port });
       const tunnel = this.#options.tunnel(port);
       tunnel.start();

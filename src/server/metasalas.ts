@@ -6,6 +6,7 @@ import { MAX_NAME_CHARS, type Agents } from './agents.ts';
 import { Bridge, LocalUp, RemoteUp } from './bridge.ts';
 import { HUMAN_ID } from './db.ts';
 import { refusal, relayed, RequestError, type ErrorCode } from './errors.ts';
+import { isLineAddress, type Line } from './line.ts';
 import { MCP_PATH } from './mcp-route.ts';
 import { record } from './recordText.ts';
 import type { Rooms } from './rooms.ts';
@@ -31,6 +32,7 @@ interface MetasalasOptions {
   agents: Agents;
   rooms: Rooms;
   outlet: Outlet;
+  line?: Line;
   retryMs?: number;
 }
 
@@ -53,9 +55,10 @@ function readCode(code: string): { url: string; room: string; token: string; voi
     if (!packed.startsWith(MESA_CODE_PREFIX)) throw new Error();
     const { v, u, r, t, a } = JSON.parse(Buffer.from(packed.slice(MESA_CODE_PREFIX.length), 'base64url').toString('utf8'));
     const origin = new URL(u);
-    const allowed = origin.protocol === 'https:' || (origin.protocol === 'http:' && LOOPBACK.has(origin.hostname));
+    const byLine = isLineAddress(u);
+    const allowed = byLine || origin.protocol === 'https:' || (origin.protocol === 'http:' && LOOPBACK.has(origin.hostname));
     if (!allowed || typeof r !== 'string' || typeof t !== 'string' || !r || !t) throw new Error();
-    read = { v, a, url: `${origin.origin}${MCP_PATH}`, room: r, token: t };
+    read = { v, a, url: byLine ? u : `${origin.origin}${MCP_PATH}`, room: r, token: t };
   } catch {
     throw refusal(400, 'metasala_code_invalid');
   }
@@ -69,16 +72,18 @@ export class Metasalas {
   #agents: Agents;
   #rooms: Rooms;
   #outlet: Outlet;
+  #line: Line | undefined;
   #retryMs: number | undefined;
   #bridges = new Map<string, Bridge>();
   #joining = new Set<string>();
   #changes = new Map<string, number>();
 
-  constructor({ db, agents, rooms, outlet, retryMs }: MetasalasOptions) {
+  constructor({ db, agents, rooms, outlet, line, retryMs }: MetasalasOptions) {
     this.#db = db;
     this.#agents = agents;
     this.#rooms = rooms;
     this.#outlet = outlet;
+    this.#line = line;
     this.#retryMs = retryMs;
   }
 
@@ -174,7 +179,7 @@ export class Metasalas {
     const changes = this.#changes.get(roomId);
     this.#joining.add(roomId);
     try {
-      await new RemoteUp(url, room, token, voice).join(AbortSignal.timeout(JOIN_TIMEOUT_MS));
+      await new RemoteUp(url, room, token, voice, this.#line).join(AbortSignal.timeout(JOIN_TIMEOUT_MS));
     } catch (error) {
       const reason = error instanceof RequestError ? error : relayed(502, (error as Error).message);
       // Una dirección recién creada tarda en aparecer en algunos DNS: en la prueba con túnel real fue cerca de un minuto.
@@ -287,7 +292,7 @@ export class Metasalas {
       for (const { id } of this.#agents.guestsOf(metaRoom)) this.#shutOut(metaRoom, id);
     } else {
       // Avisarle a la otra PC es un favor: si no llega, quien creó la mesa puede quitar a esta sala desde allá.
-      void new RemoteUp(link.url!, metaRoom, link.token!, link.remoteVoice)
+      void new RemoteUp(link.url!, metaRoom, link.token!, link.remoteVoice, this.#line)
         .leave(AbortSignal.timeout(LEAVE_TIMEOUT_MS))
         .catch(() => {});
     }
@@ -296,7 +301,7 @@ export class Metasalas {
 
   #run(link: Link): void {
     const { roomId, linkId, metaRoom } = link;
-    const up = link.role === 'host' ? new LocalUp(this.#rooms, metaRoom, link.voiceId!) : new RemoteUp(link.url!, metaRoom, link.token!, link.remoteVoice);
+    const up = link.role === 'host' ? new LocalUp(this.#rooms, metaRoom, link.voiceId!) : new RemoteUp(link.url!, metaRoom, link.token!, link.remoteVoice, this.#line);
     const bridge = new Bridge({
       rooms: this.#rooms,
       roomId,

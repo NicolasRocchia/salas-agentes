@@ -1,0 +1,95 @@
+# Temporal: mide si la mesa puede usar siempre la misma dirección entre dos redes distintas. Todos los datos son inventados.
+name: Prueba de la mesa entre dos redes
+
+on:
+  push:
+    branches: [prueba-mesa]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: prueba-mesa
+  cancel-in-progress: true
+
+env:
+  SEMILLA: ${{ github.run_id }}-${{ github.run_attempt }}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  anfitriona:
+    name: Quien crea la mesa, en Windows
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npm install --no-save --ignore-scripts @number0/iroh@2.0.0
+      - run: node prueba-mesa/internet.ts anfitriona "$RUNNER_TEMP/datos"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: datos
+          path: ${{ runner.temp }}/datos
+          retention-days: 1
+
+  mudanza:
+    name: La misma sala, en otra máquina
+    needs: anfitriona
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npm install --no-save --ignore-scripts @number0/iroh@2.0.0
+      - uses: actions/download-artifact@v8
+        with:
+          name: datos
+          path: ${{ runner.temp }}/datos
+      - run: node prueba-mesa/internet.ts mudanza "$RUNNER_TEMP/datos"
+
+  invitada:
+    name: La sala invitada, en Mac
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npm install --no-save --ignore-scripts @number0/iroh@2.0.0
+      - run: node prueba-mesa/internet.ts invitada "$RUNNER_TEMP/datos"
+
+  electron:
+    name: Que cargue en el Electron de Salas, en Mac
+    runs-on: macos-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          cache: npm
+      - run: npm ci
+      - run: npm install --no-save --ignore-scripts @number0/iroh@2.0.0
+      - run: node node_modules/electron/cli.js prueba-mesa/cargar.cjs
