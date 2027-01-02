@@ -14,6 +14,7 @@ concurrency:
 
 env:
   SEMILLA: ${{ github.run_id }}-${{ github.run_attempt }}
+  SIN_MOSTRAR_IP: '1'
 
 defaults:
   run:
@@ -79,7 +80,7 @@ jobs:
       - run: node prueba-mesa/internet.ts invitada "$RUNNER_TEMP/datos"
 
   electron:
-    name: Que cargue en el Electron de Salas, en Mac
+    name: Desgaste en Node y en Electron, en Mac
     runs-on: macos-latest
     timeout-minutes: 10
     steps:
@@ -92,4 +93,11 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm install --no-save --ignore-scripts @number0/iroh@2.0.0
-      - run: node node_modules/electron/cli.js prueba-mesa/cargar.cjs
+      - run: node prueba-mesa/desgaste.cjs 45
+      - run: node node_modules/electron/cli.js prueba-mesa/desgaste.cjs 45
+      - name: Sesenta corridas cortas
+        run: |
+          for n in $(seq 1 60); do
+            node prueba-mesa/desgaste.cjs 1 > corta.txt 2>&1 || { echo "la $n salió con $?"; cat corta.txt; fallo=1; }
+          done
+          echo "terminadas: 60, con fallas: ${fallo:-0}"

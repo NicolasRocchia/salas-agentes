@@ -78,6 +78,7 @@ async function asHost(): Promise<void> {
   await sleep(12_000);
 
   title('Red que no deja pasar UDP, con la mesa abierta');
+  await sleep(45_000);
   since = Date.now();
   block("-Protocol UDP -RemotePort '1-52','54-65535'");
   note('¿hay red?', `web ${await reaches('web')} · UDP ${await reaches('udp')}`);

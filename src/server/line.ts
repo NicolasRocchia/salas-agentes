@@ -10,6 +10,7 @@ export const LINE_SCHEME = 'iroh:';
 export const LINE_HOST = 'mesa.invalid';
 const ALPN = new Uint8Array(Buffer.from('salas/mesa/1'));
 const CHUNK_BYTES = 65_536;
+const ONLY_HERE = ['127.0.0.1:0', '[::1]:0'];
 // Un intento hecho con la otra PC apagada no se entera de que volvió: se suma otro cada tanto y vale el primero que llegue.
 const DIAL_EVERY_MS = 4000;
 const DIAL_GIVE_UP_MS = 28_000;
@@ -58,7 +59,8 @@ export interface LinePath {
 
 interface LineOptions {
   secretKey: Uint8Array;
-  bindAddr?: string;
+  // Sin escuchar en la red, la otra PC no llega a saber la dirección IP de esta: todo pasa, cifrado, por un servidor intermedio.
+  hidden?: boolean;
 }
 
 export class Line {
@@ -73,11 +75,20 @@ export class Line {
   }
 
   endpoint(): Promise<Endpoint> {
-    this.#endpoint ??= Endpoint.bind({ ...this.#options, alpns: [ALPN] }).then((endpoint) => {
-      void this.#acceptAll(endpoint);
-      return endpoint;
-    });
+    this.#endpoint ??= this.#bind();
     return this.#endpoint;
+  }
+
+  async #bind(): Promise<Endpoint> {
+    const { secretKey, hidden } = this.#options;
+    const builder = Endpoint.builder();
+    builder.applyN0();
+    builder.secretKey(secretKey);
+    builder.alpns([ALPN]);
+    if (hidden) for (const address of ONLY_HERE) builder.bindAddr(address);
+    const endpoint = await builder.bind();
+    void this.#acceptAll(endpoint);
+    return endpoint;
   }
 
   outlet(port: number): Outlet {

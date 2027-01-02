@@ -32,7 +32,7 @@ async function freePort(): Promise<number> {
 }
 
 mkdirSync(dataDir, { recursive: true });
-const line = new Line({ secretKey: key(role) });
+const line = new Line({ secretKey: key(role), hidden: process.env.SIN_MOSTRAR_IP === '1' });
 const port = await freePort();
 const server = await startServer({ dataDir, port, line, offeredLanguages: ['es'] });
 const origin = `http://127.0.0.1:${port}`;
@@ -42,7 +42,11 @@ const person = async (method: string, path: string, body?: object): Promise<Reco
 };
 const endpoint = await line.endpoint();
 say('abrió', { ms: Date.now() - started });
-void endpoint.online().then(() => say('en línea', { ms: Date.now() - started, relay: endpoint.homeRelayStatus()[0]?.url }));
+void endpoint.online().then(async () => {
+  say('en línea', { ms: Date.now() - started, relay: endpoint.homeRelayStatus()[0]?.url });
+  await sleep(5000);
+  say('direcciones que anuncia', { propias: endpoint.addr().directAddresses().filter((at) => /^(127\.|\[::1\])/.test(at)).length, de_red: endpoint.addr().directAddresses().filter((at) => !/^(127\.|\[::1\])/.test(at)).length });
+});
 
 const notes = join(dataDir, 'prueba.json');
 const saved: { room?: string; said: number } = existsSync(notes) ? JSON.parse(readFileSync(notes, 'utf8')) : { said: 0 };
@@ -109,12 +113,13 @@ if (role === 'anfitriona') {
 }
 const room = saved.room!;
 
+let silent = false;
 let stopping = false;
 // Desde que se manda hasta que la mesa lo confirma: ida a la otra PC y vuelta, con lo que tarda Salas de los dos lados.
 const sentAt = new Map<string, number>();
 const roundTrips: number[] = [];
 const talking = (async () => {
-  while (!stopping) {
+  while (!silent && !stopping) {
     const body = `${role} ${saved.said}`;
     sentAt.set(body, Date.now());
     const { http } = await person('POST', `rooms/${room}/raises`, { body, clientId: body.replace(' ', '-') }).catch(() => ({ http: 0 }));
@@ -196,9 +201,9 @@ async function finish(): Promise<void> {
 for await (const order of createInterface({ input: process.stdin })) {
   if (order === 'salir') await finish();
   if (order === 'cuenta') say('cuenta', tally());
-  if (order === 'callar') stopping = true;
+  if (order === 'callar') silent = true;
   if (order === 'fin') {
-    stopping = true;
+    silent = true;
     await talking;
     await person('POST', `rooms/${room}/raises`, { body: `${role} fin`, clientId: `${role}-fin` });
   }
