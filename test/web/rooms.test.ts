@@ -1,12 +1,14 @@
 import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
-import { act, createElement, useState } from 'react';
+import { act, createElement, createRef, useState } from 'react';
 import type { Room } from '../../src/shared/types.ts';
 import { following, mount, readable, settled, typeInto, web } from './mount.ts';
 
+const { AllArchived } = await web<typeof import('../../src/web/AllArchived.tsx')>('AllArchived.tsx');
 const { RoomList } = await web<typeof import('../../src/web/RoomList.tsx')>('RoomList.tsx');
 const { GoToRoom } = await web<typeof import('../../src/web/GoToRoom.tsx')>('GoToRoom.tsx');
 const { YourTurnBar } = await web<typeof import('../../src/web/YourTurnBar.tsx')>('YourTurnBar.tsx');
+type RoomListHandle = import('../../src/web/RoomList.tsx').RoomListHandle;
 
 const person = { id: 'human', name: 'Vos', adapter: 'human' };
 const ana = { id: 'ana', name: 'Ana', adapter: 'claude-code' };
@@ -188,6 +190,34 @@ test('una sala con algo sin mandar lleva «Borrador» en la lista y al ir a una 
   const going = (await mount(t, createElement(GoToRoom, { rooms: linked(7), activeId: 'plan', unread: {}, onPick() {}, onClose() {} }))).container;
   const options = [...going.querySelectorAll('.room-options li > span:first-child')].map(({ textContent }) => textContent);
   assert.deepEqual(options.toSorted(), ['Archivo', 'Diseño · Borrador', 'Notas', 'Pedidos · Borrador', 'Plan (esta sala)']);
+});
+
+test('con todas las salas archivadas, la pantalla lo dice en su idioma y lleva a las archivadas o a crear otra', async (t) => {
+  network(t);
+  const speak = following(t);
+  const pressed: string[] = [];
+  const screen = (count: number) => createElement(AllArchived, { count, onShow: () => void pressed.push('ver'), onCreate: () => void pressed.push('crear') });
+  const { container } = await mount(t, screen(3));
+  assert.deepEqual(readable(container), ['No tenés salas abiertas', 'Tus 3 salas están archivadas. Restaurá una para seguir donde estaba, o creá otra.', 'Ver archivadas', 'Crear otra sala']);
+  await speak('en');
+  assert.deepEqual(readable(container), ['You have no open rooms', 'Your 3 rooms are archived. Restore one to pick up where you left off, or create another.', 'View archived rooms', 'Create another room']);
+  for (const button of container.querySelectorAll('button')) await act(async () => button.click());
+  assert.deepEqual(pressed, ['ver', 'crear']);
+  const single = (await mount(t, screen(1))).container;
+  assert.equal(single.querySelector('p')!.textContent, 'Your only room is archived. Restore it to pick up where you left off, or create another.');
+  await speak('es');
+  assert.equal(single.querySelector('p')!.textContent, 'Tu única sala está archivada. Restaurala para seguir donde estaba, o creá otra.');
+
+  const ref = createRef<RoomListHandle>();
+  const list = (
+    await mount(t, createElement(RoomList, { ref, className: '', inert: false, rooms: [], archived: [room('Vieja', { archived: true })], activeId: undefined, unread: {}, disabled: false, onSelect() {}, onCreated() {}, onNextTurn: null }))
+  ).container;
+  const shown = () => [list.querySelector('.archived-rooms .room-name')?.textContent ?? null, list.querySelector('#room-name') !== null];
+  assert.deepEqual(shown(), [null, false]);
+  await act(() => ref.current!.showArchived());
+  assert.deepEqual(shown(), ['Vieja', false]);
+  await act(() => ref.current!.startRoom());
+  assert.deepEqual(shown(), ['Vieja', true]);
 });
 
 test('los formularios de la lista cambian de idioma sin perder lo escrito', async (t) => {

@@ -54,6 +54,20 @@ test('con la ventana angosta, un aviso de Windows muestra la charla de esa sala'
   });
 });
 
+test('con todas las salas archivadas, la pantalla lleva a las archivadas o a crear otra, con el foco ahí', async (t) => {
+  const { moderator, newRoom, open } = await openSalas(t);
+  const { id } = newRoom('Sala A', ['Ana']);
+  moderator.archive(id);
+  const page = await open(id, NARROW);
+  await page.evaluate("location.hash = ''");
+  await page.getByRole('heading', { name: 'No tenés salas abiertas' }).waitFor();
+  await page.getByRole('button', { name: 'Ver archivadas' }).click();
+  await eventually(async () => assert.ok(await isFocused(page, `#room-${id}`)));
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Crear otra sala' }).click();
+  await eventually(async () => assert.ok(await isFocused(page, '#room-name')));
+});
+
 test('lo que llega con un diálogo abierto no se da por leído hasta cerrarlo', async (t) => {
   const { newRoom, open, rooms } = await openSalas(t);
   const { id, ids } = newRoom('Sala A', ['Ana']);

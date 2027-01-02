@@ -253,6 +253,16 @@ export const es = {
     // El botón que muestra las salas archivadas, al final de la lista.
     archived: 'Archivadas ({count})',
   },
+  // La pantalla que se ve cuando hay salas pero están todas archivadas.
+  allArchived: {
+    title: 'No tenés salas abiertas',
+    help: {
+      one: 'Tu única sala está archivada. Restaurala para seguir donde estaba, o creá otra.',
+      other: 'Tus {count} salas están archivadas. Restaurá una para seguir donde estaba, o creá otra.',
+    },
+    show: 'Ver archivadas',
+    create: 'Crear otra sala',
+  },
   goToRoom: {
     title: 'Ir a una sala',
     // En un menú: los puntos avisan que abre una ventana.

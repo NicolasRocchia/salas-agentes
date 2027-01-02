@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, type MouseEvent } from 'react';
+import { flushSync } from 'react-dom';
 import type { AdapterId } from '../shared/adapters.ts';
 import { texts } from '../shared/texts/index.ts';
+import { AllArchived } from './AllArchived.tsx';
 import { createFirstRoom, Refusal } from './api.ts';
 import { Chat, type ChatHandle } from './Chat.tsx';
 import { writeCommitDrafts } from './draft.ts';
@@ -10,7 +12,7 @@ import { GoToRoom } from './GoToRoom.tsx';
 import { nextWaiting } from './inbox.ts';
 import { describeClosing, returnsToRun } from './review.ts';
 import { Review } from './Review.tsx';
-import { RoomList } from './RoomList.tsx';
+import { RoomList, type RoomListHandle } from './RoomList.tsx';
 import { RoomPanel } from './RoomPanel.tsx';
 import { GO_TO_KEY, isKey, NEXT_WAITING_KEY, SIDES_KEY } from './shortcuts.ts';
 import { unreadOf } from './unread.ts';
@@ -61,6 +63,7 @@ export function App() {
   const pending = activeRoom && yourTurnOf(activeRoom, now);
   const { tab, pick } = usePanelTab(activeId, pending ? pendingKeys(pending) : []);
   const chatRef = useRef<ChatHandle>(null);
+  const listRef = useRef<RoomListHandle>(null);
   const [review, setReview] = useState<OpenReview | null>(null);
   const [reviewSide, setReviewSide] = useState<ReviewSide>('files');
   const [goingTo, setGoingTo] = useState(false);
@@ -141,6 +144,13 @@ export function App() {
     if (!panel.open && !sidebar.docked) sidebar.setOpen(false);
     moveFocus('room-panel', !panel.open);
     panel.setOpen(!panel.open);
+  };
+  const goToList = (show: (list: RoomListHandle) => void, target: string) => {
+    flushSync(() => {
+      show(listRef.current!);
+      if (!sidebar.open) toggleSidebar();
+    });
+    focusFirst([target]);
   };
   const closeDrawers = () => {
     if (!sidebar.docked) sidebar.setOpen(false);
@@ -288,6 +298,7 @@ export function App() {
       {reviewing && narrow && <ReviewViews side={reviewSide} alert={chatAlert} onPick={setReviewSide} />}
       {drawer && <div className="side-backdrop" onClick={closeDrawers} />}
       <RoomList
+        ref={listRef}
         className={reviewing ? ' side-closed' : sidebar.className}
         inert={drawer === 'room-panel'}
         rooms={listed}
@@ -335,15 +346,23 @@ export function App() {
           rooms && (
             <>
             {sidebarButton && <div className="welcome-bar">{sidebarButton}</div>}
-            <Welcome
-              trial={trial}
-              problem={trialProblem}
-              onTry={tryNow}
-              onCreated={(room) => {
-                addRooms([room]);
-                location.hash = room.id;
-              }}
-            />
+            {own.length > 0 && !trial ? (
+              <AllArchived
+                count={own.length}
+                onShow={() => goToList((list) => list.showArchived(), '.archived-rooms .room')}
+                onCreate={() => goToList((list) => list.startRoom(), '#room-name')}
+              />
+            ) : (
+              <Welcome
+                trial={trial}
+                problem={trialProblem}
+                onTry={tryNow}
+                onCreated={(room) => {
+                  addRooms([room]);
+                  location.hash = room.id;
+                }}
+              />
+            )}
             </>
           )
         )}

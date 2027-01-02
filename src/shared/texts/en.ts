@@ -227,6 +227,15 @@ export const en: Shape<typeof es> = {
     restore: 'Restore',
     archived: 'Archived ({count})',
   },
+  allArchived: {
+    title: 'You have no open rooms',
+    help: {
+      one: 'Your only room is archived. Restore it to pick up where you left off, or create another.',
+      other: 'Your {count} rooms are archived. Restore one to pick up where you left off, or create another.',
+    },
+    show: 'View archived rooms',
+    create: 'Create another room',
+  },
   goToRoom: {
     title: 'Go to a room',
     open: 'Go to a room…',

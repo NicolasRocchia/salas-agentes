@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useImperativeHandle, useRef, useState, type FormEvent, type ReactNode, type Ref } from 'react';
 import { MAKER } from '../shared/network.ts';
 import type { Room } from '../shared/types.ts';
 import { createRoom, fetchMe, renameMe } from './api.ts';
@@ -13,7 +13,13 @@ import type { Unread } from './unread.ts';
 import { UpdateNotice } from './UpdateNotice.tsx';
 import { useTexts } from './useTexts.ts';
 
+export interface RoomListHandle {
+  showArchived: () => void;
+  startRoom: () => void;
+}
+
 interface RoomListProps {
+  ref?: Ref<RoomListHandle>;
   className: string;
   inert: boolean;
   rooms: Room[];
@@ -27,9 +33,11 @@ interface RoomListProps {
   onNextTurn: (() => void) | null;
 }
 
-export function RoomList({ className, inert, rooms, archived, activeId, unread, disabled, onSelect, onCreated, onNextTurn }: RoomListProps) {
+export function RoomList({ ref, className, inert, rooms, archived, activeId, unread, disabled, onSelect, onCreated, onNextTurn }: RoomListProps) {
   const { rooms: t, keys } = useTexts();
   const [showingArchived, setShowingArchived] = useState(false);
+  const [creating, setCreating] = useState(false);
+  useImperativeHandle(ref, () => ({ showArchived: () => setShowingArchived(true), startRoom: () => setCreating(true) }), []);
   const movingRef = useRef<string | null>(null);
   useEffect(() => {
     // La fila que tenía el foco se fue de su lista.
@@ -61,7 +69,7 @@ export function RoomList({ className, inert, rooms, archived, activeId, unread, 
   );
   return (
     <nav id="room-list" className={`sidebar${className}`} inert={inert} aria-label={t.title}>
-      <NewRoom disabled={disabled} inbox={rooms.length > 0 && inbox} onCreated={onCreated} />
+      <NewRoom open={creating} setOpen={setCreating} disabled={disabled} inbox={rooms.length > 0 && inbox} onCreated={onCreated} />
       <ul className="room-list">
         {rooms.map(row)}
         {archived.length > 0 && (
@@ -118,9 +126,16 @@ function YourName() {
   );
 }
 
-function NewRoom({ disabled, inbox, onCreated }: { disabled: boolean; inbox: ReactNode; onCreated: (room: Room) => void }) {
+interface NewRoomProps {
+  open: boolean;
+  setOpen: (open: boolean) => void;
+  disabled: boolean;
+  inbox: ReactNode;
+  onCreated: (room: Room) => void;
+}
+
+function NewRoom({ open, setOpen, disabled, inbox, onCreated }: NewRoomProps) {
   const { rooms: t, actions } = useTexts();
-  const [open, setOpen] = useState(false);
   const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
