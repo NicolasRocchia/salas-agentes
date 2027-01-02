@@ -113,7 +113,7 @@ if (role === 'anfitriona') {
 }
 const room = saved.room!;
 
-let silent = false;
+let silent = process.env.CALLADA === '1';
 let stopping = false;
 // Desde que se manda hasta que la mesa lo confirma: ida a la otra PC y vuelta, con lo que tarda Salas de los dos lados.
 const sentAt = new Map<string, number>();
@@ -180,7 +180,7 @@ function middle(values: number[]): string {
 function tally(): object {
   const arrived = server.rooms
     .eventsSince(room, 0)
-    .filter(({ metasala, body }) => metasala && !metasala.own && body !== 'anfitriona fin')
+    .filter(({ metasala, body }) => metasala && !metasala.own && !body?.endsWith(' fin'))
     .map(({ body }) => Number(/ (\d+)$/.exec(body ?? '')?.[1] ?? -1));
   const unique = new Set(arrived);
   return { mandó: saved.said, llegaron: arrived.length, repetidos: arrived.length - unique.size, faltan: arrived.length === 0 ? 0 : Math.max(...arrived) + 1 - unique.size, enOrden: arrived.every((n, index) => index === 0 || n > arrived[index - 1]!) };

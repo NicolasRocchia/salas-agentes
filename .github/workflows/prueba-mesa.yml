@@ -21,10 +21,16 @@ defaults:
     shell: bash
 
 jobs:
-  anfitriona:
-    name: Quien crea la mesa, en Windows
-    runs-on: windows-latest
+  cola:
+    name: Lo que quedó esperando, ${{ matrix.role }}
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, role: anfitriona }
+          - { os: macos-latest, role: invitada }
     steps:
       - uses: actions/checkout@v7
         with:
@@ -35,69 +41,4 @@ jobs:
           cache: npm
       - run: npm ci --ignore-scripts
       - run: npm install --no-save --ignore-scripts @number0/iroh@2.0.0
-      - run: node prueba-mesa/internet.ts anfitriona "$RUNNER_TEMP/datos"
-      - uses: actions/upload-artifact@v7
-        with:
-          name: datos
-          path: ${{ runner.temp }}/datos
-          retention-days: 1
-
-  mudanza:
-    name: La misma sala, en otra máquina
-    needs: anfitriona
-    runs-on: windows-latest
-    timeout-minutes: 12
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@v7
-        with:
-          node-version-file: .node-version
-          cache: npm
-      - run: npm ci --ignore-scripts
-      - run: npm install --no-save --ignore-scripts @number0/iroh@2.0.0
-      - uses: actions/download-artifact@v8
-        with:
-          name: datos
-          path: ${{ runner.temp }}/datos
-      - run: node prueba-mesa/internet.ts mudanza "$RUNNER_TEMP/datos"
-
-  invitada:
-    name: La sala invitada, en Mac
-    runs-on: macos-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@v7
-        with:
-          node-version-file: .node-version
-          cache: npm
-      - run: npm ci --ignore-scripts
-      - run: npm install --no-save --ignore-scripts @number0/iroh@2.0.0
-      - run: node prueba-mesa/internet.ts invitada "$RUNNER_TEMP/datos"
-
-  electron:
-    name: Desgaste en Node y en Electron, en Mac
-    runs-on: macos-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@v7
-        with:
-          node-version-file: .node-version
-          cache: npm
-      - run: npm ci
-      - run: npm install --no-save --ignore-scripts @number0/iroh@2.0.0
-      - run: node prueba-mesa/desgaste.cjs 45
-      - run: node node_modules/electron/cli.js prueba-mesa/desgaste.cjs 45
-      - name: Sesenta corridas cortas
-        run: |
-          for n in $(seq 1 60); do
-            node prueba-mesa/desgaste.cjs 1 > corta.txt 2>&1 || { echo "la $n salió con $?"; cat corta.txt; fallo=1; }
-          done
-          echo "terminadas: 60, con fallas: ${fallo:-0}"
+      - run: node prueba-mesa/cola-internet.ts ${{ matrix.role }} "$RUNNER_TEMP/datos"
