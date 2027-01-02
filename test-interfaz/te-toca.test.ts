@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { writeFileSync } from 'node:fs';
+import { realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { tempDir } from '../test/helpers.ts';
@@ -106,7 +106,7 @@ test('al cerrar un pedido con Listo desde la charla, el foco pasa al campo', asy
 
 test('un mensaje que las tarjetas dejan fuera de la vista no se da por leído', async (t) => {
   const { edited, open, id, ids, rooms, moderator } = await withAsk(t);
-  const repo = tempDir(t);
+  const repo = realpathSync.native(tempDir(t));
   const lines = (letter: string) => Array.from({ length: 9 }, (_, at) => `${letter}${at}\n`).join('');
   writeFileSync(join(repo, 'a.ts'), lines('a'));
   moderator.setRepo(id, repo);

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { writeFileSync } from 'node:fs';
+import { realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
 import type { PendingChanges } from '../src/shared/types.ts';
@@ -48,7 +48,7 @@ test('al revisar los cambios de otra sala no quedan los archivos de la anterior'
   const { moderator, newRoom, open, edited } = await openSalas(t);
   const [first] = ['Una', 'Otra'].map((name) => {
     const { id, ids } = newRoom(name, [`Ana-${name}`]);
-    const repo = tempDir(t);
+    const repo = realpathSync.native(tempDir(t));
     moderator.setRepo(id, repo);
     moderator.setEditor(id, ids[0]!);
     for (const at of [0, 1]) {
